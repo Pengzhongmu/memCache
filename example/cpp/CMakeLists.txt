@@ -12,10 +12,17 @@ if ("${ASCEND_CANN_PACKAGE_PATH}" STREQUAL "")
     message(FATAL_ERROR "ASCEND_HOME_PATH ascend cann path not found!")
 endif ()
 
+set(MCC_PATH $ENV{MEMCACHE_HYBRID_HOME_PATH})
+message(STATUS "MCC_PATH: ${MCC_PATH}")
+if ("${MCC_PATH}" STREQUAL "")
+    message(FATAL_ERROR "MEMCACHE_HYBRID_HOME_PATH memcache path not found!")
+endif ()
+
 # 递归查找所有头文件目录
 file(GLOB_RECURSE ALL_HEADERS
         "${CMAKE_CURRENT_SOURCE_DIR}/*.h"
         "${MF_PATH}/*.h"
+        "${MCC_PATH}/*.h"
 )
 
 # 提取头文件目录并去重，同时过滤掉路径包含XXX的目录
@@ -38,17 +45,17 @@ message(STATUS "Project configured with ${INCLUDE_DIRS_COUNT} include directorie
 # 递归查找所有头文件目录
 file(GLOB_RECURSE ALL_SO
         "${MF_PATH}/*.so"
+        "${MCC_PATH}/*.so"
 )
 
 # 创建可执行文件
 add_executable(memcache_cpp_test memcache_cpp_test.cpp)
 foreach (SO ${ALL_SO})
+    MESSAGE(STATUS "${SO}")
     get_filename_component(FILENAME ${SO} NAME)
-    string(FIND "${FILENAME}" "memcache" FILENAME_MATCH)
-    if (NOT FILENAME_MATCH EQUAL -1)
-        MESSAGE(STATUS "${SO}")
-        target_link_libraries(memcache_cpp_test PUBLIC ${SO})
-    endif ()
+    get_filename_component(FILEDIR ${SO} DIRECTORY)
+    target_link_directories(memcache_cpp_test PUBLIC ${FILEDIR})
+    target_link_libraries(memcache_cpp_test PUBLIC ${FILENAME})
 endforeach ()
 # 查找 Python 开发库
 find_package(Python3 REQUIRED COMPONENTS Development)
