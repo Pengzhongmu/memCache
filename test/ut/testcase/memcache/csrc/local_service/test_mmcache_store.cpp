@@ -140,7 +140,7 @@ TEST_F(TestMmcacheStore, Init)
     std::string bmUrl = "tcp://127.0.0.1:5882";
 
     mmc_meta_service_config_t metaServiceConfig{};
-    metaServiceConfig.logLevel = 0;
+    metaServiceConfig.logLevel = 1;
     metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
     metaServiceConfig.logRotationFileCount = 20;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
@@ -193,7 +193,7 @@ static mmc_meta_service_t StartMetaService()
     std::string bmUrl = "tcp://127.0.0.1:5882";
 
     mmc_meta_service_config_t metaServiceConfig{};
-    metaServiceConfig.logLevel = 0;
+    metaServiceConfig.logLevel = 1;
     metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
     metaServiceConfig.logRotationFileCount = 20;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
