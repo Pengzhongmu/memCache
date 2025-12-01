@@ -54,6 +54,12 @@ foreach (SO ${ALL_SO})
     MESSAGE(STATUS "${SO}")
     get_filename_component(FILENAME ${SO} NAME)
     get_filename_component(FILEDIR ${SO} DIRECTORY)
+
+    string(FIND "${FILENAME}" "python" FILENAME_MATCH)
+    if (NOT FILENAME_MATCH EQUAL -1)
+       continue()
+    endif ()
+
     target_link_directories(memcache_cpp_test PUBLIC ${FILEDIR})
     target_link_libraries(memcache_cpp_test PUBLIC ${FILENAME})
 endforeach ()
