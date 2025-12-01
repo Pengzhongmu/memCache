@@ -15,7 +15,6 @@ constexpr int MAX_KEY_LEN = 256;
 MMC_API int32_t mmcc_init(mmc_client_config_t *config)
 {
     MMC_VALIDATE_RETURN(config != nullptr, "invalid param, config is null", MMC_INVALID_PARAM);
-
     MMC_RETURN_ERROR(MmcClientDefault::RegisterInstance(), "register client failed");
     auto ret = MmcClientDefault::GetInstance()->Start(*config);
     if (ret != MMC_OK) {
