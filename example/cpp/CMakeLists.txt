@@ -77,7 +77,7 @@ target_compile_options(memcache_cpp_test PRIVATE -W)
 if ("${BUILD_CPP_EXAMPLE}" MATCHES "" OR (NOT BUILD_CPP_EXAMPLE))
     message(STATUS "BUILD_CPP_EXAMPLE is OFF.")
 else ()
-    message(STATUS "BUILD_CPP_EXAMPLE is ON.")
+    message(STATUS "BUILD_CPP_EXAMPLE is ON install: ${TARGET_INSTALL_DIR}/memcache/bin")
     install(TARGETS memcache_cpp_test
             RUNTIME DESTINATION ${TARGET_INSTALL_DIR}/memcache/bin
             PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
