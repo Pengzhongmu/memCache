@@ -74,7 +74,7 @@ message(STATUS "${INCLUDE_DIRS}")
 target_include_directories(memcache_cpp_test PRIVATE ${INCLUDE_DIRS})
 target_compile_options(memcache_cpp_test PRIVATE -W)
 
-if ("${BUILD_CPP_EXAMPLE}" MATCHES "" OR (NOT BUILD_CPP_EXAMPLE))
+if (("${BUILD_CPP_EXAMPLE}" STREQUAL "") OR ("${BUILD_CPP_EXAMPLE}" STREQUAL "OFF")
     message(STATUS "BUILD_CPP_EXAMPLE is OFF.")
 else ()
     message(STATUS "BUILD_CPP_EXAMPLE is ON install: ${TARGET_INSTALL_DIR}/memcache/bin")
