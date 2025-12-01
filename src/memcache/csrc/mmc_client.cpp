@@ -18,6 +18,7 @@ MMC_API int32_t mmcc_init(mmc_client_config_t *config)
 
     MMC_RETURN_ERROR(MmcClientDefault::RegisterInstance(), "register client failed");
     auto ret = MmcClientDefault::GetInstance()->Start(*config);
+
     if (ret != MMC_OK) {
         MMC_LOG_ERROR(MmcClientDefault::GetInstance()->Name() << " init client failed, ret:" << ret);
         MmcClientDefault::UnregisterInstance();
