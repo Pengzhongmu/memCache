@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.12.0)
 project(memcache_cpp_test VERSION 1.0 LANGUAGES CXX C)
-
+set(CMAKE_SKIP_RPATH TRUE)
 set(CMAKE_CXX_STANDARD 17)
 set(MF_PATH $ENV{MEMFABRIC_HYBRID_HOME_PATH})
 message(STATUS "MF_PATH: ${MF_PATH}")
