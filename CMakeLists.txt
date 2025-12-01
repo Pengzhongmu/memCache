@@ -221,6 +221,8 @@ include_directories(${INCLUDE_DIRS})
 
 add_subdirectory(src)
 
+add_subdirectory(example/cpp)
+
 if(BUILD_TESTS STREQUAL "ON")
     set(CMAKE_CXX_STANDARD 17)
     message(STATUS "BUILD_TESTS = ON, add compile gov")
