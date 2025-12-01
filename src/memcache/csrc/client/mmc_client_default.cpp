@@ -61,6 +61,7 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
                          "Failed to connect net server of local service " << name_);
     }
 
+
     metaNetClient_ = tmpNetClient;
     rpcRetryTimeOut_ = config.rpcRetryTimeOut;
     started_ = true;
