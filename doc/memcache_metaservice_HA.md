@@ -350,7 +350,7 @@ kubectl exec -it meta-service-pod-0 -n ns-memcache -c meta-service -- bash
 <br>将meta日志路径配置为`/home/memcache`，则对应的业务日志会写到`/home/memcache/logs/mmc-meta.log`文件中
 <br>将local的测试输出重定向到`/home/memcache/logs/mmc-local.log`文件中<br>
 （注意local-pods-demo.yaml中的业务启动命令
-`exec python3 /usr/local/memfabric_hybrid/latest/aarch64-linux/script/ha/test-mmc-meta-ha.py > /home/memcache/logs/mmc-local.log 2>&1`）
+`exec python3 /usr/local/memfabric_hybrid/latest/aarch64-linux/script/ha/test_mmc_meta_ha.py > /home/memcache/logs/mmc-local.log 2>&1`）
 
 
 ### 7. 注意事项
