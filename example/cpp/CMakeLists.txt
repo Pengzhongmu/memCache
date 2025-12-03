@@ -75,7 +75,7 @@ if (("${BUILD_CPP_EXAMPLE}" STREQUAL "") OR ("${BUILD_CPP_EXAMPLE}" STREQUAL "OF
     target_include_directories(memcache_cpp_test PRIVATE ${INCLUDE_DIRS})
     target_compile_options(memcache_cpp_test PRIVATE -W)
 else ()
-    message(STATUS "BUILD_CPP_EXAMPLE is OFF.")
+    message(STATUS "BUILD_CPP_EXAMPLE is ${BUILD_CPP_EXAMPLE}.")
     set(CMAKE_SKIP_RPATH TRUE)
     # 递归查找所有头文件目录
     file(GLOB_RECURSE ALL_HEADERS
