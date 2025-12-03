@@ -108,7 +108,7 @@ bash memcache_hybrid-1.0.0_linux_aarch64.run --install-path=${your path}
 │   │   │   └── mmc-meta.log
 │   │   ├── script
 │   │   │   ├── ha
-│   │   │   │   └── test_mmc_meta_ha.py
+│   │   │   │   └── test-mmc-meta-ha.py
 │   │   │   ├── k8s_deploy
 │   │   │   │   ├── account-role-demo.yaml
 │   │   │   │   ├── local-pods-demo.yaml
