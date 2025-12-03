@@ -98,6 +98,8 @@ TEST_F(TestMmcServiceError, metaService)
     clientConfig.logLevel = INFO_LEVEL;
     clientConfig.tlsConfig.tlsEnable = false;
     clientConfig.rankId = 0;
+    clientConfig.readThreadPoolNum = 32;
+    clientConfig.writeThreadPoolNum = 4;
     UrlStringToChar(metaUrl, clientConfig.discoveryURL);
     int32_t ret = mmcc_init(&clientConfig);
     ASSERT_TRUE(ret == 0);
@@ -222,6 +224,8 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
     clientConfig.logLevel = ERROR_LEVEL;
     clientConfig.tlsConfig.tlsEnable = false;
     clientConfig.rankId = 0;
+    clientConfig.readThreadPoolNum = 32;
+    clientConfig.writeThreadPoolNum = 4;
     UrlStringToChar(metaUrl, clientConfig.discoveryURL);
     int32_t ret = mmcc_init(&clientConfig);
     ASSERT_TRUE(ret == 0);
