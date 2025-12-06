@@ -12,6 +12,7 @@ target_link_libraries(mmc_bench PUBLIC
 # 设置目标属性
 target_include_directories(mmc_bench PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(mmc_bench PUBLIC ${PROJECT_SOURCE_DIR}/src/memcache/include)
+target_include_directories(mmc_bench PUBLIC ${PROJECT_SOURCE_DIR}/src/memcache/include/cpp)
 target_include_directories(mmc_bench PUBLIC ${PROJECT_SOURCE_DIR}/src/memcache/csrc)
 target_include_directories(mmc_bench PUBLIC ${PROJECT_SOURCE_DIR}/src/memcache/csrc/common)
 target_include_directories(mmc_bench PUBLIC ${PROJECT_SOURCE_DIR}/src/memcache/csrc/client)
