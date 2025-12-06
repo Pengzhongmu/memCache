@@ -26,6 +26,7 @@ void input_hint() {
 }
 
 int main() {
+    set_process_nice(-10);
     std::string line;
     std::cout << "Welcome to KV Store CLI. Enter commands:\n"
               << "  put <size> <keys_per_thread> <threads>\n"

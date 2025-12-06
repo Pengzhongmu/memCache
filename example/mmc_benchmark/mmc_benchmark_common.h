@@ -28,6 +28,7 @@
 #include <regex>
 #include <iostream>
 #include <numeric>
+#include <sys/resource.h>
 
 #define LOG_INFO(fmt, ...) \
     do { \
@@ -74,4 +75,65 @@ static uint64_t stringSizeToBytes(const std::string& sizeStr) {
     }
 
     return bytes;
+}
+
+// 设置当前进程的nice值（-20 ~ 19）
+// 返回true表示设置成功，false表示失败（但不中断程序）
+static inline void set_process_nice(int nice_value)
+{
+    // 1. 检查nice_value是否在有效范围内
+    if (nice_value < -20 || nice_value > 19) {
+        std::cerr << "Invalid nice value: " << nice_value << " (must be between -20 and 19)" << std::endl;
+        return;
+    }
+
+    // 2. 设置当前进程的nice值
+    int result = setpriority(PRIO_PROCESS, 0, nice_value);
+
+    if (result == 0) {
+        std::cout << "Successfully set process nice to " << nice_value << std::endl;
+        return;
+    } else {
+        std::cerr << "Failed to set process nice to " << nice_value << " (errno=" << errno << "): " << strerror(errno)
+                  << std::endl;
+        return;
+    }
+}
+
+static inline void set_thread_affinity_and_priority()
+{
+    static thread_local bool initialized = false;
+    if (initialized) {
+        return;
+    }
+    initialized = true;
+
+    // ✅ 1. 获取系统CPU数量（关键！避免越界）
+    int num_cpus = sysconf(_SC_NPROCESSORS_ONLN);
+    if (num_cpus <= 0)
+        num_cpus = 1; // 安全兜底
+
+    // ✅ 2. 设置CPU亲和性（绑定到指定核心）
+    cpu_set_t cpus;
+    CPU_ZERO(&cpus);
+    int cpu_id = nextId.fetch_add(1) % num_cpus; // 保证在[0, num_cpus-1]范围内
+    CPU_SET(cpu_id, &cpus);
+
+    if (pthread_setaffinity_np(pthread_self(), sizeof(cpus), &cpus) != 0) {
+        std::cerr << "Failed to set CPU affinity to CPU " << cpu_id << std::endl;
+        // 保留默认设置，不中断程序
+    } else {
+        std::cout << "Thread bound to CPU " << cpu_id << std::endl;
+    }
+
+    // ✅ 3. 仅设置nice值（SCHED_OTHER策略下的最高优先级）
+    int nice_value = -20; // SCHED_OTHER下最高优先级（-20 < 0）
+
+    // 通过setpriority设置进程的nice值（所有线程共享）
+    if (setpriority(PRIO_PROCESS, 0, nice_value) != 0) {
+        std::cerr << "Failed to set nice value to " << nice_value << " (errno=" << errno << "): " << strerror(errno)
+                  << std::endl;
+    } else {
+        std::cout << "Thread nice value set to " << nice_value << " (highest for SCHED_OTHER)" << std::endl;
+    }
 }
