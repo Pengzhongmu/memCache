@@ -201,6 +201,18 @@ Result MmcMetaManager::Remove(const std::string &key)
     return MMC_OK;
 }
 
+Result MmcMetaManager::RemoveAll()
+{
+    std::vector<std::pair<std::string, MmcMemObjMetaPtr>> allItems;
+    MMC_RETURN_ERROR(metaContainer_->EraseAll(allItems), "RemoveAll: Fail to erase all from container!");
+
+    for (const auto& item : allItems) {
+        PushRemoveList(item.first, item.second);
+    }
+    MMC_LOG_INFO("All keys removed");
+    return MMC_OK;
+}
+
 Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo,
     std::map<std::string, MmcMemBlobDesc> &blobMap)
 {
