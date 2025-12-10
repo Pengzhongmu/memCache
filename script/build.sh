@@ -11,7 +11,7 @@
 
 BUILD_MODE=${1:-RELEASE}
 BUILD_TESTS=${2:-OFF}
-BUILD_OPEN_ABI=${3:-ON}
+BUILD_OPEN_ABI=${3:-OFF}
 BUILD_PYTHON=${4:-ON}
 ENABLE_PTRACER=${5:-ON}
 USE_CANN=${6:-ON}
@@ -65,8 +65,8 @@ mkdir -p "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
 
 GIT_COMMIT=`git rev-parse HEAD` || true
 {
-  echo "mf version info:"
-  echo "mf version: 1.0.0"
+  echo "memcache_hybrid version info:"
+  echo "memcache_hybrid version: ${VERSION:-1.0.0}"
   echo "git: ${GIT_COMMIT}"
 } > VERSION
 
@@ -85,7 +85,7 @@ if [ -z "$PYTHON_HOME" ]; then
     else
         export PYTHON_HOME="/usr/local/"
     fi
-    echo "Not set PYTHON_HOME，and use $PYTHON_HOME"
+    echo "Not set PYTHON_HOME, and use $PYTHON_HOME"
 fi
 
 export LD_LIBRARY_PATH=$PYTHON_HOME/lib:$LD_LIBRARY_PATH
@@ -112,6 +112,7 @@ do
     \cp -v "${PROJ_DIR}"/build/src/memcache/csrc/python_wrapper/_pymmc.cpython*.so "${PROJ_DIR}"/src/memcache/python/memcache_hybrid
     cd "${PROJ_DIR}/src/memcache/python"
     rm -rf build memcache_hybrid.egg-info
+    export LD_LIBRARY_PATH="${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib":$LD_LIBRARY_PATH # fix `auditwheel repair` failed
     python3 setup.py bdist_wheel
 
     if [ -z "${multiple_python}" ];then
