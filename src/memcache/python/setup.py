@@ -110,7 +110,6 @@ class CMakeBuildExt(build_ext):
         super().run()
 
     def build_extension(self, ext):
-        print("skip the step cause _pymmc is already builded")
         super().build_extension(ext)
 
 
