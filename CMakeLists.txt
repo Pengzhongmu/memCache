@@ -233,3 +233,5 @@ if(BUILD_TESTS STREQUAL "ON")
     message(STATUS "BUILD_TESTS = ON, add compile gov")
     add_subdirectory(test)
 endif()
+
+add_subdirectory(test/cpp/memcache)
