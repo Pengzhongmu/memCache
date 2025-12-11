@@ -348,8 +348,10 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
     const uint64_t operateId = GenerateOperateId(rankId_);
     BatchGetRequest request{keys, rankId_, operateId};
     BatchAllocResponse response;
+    TP_TRACE_BEGIN(TP_ACC_SEND_BATCH_GET);
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " batch get failed");
+    TP_TRACE_END(TP_ACC_SEND_BATCH_GET, 0);
 
     if (response.blobs_.size() != keys.size() || response.numBlobs_.size() != keys.size()) {
         MMC_LOG_ERROR("client " << name_ << " batch get response size mismatch: expected " << keys.size() << ", got "
@@ -363,11 +365,14 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
 
     MediaType mediaType = MEDIA_NONE;
     std::vector<std::pair<uint32_t, std::future<int32_t>>> futures;
+
+    MMC_ASSERT_RETURN(!bufArrs[0].Buffers().empty(), MMC_INVALID_PARAM);
+    batchResult.resize(keys.size(), MMC_ERROR);
+
     std::vector<void *> partSrc{};
     std::vector<void *> partDst{};
     std::vector<uint64_t> partSize{};
-    MMC_ASSERT_RETURN(!bufArrs[0].Buffers().empty(), MMC_INVALID_PARAM);
-    batchResult.resize(keys.size(), MMC_ERROR);
+    TP_TRACE_RECORD(KEY_SIZE, keys.size() * 1000ULL, 0);
     for (size_t i = 0; i < keys.size(); ++i) {
         const MmcBufferArray &bufArr = bufArrs[i];
         const auto &blobs = response.blobs_[i];
@@ -414,15 +419,21 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
             shift += MmcBufSize(*buf);
         }
 
+        if ((i != (keys.size() - 1))) {
+            continue;
+        }
+
         auto future = readThreadPool_->Enqueue(
             [&](std::vector<void *> sourcesL, std::vector<void *> destinationsL, const std::vector<uint64_t> sizesL,
                 MediaType localMediaL) -> int32_t {
-                return bmProxy_->BatchDataGet(sourcesL, destinationsL, sizesL, localMediaL);
+                const auto ret = bmProxy_->BatchDataGet(sourcesL, destinationsL, sizesL, localMediaL);
+                return ret;
             },
             partSrc, partDst, partSize, mediaType);
         if (future.valid()) {
-            futures.push_back(std::make_pair(i, std::move(future)));
+            futures.emplace_back(i, std::move(future));
         } else {
+            MMC_LOG_WARN("Failed to Enqueue.");
             // 提交失败，直接执行
             auto ret = bmProxy_->BatchDataGet(partSrc, partDst, partSize, mediaType);
             if (ret != MMC_OK) {

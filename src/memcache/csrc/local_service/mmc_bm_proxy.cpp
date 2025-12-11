@@ -371,6 +371,7 @@ Result MmcBmProxy::BatchDataGet(std::vector<void *> &sources, std::vector<void *
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_GET);
     auto ret = smem_bm_copy_batch(handle_, &batch_params, type, 0);
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_GET, ret);
+    TP_TRACE_RECORD(BATCH_GET_NUM, sources.size() * 1000ULL, 0);
     TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_GET_SIZE, totalSize * 1000ULL, 0);
     return ret;
 }
