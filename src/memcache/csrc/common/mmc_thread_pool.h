@@ -39,26 +39,34 @@ template<typename F, typename... Args>
 using invoke_result_t = typename std::invoke_result<F, Args...>::type;
 #endif
 static std::atomic<int32_t> nextId{0};
+constexpr int32_t MIN_NICE = -20;
+constexpr int32_t MAX_NICE = 19;
 class MmcThreadPool  : public MmcReferable {
 public:
     MmcThreadPool(std::string name, size_t numThreads) : poolName_(name), numThreads_(numThreads), stop_(false) {}
 
-    // 设置当前进程的nice值（-20 ~ 19）
     static inline void TrySetProcessNice(int nice_value)
     {
-        // 1. 检查nice_value是否在有效范围内
-        if (nice_value < -20 || nice_value > 19) {
-            MMC_LOG_WARN("Invalid nice value: " << nice_value << " (must be between -20 and 19)");
+        if (nice_value < MIN_NICE || nice_value > MAX_NICE) {
             return;
         }
-        // 2. 设置当前进程的nice值
         int result = setpriority(PRIO_PROCESS, 0, nice_value);
-        if (result == 0) {
-            MMC_LOG_DEBUG("Successfully set process nice to " << nice_value);
-        } else {
+        if (result != 0) {
             MMC_LOG_WARN("Failed to set process nice to " << nice_value << " (errno=" << errno
                                                           << "): " << strerror(errno));
         }
+    }
+
+    static inline int32_t NextCpu() noexcept
+    {
+        auto num_cpus = static_cast<int32_t>(sysconf(_SC_NPROCESSORS_ONLN));
+        if (num_cpus <= 0) {
+            num_cpus = 1;
+        }
+        if (nextId.fetch_add(1) > std::numeric_limits<int16_t>::max() - 1) {
+            nextId.store(0);
+        }
+        return nextId.load() % num_cpus;
     }
 
     static inline void TrySetThreadAffinityAndPriority()
@@ -68,35 +76,11 @@ public:
             return;
         }
         initialized = true;
-
-        auto num_cpus = sysconf(_SC_NPROCESSORS_ONLN);
-        if (num_cpus <= 0) {
-            num_cpus = 1;
-        }
-
-        // 设置CPU亲和性（绑定到指定核心）
         cpu_set_t cpus;
         CPU_ZERO(&cpus);
-        if (nextId.fetch_add(1) > std::numeric_limits<int32_t>::max() - 1) {
-            nextId.store(0);
-        }
-        auto cpu_id = nextId.load() % num_cpus; // 保证在[0, num_cpus-1]范围内
-        CPU_SET(cpu_id, &cpus);
-
-        if (pthread_setaffinity_np(pthread_self(), sizeof(cpus), &cpus) != 0) {
-            MMC_LOG_WARN("Failed to set CPU affinity to CPU " << cpu_id);
-        } else {
-            MMC_LOG_DEBUG("Thread bound to CPU " << cpu_id);
-        }
-
-        int nice_value = -20; // SCHED_OTHER下最高优先级（-20 < 0）
-
-        if (setpriority(PRIO_PROCESS, 0, nice_value) != 0) {
-            MMC_LOG_WARN("Failed to set nice value to " << nice_value << " (errno=" << errno
-                                                        << "): " << strerror(errno));
-        } else {
-            MMC_LOG_DEBUG("Thread nice value set to " << nice_value << " (highest for SCHED_OTHER)");
-        }
+        CPU_SET(NextCpu(), &cpus);
+        pthread_setaffinity_np(pthread_self(), sizeof(cpus), &cpus);
+        setpriority(PRIO_PROCESS, 0, MIN_NICE);
     }
 
     int32_t Start()
