@@ -2,6 +2,8 @@
 
 ## 🔄Latest News
 
+- [2025/12] MemCache对接vllm使能LLM推理加速已成功合入vllm开源社区，详情请查看：https://github.com/vllm-project/vllm-ascend/pull/4438
+
 - [2025/11] MemCache项目于2025年11月开源，开源社区地址为：https://gitcode.com/Ascend/memcache
 
 ## 🎉概述
