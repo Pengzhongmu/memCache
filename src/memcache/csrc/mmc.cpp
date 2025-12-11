@@ -27,7 +27,7 @@ static bool mmcInit = false;
 
 MMC_API int32_t mmc_init(const mmc_init_config *config)
 {
-    MmcThreadPool::set_process_nice(-5);
+    MmcThreadPool::TrySetProcessNice(-5);
     MMC_VALIDATE_RETURN(config != nullptr, "config is null", MMC_INVALID_PARAM);
     MMC_VALIDATE_RETURN(config->deviceId <= MAX_DEVICE_ID,
         "Invalid param deviceId: " << config->deviceId, MMC_INVALID_PARAM);

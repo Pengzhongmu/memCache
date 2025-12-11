@@ -1,3 +1,6 @@
+# urma环境，容器命令
+
+```shell
 docker run -itd --privileged=true --name jch2 --net=host --entrypoint bash \
 --device=/dev/uburma/bonding_dev_0 \
 --device=/dev/uburma/udma2 \
@@ -18,3 +21,4 @@ docker run -itd --privileged=true --name jch2 --net=host --entrypoint bash \
 -v /sys/devices/virtual/ubcore:/sys/devices/virtual/ubcore:delegated \
 -v /etc/localtime:/etc/localtime:delegated \
 openeuler-24.03-ub:lastest
+```

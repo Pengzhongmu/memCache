@@ -60,7 +60,7 @@ inline void HostHcomCounterStream::Abort()
     cv_.notify_all();
 }
 
-inline void HostHcomCounterStream::Synchronize(int32_t task)
+inline void HostHcomCounterStream::Synchronize([[maybe_unused]] int32_t task)
 {
     std::unique_lock<std::mutex> lock(mutex_);
     cv_.wait(lock, [this] { return num_ <= 0; });

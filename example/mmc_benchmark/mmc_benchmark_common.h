@@ -94,7 +94,7 @@ inline uint64_t stringSizeToBytes(const std::string &sizeStr)
 
 // 设置当前进程的nice值（-20 ~ 19）
 // 返回true表示设置成功，false表示失败（但不中断程序）
-inline void set_process_nice(int nice_value)
+inline void TrySetProcessNice(int nice_value)
 {
     // 1. 检查nice_value是否在有效范围内
     if (nice_value < -20 || nice_value > 19) {

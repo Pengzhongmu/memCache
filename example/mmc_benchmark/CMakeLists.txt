@@ -1,4 +1,3 @@
-
 # 创建可执行文件
 add_executable(mmc_bench gen.cpp mmc_benchmark.cpp perf.cpp)
 target_link_libraries(mmc_bench PUBLIC mmc_shared)
@@ -9,7 +8,6 @@ target_link_libraries(mmc_bench PUBLIC
         pthread
         dl
 )
-
 # 设置目标属性
 target_include_directories(mmc_bench PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(mmc_bench PUBLIC ${PROJECT_SOURCE_DIR}/src/memcache/include)
