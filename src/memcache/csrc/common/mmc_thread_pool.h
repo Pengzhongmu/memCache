@@ -23,11 +23,10 @@
 #include <type_traits>
 #include <pthread.h>
 #include <string>
+#include <sys/resource.h>
 #include "mmc_logger.h"
 #include "mmc_types.h"
 #include "mmc_ref.h"
-
-#include <sys/resource.h>
 
 namespace ock {
 namespace mmc {

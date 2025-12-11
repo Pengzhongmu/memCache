@@ -25,8 +25,6 @@ constexpr uint32_t MMC_REGISTER_SET_LEFT_MARK = 1U;
 constexpr int32_t MMC_BATCH_TRANSPORT = 1U;
 constexpr int32_t MMC_ASYNC_TRANSPORT = 2U;
 constexpr uint32_t KEY_MAX_LENTH = 256U;
-constexpr uint32_t MMC_IO_POOL_NUM = 32;
-constexpr uint32_t MMC_EACH_BATCH_SIZE = 61;
 
 MmcClientDefault* MmcClientDefault::gClientHandler = nullptr;
 std::mutex MmcClientDefault::gClientHandlerMtx;
@@ -431,7 +429,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
             continue;
         }
 
-        auto future = ioThreadPool_[i % MAP_SIZE]->Enqueue(
+        auto future = readThreadPool_->Enqueue(
             [&](std::vector<void *> sourcesL, std::vector<void *> destinationsL, const std::vector<uint64_t> sizesL,
                 MediaType localMediaL) -> int32_t {
 
@@ -713,7 +711,7 @@ Result MmcClientDefault::AllocateAndPutBlobs(const std::vector<std::string>& key
                 shift += MmcBufSize(*buf);
             }
 
-            auto future = ioThreadPool_[operateId % MAP_SIZE]->Enqueue(
+            auto future = readThreadPool_->Enqueue(
                 [&](std::vector<void *> sourcesL, std::vector<void *> destinationsL, const std::vector<uint64_t> sizesL,
                     MediaType localMediaL) -> int32_t {
                     return bmProxy_->BatchDataPut(sourcesL, destinationsL, sizesL, localMediaL);

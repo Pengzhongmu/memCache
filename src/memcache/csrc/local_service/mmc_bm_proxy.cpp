@@ -349,7 +349,6 @@ Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *
 Result MmcBmProxy::BatchDataGet(std::vector<void *> &sources, std::vector<void *> &destinations,
                                 const std::vector<uint64_t> &sizes, MediaType localMedia)
 {
-
     if (sources.empty() || sources.size() != destinations.size() || sources.size() != sizes.size()) {
         MMC_LOG_ERROR("Failed data copy, sources:" << sources.size() << ", destinations:" << destinations.size()
                                                    << ", sizes:" << sizes.size());
@@ -363,7 +362,7 @@ Result MmcBmProxy::BatchDataGet(std::vector<void *> &sources, std::vector<void *
         MMC_LOG_ERROR("Failed to get data to smem bm, media:" << localMedia);
         return MMC_ERROR;
     }
-    
+
     smem_bm_copy_type type = localMedia == MEDIA_DRAM ? SMEMB_COPY_G2H : SMEMB_COPY_G2L;
     smem_batch_copy_params batch_params = {reinterpret_cast<void **>(sources.data()),
                                            reinterpret_cast<void **>(destinations.data()), sizes.data(),
