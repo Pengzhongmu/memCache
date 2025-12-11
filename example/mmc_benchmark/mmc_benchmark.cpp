@@ -20,9 +20,7 @@
 #include <sstream>
 #include "mmc_benchmark_common.h"
 
-using namespace ock::mmc;
-
-int main() {
-    TrySetProcessNice(-20);
+int main()
+{
     return 0;
 }
