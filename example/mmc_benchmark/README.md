@@ -1,7 +1,7 @@
 # urma环境，容器命令
 
 ```shell
-docker run -itd --privileged=true --name jch2 --net=host --entrypoint bash \
+docker run -itd --privileged=true --name xxx --net=host --entrypoint bash \
 --device=/dev/uburma/bonding_dev_0 \
 --device=/dev/uburma/udma2 \
 --device=/dev/uburma/udma3 \
