@@ -365,10 +365,6 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
 
     MediaType mediaType = MEDIA_NONE;
     std::vector<std::pair<uint32_t, std::future<int32_t>>> futures;
-    std::vector<void *> partSrc{};
-    std::vector<void *> partDst{};
-    std::vector<uint64_t> partSize{};
-    std::vector<std::pair<uint32_t, std::future<int32_t>>> futures;
 
     MMC_ASSERT_RETURN(!bufArrs[0].Buffers().empty(), MMC_INVALID_PARAM);
     batchResult.resize(keys.size(), MMC_ERROR);
