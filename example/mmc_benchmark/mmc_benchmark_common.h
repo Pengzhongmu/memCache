@@ -1,3 +1,17 @@
+/*
+* Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ * MemCache_Hybrid is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+*/
+
+#pragma once
+
 #include <iostream>
 #include <vector>
 #include <thread>
@@ -7,8 +21,6 @@
 #include <cstring>
 #include <cstdlib>
 #include <fstream>
-
-#include "mmcache_store.h"
 #include <string>
 #include <cctype>
 #include <stdexcept>
@@ -29,6 +41,7 @@
 #include <iostream>
 #include <numeric>
 #include <sys/resource.h>
+#include "mmcache_store.h"
 
 #define LOG_INFO(fmt, ...) \
     do { \
@@ -41,10 +54,12 @@
     } while(0)
 
 using namespace  ock::mmc;
+
 void perf(MmcacheStore* store, const std::string&  size, uint32_t keyCountPerThread, uint32_t numThreads);
 void gen(MmcacheStore* store, const std::string& size, uint32_t keys_per_thread, uint32_t num_threads);
 
-static uint64_t stringSizeToBytes(const std::string& sizeStr) {
+inline uint64_t stringSizeToBytes(const std::string &sizeStr)
+{
     // 去除首尾空格
     std::string str = sizeStr;
     str.erase(0, str.find_first_not_of(" \t\n\r"));
@@ -79,11 +94,11 @@ static uint64_t stringSizeToBytes(const std::string& sizeStr) {
 
 // 设置当前进程的nice值（-20 ~ 19）
 // 返回true表示设置成功，false表示失败（但不中断程序）
-static inline void set_process_nice(int nice_value)
+inline void set_process_nice(int nice_value)
 {
     // 1. 检查nice_value是否在有效范围内
     if (nice_value < -20 || nice_value > 19) {
-        std::cerr << "Invalid nice value: " << nice_value << " (must be between -20 and 19)" << std::endl;
+        LOG_ERROR("Invalid nice value: " << nice_value << " (must be between -20 and 19)");
         return;
     }
 
@@ -91,11 +106,8 @@ static inline void set_process_nice(int nice_value)
     int result = setpriority(PRIO_PROCESS, 0, nice_value);
 
     if (result == 0) {
-        std::cout << "Successfully set process nice to " << nice_value << std::endl;
-        return;
+        LOG_ERROR("Successfully set process nice to " << nice_value);
     } else {
-        std::cerr << "Failed to set process nice to " << nice_value << " (errno=" << errno << "): " << strerror(errno)
-                  << std::endl;
-        return;
+        LOG_ERROR("Failed to set process nice to " << nice_value << " (errno=" << errno << "): " << strerror(errno));
     }
 }

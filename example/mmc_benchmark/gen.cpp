@@ -1,29 +1,21 @@
+/*
+* Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ * MemCache_Hybrid is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+*/
+
 #include "mmc_benchmark_common.h"
 
 using namespace  ock::mmc;
 
-#define LOG_INFO(...) \
-    do { \
-        std::ostringstream oss; \
-        oss << "[INFO] "; \
-        oss << __VA_ARGS__; \
-        std::cout << oss.str() << std::endl; \
-    } while(0)
-
-#define LOG_ERROR(...) \
-    do { \
-        std::ostringstream oss; \
-        oss << "[ERROR] "; \
-        oss << __VA_ARGS__; \
-        std::cerr << oss.str() << std::endl; \
-    } while(0)
-
-void gen(
-    MmcacheStore* store,
-    const std::string& size,
-    uint32_t keys_per_thread,
-    uint32_t num_threads
-) {
+void gen(MmcacheStore *store, const std::string &size, const uint32_t keys_per_thread, const uint32_t num_threads)
+{
     LOG_INFO("put: size=" << size
           << ", keys_per_thread=" << keys_per_thread
           << ", num_threads=" << num_threads);
@@ -58,7 +50,7 @@ void gen(
             buffers.push_back(buffer);
             sizes.push_back(sz);
 
-            uint8_t* data = static_cast<uint8_t*>(buffer);
+            auto *data = static_cast<uint8_t *>(buffer);
             std::memset(data, 'A' + (threadIdx % 26), sz);
         }
     }
@@ -66,7 +58,8 @@ void gen(
     std::vector<std::thread> threads;
     std::atomic<size_t> success_count{0};
     std::atomic<size_t> fail_count{0};
-    
+
+    threads.reserve(num_threads);
     for (uint32_t threadIdx = 0; threadIdx < num_threads; ++threadIdx) {
         threads.emplace_back([&, threadIdx]() {
             auto& keys = all_keys[threadIdx];
@@ -110,42 +103,3 @@ void gen(
           << ", Success=" << success_count.load()
           << ", Fail=" << fail_count.load());
 }
-
-// ================== 主函数: 仅生成数据 ==================
-// int main(int argc, char* argv[]) {
-//     if (argc < 4) {
-//         std::cerr << "Usage: " << argv[0]
-//                     << "<opType> <size> <keys_per_thread> <num_threads>"
-//                     << std::endl;
-//         std::cerr << "Example: " << argv[0]
-//                     << " 'data' 1000 10 keys.txt" << std::endl;
-//         return -1;
-//     }
-
-//     std::string size = argv[1];
-//     uint32_t keys_per_thread = std::stoul(argv[2]);
-//     uint32_t num_threads = std::stoul(argv[3]);
-//     // std::string output_key_file = argv[4];
-
-//     store = new MmcacheStore();
-//     if (!store) {
-//         LOG_ERROR("Failed to create MmcacheStore instance.");
-//         return 0;
-//     }
-
-//     int ret = store->Init(7); // 默认使用设备0
-//     if (ret != 0) {
-//         LOG_ERROR("Failed to initialize MMCacheStore.");
-//         // delete store;
-//         return 0;
-//     }
-
-//     prepopulateOnly(size, keys_per_thread, num_threads);
-//     while (true)
-//     {
-//         LOG_INFO("sleep 2s...");
-//         std::this_thread::sleep_for(std::chrono::duration<double>(2));
-//     }
-
-//     return 0;
-// }

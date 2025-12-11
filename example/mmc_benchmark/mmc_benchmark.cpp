@@ -1,13 +1,27 @@
+/*
+* Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ * MemCache_Hybrid is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+*/
+
 #include <iostream>
 #include <string>
-#include <cstdlib>       // for atoi / strtol
-#include <cctype>         // for isdigit
+#include <cstdlib>
+#include <cctype>
 #include <vector>
 #include <thread>
 #include <mutex>
 #include <sstream>
 #include "mmc_benchmark_common.h"
+
 using namespace ock::mmc;
+
 // 辅助函数：检查字符串是否为有效正整数
 bool isPositiveInteger(const std::string& str) {
     if (str.empty()) return false;
@@ -20,8 +34,8 @@ bool isPositiveInteger(const std::string& str) {
 }
 
 void input_hint() {
-    std::cout.flush();     // ✅ 关键：强制刷新
-    std::cin.sync();         // ✅ 可选：清除输入缓冲（部分平台支持）
+    std::cout.flush();
+    std::cin.sync();
     std::cout << ">> ";
 }
 
@@ -34,13 +48,13 @@ int main() {
               << "  quit\n"
               << ">> ";
 
-    MmcacheStore *store = new MmcacheStore();
+    auto *store = new (std::nothrow) MmcacheStore();
     if (!store) {
         LOG_ERROR("Failed to create MmcacheStore instance.");
         return 0;
     }
 
-    int ret = store->Init(7); // 默认使用设备0
+    const int ret = store->Init(7); // 默认使用设备0
     if (ret != 0) {
         LOG_ERROR("Failed to initialize MMCacheStore.");
         // delete store;
@@ -70,7 +84,6 @@ int main() {
         }
 
         // 解析后续参数
-        int size = 0;
         int keys_per_thread = 0;
         int num_threads = 0;
         std::string sizeStr;

@@ -1,15 +1,27 @@
+/*
+* Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ * MemCache_Hybrid is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+*/
+
 #include <iomanip>
 #include "mmc_benchmark_common.h"
+
 using namespace ock::mmc;
 
 std::vector<std::chrono::microseconds> all_durations;
 std::mutex duration_mutex;
-const uint32_t repeat_count = 2000;
+constexpr uint32_t repeat_count = 2000;
 
 thread_local std::vector<void*> thread_buffers;
 thread_local std::vector<size_t> thread_sizes;
-thread_local int skip = 100;
-
+thread_local uint32_t skip = 100;
 
 void generateKeys(std::vector<std::string>& keys, const std::string& size, uint32_t keyCount, uint32_t threadIdx) {
     keys.reserve(keys.size() + keyCount);
@@ -49,7 +61,7 @@ void workerThread(
     LOG_INFO("######################store->BatchGetInto: keys count = " << keys.size()
                     << ", buffer count = " << thread_buffers.size()
                     << "######################");
-    for(int i = 0; i < repeat_count; ++i) {
+    for (uint32_t i = 0; i < repeat_count; ++i) {
         auto start = std::chrono::high_resolution_clock::now();
         std::vector<int> result = store->BatchGetInto(keys, thread_buffers, thread_sizes, 2);
         auto end = std::chrono::high_resolution_clock::now();
