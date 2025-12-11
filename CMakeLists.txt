@@ -223,8 +223,10 @@ list(REMOVE_DUPLICATES INCLUDE_DIRS)
 include_directories(${INCLUDE_DIRS})
 
 add_subdirectory(src)
-
-if (BUILD_CPP_EXAMPLE OR (USE_CANN STREQUAL "OFF"))
+if (USE_CANN STREQUAL "OFF")
+    set(BUILD_CPP_EXAMPLE ON)
+endif ()
+if (BUILD_CPP_EXAMPLE)
     message("comiple mmc_benchmark.")
     add_subdirectory(example/cpp)
     add_subdirectory(example/mmc_benchmark)
