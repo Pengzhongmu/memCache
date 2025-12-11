@@ -27,6 +27,8 @@
 #include "mmc_types.h"
 #include "mmc_ref.h"
 
+#include <sys/resource.h>
+
 namespace ock {
 namespace mmc {
 // 兼容 C++11/C++14
@@ -37,19 +39,79 @@ using invoke_result_t = typename std::result_of<F(Args...)>::type;
 template<typename F, typename... Args>
 using invoke_result_t = typename std::invoke_result<F, Args...>::type;
 #endif
-
+static std::atomic<uint64_t> nextId{1};
 class MmcThreadPool  : public MmcReferable {
 public:
     MmcThreadPool(std::string name, size_t numThreads) : poolName_(name), numThreads_(numThreads), stop_(false) {}
 
-    int32_t Start()
+    // 设置当前进程的nice值（-20 ~ 19）
+    // 返回true表示设置成功，false表示失败（但不中断程序）
+    static inline void set_process_nice(int nice_value)
+    {
+        // 1. 检查nice_value是否在有效范围内
+        if (nice_value < -20 || nice_value > 19) {
+            MMC_LOG_WARN("Invalid nice value: " << nice_value << " (must be between -20 and 19)");
+            return;
+        }
+        // 2. 设置当前进程的nice值
+        int result = setpriority(PRIO_PROCESS, 0, nice_value);
+        if (result == 0) {
+            MMC_LOG_DEBUG("Successfully set process nice to " << nice_value);
+            return;
+        } else {
+            MMC_LOG_WARN("Failed to set process nice to " << nice_value << " (errno=" << errno
+                                                          << "): " << strerror(errno));
+            return;
+        }
+    }
+
+    static inline void set_thread_affinity_and_priority()
+    {
+        static thread_local bool initialized = false;
+        if (initialized) {
+            return;
+        }
+        initialized = true;
+
+        // ✅ 1. 获取系统CPU数量（关键！避免越界）
+        int num_cpus = sysconf(_SC_NPROCESSORS_ONLN);
+        if (num_cpus <= 0)
+            num_cpus = 1; // 安全兜底
+
+        // ✅ 2. 设置CPU亲和性（绑定到指定核心）
+        cpu_set_t cpus;
+        CPU_ZERO(&cpus);
+        int cpu_id = nextId.fetch_add(1) % num_cpus; // 保证在[0, num_cpus-1]范围内
+        CPU_SET(cpu_id, &cpus);
+
+        if (pthread_setaffinity_np(pthread_self(), sizeof(cpus), &cpus) != 0) {
+            MMC_LOG_WARN("Failed to set CPU affinity to CPU " << cpu_id);
+            // 保留默认设置，不中断程序
+        } else {
+            MMC_LOG_DEBUG("Thread bound to CPU " << cpu_id);
+        }
+
+        // ✅ 3. 仅设置nice值（SCHED_OTHER策略下的最高优先级）
+        int nice_value = -20; // SCHED_OTHER下最高优先级（-20 < 0）
+
+        // 通过setpriority设置进程的nice值（所有线程共享）
+        if (setpriority(PRIO_PROCESS, 0, nice_value) != 0) {
+            MMC_LOG_WARN("Failed to set nice value to " << nice_value << " (errno=" << errno
+                                                        << "): " << strerror(errno));
+        } else {
+            MMC_LOG_DEBUG("Thread nice value set to " << nice_value << " (highest for SCHED_OTHER)");
+        }
+    }
+
+    int32_t Start(bool highNice = false)
     {
         if (numThreads_ == 0 || numThreads_ > MMC_THREAD_POOL_MAX_THREADS) {
             MMC_LOG_ERROR("Number of threads must be greater than 0 and less than " << MMC_THREAD_POOL_MAX_THREADS);
             return MMC_ERROR;
         }
         for (size_t i = 0; i < numThreads_; ++i) {
-            workers_.emplace_back([this] {
+            workers_.emplace_back([this, highNice] {
+                set_thread_affinity_and_priority();
                 while (true) {
                     std::function<void()> task;
                     {

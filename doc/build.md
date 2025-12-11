@@ -41,10 +41,13 @@ git submodule update --remote 3rdparty/memfabric_hybrid
 3. 编译
 
 ```
-bash script/build_and_pack_run.sh --build_mode RELEASE --build_python ON --use_cann ON
+bash script/build_and_pack_run.sh --build_mode RELEASE --build_python ON --use_cann OFF
 
 ```
 
+export MMC_META_CONFIG_PATH=/usr/local/mxc/memfabric_hybrid/latest/config/mmc-meta.conf;
+export MMC_LOCAL_CONFIG_PATH=/usr/local/mxc/memfabric_hybrid/latest/config/mmc-local.conf;
+source /usr/local/mxc/memfabric_hybrid/set_env.sh
 - build_and_pack_run.sh支持3个参数,按顺序分别是<build_mode> <build_python> <use_cann>
 - build_mode:编译类型,可填RELEASE或DEBUG
 - build_python:是否编译python的whl包,可填ON或OFF
