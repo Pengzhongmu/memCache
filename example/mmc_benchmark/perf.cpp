@@ -64,6 +64,9 @@ void workerThread(
     for (uint32_t i = 0; i < repeat_count; ++i) {
         auto start = std::chrono::high_resolution_clock::now();
         std::vector<int> result = store->BatchGetInto(keys, thread_buffers, thread_sizes, 2);
+        if (std::any_of(result.begin(), result.end(), [](int i) { return i != 0; })) {
+            break;
+        }
         auto end = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     
