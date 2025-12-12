@@ -280,7 +280,7 @@ public:
             VIntRange::Create(OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE.first, MIN_THREAD_POOL_SIZE, MAX_THREAD_POOL_SIZE));
 
         AddStrConf(OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL, VNoCheck::Create());
-        AddBoolConf(OCK_MMC_HCOM_TLS_ENABLE, VNoCheck::Create());
+        AddBoolConf(OCK_MMC_HCOM_TLS_ENABLE, VNoCheck::Create(), 0);
         AddStrConf(OCK_MMC_HCOM_TLS_CA_PATH,
             VStrLength::Create(OCK_MMC_HCOM_TLS_CA_PATH.first, TLS_PATH_MAX_LEN));
         AddStrConf(OCK_MMC_HCOM_TLS_CRL_PATH,

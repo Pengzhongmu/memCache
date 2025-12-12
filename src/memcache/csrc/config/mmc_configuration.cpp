@@ -15,6 +15,7 @@
 #include <iostream>
 #include <mmc_functions.h>
 
+#include "smem.h"
 #include "mmc_kv_parser.h"
 
 namespace ock {
@@ -405,6 +406,7 @@ void Configuration::GetAccTlsConfig(mmc_tls_config &tlsConfig)
 
 void Configuration::GetHcomTlsConfig(mmc_tls_config &tlsConfig)
 {
+    (void)smem_enable_ubc_rdma(GetBool(ConfConstant::OCK_MMC_HCOM_UBC_ENABLE));
     tlsConfig.tlsEnable = GetBool(ConfConstant::OCK_MMC_HCOM_TLS_ENABLE);
     SafeCopy(GetString(ConfConstant::OCK_MMC_HCOM_TLS_CA_PATH), tlsConfig.caPath, TLS_PATH_SIZE);
     SafeCopy(GetString(ConfConstant::OCK_MMC_HCOM_TLS_CRL_PATH), tlsConfig.crlPath, TLS_PATH_SIZE);
