@@ -360,8 +360,11 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
     for (const auto &blob_descs : response.blobs_) {
         rankds.insert(blob_descs[0].rank_);
     }
-    for (uint32_t rankd : rankds) {
-        MMC_LOG_INFO("============== " << rankd);
+    if (rankds.size()>1) {
+        for (uint32_t rankd : rankds) {
+            MMC_LOG_INFO("============== " << rankd);
+        }
+
     }
 
     std::vector<BlobActionResult> actionResults;

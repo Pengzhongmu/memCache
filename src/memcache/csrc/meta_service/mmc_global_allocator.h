@@ -306,7 +306,7 @@ private:
             MMC_LOG_ERROR("Alloc allocators_ is empty");
             return MMC_ERROR;
         }
-        Result ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
+        Result ret = MmcLocalityStrategy::RandomAssign(allocators_, allocReq, blobs, excludeRanks);
         // switch (allocReq.flags_) {
         //     case ALLOC_ARRANGE:
         //         ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
