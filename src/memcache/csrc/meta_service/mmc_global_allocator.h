@@ -306,24 +306,24 @@ private:
             MMC_LOG_ERROR("Alloc allocators_ is empty");
             return MMC_ERROR;
         }
-        Result ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
-        // switch (allocReq.flags_) {
-        //     case ALLOC_ARRANGE:
-        //         ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
-        //         break;
-        //
-        //     case ALLOC_FORCE_BY_RANK:
-        //         ret = MmcLocalityStrategy::ForceAssign(allocators_, allocReq, blobs);
-        //         break;
-        //
-        //     case ALLOC_RANDOM:
-        //         ret = MmcLocalityStrategy::RandomAssign(allocators_, allocReq, blobs, excludeRanks);
-        //         break;
-        //
-        //     default:
-        //         ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
-        //         break;
-        // }
+        Result ret;
+        switch (allocReq.flags_) {
+            case ALLOC_ARRANGE:
+                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
+                break;
+
+            case ALLOC_FORCE_BY_RANK:
+                ret = MmcLocalityStrategy::ForceAssign(allocators_, allocReq, blobs);
+                break;
+
+            case ALLOC_RANDOM:
+                ret = MmcLocalityStrategy::RandomAssign(allocators_, allocReq, blobs, excludeRanks);
+                break;
+
+            default:
+                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
+                break;
+        }
         return ret;
     }
 
