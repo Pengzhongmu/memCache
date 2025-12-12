@@ -24,6 +24,7 @@ from typing import Callable, Dict, List
 from enum import Enum
 
 import torch
+import time
 
 from memcache_hybrid import DistributedObjectStore, ReplicateConfig
 
@@ -191,6 +192,9 @@ def result_handler(func):
 def tensor_sum(tensor, sizes: List[int] = None):
     if tensor is None:
         return 0
+    # 加速求和
+    import torch_npu
+    tensor = tensor.to("npu")
     if sizes is None:
         return tensor.sum().item()
 
@@ -457,12 +461,15 @@ class MmcTest(TestServer):
             direct = MmcDirect.COPY_L2G.value
             device = 'npu'
         blocks = []
+        malloc_start = time.perf_counter()
         for sizes_ in sizes:
             tensor = self.malloc_tensor(layer_num=len(sizes_), mini_block_size=max(sizes_, default=0), device=device)
             # tensor is None in negative cases whose sizes is 0
             if tensor is not None:
                 self._store.register_buffer(tensor.data_ptr(), max(sizes_, default=0) * len(sizes_))
             blocks.append(tensor)
+        malloc_end = time.perf_counter()
+        print(f"===malloc time: {malloc_end - malloc_start:.6f}秒")
 
         rep_conf = ReplicateConfig()
         if replica_num is not None:
@@ -479,9 +486,11 @@ class MmcTest(TestServer):
             direct,
             rep_conf
         )
-        if device == 'npu':
-            self.sync_stream()
+        copy_end = time.perf_counter()
+        print(f"===copy time: {copy_end - malloc_end:.6f}秒")
         tensor_sums = [tensor_sum(block, sizes_) for block, sizes_ in zip(blocks, sizes)]
+        calc_end = time.perf_counter()
+        print(f"===calc sum time: {calc_end - copy_end:.6f}秒")
         self.cli_return(str([results, tensor_sums]))
 
     @result_handler
@@ -493,12 +502,15 @@ class MmcTest(TestServer):
             direct = MmcDirect.COPY_G2L.value
             device = 'npu'
         blocks = []
+        malloc_start = time.perf_counter()
         for sizes_ in sizes:
             tensor = self.malloc_tensor(layer_num=len(sizes_), mini_block_size=max(sizes_, default=0), device=device)
             # tensor is None in negative cases whose sizes is 0
             if tensor is not None:
                 self._store.register_buffer(tensor.data_ptr(), max(sizes_, default=0) * len(sizes_))
             blocks.append(tensor)
+        malloc_end = time.perf_counter()
+        print(f"===malloc time: {malloc_end - malloc_start:.6f}秒")
         results = self._store.batch_get_into_layers(
             keys,
             [[] if block is None
@@ -507,9 +519,11 @@ class MmcTest(TestServer):
             sizes,
             direct
         )
-        if device == 'npu':
-            self.sync_stream()
+        copy_end = time.perf_counter()
+        print(f"===copy time: {copy_end - malloc_end:.6f}秒")
         tensor_sums = [tensor_sum(block, sizes_) for block, sizes_ in zip(blocks, sizes)]
+        calc_end = time.perf_counter()
+        print(f"===calc sum time: {calc_end - copy_end:.6f}秒")
         self.cli_return(str([results, tensor_sums]))
 
     def set_device(self):
