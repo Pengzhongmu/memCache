@@ -17,7 +17,7 @@ using namespace ock::mmc;
 
 std::vector<std::chrono::microseconds> all_durations;
 std::mutex duration_mutex;
-constexpr uint32_t repeat_count = 2000;
+constexpr uint32_t repeat_count = 2UL;
 
 thread_local std::vector<void*> thread_buffers;
 thread_local std::vector<size_t> thread_sizes;
