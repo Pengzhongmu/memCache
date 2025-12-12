@@ -356,6 +356,13 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
                                 << response.blobs_.size());
         return MMC_ERROR;
     }
+    std::unordered_set<uint32_t> rankds;
+    for (const auto &blob_descs : response.blobs_) {
+        rankds.insert(blob_descs[0].rank_);
+    }
+    for (uint32_t rankd : rankds) {
+        MMC_LOG_INFO("============== " << rankd);
+    }
 
     std::vector<BlobActionResult> actionResults;
     std::vector<uint32_t> ranks;
