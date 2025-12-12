@@ -14,3 +14,7 @@
 	path = 3rdparty/log/spdlog
 	url = https://github.com/gabime/spdlog.git
 	branch = tags/v1.15.3
+[submodule "3rdparty/yalantinglibs"]
+	path = 3rdparty/yalantinglibs
+	url = https://github.com/alibaba/yalantinglibs.git
+	branch = main
