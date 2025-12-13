@@ -17,7 +17,7 @@ using namespace ock::mmc;
 
 std::vector<std::chrono::microseconds> all_durations;
 std::mutex duration_mutex;
-constexpr uint32_t repeat_count = 500UL;
+constexpr uint32_t repeat_count = 100UL;
 
 thread_local std::vector<void*> thread_buffers;
 thread_local std::vector<size_t> thread_sizes;
@@ -70,9 +70,10 @@ void workerThread(
         }
         for (auto &buffer : thread_buffers) {
             char *b = buffer;
-            // if (b[0] != 'A') {
-            //     LOG_ERROR("Read data check error, repeat: " << i);
-            // }
+            if (b[0] != 'A') {
+                LOG_ERROR("Read data check error, repeat: " << i);
+                break;
+            }
         }
         auto end = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
