@@ -1,5 +1,9 @@
 # urma环境，容器命令
 
+# xxx 替换自己的名称
+
+# openeuler-24.03-ub:lastest 为openeuler-24.03官网镜像+memcache的包，也可以直接用openeuler-24.03，手动安装memcache包
+
 ```shell
 docker run -itd --privileged=true --name xxx --net=host --entrypoint bash \
 --device=/dev/uburma/bonding_dev_0 \

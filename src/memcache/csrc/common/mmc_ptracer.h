@@ -111,7 +111,6 @@ enum TP_MMC_MOD {
 
     TP_MMC_CLIENT_GET,
     TP_MMC_CLIENT_PUT,
-    BATCH_GET_NUM,
     KEY_SIZE,
 };
 
