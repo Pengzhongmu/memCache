@@ -51,7 +51,7 @@ void gen(MmcacheStore *store, const std::string &size, const uint32_t keys_per_t
             sizes.push_back(sz);
 
             auto *data = static_cast<uint8_t *>(buffer);
-            std::memset(data, 'A' + (threadIdx % 26), sz);
+            std::memset(data, 'A', sz);
         }
     }
     
