@@ -51,7 +51,7 @@ void gen(MmcacheStore *store, const std::string &size, const uint32_t keys_per_t
             sizes.push_back(sz);
 
             auto *data = static_cast<uint8_t *>(buffer);
-            std::memset(data, 'A' + (threadIdx % 26), sz);
+            std::memset(data, 'A', sz);
         }
     }
     
@@ -69,9 +69,9 @@ void gen(MmcacheStore *store, const std::string &size, const uint32_t keys_per_t
             auto start = std::chrono::high_resolution_clock::now();
 
             ReplicateConfig replicateConfig = {};
-            LOG_INFO("######################store->BatchPutFrom: keys count = " << keys.size()
-                    << ", buffer count = " << buffers.size()
-                    << "######################");
+            LOG_INFO("######################store->BatchPutFrom: keys count = "
+                     << keys.size() << ", buffer count = " << buffers.size() << "######################"
+                     << ToChar(buffers[0]));
             std::vector<int> result = store->BatchPutFrom(
                 keys, buffers, sizes, 3, replicateConfig
             );

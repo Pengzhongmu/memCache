@@ -68,6 +68,7 @@ void workerThread(
             LOG_ERROR("read error.");
             break;
         }
+        LOG_INFO("read： " << ToChar(thread_buffers[0]));
         auto end = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     

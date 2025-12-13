@@ -58,6 +58,12 @@ using namespace  ock::mmc;
 void perf(MmcacheStore* store, const std::string&  size, uint32_t keyCountPerThread, uint32_t numThreads);
 void gen(MmcacheStore* store, const std::string& size, uint32_t keys_per_thread, uint32_t num_threads);
 
+inline char ToChar(void *buff)
+{
+    char *p = (char *)buff;
+    return *(p + 1);
+}
+
 inline uint64_t stringSizeToBytes(const std::string &sizeStr)
 {
     // 去除首尾空格
