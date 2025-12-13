@@ -65,6 +65,7 @@ void workerThread(
         auto start = std::chrono::high_resolution_clock::now();
         std::vector<int> result = store->BatchGetInto(keys, thread_buffers, thread_sizes, 2);
         if (std::any_of(result.begin(), result.end(), [](int i) { return i != 0; })) {
+            LOG_ERROR("read error.");
             break;
         }
         for (auto &buffer : thread_buffers) {
