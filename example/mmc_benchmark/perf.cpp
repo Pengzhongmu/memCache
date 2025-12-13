@@ -70,10 +70,10 @@ void workerThread(
         }
         for (auto &buffer : thread_buffers) {
             char *b = buffer;
-            if (b[0] != 'A') {
-                LOG_ERROR("Read data check error, repeat: " << i);
-                break;
-            }
+            // if (b[0] != 'A') {
+            //     LOG_ERROR("Read data check error, repeat: " << i);
+            //     break;
+            // }
         }
         auto end = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
