@@ -17,11 +17,11 @@ using namespace ock::mmc;
 
 std::vector<std::chrono::microseconds> all_durations;
 std::mutex duration_mutex;
-constexpr uint32_t repeat_count = 100UL;
+constexpr uint32_t repeat_count = 2000UL;
 
 thread_local std::vector<void*> thread_buffers;
 thread_local std::vector<size_t> thread_sizes;
-thread_local uint32_t skip = 1;
+thread_local uint32_t skip = 100;
 
 void generateKeys(std::vector<std::string>& keys, const std::string& size, uint32_t keyCount, uint32_t threadIdx) {
     keys.reserve(keys.size() + keyCount);
@@ -68,10 +68,6 @@ void workerThread(
             LOG_ERROR("read error.");
             break;
         }
-        // if (std::any_of(thread_buffers.begin(), thread_buffers.end(), [](void *j) { return ((char *)j)[0] != 'A'; })) {
-        //     LOG_ERROR("read data check error.");
-        //     break;
-        // }
         auto end = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     
