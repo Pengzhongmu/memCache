@@ -29,7 +29,6 @@ Result MmcMetaManager::Get(const std::string& key, uint64_t operateId, MmcBlobFi
         MMC_LOG_ERROR("Get key: " << key << " failed. ErrCode: " << ret);
         return ret;
     }
-    metaContainer_->Promote(key);
 
     std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(memObj)]);
     objMeta.prot_ = memObj->Prot();
@@ -49,6 +48,7 @@ Result MmcMetaManager::Get(const std::string& key, uint64_t operateId, MmcBlobFi
         break;  // 只需返回一个
     }
     objMeta.numBlobs_ = objMeta.blobs_.size();
+    metaContainer_->Promote(key);
     return MMC_OK;
 }
 
@@ -212,7 +212,6 @@ Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo 
         MMC_LOG_ERROR("allocator mount failed, loc rank: " << loc.rank_ << " mediaType_: " << loc.mediaType_);
         return ret;
     }
-    metaContainer_->RegisterMedium(loc.mediaType_);
     if (blobMap.empty()) {
         return globalAllocator_->Start(loc);
     }
@@ -453,7 +452,8 @@ Result MmcMetaManager::MoveBlob(const std::string& key, const MmcLocation& src, 
         MMC_LOG_ERROR("key: " << key << " free blob failed, ret " << ret);
         return ret;
     }
-
+    // insert to lru with metaItemMtx
+    metaContainer_->InsertLru(key, dst.mediaType_);
     MMC_LOG_INFO("move " << key << " from " << src << " to " << dst << " " << blobsDesc[0] << ", " << objMeta);
     return MMC_OK;
 }
@@ -504,7 +504,13 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     auto future = threadPool_->Enqueue(
         [&](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL) {
-            return MoveBlob(keyL, srcL, dstL);
+            auto ret = MoveBlob(keyL, srcL, dstL);
+            if (ret != MMC_OK) {
+                Remove(keyL);
+                MMC_LOG_WARN("key: " << keyL << " move blob from " << srcL << " to " << dstL << " failed: " << ret
+                                     << ", remove it");
+            }
+            return ret;
         },
         key, src, dst);
     if (!future.valid()) {
