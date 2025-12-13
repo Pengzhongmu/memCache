@@ -69,7 +69,7 @@ void workerThread(
             break;
         }
         if (std::any_of(thread_buffers.begin(), thread_buffers.end(), [](void *j) { return ((char *)j)[0] != 'A'; })) {
-            LOG_ERROR("read error.");
+            LOG_ERROR("read data check error.");
             break;
         }
         auto end = std::chrono::high_resolution_clock::now();
