@@ -334,7 +334,7 @@ Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *
         return MMC_ERROR;
     }
 
-    smem_bm_copy_type t\ype = localMedia == MEDIA_DRAM ? SMEMB_COPY_H2G : SMEMB_COPY_L2G;
+    smem_bm_copy_type type = localMedia == MEDIA_DRAM ? SMEMB_COPY_H2G : SMEMB_COPY_L2G;
     smem_batch_copy_params batch_params = {reinterpret_cast<void **>(sources.data()),
                                            reinterpret_cast<void **>(destinations.data()), sizes.data(),
                                            static_cast<uint32_t>(sources.size())};
