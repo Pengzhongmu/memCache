@@ -21,7 +21,7 @@ constexpr uint32_t repeat_count = 100UL;
 
 thread_local std::vector<void*> thread_buffers;
 thread_local std::vector<size_t> thread_sizes;
-thread_local uint32_t skip = 100;
+thread_local uint32_t skip = 1;
 
 void generateKeys(std::vector<std::string>& keys, const std::string& size, uint32_t keyCount, uint32_t threadIdx) {
     keys.reserve(keys.size() + keyCount);
@@ -68,13 +68,13 @@ void workerThread(
             LOG_ERROR("read error.");
             break;
         }
-        for (auto &buffer : thread_buffers) {
-            char *b = buffer;
-            // if (b[0] != 'A') {
-            //     LOG_ERROR("Read data check error, repeat: " << i);
-            //     break;
-            // }
-        }
+        // for (auto &buffer : thread_buffers) {
+        //     char *b = buffer;
+        //     if (b[0] != 'A') {
+        //         LOG_ERROR("Read data check error, repeat: " << i);
+        //         break;
+        //     }
+        // }
         auto end = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     
