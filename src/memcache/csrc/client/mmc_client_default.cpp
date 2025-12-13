@@ -350,6 +350,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
     BatchAllocResponse response;
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " batch get failed");
+
     if (response.blobs_.size() != keys.size() || response.numBlobs_.size() != keys.size()) {
         MMC_LOG_ERROR("client " << name_ << " batch get response size mismatch: expected " << keys.size() << ", got "
                                 << response.blobs_.size());
@@ -362,13 +363,11 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
 
     MediaType mediaType = MEDIA_NONE;
     std::vector<std::pair<uint32_t, std::future<int32_t>>> futures;
-
-    MMC_ASSERT_RETURN(!bufArrs[0].Buffers().empty(), MMC_INVALID_PARAM);
-    batchResult.resize(keys.size(), MMC_ERROR);
-
     std::vector<void *> partSrc{};
     std::vector<void *> partDst{};
     std::vector<uint64_t> partSize{};
+    MMC_ASSERT_RETURN(!bufArrs[0].Buffers().empty(), MMC_INVALID_PARAM);
+    batchResult.resize(keys.size(), MMC_ERROR);
     for (size_t i = 0; i < keys.size(); ++i) {
         const MmcBufferArray &bufArr = bufArrs[i];
         const auto &blobs = response.blobs_[i];
@@ -426,9 +425,8 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
             },
             partSrc, partDst, partSize, mediaType);
         if (future.valid()) {
-            futures.emplace_back(i, std::move(future));
+            futures.push_back(std::make_pair(i, std::move(future)));
         } else {
-            MMC_LOG_WARN("Failed to Enqueue, key size: " << keys.size() << ", partSize: " << partSize.size());
             // 提交失败，直接执行
             auto ret = bmProxy_->BatchDataGet(partSrc, partDst, partSize, mediaType);
             if (ret != MMC_OK) {
