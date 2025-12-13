@@ -41,7 +41,7 @@ public:
         if (!data_) {
             throw std::bad_alloc();
         }
-        initializeWithPattern();
+        InitializeWithPattern();
     }
 
     ~MemoryManager()
@@ -84,7 +84,7 @@ public:
     }
 
 private:
-    void initializeWithPattern() const
+    void InitializeWithPattern() const
     {
         auto *memory = static_cast<uint8_t *>(data_);
         for (size_t i = 0; i < size_; ++i) {
@@ -98,7 +98,7 @@ private:
 
 class FNVHashCalculator {
 public:
-    static uint64_t calculate(const MemoryManager &memory)
+    static uint64_t Calculate(const MemoryManager &memory)
     {
         const auto data = memory.get();
         const auto size = memory.size();
@@ -129,12 +129,12 @@ class StoreOperator {
 public:
     StoreOperator(std::shared_ptr<ObjectStore> store, const size_t buffer_size)
         : store_(std::move(store)), buffer_size_(buffer_size), put_buffer_(buffer_size), get_buffer_(buffer_size),
-          put_hash_value_(FNVHashCalculator::calculate(put_buffer_))
+          put_hash_value_(FNVHashCalculator::Calculate(put_buffer_))
     {
         std::cout << "Initialized with put hash value: " << put_hash_value_ << std::endl;
     }
 
-    bool performOperation() const
+    bool PerformOperation() const
     {
         std::string operation;
         std::string key;
@@ -151,24 +151,24 @@ public:
         }
 
         if (operation == "get") {
-            handleGet(key);
+            HandleGet(key);
         } else if (operation == "remove") {
-            handleRemove(key);
+            HandleRemove(key);
         } else if (operation == "put") {
-            handlePut(key);
+            HandlePut(key);
         } else if (operation == "bput") {
-            handleBatchPut(key);
+            HandleBatchPut(key);
         } else if (operation == "bget") {
-            handleBatchGet(key);
+            HandleBatchGet(key);
         } else {
             std::cerr << "Error: Unknown operation: " << operation << std::endl;
-            printUsage();
+            PrintUsage();
         }
 
         return false;
     }
 
-    void initializeDefaultData()
+    void InitializeDefaultData()
     {
         std::cout << "Checking if key exists: " << DEFAULT_KEY << std::endl;
 
@@ -185,17 +185,17 @@ public:
         store_->Remove("kBatchPutFrom");
 
         if (store_->IsExist(DEFAULT_KEY) != 0) {
-            verifyRetrievedData(DEFAULT_KEY);
+            VerifyRetrievedData(DEFAULT_KEY);
         }
     }
 
-    uint64_t getHashValue() const
+    uint64_t GetHashValue() const
     {
         return put_hash_value_;
     }
 
 private:
-    void handleGet(const std::string &key) const
+    void HandleGet(const std::string &key) const
     {
         std::cout << "Checking existence for key: " << key << std::endl;
         if (store_->IsExist(key) != 0) {
@@ -203,14 +203,14 @@ private:
             std::cout << "GetInto result: " << result << std::endl;
 
             if (result == 0) {
-                verifyRetrievedData(key);
+                VerifyRetrievedData(key);
             }
         } else {
             std::cout << "Key does not exist: " << key << std::endl;
         }
     }
 
-    void handleBatchGet(const std::string &key) const
+    void HandleBatchGet(const std::string &key) const
     {
         std::cout << "Checking existence for key: " << key << std::endl;
         if (store_->IsExist(key) != 0) {
@@ -218,23 +218,23 @@ private:
             std::cout << "GetInto result: " << result[0] << std::endl;
 
             if (result[0] == 0) {
-                verifyRetrievedData(key);
+                VerifyRetrievedData(key);
             }
         } else {
             std::cout << "Key does not exist: " << key << std::endl;
         }
     }
 
-    void handleRemove(const std::string &key) const
+    void HandleRemove(const std::string &key) const
     {
         const int result = store_->Remove(key);
         std::cout << "Remove result: " << result << " for key: " << key << std::endl;
     }
 
-    void handlePut(const std::string &key) const
+    void HandlePut(const std::string &key) const
     {
-        int replica_num = 1;
-        if (!(std::cin >> replica_num)) {
+        int replicaNum = 1;
+        if (!(std::cin >> replicaNum)) {
             std::cerr << "Error: Invalid replica number" << std::endl;
             std::cin.clear();
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
@@ -242,17 +242,17 @@ private:
         }
 
         ReplicateConfig replicate_config{};
-        replicate_config.replicaNum = replica_num;
+        replicate_config.replicaNum = replicaNum;
 
         const int result = store_->PutFrom(key, put_buffer_.get(), buffer_size_, 3, replicate_config);
         std::cout << "PutFrom result: " << result << ", key: " << key << ", replicas: " << replicate_config.replicaNum
                   << std::endl;
     }
 
-    void handleBatchPut(const std::string &key) const
+    void HandleBatchPut(const std::string &key) const
     {
-        int replica_num = 1;
-        if (!(std::cin >> replica_num)) {
+        int replicaNum = 1;
+        if (!(std::cin >> replicaNum)) {
             std::cerr << "Error: Invalid replica number" << std::endl;
             std::cin.clear();
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
@@ -260,7 +260,7 @@ private:
         }
 
         ReplicateConfig replicate_config{};
-        replicate_config.replicaNum = replica_num;
+        replicate_config.replicaNum = replicaNum;
 
         const std::vector<int> result =
             store_->BatchPutFrom({key}, {put_buffer_.get()}, {buffer_size_}, 3, replicate_config);
@@ -268,9 +268,9 @@ private:
                   << ", replicas: " << replicate_config.replicaNum << std::endl;
     }
 
-    void verifyRetrievedData(const std::string &key) const
+    void VerifyRetrievedData(const std::string &key) const
     {
-        const uint64_t retrieved_hash = FNVHashCalculator::calculate(get_buffer_);
+        const uint64_t retrieved_hash = FNVHashCalculator::Calculate(get_buffer_);
         std::cout << "Retrieved data hash for key " << key << ": " << retrieved_hash << std::endl;
 
         if (retrieved_hash != put_hash_value_) {
@@ -280,7 +280,7 @@ private:
         }
     }
 
-    static void printUsage()
+    static void PrintUsage()
     {
         std::cout << "Available operations:\n"
                   << "  get <key>     - Retrieve data for key\n"
@@ -318,7 +318,7 @@ void RegisterSignal()
     }
 }
 
-static std::vector<std::string> executeCmd(const std::string &command)
+static std::vector<std::string> ExecuteCmd(const std::string &command)
 {
     std::vector<std::string> outputLines;
     if (command.empty()) {
@@ -356,7 +356,7 @@ int main(int argc, char *argv[])
     try {
         (void)argc;
         (void)argv;
-        auto list = executeCmd("npu-smi info | grep 'No running processes'");
+        auto list = ExecuteCmd("npu-smi info | grep 'No running processes'");
         for (const auto &line : list) {
             std::cout << line << std::endl;
         }
@@ -382,10 +382,10 @@ int main(int argc, char *argv[])
             return -1;
         }
         StoreOperator operator_(store, BUFFER_SIZE);
-        operator_.initializeDefaultData();
+        operator_.InitializeDefaultData();
 
         std::cout << "Store operations ready. Type 'exit' to quit.\n";
-        while (!operator_.performOperation()) {}
+        while (!operator_.PerformOperation()) {}
 
         std::cout << "Exiting program." << std::endl;
         SignalInterruptHandler(0);
