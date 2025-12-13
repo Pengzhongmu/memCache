@@ -71,7 +71,7 @@ void gen(MmcacheStore *store, const std::string &size, const uint32_t keys_per_t
             ReplicateConfig replicateConfig = {};
             LOG_INFO("######################store->BatchPutFrom: keys count = "
                      << keys.size() << ", buffer count = " << buffers.size() << "######################"
-                     << ToChar(buffers[0]));
+                     << CalculateHash1024(buffers[0]));
             std::vector<int> result = store->BatchPutFrom(
                 keys, buffers, sizes, 3, replicateConfig
             );

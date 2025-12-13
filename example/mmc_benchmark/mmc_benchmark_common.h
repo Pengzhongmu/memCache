@@ -58,10 +58,32 @@ using namespace  ock::mmc;
 void perf(MmcacheStore* store, const std::string&  size, uint32_t keyCountPerThread, uint32_t numThreads);
 void gen(MmcacheStore* store, const std::string& size, uint32_t keys_per_thread, uint32_t num_threads);
 
-inline char ToChar(void *buff)
+static uint64_t CalculateHash1024(void *addr)
 {
-    char *p = (char *)buff;
-    return *(p + 1);
+    constexpr uint64_t FNV_OFFSET_BASIS = 14695981039346656037ULL;
+    constexpr uint64_t FNV_PRIME = 1099511628211ULL;
+    const auto data = addr;
+    constexpr auto size = 1024ULL;
+    if (data == nullptr || size == 0) {
+        return 0;
+    }
+    const auto *blocks = static_cast<const uint64_t *>(data);
+    constexpr size_t block_count = size / sizeof(uint64_t);
+    uint64_t hash = FNV_OFFSET_BASIS;
+
+    for (size_t i = 0; i < block_count; ++i) {
+        hash ^= blocks[i];
+        hash *= FNV_PRIME;
+    }
+
+    const uint8_t *tail = static_cast<const uint8_t *>(data) + block_count * sizeof(uint64_t);
+    const size_t remaining_bytes = size % sizeof(uint64_t);
+
+    for (size_t i = 0; i < remaining_bytes; ++i) {
+        hash ^= static_cast<uint64_t>(tail[i]);
+        hash *= FNV_PRIME;
+    }
+    return hash;
 }
 
 inline uint64_t stringSizeToBytes(const std::string &sizeStr)
