@@ -156,6 +156,10 @@ public:
             handleRemove(key);
         } else if (operation == "put") {
             handlePut(key);
+        } else if (operation == "bput") {
+            handleBatchPut(key);
+        } else if (operation == "bget") {
+            handleBatchGet(key);
         } else {
             std::cerr << "Error: Unknown operation: " << operation << std::endl;
             printUsage();
@@ -206,6 +210,21 @@ private:
         }
     }
 
+    void handleBatchGet(const std::string &key) const
+    {
+        std::cout << "Checking existence for key: " << key << std::endl;
+        if (store_->IsExist(key) != 0) {
+            const std::vector<int> result = store_->BatchGetInto({key}, {get_buffer_.get()}, {buffer_size_});
+            std::cout << "GetInto result: " << result[0] << std::endl;
+
+            if (result[0] == 0) {
+                verifyRetrievedData(key);
+            }
+        } else {
+            std::cout << "Key does not exist: " << key << std::endl;
+        }
+    }
+
     void handleRemove(const std::string &key) const
     {
         const int result = store_->Remove(key);
@@ -228,6 +247,25 @@ private:
         const int result = store_->PutFrom(key, put_buffer_.get(), buffer_size_, 3, replicate_config);
         std::cout << "PutFrom result: " << result << ", key: " << key << ", replicas: " << replicate_config.replicaNum
                   << std::endl;
+    }
+
+    void handleBatchPut(const std::string &key) const
+    {
+        int replica_num = 1;
+        if (!(std::cin >> replica_num)) {
+            std::cerr << "Error: Invalid replica number" << std::endl;
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            return;
+        }
+
+        ReplicateConfig replicate_config{};
+        replicate_config.replicaNum = replica_num;
+
+        const std::vector<int> result =
+            store_->BatchPutFrom({key}, {put_buffer_.get()}, {buffer_size_}, 3, replicate_config);
+        std::cout << "PutFrom result: " << result[0] << ", key: " << key
+                  << ", replicas: " << replicate_config.replicaNum << std::endl;
     }
 
     void verifyRetrievedData(const std::string &key) const
