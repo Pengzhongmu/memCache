@@ -64,16 +64,13 @@ void workerThread(
     for (uint32_t i = 0; i < repeat_count; ++i) {
         auto start = std::chrono::high_resolution_clock::now();
         std::vector<int> result = store->BatchGetInto(keys, thread_buffers, thread_sizes, 2);
-        if (std::any_of(result.begin(), result.end(), [](int i) { return i != 0; })) {
+        if (std::any_of(result.begin(), result.end(), [](int j) { return j != 0; })) {
             LOG_ERROR("read error.");
             break;
         }
-        for (auto &buffer : thread_buffers) {
-            char *b = buffer;
-            if (b[0] != 'A') {
-                LOG_ERROR("Read data check error, repeat: " << i);
-                break;
-            }
+        if (std::any_of(thread_buffers.begin(), thread_buffers.end(), [](void *j) { return ((char *)j)[0] != 'A'; })) {
+            LOG_ERROR("read error.");
+            break;
         }
         auto end = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
