@@ -8,7 +8,7 @@
 	branch = tags/v2.7
 [submodule "3rdparty/memfabric_hybrid"]
 	path = 3rdparty/memfabric_hybrid
-	url = https://gitcode.com/shilnlee_com/memfabric_hybrid.git
+	url = https://gitcode.com/shilinlee_com/memfabric_hybrid.git
 	branch = manylinux-develop
 [submodule "3rdparty/log/spdlog"]
 	path = 3rdparty/log/spdlog
