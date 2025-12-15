@@ -62,7 +62,6 @@ void workerThread(
     LOG_INFO("######################store->BatchGetInto: keys count = " << keys.size()
                     << ", buffer count = " << thread_buffers.size()
                     << "######################");
-    LOG_INFO("read BEFOR ： thread_buffers[0] " << CalculateHash1024(thread_buffers[0]));
     for (uint32_t i = 0; i < repeat_count; ++i) {
         auto start = std::chrono::high_resolution_clock::now();
         std::vector<int> result = store->BatchGetInto(keys, thread_buffers, thread_sizes, 2);
@@ -77,7 +76,7 @@ void workerThread(
                 char *c = (char *)j;
                 return c[0] != 'A';
             })) {
-            LOG_ERROR("read error.");
+            LOG_ERROR("read data check error.");
             for (void *buf : thread_buffers) {
                 free(buf);
             }
@@ -96,7 +95,6 @@ void workerThread(
         }
     }
     // LOG_INFO("Thread " << threadIdx << ": BatchGetInto completed. Duration: " << duration.count() << " us");
-    LOG_INFO("read： thread_buffers[0] " << CalculateHash1024(thread_buffers[0]));
 
     for (void *buf : thread_buffers) {
         free(buf);
