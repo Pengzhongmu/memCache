@@ -15,7 +15,6 @@
 import os
 import platform
 import glob
-import shutil
 import subprocess
 from setuptools import setup
 from setuptools import find_namespace_packages
@@ -38,6 +37,7 @@ build_mode = os.getenv("BUILD_MODE", "RELEASE")
 build_compiler = os.getenv("BUILD_COMPILER", "gcc")
 enable_ptracer = os.getenv("ENABLE_PTRACER", "ON")
 use_cann = os.getenv("USE_CANN", "ON")
+python3_executable = os.getenv("PYTHON3_EXECUTABLE", "/usr/local/python3")
 
 
 class BinaryDistribution(Distribution):
@@ -83,6 +83,7 @@ class CMakeBuildExt(build_ext):
                 "cmake",
                 f"-S{root_dir}",
                 f"-B{build_dir}",
+                f"-DPython3_EXECUTABLE={python3_executable}",
                 f"-DCMAKE_INSTALL_PREFIX={install_dir}",
                 f"-DCMAKE_BUILD_TYPE={build_mode}",
                 f"-DBUILD_OPEN_ABI={build_open_abi}",

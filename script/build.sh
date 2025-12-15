@@ -9,6 +9,8 @@
 # MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 # See the Mulan PSL v2 for more details.
 
+set -x
+
 BUILD_MODE=${1:-RELEASE}
 BUILD_TESTS=${2:-OFF}
 BUILD_OPEN_ABI=${3:-OFF}
@@ -47,21 +49,12 @@ bash script/gen_last_git_commit.sh
 rm -rf ./build ./output
 
 mkdir build/
-cmake -DCMAKE_BUILD_TYPE="${BUILD_MODE}" -DBUILD_COMPILER="${BUILD_COMPILER}" -DBUILD_TESTS="${BUILD_TESTS}" -DBUILD_OPEN_ABI="${BUILD_OPEN_ABI}" -DBUILD_PYTHON="${BUILD_PYTHON}" -DENABLE_PTRACER="${ENABLE_PTRACER}" -DUSE_CANN="${USE_CANN}" -S . -B build/
-make install -j32 -C build/
 
 if [ "${BUILD_PYTHON}" != "ON" ]; then
-    echo "========= skip build python ============"
-        cd ${CURRENT_DIR}
-        exit 0
+    echo "========= [warning] cannot skip build python for meta HA ============"
+    cd ${CUQRRENT_DIR}
+    BUILD_PYTHON=ON
 fi
-
-FABRIC_PROJ_DIR=${PROJ_DIR}/3rdparty/memfabric_hybrid
-
-mkdir -p "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
-\cp -v "${FABRIC_PROJ_DIR}/output/hybm/lib64/libmf_hybm_core.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
-\cp -v "${FABRIC_PROJ_DIR}/output/smem/lib64/libmf_smem.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
-\cp -v "${PROJ_DIR}/output/memcache/lib64/libmf_memcache.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
 
 GIT_COMMIT=`git rev-parse HEAD` || true
 {
@@ -91,6 +84,27 @@ fi
 export LD_LIBRARY_PATH=$PYTHON_HOME/lib:$LD_LIBRARY_PATH
 export PATH=$PYTHON_HOME/bin:$BACK_PATH_EVN
 export CMAKE_PREFIX_PATH=$PYTHON_HOME
+export PYTHON3_EXECUTABLE=$(which python3)
+
+cmake \
+    -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
+    -DCMAKE_BUILD_TYPE="${BUILD_MODE}" \
+    -DBUILD_COMPILER="${BUILD_COMPILER}" \
+    -DBUILD_TESTS="${BUILD_TESTS}" \
+    -DBUILD_OPEN_ABI="${BUILD_OPEN_ABI}" \
+    -DBUILD_PYTHON="${BUILD_PYTHON}" \
+    -DENABLE_PTRACER="${ENABLE_PTRACER}" \
+    -DUSE_CANN="${USE_CANN}" \
+    -S . -B build/
+
+make install -j32 -C build/
+
+FABRIC_PROJ_DIR=${PROJ_DIR}/3rdparty/memfabric_hybrid
+
+mkdir -p "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
+\cp -v "${FABRIC_PROJ_DIR}/output/hybm/lib64/libmf_hybm_core.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
+\cp -v "${FABRIC_PROJ_DIR}/output/smem/lib64/libmf_smem.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
+\cp -v "${PROJ_DIR}/output/memcache/lib64/libmf_memcache.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
 
 python_path_list=("/opt/buildtools/python-3.8.5" "/opt/buildtools/python-3.9.11" "/opt/buildtools/python-3.10.2" "/opt/buildtools/python-3.11.4")
 for python_path in "${python_path_list[@]}"
@@ -100,10 +114,20 @@ do
         export CMAKE_PREFIX_PATH=$PYTHON_HOME
         export LD_LIBRARY_PATH=$PYTHON_HOME/lib
         export PATH=$PYTHON_HOME/bin:$BACK_PATH_EVN
+        export PYTHON3_EXECUTABLE=$(which python3)
 
         rm -rf build/
         mkdir -p build/
-        cmake -DCMAKE_BUILD_TYPE="${BUILD_MODE}" -DBUILD_OPEN_ABI="${BUILD_OPEN_ABI}" -S . -B build/
+        cmake \
+            -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
+            -DCMAKE_BUILD_TYPE="${BUILD_MODE}" \
+            -DBUILD_COMPILER="${BUILD_COMPILER}" \
+            -DBUILD_TESTS="${BUILD_TESTS}" \
+            -DBUILD_OPEN_ABI="${BUILD_OPEN_ABI}" \
+            -DBUILD_PYTHON="${BUILD_PYTHON}" \
+            -DENABLE_PTRACER="${ENABLE_PTRACER}" \
+            -DUSE_CANN="${USE_CANN}" \
+            -S . -B build/
         make -j5 -C build
     fi
 
