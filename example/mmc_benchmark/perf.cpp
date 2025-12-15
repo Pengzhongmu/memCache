@@ -48,12 +48,12 @@ void workerThread(
     {
         return;
     }
+    void *buffer = malloc(sz);
+    if (!buffer) {
+        LOG_ERROR("Thread %d: malloc failed.", threadIdx);
+        return;
+    }
     for (size_t i = 0; i < keyCount; ++i) {
-        void* buffer = malloc(sz);
-        if (!buffer) {
-            LOG_ERROR("Thread %d: malloc failed.", threadIdx);
-            return;
-        }
         thread_buffers.push_back(buffer);
         thread_sizes.push_back(sz);
     }
@@ -68,7 +68,6 @@ void workerThread(
             LOG_ERROR("read error.");
             break;
         }
-        LOG_INFO("read： " << CalculateHash1024(thread_buffers[0]));
         auto end = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     
@@ -81,11 +80,11 @@ void workerThread(
             all_durations.push_back(duration);
         }
     }
+    LOG_INFO("read： " << CalculateHash1024(buffer));
+
     // LOG_INFO("Thread " << threadIdx << ": BatchGetInto completed. Duration: " << duration.count() << " us");
 
-    for (void* buf : thread_buffers) {
-        free(buf);
-    }
+    free(buffer);
 }
 
 void perf(MmcacheStore* store, const std::string& size, uint32_t keyCountPerThread, uint32_t numThreads)

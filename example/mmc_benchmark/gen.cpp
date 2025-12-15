@@ -27,7 +27,14 @@ void gen(MmcacheStore *store, const std::string &size, const uint32_t keys_per_t
     if (sz == 0) {
         return;
     }
+    void *buffer = malloc(sz);
+    if (!buffer) {
+        LOG_ERROR("Thread " << 0 << ": malloc failed for key " << 0);
 
+        return;
+    }
+    auto *data = static_cast<char *>(buffer);
+    std::memset(data, 'A', sz);
     for (uint32_t threadIdx = 0; threadIdx < num_threads; ++threadIdx) {
         auto& keys = all_keys[threadIdx];
         auto& buffers = all_buffers[threadIdx];
@@ -40,18 +47,8 @@ void gen(MmcacheStore *store, const std::string &size, const uint32_t keys_per_t
         for (uint32_t keyIdx = 0; keyIdx < keys_per_thread; ++keyIdx) {
             std::string key = size + "_" + std::to_string(threadIdx) + "_" + std::to_string(keyIdx);
             keys.push_back(key);
-
-            void* buffer = malloc(sz);
-            if (!buffer) {
-                LOG_ERROR("Thread " << threadIdx << ": malloc failed for key " << key);
-
-                continue;
-            }
             buffers.push_back(buffer);
             sizes.push_back(sz);
-
-            auto *data = static_cast<uint8_t *>(buffer);
-            std::memset(data, 'A', sz);
         }
     }
     
@@ -88,9 +85,9 @@ void gen(MmcacheStore *store, const std::string &size, const uint32_t keys_per_t
             << duration.count() << " us, Success=" << success_count.load()
             << ", Fail=" << fail_count.load());
 
-            for (void* b : buffers) {
-                free(b);
-            }
+            // for (void* b : buffers) {
+            //     free(b);
+            // }
         });
     }
 
@@ -102,4 +99,5 @@ void gen(MmcacheStore *store, const std::string &size, const uint32_t keys_per_t
     LOG_INFO("gen completed: Total=" << total
           << ", Success=" << success_count.load()
           << ", Fail=" << fail_count.load());
+    free(buffer);
 }
