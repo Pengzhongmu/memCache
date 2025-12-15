@@ -79,15 +79,21 @@ int MmcMetaServiceProcess::MainForPython()
             "leader_election", META_POD_NAME, META_NAMESPACE, META_LEASE_NAME);
         if (leaderElection_ == nullptr || leaderElection_->Start(config_) != MMC_OK) {
             std::cerr << "Error, failed to start meta service leader election." << std::endl;
+            Exit();
             return -1;
         }
     }
 
     metaService_ = new (std::nothrow)MmcMetaServiceDefault("meta_service");
     if (metaService_ == nullptr || metaService_->Start(config_) != MMC_OK) {
-        delete leaderElection_;
-        leaderElection_ = nullptr;
         std::cerr << "Error, failed to start MmcMetaService." << std::endl;
+        Exit();
+        return -1;
+    }
+
+    if (StartHttpServer() != MMC_OK) {
+        std::cerr << "Error, failed to start the HTTP Service." << std::endl;
+        Exit();
         return -1;
     }
 
@@ -101,7 +107,6 @@ int MmcMetaServiceProcess::MainForPython()
 
     return 0;
 }
-
 
 bool MmcMetaServiceProcess::CheckIsRunning()
 {
@@ -223,13 +228,36 @@ int MmcMetaServiceProcess::InitLogger(const mmc_meta_service_config_t& options)
     return 0;
 }
 
+int MmcMetaServiceProcess::StartHttpServer()
+{
+    MMC_LOG_INFO("Starting HTTP server on " << "host" << ":" << "port");
+
+    try {
+        httpServer_ = new MmcHttpServer();
+        httpServer_->Start();
+        return MMC_OK;
+    } catch (const std::exception& e) {
+        MMC_LOG_ERROR("Failed to start HTTP server: " << e.what());
+        return MMC_ERROR;
+    }
+}
+
 void MmcMetaServiceProcess::Exit()
 {
     if (metaService_ != nullptr) {
         metaService_->Stop();
+        delete metaService_;
+        metaService_ = nullptr;
     }
     if (leaderElection_ != nullptr) {
         leaderElection_->Stop();
+        delete leaderElection_;
+        leaderElection_ = nullptr;
+    }
+    if (httpServer_ != nullptr) {
+        httpServer_->Stop();
+        delete httpServer_;
+        httpServer_ = nullptr;
     }
     ptracer_uninit();
 }

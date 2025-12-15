@@ -23,6 +23,7 @@ include_directories(
         ${PROJECT_MMC_SRC_BASE}/csrc/entities
         ${PROJECT_MMC_SRC_BASE}/csrc/ha
         ${PROJECT_MMC_SRC_BASE}/csrc/meta_service
+        ${PROJECT_MMC_SRC_BASE}/csrc/meta_service/http_service
         ${PROJECT_MMC_SRC_BASE}/csrc/log
         ${PROJECT_MMC_SRC_BASE}/csrc/net
         ${PROJECT_MMC_SRC_BASE}/csrc/net/acc_links_impl
@@ -34,7 +35,10 @@ include_directories(
         ${PROJECT_UTIL_SRC_BASE}/ptracer/include
         ${PROJECT_ACCLINKS_SRC_BASE}/include
         ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/include/
-        ${PROJECT_SOURCE_DIR}/3rdparty/log/spdlog/include/
+        ${PROJECT_3RDPARTY_SRC_DIR}/log/spdlog/include
+        ${PROJECT_3RDPARTY_SRC_DIR}/yalantinglibs/include
+        ${PROJECT_3RDPARTY_SRC_DIR}/yalantinglibs/include/ylt/standalone
+        ${PROJECT_3RDPARTY_SRC_DIR}/yalantinglibs/include/ylt/thirdparty
 )
 
 if (BUILD_TESTS STREQUAL "ON")
@@ -56,6 +60,7 @@ set(MMC_SRC_LOCAL_SERVICE "")
 set(MMC_SRC_ENTITIES "")
 set(MMC_SRC_HA "")
 set(MMC_SRC_META_SERVICE "")
+set(MMC_SRC_META_HTTP_SERVICE "")
 set(MMC_SRC_NET "")
 set(MMC_SRC_PROTO "")
 set(MMC_SRC_UNDER_API_MF_SMEM "")
@@ -68,6 +73,7 @@ aux_source_directory(local_service MMC_SRC_LOCAL_SERVICE)
 aux_source_directory(entities MMC_SRC_ENTITIES)
 aux_source_directory(ha MMC_SRC_HA)
 aux_source_directory(meta_service MMC_SRC_META_SERVICE)
+aux_source_directory(meta_service/http_service MMC_SRC_META_HTTP_SERVICE)
 aux_source_directory(net MMC_SRC_NET)
 aux_source_directory(log MMC_SRC_LOG)
 aux_source_directory(net/acc_links_impl MMC_SRC_NET_ACC)
@@ -82,6 +88,7 @@ set(PLATFORM_SRC ${MMC_SRC_COMMON}
         ${MMC_SRC_ENTITIES}
         ${MMC_SRC_HA}
         ${MMC_SRC_META_SERVICE}
+        ${MMC_SRC_META_HTTP_SERVICE}
         ${MMC_SRC_NET}
         ${MMC_SRC_LOG}
         ${MMC_SRC_NET_ACC}
