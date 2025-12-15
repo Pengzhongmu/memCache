@@ -14,6 +14,7 @@
 
 #include "mmc_logger.h"
 #include "mmc_types.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
@@ -89,7 +90,10 @@ void MmcMetaManager::CheckAndEvict()
         return;
     }
     auto moveFunc = [this](const std::string& key, const MmcMemObjMetaPtr& objMeta) -> EvictResult {
-        return this->EvictCallBackFunction(key, objMeta);
+        TP_TRACE_BEGIN(TP_MMC_META_EVICT_FUNC)
+        auto ret = this->EvictCallBackFunction(key, objMeta);
+        TP_TRACE_END(TP_MMC_META_EVICT_FUNC, static_cast<int32_t>(ret))
+        return ret;
     };
 
     auto evictFuture = threadPool_->Enqueue(
@@ -162,15 +166,20 @@ Result MmcMetaManager::UpdateState(const std::string& key, const MmcLocation& lo
 {
     MmcMemObjMetaPtr metaObj;
     // when update state, do not update the lru
+    TP_TRACE_BEGIN(TP_MMC_META_UPDATE_STATE_GET)
     Result ret = metaContainer_->Get(key, metaObj);
+    TP_TRACE_END(TP_MMC_META_UPDATE_STATE_GET, ret)
     if (ret != MMC_OK || metaObj == nullptr) {
         MMC_LOG_ERROR("UpdateState: Cannot find " << key << " memObjMeta! ret:" << ret
                                                   << ", action:" << static_cast<uint32_t>(actRet));
         return MMC_UNMATCHED_KEY;
     }
+    MMC_LOG_INFO("=== start update state key:" << key);
     MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(loc.rank_, loc.mediaType_, NONE);
     std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(metaObj)]);
+    TP_TRACE_BEGIN(TP_MMC_META_UPDATE_STATE_BLOBS)
     ret = metaObj->UpdateBlobsState(key, filter, operateId, actRet);
+    TP_TRACE_END(TP_MMC_META_UPDATE_STATE_BLOBS, ret)
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("UpdateState: Failed to update blob state, ret: " << ret);
         return ret;
@@ -488,7 +497,9 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     MediaType dstMedium = objMeta->MoveTo(true);
     MediaType srcMedium = MoveUp(dstMedium);
     if (dstMedium == MEDIA_NONE || srcMedium == MEDIA_NONE) {
+        TP_TRACE_BEGIN(TP_MMC_META_EVICT_DELETE_FUNC)
         PushRemoveList(key, objMeta);
+        TP_TRACE_END(TP_MMC_META_EVICT_DELETE_FUNC, 0)
         return EvictResult::REMOVE;  // 向下淘汰已无可能，直接删除
     }
     MmcLocation src{UINT32_MAX, srcMedium};
@@ -498,13 +509,18 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     if (freeSize < objMeta->Size()) {
         MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize
                              << ", need:" << objMeta->Size());
+        TP_TRACE_BEGIN(TP_MMC_META_EVICT_DELETE_FUNC)
         PushRemoveList(key, objMeta);
+        TP_TRACE_END(TP_MMC_META_EVICT_DELETE_FUNC, 0)
         return EvictResult::REMOVE;  // 向下淘汰已无可能，直接删除
     }
 
     auto future = threadPool_->Enqueue(
         [&](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL) {
-            return MoveBlob(keyL, srcL, dstL);
+            TP_TRACE_BEGIN(TP_MMC_META_EVICT_MOVE_FUNC)
+            auto ret = MoveBlob(keyL, srcL, dstL);
+            TP_TRACE_END(TP_MMC_META_EVICT_MOVE_FUNC, static_cast<int32_t>(ret))
+            return ret;
         },
         key, src, dst);
     if (!future.valid()) {

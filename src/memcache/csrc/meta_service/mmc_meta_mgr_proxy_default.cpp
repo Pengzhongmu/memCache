@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_meta_mgr_proxy_default.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
@@ -34,7 +35,9 @@ Result MmcMetaMgrProxyDefault::Alloc(const AllocRequest &req, AllocResponse &res
 
 Result MmcMetaMgrProxyDefault::BatchAlloc(const BatchAllocRequest &req, BatchAllocResponse &resp)
 {
+    TP_TRACE_BEGIN(TP_MMC_META_EVICT_CHECK)
     metaMangerPtr_->CheckAndEvict();
+    TP_TRACE_END(TP_MMC_META_EVICT_CHECK, 0)
     resp.results_.resize(req.keys_.size());
     resp.blobs_.resize(req.keys_.size());
     MMC_ASSERT_RETURN(req.keys_.size() == req.options_.size(), MMC_ERROR);
@@ -82,7 +85,9 @@ Result MmcMetaMgrProxyDefault::BatchUpdateState(const BatchUpdateRequest& req, B
 
     for (size_t i = 0; i < keyCount; ++i) {
         MmcLocation loc{req.ranks_[i], static_cast<MediaType>(req.mediaTypes_[i])};
+        TP_TRACE_BEGIN(TP_MMC_META_UPDATE_STATE_SINGLE)
         Result ret = metaMangerPtr_->UpdateState(req.keys_[i], loc, req.actionResults_[i], req.operateId_);
+        TP_TRACE_END(TP_MMC_META_UPDATE_STATE_SINGLE, ret)
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("update for key: " << req.keys_[i] << " failed, error: " << ret);
         }
