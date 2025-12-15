@@ -73,6 +73,16 @@ void workerThread(
             }
             break;
         }
+        if (std::any_of(thread_buffers.begin(), thread_buffers.end(), [](void *j) {
+                char *c = (char *)j;
+                return c[0] != 'A';
+            })) {
+            LOG_ERROR("read error.");
+            for (void *buf : thread_buffers) {
+                free(buf);
+            }
+            break;
+        }
         auto end = std::chrono::high_resolution_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
     
