@@ -76,10 +76,12 @@ if [ -z "$PYTHON_HOME" ]; then
     if [ -d "$CHECK_DIR" ]; then
         export PYTHON_HOME="$CHECK_DIR"
     else
-        export PYTHON_HOME="/usr/local/"
+        export PYTHON_HOME="/usr/local"
     fi
     echo "Not set PYTHON_HOME, and use $PYTHON_HOME"
 fi
+
+export PYTHON_HOME="${PYTHON_HOME%/}" # remove the last char "/"
 
 export LD_LIBRARY_PATH=$PYTHON_HOME/lib:$LD_LIBRARY_PATH
 export PATH=$PYTHON_HOME/bin:$BACK_PATH_EVN
