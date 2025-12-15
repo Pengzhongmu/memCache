@@ -62,6 +62,7 @@ void workerThread(
     LOG_INFO("######################store->BatchGetInto: keys count = " << keys.size()
                     << ", buffer count = " << thread_buffers.size()
                     << "######################");
+    LOG_INFO("read BEFOR ： thread_buffers[0] " << CalculateHash1024(thread_buffers[0]));
     for (uint32_t i = 0; i < repeat_count; ++i) {
         auto start = std::chrono::high_resolution_clock::now();
         std::vector<int> result = store->BatchGetInto(keys, thread_buffers, thread_sizes, 2);
