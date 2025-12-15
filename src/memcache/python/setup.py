@@ -37,7 +37,7 @@ build_mode = os.getenv("BUILD_MODE", "RELEASE")
 build_compiler = os.getenv("BUILD_COMPILER", "gcc")
 enable_ptracer = os.getenv("ENABLE_PTRACER", "ON")
 use_cann = os.getenv("USE_CANN", "ON")
-python3_executable = os.getenv("PYTHON3_EXECUTABLE", "/usr/local/python3")
+python3_executable = os.getenv("PYTHON3_EXECUTABLE", "/usr/local/bin/python3")
 
 
 class BinaryDistribution(Distribution):

@@ -84,7 +84,7 @@ fi
 export LD_LIBRARY_PATH=$PYTHON_HOME/lib:$LD_LIBRARY_PATH
 export PATH=$PYTHON_HOME/bin:$BACK_PATH_EVN
 export CMAKE_PREFIX_PATH=$PYTHON_HOME
-export PYTHON3_EXECUTABLE=$(which python3)
+export PYTHON3_EXECUTABLE=$PYTHON_HOME/bin/python3
 
 cmake \
     -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
@@ -114,7 +114,7 @@ do
         export CMAKE_PREFIX_PATH=$PYTHON_HOME
         export LD_LIBRARY_PATH=$PYTHON_HOME/lib
         export PATH=$PYTHON_HOME/bin:$BACK_PATH_EVN
-        export PYTHON3_EXECUTABLE=$(which python3)
+        export PYTHON3_EXECUTABLE=$PYTHON_HOME/bin/python3
 
         rm -rf build/
         mkdir -p build/
