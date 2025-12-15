@@ -48,12 +48,13 @@ void workerThread(
     {
         return;
     }
-    void *buffer = malloc(sz);
-    if (!buffer) {
-        LOG_ERROR("Thread %d: malloc failed.", threadIdx);
-        return;
-    }
     for (size_t i = 0; i < keyCount; ++i) {
+        void *buffer = malloc(sz);
+        if (!buffer) {
+            LOG_ERROR("Thread %d: malloc failed.", threadIdx);
+            return;
+        }
+        memset(buffer, 0, sz);
         thread_buffers.push_back(buffer);
         thread_sizes.push_back(sz);
     }
@@ -66,6 +67,9 @@ void workerThread(
         std::vector<int> result = store->BatchGetInto(keys, thread_buffers, thread_sizes, 2);
         if (std::any_of(result.begin(), result.end(), [](int j) { return j != 0; })) {
             LOG_ERROR("read error.");
+            for (void *buf : thread_buffers) {
+                free(buf);
+            }
             break;
         }
         auto end = std::chrono::high_resolution_clock::now();
@@ -80,11 +84,12 @@ void workerThread(
             all_durations.push_back(duration);
         }
     }
-    LOG_INFO("read： " << CalculateHash1024(buffer));
-
     // LOG_INFO("Thread " << threadIdx << ": BatchGetInto completed. Duration: " << duration.count() << " us");
+    LOG_INFO("read： thread_buffers[0] " << CalculateHash1024(thread_buffers[0]));
 
-    free(buffer);
+    for (void *buf : thread_buffers) {
+        free(buf);
+    }
 }
 
 void perf(MmcacheStore* store, const std::string& size, uint32_t keyCountPerThread, uint32_t numThreads)
