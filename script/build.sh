@@ -9,8 +9,6 @@
 # MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 # See the Mulan PSL v2 for more details.
 
-set -x
-
 BUILD_MODE=${1:-RELEASE}
 BUILD_TESTS=${2:-OFF}
 BUILD_OPEN_ABI=${3:-OFF}
@@ -56,10 +54,12 @@ if [ "${BUILD_PYTHON}" != "ON" ]; then
     BUILD_PYTHON=ON
 fi
 
+export MEMCACHE_VERSION="${VERSION:-1.0.0}"
+
 GIT_COMMIT=`git rev-parse HEAD` || true
 {
   echo "memcache_hybrid version info:"
-  echo "memcache_hybrid version: ${VERSION:-1.0.0}"
+  echo "memcache_hybrid version: ${MEMCACHE_VERSION}"
   echo "git: ${GIT_COMMIT}"
 } > VERSION
 

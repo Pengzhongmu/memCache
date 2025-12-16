@@ -8,8 +8,8 @@
 	branch = tags/v2.7
 [submodule "3rdparty/memfabric_hybrid"]
 	path = 3rdparty/memfabric_hybrid
-	url = https://gitcode.com/shilinlee_com/memfabric_hybrid.git
-	branch = manylinux-develop
+	url = https://gitcode.com/Ascend/memfabric_hybrid.git
+	branch = master
 [submodule "3rdparty/log/spdlog"]
 	path = 3rdparty/log/spdlog
 	url = https://github.com/gabime/spdlog.git
