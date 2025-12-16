@@ -65,6 +65,8 @@ void workerThread(
     for (uint32_t i = 0; i < repeat_count; ++i) {
         auto start = std::chrono::high_resolution_clock::now();
         std::vector<int> result = store->BatchGetInto(keys, thread_buffers, thread_sizes, 2);
+        auto end = std::chrono::high_resolution_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
         if (std::any_of(result.begin(), result.end(), [](int j) { return j != 0; })) {
             LOG_ERROR("read error.");
             for (void *buf : thread_buffers) {
@@ -82,9 +84,6 @@ void workerThread(
             }
             break;
         }
-        auto end = std::chrono::high_resolution_clock::now();
-        auto duration = std::chrono::duration_cast<std::chrono::microseconds>(end - start);
-    
         // 保护共享数据
         {
             std::lock_guard<std::mutex> lock(duration_mutex);
