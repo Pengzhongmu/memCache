@@ -15,20 +15,19 @@
 #include <glob.h>
 
 #include "mmc_meta_manager.h"
-#include "mmc_meta_service.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_meta_net_server.h"
 
 namespace ock {
 namespace mmc {
 
-class MmcMetaMgrProxyDefault : public MmcMetaMgrProxy {
+class MmcMetaMgrProxy : public MmcReferable {
 public:
-    explicit MmcMetaMgrProxyDefault(MetaNetServerPtr &netServerPtr) : netServerPtr_(netServerPtr) {}
+    explicit MmcMetaMgrProxy(const MetaNetServerPtr &netServerPtr) : netServerPtr_(netServerPtr) {}
 
-    ~MmcMetaMgrProxyDefault() override = default;
+    ~MmcMetaMgrProxy() override = default;
 
-    Result Start(uint64_t defaultTtl, uint16_t evictThresholdHigh, uint16_t evictThresholdLow) override
+    Result Start(uint64_t defaultTtl, uint16_t evictThresholdHigh, uint16_t evictThresholdLow)
     {
         std::lock_guard<std::mutex> guard(mutex_);
         if (started_) {
@@ -46,7 +45,7 @@ public:
         return MMC_OK;
     }
 
-    void Stop() override
+    void Stop()
     {
         std::lock_guard<std::mutex> guard(mutex_);
         if (!started_) {
@@ -57,24 +56,24 @@ public:
         started_ = false;
     }
 
-    Result Alloc(const AllocRequest &req, AllocResponse &resp) override;
+    Result Alloc(const AllocRequest &req, AllocResponse &resp);
 
-    Result BatchAlloc(const BatchAllocRequest &req, BatchAllocResponse &resp) override;
+    Result BatchAlloc(const BatchAllocRequest &req, BatchAllocResponse &resp);
 
-    Result UpdateState(const UpdateRequest &req, Response &resp) override;
+    Result UpdateState(const UpdateRequest &req, Response &resp);
 
-    Result BatchUpdateState(const BatchUpdateRequest &req, BatchUpdateResponse &resp) override;
+    Result BatchUpdateState(const BatchUpdateRequest &req, BatchUpdateResponse &resp);
 
-    Result Get(const GetRequest &req, AllocResponse &resp) override;
+    Result Get(const GetRequest &req, AllocResponse &resp);
 
-    Result BatchGet(const BatchGetRequest &req, BatchAllocResponse &resp) override;
+    Result BatchGet(const BatchGetRequest &req, BatchAllocResponse &resp);
 
-    Result Remove(const RemoveRequest &req, Response &resp) override
+    Result Remove(const RemoveRequest &req, Response &resp)
     {
         return resp.ret_ = metaMangerPtr_->Remove(req.key_);
     }
 
-    Result BatchRemove(const BatchRemoveRequest& req, BatchRemoveResponse& resp) override
+    Result BatchRemove(const BatchRemoveRequest& req, BatchRemoveResponse& resp)
     {
         resp.results_.reserve(req.keys_.size());
         for (const std::string& key : req.keys_) {
@@ -83,35 +82,35 @@ public:
         return MMC_OK;
     }
 
-    Result RemoveAll(const RemoveAllRequest &req, Response &resp) override
+    Result RemoveAll(const RemoveAllRequest &req, Response &resp)
     {
         return resp.ret_ = metaMangerPtr_->RemoveAll();
     }
 
     Result Mount(const std::vector<MmcLocation>& loc, const std::vector<MmcLocalMemlInitInfo>& localMemInitInfo,
-                 std::map<std::string, MmcMemBlobDesc>& blobMap) override
+                 std::map<std::string, MmcMemBlobDesc>& blobMap)
     {
         return metaMangerPtr_->Mount(loc, localMemInitInfo, blobMap);
     }
 
-    Result Unmount(const MmcLocation &loc) override
+    Result Unmount(const MmcLocation &loc)
     {
         return metaMangerPtr_->Unmount(loc);
     }
 
-    Result ExistKey(const IsExistRequest &req, IsExistResponse &resp) override
+    Result ExistKey(const IsExistRequest &req, IsExistResponse &resp)
     {
         return resp.ret_ = metaMangerPtr_->ExistKey(req.key_);
     }
 
-    Result BatchExistKey(const BatchIsExistRequest &req, BatchIsExistResponse &resp) override;
+    Result BatchExistKey(const BatchIsExistRequest &req, BatchIsExistResponse &resp);
 
-    Result Query(const QueryRequest &req, QueryResponse &resp) override
+    Result Query(const QueryRequest &req, QueryResponse &resp)
     {
         return metaMangerPtr_->Query(req.key_, resp.queryInfo_);
     }
 
-    Result BatchQuery(const BatchQueryRequest &req, BatchQueryResponse &resp) override
+    Result BatchQuery(const BatchQueryRequest &req, BatchQueryResponse &resp)
     {
         for (const std::string& key : req.keys_) {
             MemObjQueryInfo queryInfo;
@@ -121,6 +120,11 @@ public:
         return MMC_OK;
     }
 
+    const MmcMetaManagerPtr& GetMetaManager()
+    {
+        return metaMangerPtr_;
+    }
+
 private:
     std::mutex mutex_;
     bool started_ = false;
@@ -128,7 +132,7 @@ private:
     MetaNetServerPtr netServerPtr_;
     const int32_t timeOut_ = 60;
 };
-using MmcMetaMgrProxyDefaultPtr = MmcRef<MmcMetaMgrProxyDefault>;
+using MmcMetaMgrProxyPtr = MmcRef<MmcMetaMgrProxy>;
 
 }  // namespace mmc
 }  // namespace ock

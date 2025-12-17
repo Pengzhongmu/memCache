@@ -15,12 +15,22 @@
 
 #include "httplib.h"
 
+#include "mmc_meta_manager.h"
+
 namespace ock {
 namespace mmc {
 
 class MmcHttpServer {
 public:
-    explicit MmcHttpServer(const std::string& host = "127.0.0.1", uint16_t port = 8000);
+    MmcHttpServer(const std::string& host, const uint16_t port, const MmcMetaManagerPtr& metaMetaManager)
+    : running_(false),
+      host_(host),
+      port_(port),
+      metaMetaManager_(metaMetaManager)
+    {
+        RegisterUrls();
+    }
+
     ~MmcHttpServer();
 
     bool Start();
@@ -35,9 +45,10 @@ public:
 private:
     void RegisterUrls();
 
+    bool running_;
     std::string host_;
     uint16_t port_;
-    bool running_;
+    MmcMetaManagerPtr metaMetaManager_;
     httplib::Server server_{};
 };
 
