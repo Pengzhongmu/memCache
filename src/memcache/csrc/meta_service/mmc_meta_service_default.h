@@ -14,21 +14,19 @@
 
 #include "mmc_def.h"
 #include "mmc_global_allocator.h"
-#include "mmc_meta_common.h"
 #include "mmc_meta_net_server.h"
-#include "mmc_meta_service.h"
 #include "mmc_meta_mgr_proxy_default.h"
 #include "smem_config_store.h"
 
 namespace ock {
 namespace mmc {
-class MmcMetaServiceDefault : public MmcMetaService {
+class MmcMetaService : public MmcReferable {
 public:
-    explicit MmcMetaServiceDefault(const std::string& name) : name_(name), options_{} {}
+    explicit MmcMetaService(const std::string& name) : name_(name), options_{} {}
 
-    Result Start(const mmc_meta_service_config_t &options) override;
+    Result Start(const mmc_meta_service_config_t &options);
 
-    void Stop() override;
+    void Stop();
 
     Result BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
                       std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc>& blobMap);
@@ -37,11 +35,11 @@ public:
 
     Result ClearResource(uint32_t rank);
 
-    const std::string &Name() const override;
+    const std::string &Name() const;
 
-    const mmc_meta_service_config_t &Options() const override;
+    const mmc_meta_service_config_t &Options() const;
 
-    const MmcMetaMgrProxyPtr& GetMetaMgrProxy() const override;
+    const MmcMetaMgrProxyPtr& GetMetaMgrProxy() const;
 
 private:
     MetaNetServerPtr metaNetServer_;
@@ -55,22 +53,22 @@ private:
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
     ock::smem::StorePtr confStore_ = nullptr;
 };
-inline const std::string &MmcMetaServiceDefault::Name() const
+inline const std::string &MmcMetaService::Name() const
 {
     return name_;
 }
 
-inline const mmc_meta_service_config_t &MmcMetaServiceDefault::Options() const
+inline const mmc_meta_service_config_t &MmcMetaService::Options() const
 {
     return options_;
 }
 
-inline const MmcMetaMgrProxyPtr& MmcMetaServiceDefault::GetMetaMgrProxy() const
+inline const MmcMetaMgrProxyPtr& MmcMetaService::GetMetaMgrProxy() const
 {
     return metaMgrProxy_;
 }
 
-using MmcMetaServiceDefaultPtr = MmcRef<MmcMetaServiceDefault>;
+using MmcMetaServiceDefaultPtr = MmcRef<MmcMetaService>;
 }  // namespace mmc
 }  // namespace ock
 
