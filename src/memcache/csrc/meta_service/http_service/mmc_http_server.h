@@ -44,6 +44,10 @@ public:
 
 private:
     void RegisterUrls();
+    void RegisterHealthCheckEndpoint();
+    void RegisterDataManagementEndpoints();
+    void RegisterSegmentManagementEndpoints();
+    void RegisterMetricsEndpoint();
 
     bool running_;
     std::string host_;
