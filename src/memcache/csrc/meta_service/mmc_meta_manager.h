@@ -20,8 +20,6 @@
 #include "mmc_global_allocator.h"
 #include "mmc_mem_obj_meta.h"
 #include "mmc_meta_container.h"
-#include "mmc_meta_service.h"
-#include "mmc_msg_packer.h"
 #include "mmc_meta_backup_mgr.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_thread_pool.h"
