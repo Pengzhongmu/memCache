@@ -105,8 +105,8 @@ inline MediaType MoveDown(MediaType mediaType)
 inline std::ostream& operator<<(std::ostream& os, MediaType type)
 {
     switch (type) {
-        case MEDIA_DRAM: os << "MEDIA_DRAM"; break;
-        case MEDIA_HBM: os << "MEDIA_HBM"; break;
+        case MEDIA_DRAM: os << "DRAM"; break;
+        case MEDIA_HBM: os << "HBM"; break;
         default: os << "UNKNOWN"; break;
     }
     return os;
