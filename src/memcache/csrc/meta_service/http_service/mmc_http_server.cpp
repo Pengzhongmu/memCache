@@ -10,9 +10,12 @@
  * See the Mulan PSL v2 for more details.
  */
 
-#include "mmc_http_server.h"
+#include <sstream>
+
+#include "nlohmann/json.hpp"
 
 #include "mmc_logger.h"
+#include "mmc_http_server.h"
 
 namespace ock {
 namespace mmc {
@@ -21,11 +24,75 @@ MmcHttpServer::~MmcHttpServer() { Stop(); }
 
 void MmcHttpServer::RegisterUrls()
 {
-    // Health check endpoint
+    RegisterHealthCheckEndpoint();
+    RegisterDataManagementEndpoints();
+    RegisterSegmentManagementEndpoints();
+    RegisterMetricsEndpoint();
+}
+
+void MmcHttpServer::RegisterHealthCheckEndpoint()
+{
     server_.Get("/health", [](const httplib::Request &, httplib::Response &res) {
         res.status = httplib::OK_200;
         res.set_content("OK", "text/plain");
     });
+}
+
+void MmcHttpServer::RegisterDataManagementEndpoints()
+{
+    server_.Get("/get_all_keys", [this](const httplib::Request &, httplib::Response &res) {
+        std::vector<std::string> keys;
+        if (const auto ret = metaMetaManager_->GetAllKeys(keys); ret != MMC_OK) {
+            MMC_LOG_ERROR("Failed to get all keys from meta manager, ret=" << ret);
+            res.status = httplib::InternalServerError_500;
+            res.set_content("Internal server error", "text/plain");
+            return;
+        }
+
+        std::ostringstream oss;
+        for (const auto& key : keys) {
+            oss << key << "\n";
+        }
+
+        res.status = httplib::OK_200;
+        res.set_content(oss.str(), "text/plain");
+    });
+
+    server_.Get("/query_key", [this](const httplib::Request &req, httplib::Response &res) {
+        const auto key_it = req.params.find("key");
+        if (key_it == req.params.end()) {
+            res.status = httplib::BadRequest_400;
+            res.set_content("Missing 'key' parameter", "text/plain");
+            return;
+        }
+        const std::string& key = key_it->second;
+
+        MemObjQueryInfo queryInfo;
+        if (const Result ret = metaMetaManager_->Query(key, queryInfo); ret != MMC_OK) {
+            MMC_LOG_ERROR("Failed to query key: " << key << ", ret=" << ret);
+            if (ret == MMC_UNMATCHED_KEY) {
+                res.status = httplib::NotFound_404;
+                res.set_content("Key not found", "text/plain");
+            } else {
+                res.status = httplib::InternalServerError_500;
+                res.set_content("Internal server error", "text/plain");
+            }
+            return;
+        }
+
+        res.status = httplib::OK_200;
+        res.set_content(queryInfo.toJson(key).dump(), "application/json");
+    });
+}
+
+void MmcHttpServer::RegisterSegmentManagementEndpoints()
+{
+
+}
+
+void MmcHttpServer::RegisterMetricsEndpoint()
+{
+
 }
 
 bool MmcHttpServer::Start() {

@@ -175,6 +175,12 @@ public:
     Result Query(const std::string &key, MemObjQueryInfo &queryInfo);
 
     /**
+     * @brief Get all keys
+     * @param keys           [out] vector to store all keys
+     */
+    Result GetAllKeys(std::vector<std::string>& keys);
+
+    /**
      * @brief check and evict meta objects
      */
     void CheckAndEvict();

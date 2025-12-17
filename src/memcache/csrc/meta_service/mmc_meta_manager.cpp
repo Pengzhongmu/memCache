@@ -372,6 +372,14 @@ Result MmcMetaManager::Query(const std::string &key, MemObjQueryInfo &queryInfo)
     return MMC_OK;
 }
 
+Result MmcMetaManager::GetAllKeys(std::vector<std::string>& keys)
+{
+    MMC_VALIDATE_RETURN(metaContainer_ != nullptr, "meta container not initialized! ", MMC_NOT_INITIALIZED);
+
+    metaContainer_->GetAllKeys(keys);
+    return MMC_OK;
+}
+
 Result MmcMetaManager::CopyBlob(const MmcMemObjMetaPtr& objMeta, const MmcMemBlobDesc& srcBlob,
                                 const MmcLocation& dstLoc)
 {
