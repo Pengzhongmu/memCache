@@ -84,7 +84,7 @@ int MmcMetaServiceProcess::MainForPython()
         }
     }
 
-    metaService_ = new (std::nothrow)MmcMetaServiceDefault("meta_service");
+    metaService_ = new (std::nothrow)MmcMetaService("meta_service");
     if (metaService_ == nullptr || metaService_->Start(config_) != MMC_OK) {
         std::cerr << "Error, failed to start MmcMetaService." << std::endl;
         Exit();
@@ -230,6 +230,12 @@ int MmcMetaServiceProcess::InitLogger(const mmc_meta_service_config_t& options)
 
 int MmcMetaServiceProcess::StartHttpServer()
 {
+    MMC_VALIDATE_RETURN(metaService_ != nullptr, "metaService not been initialized", MMC_ERROR);
+    auto metaMgrProxyPtr = metaService_->GetMetaMgrProxy();
+    MMC_VALIDATE_RETURN(metaMgrProxyPtr != nullptr, "metaMgrProxy is nullptr", MMC_ERROR);
+    auto metaManagerPtr = metaMgrProxyPtr->GetMetaManager();
+    MMC_VALIDATE_RETURN(metaManagerPtr != nullptr, "metaManager is nullptr", MMC_ERROR);
+
     std::string httpUrl = config_.httpURL;
     const size_t colonPos = httpUrl.find(':');
     if (colonPos == std::string::npos) {
@@ -253,7 +259,7 @@ int MmcMetaServiceProcess::StartHttpServer()
     MMC_LOG_INFO("Starting HTTP server on " << host << ":" << port);
 
     try {
-        httpServer_ = new MmcHttpServer(host, port);
+        httpServer_ = new MmcHttpServer(host, port, metaManagerPtr);
         httpServer_->Start();
         return MMC_OK;
     } catch (const std::exception& e) {

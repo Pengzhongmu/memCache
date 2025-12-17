@@ -17,14 +17,6 @@
 namespace ock {
 namespace mmc {
 
-MmcHttpServer::MmcHttpServer(const std::string& host, const uint16_t port)
-    : host_(host),
-      port_(port),
-      running_(false)
-{
-    RegisterUrls();
-}
-
 MmcHttpServer::~MmcHttpServer() { Stop(); }
 
 void MmcHttpServer::RegisterUrls()

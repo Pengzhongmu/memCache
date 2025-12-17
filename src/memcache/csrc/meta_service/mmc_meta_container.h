@@ -14,7 +14,6 @@
 
 #include <memory>
 
-#include "mmc_meta_common.h"
 #include "mmc_ref.h"
 
 namespace ock {
