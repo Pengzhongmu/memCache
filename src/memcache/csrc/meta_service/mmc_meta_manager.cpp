@@ -60,7 +60,7 @@ Result MmcMetaManager::ExistKey(const std::string& key)
         if (ret == MMC_UNMATCHED_KEY) {
             MMC_LOG_DEBUG("Not exist, key:" << key << " ret:" << ret);
         } else {
-            MMC_LOG_INFO("Failed to get key:" << key << " ret:" << ret);
+            MMC_LOG_ERROR("Failed to get key:" << key << " ret:" << ret);
         }
         return ret;
     }
