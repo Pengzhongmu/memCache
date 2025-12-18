@@ -87,7 +87,12 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
 
 void MmcHttpServer::RegisterSegmentManagementEndpoints()
 {
+    server_.Get("/get_all_segments", [this](const httplib::Request &, httplib::Response &res) {
+        const auto result = metaMetaManager_->GetAllSegmentInfo();
 
+        res.status = httplib::OK_200;
+        res.set_content(result.dump(), "application/json");
+    });
 }
 
 void MmcHttpServer::RegisterMetricsEndpoint()

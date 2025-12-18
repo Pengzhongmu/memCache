@@ -14,7 +14,7 @@
 
 #include <cstdint>
 #include <atomic>
-#include <iostream>
+#include <sstream>
 #include <vector>
 
 #include <mmc_def.h>
@@ -110,6 +110,13 @@ inline std::ostream& operator<<(std::ostream& os, MediaType type)
         default: os << "UNKNOWN"; break;
     }
     return os;
+}
+
+inline std::string MediumTypeToString(const MediaType& mediaType)
+{
+    std::ostringstream oss;
+    oss << mediaType;
+    return oss.str();
 }
 
 enum class EvictResult {
