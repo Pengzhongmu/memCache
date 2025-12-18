@@ -49,9 +49,7 @@ struct MemObjQueryInfo {
         for (uint32_t i = 0; i < numBlobs_; i++) {
             nlohmann::json blobJson;
             blobJson["rank"] = blobRanks_[i];
-            std::ostringstream oss;
-            oss << static_cast<MediaType>(blobTypes_[i]);
-            blobJson["medium"] = oss.str();
+            blobJson["medium"] = MediumTypeToString(static_cast<MediaType>(blobTypes_[i]));
             blobsArray.push_back(blobJson);
         }
         queryInfo["blobs"] = blobsArray;
