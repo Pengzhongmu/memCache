@@ -63,7 +63,7 @@ public:
                     }
                     task();
                 }
-                MMC_LOG_DEBUG("worker thread :" << std::this_thread::get_id() << " exit");
+                MMC_LOG_INFO("worker thread :" << std::this_thread::get_id() << " exit");
             });
 
             std::string threadName = poolName_ + std::to_string(i);

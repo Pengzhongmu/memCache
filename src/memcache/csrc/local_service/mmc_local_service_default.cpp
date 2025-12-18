@@ -116,7 +116,6 @@ Result MmcLocalServiceDefault::DestroyBm()
 
     BmUnregisterRequest req;
     req.mediaType_.clear();
-    req.mediaType_.reserve(MEDIA_NONE);
     req.rank_ = options_.rankId;
     for (MediaType type = MEDIA_DRAM; type != MEDIA_NONE;) {
         if (bmProxyPtr_->GetGva(type) != 0) {
