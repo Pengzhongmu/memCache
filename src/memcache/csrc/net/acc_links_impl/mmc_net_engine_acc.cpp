@@ -78,7 +78,7 @@ void NetEngineAcc::Stop()
         return;
     }
     if (threadPool_ == nullptr) {
-        threadPool_->Shutdown();
+        threadPool_->Destroy();
     }
     MMC_ASSERT(StopInner() == MMC_OK);
 
@@ -414,7 +414,7 @@ Result NetEngineAcc::HandleNeqRequest(const TcpReqContext &context)
             MMC_LOG_ERROR("req: " << context.SeqNo() << " alloc ctx failed. op:" << opCode);
             return MMC_ERROR;
         }
-        auto future = threadPool_->Enqueue(
+        auto future = threadPool_->SubmitTask(
             [&](int16_t opCode, NetContextPtr contextPtrL) { return reqReceivedHandlers_[opCode](contextPtrL); },
             opCode, asynCtxPtr);
         if (!future.valid()) {

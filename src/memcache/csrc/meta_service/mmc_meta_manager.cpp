@@ -92,7 +92,7 @@ void MmcMetaManager::CheckAndEvict()
         return this->EvictCallBackFunction(key, objMeta);
     };
 
-    auto evictFuture = threadPool_->Enqueue(
+    auto evictFuture = threadPool_->SubmitTask(
         [&](
             const std::vector<MediaType> &needEvictListL, const std::vector<uint16_t> &nowMemoryThresholds,
             const std::function<EvictResult(const std::string& key, const MmcMemObjMetaPtr& objMeta)> &moveFuncL
@@ -188,7 +188,7 @@ Result MmcMetaManager::UpdateState(const std::string& key, const MmcLocation& lo
 void MmcMetaManager::PushRemoveList(const std::string& key, const MmcMemObjMetaPtr& meta)
 {
     auto future =
-        threadPool_->Enqueue([&](const std::string keyL, const MmcMemObjMetaPtr metaL,
+        threadPool_->SubmitTask([&](const std::string keyL, const MmcMemObjMetaPtr metaL,
                                  MmcGlobalAllocatorPtr allocator) { return metaL->FreeBlobs(keyL, allocator); },
                              key, meta, globalAllocator_);
     if (!future.valid()) {
@@ -514,7 +514,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         return EvictResult::REMOVE;  // 向下淘汰已无可能，直接删除
     }
 
-    auto future = threadPool_->Enqueue(
+    auto future = threadPool_->SubmitTask(
         [&](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL) {
             return MoveBlob(keyL, srcL, dstL);
         },
