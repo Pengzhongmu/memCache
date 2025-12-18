@@ -243,6 +243,20 @@ TEST_F(TestMmcacheStore, RegisterBufferTest)
     ret = store->RegisterBuffer(testPtr, 1024 * 1024 * 2);
     EXPECT_EQ(ret, 0);
 
+    int test2 = 1;
+    void *testPtr2 = &test2;
+    ret = store->RegisterBuffer(testPtr2, 1024 * 1024 * 2);
+    EXPECT_EQ(ret, 0);
+
+    ret = store->RegisterBuffer(testPtr, 1024 * 1024 * 4);
+    EXPECT_NE(ret, 0);
+
+    ret = store->UnRegisterBuffer(testPtr, 1024 * 1024 * 2);
+    EXPECT_EQ(ret, 0);
+
+    ret = store->RegisterBuffer(testPtr, 1024 * 1024 * 4);
+    EXPECT_EQ(ret, 0);
+
     store->TearDown();
     mmcs_meta_service_stop(meta_service);
 }
