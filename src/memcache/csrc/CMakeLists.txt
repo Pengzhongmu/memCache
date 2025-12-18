@@ -37,6 +37,7 @@ include_directories(
         ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/include/
         ${PROJECT_3RDPARTY_SRC_DIR}/log/spdlog/include
         ${PROJECT_3RDPARTY_SRC_DIR}/cpp-httplib
+        ${PROJECT_3RDPARTY_SRC_DIR}/nlohmann/json/single_include/
 )
 
 if (BUILD_TESTS STREQUAL "ON")
