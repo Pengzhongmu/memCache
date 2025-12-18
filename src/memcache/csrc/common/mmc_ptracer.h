@@ -112,7 +112,6 @@ enum TP_MMC_MOD {
 
     TP_MMC_CLIENT_GET,
     TP_MMC_CLIENT_PUT,
-    KEY_SIZE,
 };
 
 #endif
