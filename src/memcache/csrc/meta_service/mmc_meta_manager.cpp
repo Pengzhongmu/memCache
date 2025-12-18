@@ -346,6 +346,11 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
     return ret;
 }
 
+nlohmann::json MmcMetaManager::GetAllSegmentInfo() const
+{
+    return globalAllocator_->GetAllSegmentInfo();
+}
+
 Result MmcMetaManager::Query(const std::string &key, MemObjQueryInfo &queryInfo)
 {
     MmcMemObjMetaPtr objMeta;

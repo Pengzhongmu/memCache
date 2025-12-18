@@ -162,6 +162,11 @@ public:
     Result Unmount(const MmcLocation &loc);
 
     /**
+     * @brief Get all segment info: rank, medium, size, used size...
+     */
+    nlohmann::json GetAllSegmentInfo() const;
+
+    /**
      * @brief Check if a meta object (key) is in memory
      * @param key          [in] key of the meta object
      */
