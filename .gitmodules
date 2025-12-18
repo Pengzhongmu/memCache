@@ -18,3 +18,7 @@
 	path = 3rdparty/cpp-httplib
 	url = https://github.com/yhirose/cpp-httplib.git
 	branch = master
+[submodule "3rdparty/nlohmann/json"]
+	path = 3rdparty/nlohmann/json
+	url = https://github.com/nlohmann/json.git
+    branch = master
