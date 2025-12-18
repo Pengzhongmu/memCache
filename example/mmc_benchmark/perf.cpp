@@ -154,7 +154,7 @@ void perf(MmcacheStore* store, const std::string& size, uint32_t keyCountPerThre
 
     double throughput = (wallSecs > 0) ? (totalOps / wallSecs) : 0.0;
     double bandwidthBps = (wallSecs > 0) ? (totalOps * bytesPerOp / wallSecs) : 0.0;
-    double bandwidthMBps = bandwidthBps / (1024 * 1024);
+    // double bandwidthMBps = bandwidthBps / (1024 * 1024);
     double bandwidthGBps = (totalOps * bytesPerOp) / (wallSecs * 1024.0 * 1024.0 * 1024.0);
 
     LOG_INFO("Benchmark completed. case:" << size << " " << keyCountPerThread << " " << numThreads);
