@@ -18,7 +18,7 @@ if (BUILD_COMPILER MATCHES gcc)
     #    set(CMAKE_COMPILER gcc)
 else ()
     set(CMAKE_COMPILER bisheng)
-endif()
+endif ()
 
 if (CMAKE_COMPILER MATCHES bisheng AND DEFINED ENV{ASCEND_HOME_PATH})
     set(ASCEND_HOME_PATH $ENV{ASCEND_HOME_PATH})
@@ -27,7 +27,7 @@ if (CMAKE_COMPILER MATCHES bisheng AND DEFINED ENV{ASCEND_HOME_PATH})
 else ()
     if (CMAKE_COMPILER MATCHES bisheng)
         message(WARNING "ASCEND_HOME_PATH not found! Please run set_env.sh first.")
-    endif()
+    endif ()
     #    set(CMAKE_C_COMPILER gcc)
     #    set(CMAKE_CXX_COMPILER g++)
 endif ()
@@ -66,8 +66,8 @@ add_compile_options(-Wcast-qual -Winvalid-pch -Wwrite-strings -Wsign-compare -Wf
 if (${CMAKE_BUILD_TYPE} MATCHES "RELEASE")
     #add_compile_options(-fvisibility=hidden -fvisibility-inlines-hidden)
     add_compile_options(-fstack-protector-strong)
-    add_compile_options(-Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now -fPIE -fPIC -ftrapv -s)
-    add_compile_options(-D_FORTIFY_SOURCE=2 -O2)
+    add_compile_options(-Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now -fPIE -fPIC -s)
+    add_compile_options(-D_FORTIFY_SOURCE=2 -O3)
     add_link_options(-Wl,-z,noexecstack,-z,relro,-z,now -pie)
     add_link_options(-s)
     set(CMAKE_SKIP_RPATH TRUE)
@@ -91,7 +91,7 @@ if (BUILD_TESTS STREQUAL "ON")
     if (NOT CMAKE_COMPILER MATCHES bisheng)
         add_compile_options(-fprofile-arcs -ftest-coverage)
         add_link_options(-lgcov --coverage)
-    endif()
+    endif ()
     set(BUILD_OPEN_ABI "ON")
 endif ()
 
@@ -119,10 +119,10 @@ if (BUILD_GIT_COMMIT STREQUAL "ON")
     if (EXISTS ${GIT_EXECUTABLE})
         # get commit id from file
         execute_process(
-            COMMAND ${GIT_EXECUTABLE} rev-parse HEAD
-            RESULT_VARIABLE GIT_COMMIT_RESULT
-            OUTPUT_VARIABLE GIT_LAST_COMMIT
-            OUTPUT_STRIP_TRAILING_WHITESPACE)
+                COMMAND ${GIT_EXECUTABLE} rev-parse HEAD
+                RESULT_VARIABLE GIT_COMMIT_RESULT
+                OUTPUT_VARIABLE GIT_LAST_COMMIT
+                OUTPUT_STRIP_TRAILING_WHITESPACE)
         if (${GIT_COMMIT_RESULT} EQUAL 1)
             set(GIT_LAST_COMMIT "empty")
         endif ()
@@ -161,12 +161,12 @@ else ()
 endif ()
 message(STATUS "install dir ${TARGET_INSTALL_DIR}")
 
-if( (BUILD_PYTHON STREQUAL "ON") OR (BUILD_TESTS STREQUAL "ON") )
+if ((BUILD_PYTHON STREQUAL "ON") OR (BUILD_TESTS STREQUAL "ON"))
     # 获取Python头文件路径
     find_program(PYTHON_EXECUTABLE NAMES python3 python)
-    if(NOT PYTHON_EXECUTABLE)
+    if (NOT PYTHON_EXECUTABLE)
         message(FATAL_ERROR "Python not found")
-    endif()
+    endif ()
 
     execute_process(
             COMMAND ${PYTHON_EXECUTABLE} -c
@@ -185,23 +185,23 @@ if( (BUILD_PYTHON STREQUAL "ON") OR (BUILD_TESTS STREQUAL "ON") )
     set(pybind11_cmake_dir "${PYTHON_PYBIND11_HOME}/share/cmake/pybind11")
 
     # 检查路径是否存在且是目录
-    if(NOT EXISTS "${pybind11_cmake_dir}" OR NOT IS_DIRECTORY "${pybind11_cmake_dir}")
+    if (NOT EXISTS "${pybind11_cmake_dir}" OR NOT IS_DIRECTORY "${pybind11_cmake_dir}")
         message(SEND_ERROR "Can not find pybind11 directory: ${pybind11_cmake_dir}\nPlease 'pip3 install pybind11 or pybind11-dev'")
-    endif()
-endif()
+    endif ()
+endif ()
 
 # 判断环境变量 CMAKE_PREFIX_PATH 是否存在
-if(DEFINED ENV{CMAKE_PREFIX_PATH})
+if (DEFINED ENV{CMAKE_PREFIX_PATH})
     # 如果环境变量存在，将其值赋给 CMake 变量
     set(CMAKE_PREFIX_PATH "$ENV{CMAKE_PREFIX_PATH}")
     list(APPEND CMAKE_PREFIX_PATH "${pybind11_cmake_dir}")
     message(STATUS "CMAKE_PREFIX_PATH is exist, and append: ${pybind11_cmake_dir}")
     message(STATUS "Now CMAKE_PREFIX_PATH: ${CMAKE_PREFIX_PATH}")
-else()
+else ()
     # 如果环境变量不存在，设置 CMake 变量的默认值
     set(CMAKE_PREFIX_PATH "${pybind11_cmake_dir}")
     message(STATUS "Not set CMAKE_PREFIX_PATH, and initialize to: ${CMAKE_PREFIX_PATH}")
-endif()
+endif ()
 
 include_directories(
         ${PROJECT_SMEM_SRC_BASE}/include/host
@@ -233,8 +233,8 @@ if (BUILD_CPP_EXAMPLE)
     add_subdirectory(example/mmc_benchmark)
 endif ()
 
-if(BUILD_TESTS STREQUAL "ON")
+if (BUILD_TESTS STREQUAL "ON")
     set(CMAKE_CXX_STANDARD 17)
     message(STATUS "BUILD_TESTS = ON, add compile gov")
     add_subdirectory(test)
-endif()
+endif ()
