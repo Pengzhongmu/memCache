@@ -86,7 +86,7 @@ int32_t mmcc_register_buffer(uint64_t addr, uint64_t size);
 
 #### mmcc_unregister_buffer
 ```c
-int32_t mmcc_register_buffer(uint64_t addr, uint64_t size);
+int32_t mmcc_unregister_buffer(uint64_t addr, uint64_t size);
 ```
 **功能**: 从BM中注销指定地址和大小的内存缓冲区。
 
