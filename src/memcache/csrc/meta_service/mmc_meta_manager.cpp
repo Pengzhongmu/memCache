@@ -189,8 +189,8 @@ void MmcMetaManager::PushRemoveList(const std::string& key, const MmcMemObjMetaP
 {
     auto future =
         threadPool_->SubmitTask([&](const std::string keyL, const MmcMemObjMetaPtr metaL,
-                                 MmcGlobalAllocatorPtr allocator) { return metaL->FreeBlobs(keyL, allocator); },
-                             key, meta, globalAllocator_);
+                                    MmcGlobalAllocatorPtr allocator) { return metaL->FreeBlobs(keyL, allocator); },
+                                    key, meta, globalAllocator_);
     if (!future.valid()) {
         meta->FreeBlobs(key, globalAllocator_);
     }
