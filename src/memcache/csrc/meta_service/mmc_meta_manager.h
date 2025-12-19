@@ -109,7 +109,7 @@ public:
         if (!started_) {
             return;
         }
-        threadPool_->Shutdown();
+        threadPool_->Destroy();
         started_ = false;
         MMC_LOG_INFO("Stop MmcMetaManager");
     }
@@ -140,6 +140,11 @@ public:
      * @param key          [in] key of the to-be-removed meta object
      */
     Result Remove(const std::string &key);
+
+    /**
+     * @brief remove all the keys
+     */
+    Result RemoveAll();
 
     /**
      * @brief unmount new mem pool contributor

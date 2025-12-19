@@ -84,8 +84,14 @@ void MmcClientDefault::Stop()
         MMC_LOG_WARN("MmcClientDefault has not been started");
         return;
     }
+    if (readThreadPool_ != nullptr) {
+        readThreadPool_->Destroy();
+    }
+    if (writeThreadPool_ != nullptr) {
+        readThreadPool_->Destroy();
+    }
     if (threadPool_ != nullptr) {
-        threadPool_->Shutdown();
+        threadPool_->Destroy();
     }
     if (metaNetClient_ != nullptr) {
         metaNetClient_->Stop();
@@ -504,6 +510,19 @@ Result MmcClientDefault::BatchRemove(const std::vector<std::string>& keys,
     }
 
     remove_results = response.results_;
+    return MMC_OK;
+}
+
+Result MmcClientDefault::RemoveAll(uint32_t flags) const
+{
+    MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
+
+    RemoveAllRequest request{};
+    Response response;
+
+    MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
+        "client " << name_ << " RemoveAll failed");
+
     return MMC_OK;
 }
 
