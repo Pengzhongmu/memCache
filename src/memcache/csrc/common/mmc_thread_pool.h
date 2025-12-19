@@ -38,9 +38,11 @@ using invoke_result_t = typename std::result_of<F(Args...)>::type;
 template<typename F, typename... Args>
 using invoke_result_t = typename std::invoke_result<F, Args...>::type;
 #endif
+
 static std::atomic<int32_t> nextId{0};
 constexpr int32_t MIN_NICE = -20;
 constexpr int32_t MAX_NICE = 19;
+
 class MmcThreadPool  : public MmcReferable {
 public:
     MmcThreadPool(std::string name, size_t numThreads) : mmcPoolName(name), numThreads(numThreads), stop(false) {}
