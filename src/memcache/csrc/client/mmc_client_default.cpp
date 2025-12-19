@@ -294,7 +294,7 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray& bufAr
     auto& blob = response.blobs_[0];
     auto ret = bmProxy_->BatchGet(bufArr, blob);
 
-    auto future = threadPool_->SubmitTask(
+    auto future = threadPool_->Enqueue(
         [&](const std::string keyL, uint32_t rankL, uint16_t mediaTypeL, uint64_t operateIdL) {
             UpdateRequest updateRequest{MMC_READ_FINISH, keyL, rankL, mediaTypeL, operateIdL};
             Response updateResponse;
@@ -420,7 +420,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
             shift += MmcBufSize(*buf);
         }
 
-        auto future = readThreadPool_->SubmitTask(
+        auto future = readThreadPool_->Enqueue(
             [&](std::vector<void *> sourcesL, std::vector<void *> destinationsL, const std::vector<uint64_t> sizesL,
                 MediaType localMediaL) -> int32_t {
                 return bmProxy_->BatchDataGet(sourcesL, destinationsL, sizesL, localMediaL);
@@ -451,7 +451,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
         }
     }
 
-    auto future = threadPool_->SubmitTask(
+    auto future = threadPool_->Enqueue(
         [&](std::vector<BlobActionResult> actionResultsL, const std::vector<std::string> keysL,
             std::vector<uint32_t> ranksL, std::vector<uint16_t> mediaTypesL, uint64_t operateIdL) {
             BatchUpdateRequest updateRequest{actionResultsL, keysL, ranksL, mediaTypesL, operateIdL};
@@ -708,7 +708,7 @@ Result MmcClientDefault::AllocateAndPutBlobs(const std::vector<std::string>& key
                 shift += MmcBufSize(*buf);
             }
 
-            auto future = writeThreadPool_->SubmitTask(
+            auto future = writeThreadPool_->Enqueue(
                 [&](std::vector<void *> sourcesL, std::vector<void *> destinationsL, const std::vector<uint64_t> sizesL,
                     MediaType localMediaL) -> int32_t {
                     return bmProxy_->BatchDataPut(sourcesL, destinationsL, sizesL, localMediaL);

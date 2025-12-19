@@ -76,7 +76,7 @@ public:
     }
 
     template<typename F, typename... Args>
-    auto SubmitTask(F &&f, Args &&...args) -> std::future<invoke_result_t<F, Args...>>
+    auto Enqueue(F &&f, Args &&...args) -> std::future<invoke_result_t<F, Args...>>
     {
         using returnType = invoke_result_t<F, Args...>;
         auto func = std::make_shared<std::packaged_task<returnType()>>(

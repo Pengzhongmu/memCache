@@ -414,7 +414,7 @@ Result NetEngineAcc::HandleNeqRequest(const TcpReqContext &context)
             MMC_LOG_ERROR("req: " << context.SeqNo() << " alloc ctx failed. op:" << opCode);
             return MMC_ERROR;
         }
-        auto future = threadPool_->SubmitTask(
+        auto future = threadPool_->Enqueue(
             [&](int16_t opCode, NetContextPtr contextPtrL) { return reqReceivedHandlers_[opCode](contextPtrL); },
             opCode, asynCtxPtr);
         if (!future.valid()) {
