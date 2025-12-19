@@ -103,7 +103,7 @@ cmake \
     -G "$CMAKE_GENERATOR" \
     -S . -B build/
 
-make install -j32 -C build/
+ninja install -j32 -C build/
 
 FABRIC_PROJ_DIR=${PROJ_DIR}/3rdparty/memfabric_hybrid
 
@@ -135,7 +135,7 @@ do
             -DUSE_CANN="${USE_CANN}" \
             -G "$CMAKE_GENERATOR" \
             -S . -B build/
-        make -j5 -C build
+        ninja -j5 -C build
     fi
 
     cd "${PROJ_DIR}"
