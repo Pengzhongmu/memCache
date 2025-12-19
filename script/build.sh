@@ -85,7 +85,12 @@ export LD_LIBRARY_PATH=$PYTHON_HOME/lib:$LD_LIBRARY_PATH
 export PATH=$PYTHON_HOME/bin:$BACK_PATH_EVN
 export CMAKE_PREFIX_PATH=$PYTHON_HOME
 export PYTHON3_EXECUTABLE=$(which python3)
-
+if command -v ninja &> /dev/null; then
+    CMAKE_GENERATOR="Ninja"
+else
+    CMAKE_GENERATOR="Unix Makefiles"
+fi
+echo "CMAKE_GENERATOR: $CMAKE_GENERATOR"
 cmake \
     -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
     -DCMAKE_BUILD_TYPE="${BUILD_MODE}" \
@@ -95,6 +100,7 @@ cmake \
     -DBUILD_PYTHON="${BUILD_PYTHON}" \
     -DENABLE_PTRACER="${ENABLE_PTRACER}" \
     -DUSE_CANN="${USE_CANN}" \
+    -G "$CMAKE_GENERATOR" \
     -S . -B build/
 
 make install -j32 -C build/
@@ -127,6 +133,7 @@ do
             -DBUILD_PYTHON="${BUILD_PYTHON}" \
             -DENABLE_PTRACER="${ENABLE_PTRACER}" \
             -DUSE_CANN="${USE_CANN}" \
+            -G "$CMAKE_GENERATOR" \
             -S . -B build/
         make -j5 -C build
     fi
