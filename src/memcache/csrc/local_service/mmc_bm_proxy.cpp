@@ -40,6 +40,7 @@ Result MmcBmProxy::InitBm(const mmc_bm_init_config_t &initConfig, const mmc_bm_c
     config.startConfigStoreServer = false;
     config.hcomTlsConfig = MmcSmemBmHelper::TransSmemTlsConfig(initConfig.hcomTlsConfig);
     config.storeTlsConfig = MmcSmemBmHelper::TransSmemTlsConfig(initConfig.storeTlsConfig);
+    config.hostRdmaUbcEnabled = initConfig.hostRdmaUbcEnabled;
 
     // config.hcomUrl is zero-filled, copy only valid chars, and ensure at least one zero at the end.
     std::copy_n(initConfig.hcomUrl.c_str(), std::min(sizeof(config.hcomUrl) - 1, initConfig.hcomUrl.size()),
