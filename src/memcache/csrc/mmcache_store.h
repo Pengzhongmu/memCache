@@ -123,8 +123,8 @@ public:
 
     int Put(const std::string &key, mmc_buffer &buffer, const ReplicateConfig &replicateConfig = {});
 
-    int PutBatch(const std::vector<std::string> &keys, 
-                 std::vector<mmc_buffer> &buffers, 
+    int PutBatch(const std::vector<std::string> &keys,
+                 std::vector<mmc_buffer> &buffers,
                  const ReplicateConfig &replicateConfig);
 
 private:
