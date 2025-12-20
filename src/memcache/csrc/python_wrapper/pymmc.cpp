@@ -248,7 +248,7 @@ PYBIND11_MODULE(_pymmc, m)
                 infos.reserve(buffers.size());
                 bufs.reserve(buffers.size());
 
-                 for (const auto &buf : buffers) {
+                for (const auto &buf : buffers) {
                     infos.emplace_back(buf.request(false));
                     const auto &info = infos.back();
                     bufs.emplace_back(
@@ -263,8 +263,8 @@ PYBIND11_MODULE(_pymmc, m)
                 py::gil_scoped_release release;
                 return self.PutBatch(keys, bufs, replicateConfig);
             },
-            py::arg("keys"), 
-            py::arg("values"), 
+            py::arg("keys"),
+            py::arg("values"),
             py::arg("replicateConfig") = defaultConfig)
         .def("get", [](MmcacheStore &self, const std::string &key) {
             mmc_buffer buffer = self.Get(key);
