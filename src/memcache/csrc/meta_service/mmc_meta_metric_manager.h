@@ -42,7 +42,7 @@ public:
     void IncrementRemoveCounter() { removeCounter_++; }
     void IncrementGetCounter() { getCounter_++; }
     void IncrementEvictCounter() { evictCounter_++; }
-    void SetKeyCount(size_t count) { keyCountGauge_ = static_cast<int64_t>(count); }
+    void SetKeyCount(const size_t count) { keyCountGauge_ = static_cast<int64_t>(count); }
 
 private:
     MmcMetricManager();
