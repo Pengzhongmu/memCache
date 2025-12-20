@@ -10,7 +10,7 @@
 # MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 # See the Mulan PSL v2 for more details.
 
-__all__ = ['DistributedObjectStore', 'ReplicateConfig', 'KeyInfo', 'MetaService']
+__all__ = ["DistributedObjectStore", "ReplicateConfig", "KeyInfo", "MetaService"]
 
 import os
 import sys
@@ -27,3 +27,5 @@ for lib_source in lib_list:
     ctypes.CDLL(os.path.join(lib_dir, lib_source))
 
 from _pymmc import DistributedObjectStore, ReplicateConfig, KeyInfo, MetaService
+
+# 对外接口文档、 单元用例、军杰集成用例
