@@ -716,7 +716,8 @@ int MmcacheStore::Put(const std::string &key, mmc_buffer &buffer, const Replicat
 }
 
 
-int MmcacheStore::PutBatch(const std::vector<std::string> &keys, std::vector<mmc_buffer> &buffers, const ReplicateConfig &replicateConfig)
+int MmcacheStore::PutBatch(const std::vector<std::string> &keys, std::vector<mmc_buffer> &buffers,
+                           const ReplicateConfig &replicateConfig)
 {
     const size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", 0);
@@ -743,8 +744,9 @@ int MmcacheStore::PutBatch(const std::vector<std::string> &keys, std::vector<mmc
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT, 0);
     for (size_t i = 0; i < count; i++) {
         results[i] = ReturnWrapper(results[i], keys[i]);
-        if results[i] != MMC_OK:
+        if (results[i] != MMC_OK){
             return results[i];
+        }
     }
     return MMC_OK;
 }
