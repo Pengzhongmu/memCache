@@ -15,6 +15,7 @@
 #include "nlohmann/json.hpp"
 
 #include "mmc_logger.h"
+#include "mmc_meta_metric_manager.h"
 #include "mmc_http_server.h"
 
 namespace ock {
@@ -97,7 +98,19 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
 
 void MmcHttpServer::RegisterMetricsEndpoint()
 {
+    server_.Get("/metrics", [this](const httplib::Request &, httplib::Response &res) {
+        const auto result = MmcMetricManager::GetInstance().GetPrometheusSummary();
 
+        res.status = httplib::OK_200;
+        res.set_content(result, "text/plain");
+    });
+
+    server_.Get("/metrics/summary", [this](const httplib::Request &, httplib::Response &res) {
+        const auto result = MmcMetricManager::GetInstance().GetSummary();
+
+        res.status = httplib::OK_200;
+        res.set_content(result, "text/plain");
+    });
 }
 
 bool MmcHttpServer::Start() {
