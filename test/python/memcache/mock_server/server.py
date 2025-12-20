@@ -271,7 +271,8 @@ class MmcTest(TestServer):
         self.cli_return(res)
     
     @result_handler
-    def put_batch(self, keys: List[str], values: List[bytes], replica_num: int | None = None, preferred_ranks: List[int] | None = None):
+    def put_batch(self, keys: List[str], values: List[bytes], replica_num: int | None = None, 
+                  preferred_ranks: List[int] | None = None):
         rep_conf = ReplicateConfig()
         if replica_num is not None:
             rep_conf.replicaNum = replica_num

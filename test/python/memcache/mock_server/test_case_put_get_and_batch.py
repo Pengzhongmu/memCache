@@ -24,7 +24,6 @@ if __name__ == "__main__":
         keys.append('test' + str(i))
         values.append(json.dumps({"shape": [512, 64], "dtype": "torch.bfloat16"}).decode("utf-8"))
 
-    print("============ test cpu =========== ")
     media = 0
     client.init_mmc()
     put_batch_res = client.put_batch(keys, values, media)
