@@ -28,7 +28,7 @@ if __name__ == "__main__":
     media = 0
     client.init_mmc()
     put_batch_res = client.put_batch(keys, values, media)
-    assert put_batch_res == [0] * count, "put_batch_res results not successful"
+    assert put_batch_res == 0, "put_batch_res result not successful"
 
     batch_exist = client.batch_is_exit(keys)
     assert batch_exist == [1] * count, "batch_exist results not correct"

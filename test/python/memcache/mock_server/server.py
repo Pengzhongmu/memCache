@@ -215,7 +215,7 @@ class MmcTest(TestServer):
             CliCommand("put", "put data in bytes format: [key] [data]", self.put, 2),
             CliCommand("put_batch", "put batch datas in bytes format: [keys] [values]", self.put_batch, 2),
             CliCommand("get", "get data in bytes format: [key]", self.get, 1),
-            CliCommand("get_batch", "get batch datas in bytes format: [key]", self.get_batch, 1),
+            CliCommand("get_batch", "get batch datas in bytes format: `keys: List[str]`", self.get_batch, 1),
             CliCommand("put_from", "put data from a buffer: [key] [size] [media(0:cpu 1:npu)]", self.put_from, 3),
             CliCommand("get_into", "get data into a buffer: [key] [size] [media(0:cpu 1:npu)]", self.get_into, 3),
             CliCommand("batch_get_into", "batch put data: [keys] [sizes] [media(0:cpu 1:npu)]", self.batch_get_into, 3),
@@ -271,7 +271,7 @@ class MmcTest(TestServer):
         self.cli_return(res)
     
     @result_handler
-    def put_batch(self, keys: str, values: bytes, replica_num: int | None = None, preferred_ranks: List[int] | None = None):
+    def put_batch(self, keys: List[str], values: List[bytes], replica_num: int | None = None, preferred_ranks: List[int] | None = None):
         rep_conf = ReplicateConfig()
         if replica_num is not None:
             rep_conf.replicaNum = replica_num
@@ -310,9 +310,9 @@ class MmcTest(TestServer):
         self.cli_return(res)
 
     @result_handler
-    def get_batch(self, keys: list):
-        res = self._store.get_batch(keys)
-        self.cli_return(res)
+    def get_batch(self, keys: List[str]):
+        values = self._store.get_batch(keys)
+        self.cli_return(values)
 
     @result_handler
     def get_into(self, key: str, size: int, media: int):

@@ -711,19 +711,18 @@ int MmcacheStore::Put(const std::string &key, mmc_buffer &buffer, const Replicat
 }
 
 
-std::vector<int> MmcacheStore::PutBatch(const std::vector<std::string> &keys, std::vector<mmc_buffer> &buffers, const ReplicateConfig &replicateConfig)
+int MmcacheStore::PutBatch(const std::vector<std::string> &keys, std::vector<mmc_buffer> &buffers, const ReplicateConfig &replicateConfig)
 {
     const size_t count = keys.size();
-    MMC_VALIDATE_RETURN(count > 0, "key vector is empty", {});
+    MMC_VALIDATE_RETURN(count > 0, "key vector is empty", 0);
     MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
-        {MMC_INVALID_PARAM});
+        MMC_INVALID_PARAM);
 
     std::vector<int> results(count, -1);
     if (buffers.size() != count) {
         MMC_LOG_ERROR("Input vector sizes mismatch: keys=" << keys.size() << ", buffers=" << buffers.size());
-        return results;
+        return MMC_INVALID_PARAM;
     }
-    uint32_t type = 0;
 
     const char *keyArray[count];
     mmc_buffer bufferArray[count];
@@ -733,14 +732,16 @@ std::vector<int> MmcacheStore::PutBatch(const std::vector<std::string> &keys, st
     }
 
     mmc_put_options options{};
-    MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), results);
+    MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), MMC_INVALID_PARAM);
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT);
     mmcc_batch_put(keyArray, count, bufferArray, options, ALLOC_RANDOM, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT, 0);
     for (size_t i = 0; i < count; i++) {
         results[i] = ReturnWrapper(results[i], keys[i]);
+        if results[i] != MMC_OK:
+            return results[i];
     }
-    return results;
+    return MMC_OK;
 }
 
 
