@@ -15,6 +15,8 @@
 
 #include <string>
 
+#include "prometheus/simpleapi.h"
+
 namespace ock {
 namespace mmc {
 
@@ -32,13 +34,25 @@ public:
     MmcMetricManager& operator=(MmcMetricManager&&) = delete;
 
     // Get metrics summary in human-readable format
-    std::string GetSummary();
+    std::string GetSummary() const;
     // Get metrics summary in prometheus format
-    std::string GetPrometheusSummary();
+    static std::string GetPrometheusSummary();
+
+    void IncrementAllocCounter() { allocCounter_++; }
+    void IncrementRemoveCounter() { removeCounter_++; }
+    void IncrementGetCounter() { getCounter_++; }
+    void IncrementEvictCounter() { evictCounter_++; }
+    void SetKeyCount(size_t count) { keyCountGauge_ = static_cast<int64_t>(count); }
 
 private:
     MmcMetricManager();
     ~MmcMetricManager() = default;
+
+    prometheus::simpleapi::counter_metric_t allocCounter_;
+    prometheus::simpleapi::counter_metric_t removeCounter_;
+    prometheus::simpleapi::counter_metric_t getCounter_;
+    prometheus::simpleapi::counter_metric_t evictCounter_;
+    prometheus::simpleapi::gauge_metric_t keyCountGauge_;
 };
 
 }
