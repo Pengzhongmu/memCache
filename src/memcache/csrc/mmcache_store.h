@@ -123,7 +123,7 @@ public:
 
     int Put(const std::string &key, mmc_buffer &buffer, const ReplicateConfig &replicateConfig = {});
 
-    std::vector<int> PutBatch(const std::vector<std::string> &keys, std::vector<mmc_buffer> &buffers, const ReplicateConfig &replicateConfig);
+    int PutBatch(const std::vector<std::string> &keys, std::vector<mmc_buffer> &buffers, const ReplicateConfig &replicateConfig);
 
 private:
     int CheckInput(size_t batchSize, const std::vector<std::vector<void *>> &buffers,
