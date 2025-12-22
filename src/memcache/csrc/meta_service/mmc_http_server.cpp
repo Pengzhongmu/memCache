@@ -140,12 +140,11 @@ bool MmcHttpServer::Start()
         return true;
     }
 
-    if (server_.listen(host_, port_)) {
-        running_ = true;
-        MMC_LOG_INFO("HTTP server started on " << host_ << ":" << port_);
-    } else {
-        MMC_LOG_ERROR("Failed to start HTTP server on " << host_ << ":" << port_);
-    }
+    server_thread_ = std::thread([this]() {
+        server_.listen(host_, port_);
+    });
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
     return true;
 }
@@ -157,6 +156,9 @@ void MmcHttpServer::Stop()
     }
 
     server_.stop();
+    if (server_thread_.joinable()) {
+        server_thread_.join();
+    }
     running_ = false;
     MMC_LOG_INFO("HTTP server stopped");
 }
