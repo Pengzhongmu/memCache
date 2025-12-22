@@ -29,12 +29,12 @@ constexpr int FP_OUTPUT_PRECISION = 2;
 namespace ock {
 namespace mmc {
 
-MmcMetaMetricManager::MmcMetaMetricManager() :
-    allocCounter_("memcache_alloc_operations_total", "Total number of allocation operations"),
-    removeCounter_("memcache_remove_operations_total", "Total number of remove operations"),
-    getCounter_("memcache_get_operations_total", "Total number of get operations"),
-    evictCounter_("memcache_evict_operations_total", "Total number of eviction operations"),
-    keyCountGauge_("memcache_stored_keys", "Current number of stored keys")
+MmcMetaMetricManager::MmcMetaMetricManager()
+    : allocCounter_("memcache_alloc_operations_total", "Total number of allocation operations"),
+      removeCounter_("memcache_remove_operations_total", "Total number of remove operations"),
+      getCounter_("memcache_get_operations_total", "Total number of get operations"),
+      evictCounter_("memcache_evict_operations_total", "Total number of eviction operations"),
+      keyCountGauge_("memcache_stored_keys", "Current number of stored keys")
 {
 }
 
