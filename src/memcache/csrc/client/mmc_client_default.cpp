@@ -419,6 +419,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
             partSize.push_back(buf->len);
             shift += MmcBufSize(*buf);
         }
+
 #ifndef USE_CANN
         if ((i != (keys.size() - 1))) {
             continue;
