@@ -14,9 +14,7 @@ BUILD_TESTS=${2:-OFF}
 BUILD_OPEN_ABI=${3:-OFF}
 BUILD_PYTHON=${4:-ON}
 ENABLE_PTRACER=${5:-ON}
-USE_CANN=${6:-ON}
-BUILD_COMPILER=${7:-gcc}
-BUILD_PACKAGE=${8:-ON}
+BUILD_COMPILER=${6:-gcc}
 
 readonly SCRIPT_FULL_PATH=$(dirname $(readlink -f "$0"))
 readonly PROJECT_FULL_PATH=$(dirname "$SCRIPT_FULL_PATH")
@@ -85,12 +83,7 @@ export LD_LIBRARY_PATH=$PYTHON_HOME/lib:$LD_LIBRARY_PATH
 export PATH=$PYTHON_HOME/bin:$BACK_PATH_EVN
 export CMAKE_PREFIX_PATH=$PYTHON_HOME
 export PYTHON3_EXECUTABLE=$(which python3)
-if command -v ninja &> /dev/null; then
-    CMAKE_GENERATOR="Ninja"
-else
-    CMAKE_GENERATOR="Unix Makefiles"
-fi
-echo "CMAKE_GENERATOR: $CMAKE_GENERATOR"
+
 cmake \
     -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
     -DCMAKE_BUILD_TYPE="${BUILD_MODE}" \
@@ -99,17 +92,13 @@ cmake \
     -DBUILD_OPEN_ABI="${BUILD_OPEN_ABI}" \
     -DBUILD_PYTHON="${BUILD_PYTHON}" \
     -DENABLE_PTRACER="${ENABLE_PTRACER}" \
-    -DUSE_CANN="${USE_CANN}" \
-    -G "$CMAKE_GENERATOR" \
     -S . -B build/
 
-ninja install -j32 -C build/
+make install -j32 -C build/
 
 FABRIC_PROJ_DIR=${PROJ_DIR}/3rdparty/memfabric_hybrid
 
 mkdir -p "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
-\cp -v "${FABRIC_PROJ_DIR}/output/hybm/lib64/libmf_hybm_core.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
-\cp -v "${FABRIC_PROJ_DIR}/output/smem/lib64/libmf_smem.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
 \cp -v "${PROJ_DIR}/output/memcache/lib64/libmf_memcache.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
 
 python_path_list=("/opt/buildtools/python-3.8.5" "/opt/buildtools/python-3.9.11" "/opt/buildtools/python-3.10.2" "/opt/buildtools/python-3.11.4")
@@ -132,10 +121,8 @@ do
             -DBUILD_OPEN_ABI="${BUILD_OPEN_ABI}" \
             -DBUILD_PYTHON="${BUILD_PYTHON}" \
             -DENABLE_PTRACER="${ENABLE_PTRACER}" \
-            -DUSE_CANN="${USE_CANN}" \
-            -G "$CMAKE_GENERATOR" \
             -S . -B build/
-        ninja -j5 -C build
+        make -j5 -C build
     fi
 
     cd "${PROJ_DIR}"
@@ -154,13 +141,5 @@ done
 mkdir -p "${PROJ_DIR}/output/memcache/wheel"
 cp "${PROJ_DIR}"/src/memcache/python/dist/*.whl "${PROJ_DIR}/output/memcache/wheel"
 rm -rf "${PROJ_DIR}"/src/memcache/python/dist
-
-if [ "${BUILD_PACKAGE}" == "ON" ]; then
-    bash "${PROJ_DIR}"/script/run_pkg_maker/make_run.sh RELEASE ON
-    rm -rf "${PROJ_DIR}"/package
-    mkdir -p "${PROJ_DIR}"/package
-    cp "${PROJ_DIR}"/output/memcache/wheel/*.whl "${PROJ_DIR}/package"
-    cp "${PROJ_DIR}"/output/*.run "${PROJ_DIR}"/package
-fi
 
 cd ${CURRENT_DIR}
