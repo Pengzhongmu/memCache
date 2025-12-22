@@ -78,6 +78,16 @@ MemCache核心能力是提供大容量内存池和高性能的H2D、D2H、**D2RH
 ├── README.md
 ```
 
+## 🔜 Incoming Features
+
+以下是本项目未来计划开发以及正在开发的功能：
+
+- [ ] (规划中)
+- [ ] (开发中)
+- [ ] (已完成 ✅)
+
+[IncomingFeatures](./doc/IncomingFeatures.md)：查看完整的新功能介绍
+
 ## 🚀快速入门
 
 请访问以下文档获取简易教程。
