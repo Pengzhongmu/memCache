@@ -24,8 +24,8 @@ class MmcMetaMetricManager {
 public:
     static MmcMetaMetricManager& GetInstance()
     {
-        static MmcMetaMetricManager static_instance;
-        return static_instance;
+        static MmcMetaMetricManager staticInstance;
+        return staticInstance;
     }
 
     MmcMetaMetricManager(const MmcMetaMetricManager&) = delete;
