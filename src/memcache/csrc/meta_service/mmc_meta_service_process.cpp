@@ -84,7 +84,7 @@ int MmcMetaServiceProcess::MainForPython()
         }
     }
 
-    metaService_ = new (std::nothrow)MmcMetaService("meta_service");
+    metaService_ = new (std::nothrow)MmcMetaServiceDefault("meta_service");
     if (metaService_ == nullptr || metaService_->Start(config_) != MMC_OK) {
         std::cerr << "Error, failed to start MmcMetaService." << std::endl;
         Exit();

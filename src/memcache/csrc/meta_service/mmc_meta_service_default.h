@@ -20,9 +20,9 @@
 
 namespace ock {
 namespace mmc {
-class MmcMetaService : public MmcReferable {
+class MmcMetaServiceDefault : public MmcReferable {
 public:
-    explicit MmcMetaService(const std::string& name) : name_(name), options_{} {}
+    explicit MmcMetaServiceDefault(const std::string& name) : name_(name), options_{} {}
 
     Result Start(const mmc_meta_service_config_t &options);
 
@@ -53,22 +53,22 @@ private:
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
     ock::smem::StorePtr confStore_ = nullptr;
 };
-inline const std::string &MmcMetaService::Name() const
+inline const std::string &MmcMetaServiceDefault::Name() const
 {
     return name_;
 }
 
-inline const mmc_meta_service_config_t &MmcMetaService::Options() const
+inline const mmc_meta_service_config_t &MmcMetaServiceDefault::Options() const
 {
     return options_;
 }
 
-inline const MmcMetaMgrProxyPtr& MmcMetaService::GetMetaMgrProxy() const
+inline const MmcMetaMgrProxyPtr& MmcMetaServiceDefault::GetMetaMgrProxy() const
 {
     return metaMgrProxy_;
 }
 
-using MmcMetaServiceDefaultPtr = MmcRef<MmcMetaService>;
+using MmcMetaServiceDefaultPtr = MmcRef<MmcMetaServiceDefault>;
 }  // namespace mmc
 }  // namespace ock
 

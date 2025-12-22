@@ -21,11 +21,11 @@
 namespace ock {
 namespace mmc {
 
-class MmcMetaMgrProxy : public MmcReferable {
+class MmcMetaMgrProxyDefault : public MmcReferable {
 public:
-    explicit MmcMetaMgrProxy(const MetaNetServerPtr &netServerPtr) : netServerPtr_(netServerPtr) {}
+    explicit MmcMetaMgrProxyDefault(const MetaNetServerPtr &netServerPtr) : netServerPtr_(netServerPtr) {}
 
-    ~MmcMetaMgrProxy() override = default;
+    ~MmcMetaMgrProxyDefault() override = default;
 
     Result Start(uint64_t defaultTtl, uint16_t evictThresholdHigh, uint16_t evictThresholdLow)
     {
@@ -132,7 +132,7 @@ private:
     MetaNetServerPtr netServerPtr_;
     const int32_t timeOut_ = 60;
 };
-using MmcMetaMgrProxyPtr = MmcRef<MmcMetaMgrProxy>;
+using MmcMetaMgrProxyPtr = MmcRef<MmcMetaMgrProxyDefault>;
 
 }  // namespace mmc
 }  // namespace ock

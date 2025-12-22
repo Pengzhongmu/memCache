@@ -16,8 +16,8 @@
 
 namespace ock {
 namespace mmc {
-class MmcMetaService;
-using MmcMetaServicePtr = MmcRef<MmcMetaService>;
+class MmcMetaServiceDefault;
+using MmcMetaServicePtr = MmcRef<MmcMetaServiceDefault>;
 }
 }
 

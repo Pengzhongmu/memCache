@@ -21,7 +21,7 @@
 
 namespace ock {
 namespace mmc {
-Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
+Result MmcMetaServiceDefault::Start(const mmc_meta_service_config_t &options)
 {
     const int threadCountBase = 4;
     std::lock_guard<std::mutex> guard(mutex_);
@@ -55,7 +55,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
         MMC_RETURN_ERROR(metaBackUpMgrPtr_->Start(defaultPtr), "metaBackUpMgr start failed");
     }
 
-    metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
+    metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxyDefault>(metaNetServer_).Get();
     MMC_RETURN_ERROR(metaMgrProxy_->Start(MMC_DATA_TTL_MS, options.evictThresholdHigh, options.evictThresholdLow),
                      "Failed to start meta mgr proxy of meta service " << name_);
 
@@ -71,7 +71,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     return MMC_OK;
 }
 
-Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
+Result MmcMetaServiceDefault::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
                                   std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap)
 {
     std::lock_guard<std::mutex> guard(mutex_);
@@ -112,7 +112,7 @@ Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType
     return MMC_OK;
 }
 
-Result MmcMetaService::BmUnregister(uint32_t rank, uint16_t mediaType)
+Result MmcMetaServiceDefault::BmUnregister(uint32_t rank, uint16_t mediaType)
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
@@ -134,7 +134,7 @@ Result MmcMetaService::BmUnregister(uint32_t rank, uint16_t mediaType)
     return MMC_OK;
 }
 
-Result MmcMetaService::ClearResource(uint32_t rank)
+Result MmcMetaServiceDefault::ClearResource(uint32_t rank)
 {
     if (!started_) {
         MMC_LOG_ERROR("MetaService (" << name_ << ") is not started.");
@@ -157,7 +157,7 @@ Result MmcMetaService::ClearResource(uint32_t rank)
     return MMC_OK;
 }
 
-void MmcMetaService::Stop()
+void MmcMetaServiceDefault::Stop()
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {

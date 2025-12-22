@@ -46,7 +46,7 @@ private:
     void Exit();
 
     mmc_meta_service_config_t config_{};
-    MmcMetaService *metaService_{};
+    MmcMetaServiceDefault *metaService_{};
     MmcMetaServiceLeaderElection *leaderElection_{};
     MmcHttpServer *httpServer_{};
 };

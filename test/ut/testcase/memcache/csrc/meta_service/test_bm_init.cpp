@@ -67,8 +67,8 @@ TEST_F(TestBmInit, Init)
     metaServiceConfig.accTlsConfig.tlsEnable = false;
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
-    auto metaServiceDefault = MmcMakeRef<MmcMetaService>("testMetaService");
-    MmcMetaServicePtr metaServicePtr = Convert<MmcMetaService, MmcMetaService>(metaServiceDefault);
+    auto metaServiceDefault = MmcMakeRef<MmcMetaServiceDefault>("testMetaService");
+    MmcMetaServicePtr metaServicePtr = Convert<MmcMetaServiceDefault, MmcMetaServiceDefault>(metaServiceDefault);
     ASSERT_TRUE(metaServicePtr->Start(metaServiceConfig) == MMC_OK);
 
     mmc_local_service_config_t localServiceConfig1 = {"", 0, 0, 1, "", "", 0, "device_sdma", 0, 104857600, 0};
