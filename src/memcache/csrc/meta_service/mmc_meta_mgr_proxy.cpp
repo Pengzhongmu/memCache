@@ -9,7 +9,7 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include "mmc_meta_mgr_proxy_default.h"
+#include "mmc_meta_mgr_proxy.h"
 
 namespace ock {
 namespace mmc {

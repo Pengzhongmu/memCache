@@ -15,7 +15,7 @@
 #include "mmc_def.h"
 #include "mmc_global_allocator.h"
 #include "mmc_meta_net_server.h"
-#include "mmc_meta_mgr_proxy_default.h"
+#include "mmc_meta_mgr_proxy.h"
 #include "smem_config_store.h"
 
 namespace ock {
