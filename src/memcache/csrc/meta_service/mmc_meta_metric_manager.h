@@ -20,18 +20,18 @@
 namespace ock {
 namespace mmc {
 
-class MmcMetricManager {
+class MmcMetaMetricManager {
 public:
-    static MmcMetricManager& GetInstance()
+    static MmcMetaMetricManager& GetInstance()
     {
-        static MmcMetricManager static_instance;
+        static MmcMetaMetricManager static_instance;
         return static_instance;
     }
 
-    MmcMetricManager(const MmcMetricManager&) = delete;
-    MmcMetricManager& operator=(const MmcMetricManager&) = delete;
-    MmcMetricManager(MmcMetricManager&&) = delete;
-    MmcMetricManager& operator=(MmcMetricManager&&) = delete;
+    MmcMetaMetricManager(const MmcMetaMetricManager&) = delete;
+    MmcMetaMetricManager& operator=(const MmcMetaMetricManager&) = delete;
+    MmcMetaMetricManager(MmcMetaMetricManager&&) = delete;
+    MmcMetaMetricManager& operator=(MmcMetaMetricManager&&) = delete;
 
     // Get metrics summary in human-readable format
     std::string GetSummary() const;
@@ -45,8 +45,8 @@ public:
     void SetKeyCount(const size_t count) { keyCountGauge_ = static_cast<int64_t>(count); }
 
 private:
-    MmcMetricManager();
-    ~MmcMetricManager() = default;
+    MmcMetaMetricManager();
+    ~MmcMetaMetricManager() = default;
 
     prometheus::simpleapi::counter_metric_t allocCounter_;
     prometheus::simpleapi::counter_metric_t removeCounter_;

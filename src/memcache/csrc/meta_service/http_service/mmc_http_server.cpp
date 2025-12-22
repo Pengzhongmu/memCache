@@ -99,14 +99,14 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
 void MmcHttpServer::RegisterMetricsEndpoint()
 {
     server_.Get("/metrics", [this](const httplib::Request &, httplib::Response &res) {
-        const auto result = MmcMetricManager::GetInstance().GetPrometheusSummary();
+        const auto result = MmcMetaMetricManager::GetInstance().GetPrometheusSummary();
 
         res.status = httplib::OK_200;
         res.set_content(result, "text/plain");
     });
 
     server_.Get("/metrics/summary", [this](const httplib::Request &, httplib::Response &res) {
-        const auto result = MmcMetricManager::GetInstance().GetSummary();
+        const auto result = MmcMetaMetricManager::GetInstance().GetSummary();
 
         res.status = httplib::OK_200;
         res.set_content(result, "text/plain");

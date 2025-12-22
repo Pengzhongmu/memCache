@@ -27,7 +27,7 @@ Registry &registry = *registry_ptr;
 namespace ock {
 namespace mmc {
 
-MmcMetricManager::MmcMetricManager() :
+MmcMetaMetricManager::MmcMetaMetricManager() :
     allocCounter_("memcache_alloc_operations_total", "Total number of allocation operations"),
     removeCounter_("memcache_remove_operations_total", "Total number of remove operations"),
     getCounter_("memcache_get_operations_total", "Total number of get operations"),
@@ -36,7 +36,7 @@ MmcMetricManager::MmcMetricManager() :
 {
 }
 
-std::string MmcMetricManager::GetSummary() const
+std::string MmcMetaMetricManager::GetSummary() const
 {
     std::ostringstream oss;
     
@@ -52,7 +52,7 @@ std::string MmcMetricManager::GetSummary() const
     return oss.str();
 }
 
-std::string MmcMetricManager::GetPrometheusSummary()
+std::string MmcMetaMetricManager::GetPrometheusSummary()
 {
     auto metrics = prometheus::simpleapi::registry.Collect();
     std::ostringstream ss;
