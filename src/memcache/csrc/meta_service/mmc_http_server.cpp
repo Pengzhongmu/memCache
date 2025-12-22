@@ -42,6 +42,13 @@ void MmcHttpServer::RegisterHealthCheckEndpoint()
 void MmcHttpServer::RegisterDataManagementEndpoints()
 {
     server_.Get("/get_all_keys", [this](const httplib::Request &, httplib::Response &res) {
+        if (metaMetaManager_ == nullptr) {
+            MMC_LOG_ERROR("metaMetaManager_ is nullptr");
+            res.status = httplib::InternalServerError_500;
+            res.set_content("Internal server error", "text/plain");
+            return;
+        }
+
         std::vector<std::string> keys;
         if (const auto ret = metaMetaManager_->GetAllKeys(keys); ret != MMC_OK) {
             MMC_LOG_ERROR("Failed to get all keys from meta manager, ret=" << ret);
@@ -68,6 +75,13 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         }
         const std::string& key = key_it->second;
 
+        if (metaMetaManager_ == nullptr) {
+            MMC_LOG_ERROR("metaMetaManager_ is nullptr");
+            res.status = httplib::InternalServerError_500;
+            res.set_content("Internal server error", "text/plain");
+            return;
+        }
+
         MemObjQueryInfo queryInfo;
         if (const Result ret = metaMetaManager_->Query(key, queryInfo); ret != MMC_OK) {
             MMC_LOG_ERROR("Failed to query key: " << key << ", ret=" << ret);
@@ -89,6 +103,13 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
 void MmcHttpServer::RegisterSegmentManagementEndpoints()
 {
     server_.Get("/get_all_segments", [this](const httplib::Request &, httplib::Response &res) {
+        if (metaMetaManager_ == nullptr) {
+            MMC_LOG_ERROR("metaMetaManager_ is nullptr");
+            res.status = httplib::InternalServerError_500;
+            res.set_content("Internal server error", "text/plain");
+            return;
+        }
+
         const auto result = metaMetaManager_->GetAllSegmentInfo();
 
         res.status = httplib::OK_200;
@@ -99,7 +120,7 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
 void MmcHttpServer::RegisterMetricsEndpoint()
 {
     server_.Get("/metrics", [this](const httplib::Request &, httplib::Response &res) {
-        const auto result = MmcMetaMetricManager::GetInstance().GetPrometheusSummary();
+        const auto result = MmcMetaMetricManager::GetPrometheusSummary();
 
         res.status = httplib::OK_200;
         res.set_content(result, "text/plain");
