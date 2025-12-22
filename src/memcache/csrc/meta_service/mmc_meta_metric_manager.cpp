@@ -24,6 +24,8 @@ Registry &registry = *registry_ptr;
 }
 }
 
+constexpr int FP_OUTPUT_PRECISION = 2;
+
 namespace ock {
 namespace mmc {
 
@@ -41,7 +43,7 @@ std::string MmcMetaMetricManager::GetSummary() const
     std::ostringstream oss;
     
     oss << "=== MemCache Metrics Summary ===" << std::endl;
-    oss << std::fixed << std::setprecision(2);
+    oss << std::fixed << std::setprecision(FP_OUTPUT_PRECISION);
     
     oss << "Allocation Operations: " << allocCounter_.value() << std::endl;
     oss << "Remove Operations: " << removeCounter_.value() << std::endl;
