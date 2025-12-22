@@ -13,6 +13,8 @@
 #ifndef MEM_HTTP_SERVER_H
 #define MEM_HTTP_SERVER_H
 
+#include <thread>
+
 #include "httplib.h"
 
 #include "mmc_meta_manager.h"
@@ -54,6 +56,7 @@ private:
     uint16_t port_;
     MmcMetaManagerPtr metaMetaManager_;
     httplib::Server server_{};
+    std::thread serverThread_;
 };
 
 }  // namespace mmc

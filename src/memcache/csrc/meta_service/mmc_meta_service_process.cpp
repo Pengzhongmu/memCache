@@ -272,18 +272,12 @@ void MmcMetaServiceProcess::Exit()
 {
     if (metaService_ != nullptr) {
         metaService_->Stop();
-        delete metaService_;
-        metaService_ = nullptr;
     }
     if (leaderElection_ != nullptr) {
         leaderElection_->Stop();
-        delete leaderElection_;
-        leaderElection_ = nullptr;
     }
     if (httpServer_ != nullptr) {
         httpServer_->Stop();
-        delete httpServer_;
-        httpServer_ = nullptr;
     }
     ptracer_uninit();
 }
