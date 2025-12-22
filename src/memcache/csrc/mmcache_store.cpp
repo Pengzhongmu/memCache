@@ -791,7 +791,7 @@ std::vector<mmc_buffer> MmcacheStore::GetBatch(const std::vector<std::string> &k
         {});
 
     std::vector<int> results(count, -1);
-    std::vector<mmc_buffer> buffers(count);
+    std::vector<mmc_buffer> buffers(count, {0, 0, 0, 0});
     const char *keyArray[count];
 
     // 1. Query KeyInfo for all keys
