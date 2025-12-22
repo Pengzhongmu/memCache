@@ -41,7 +41,7 @@ option(BUILD_GIT_COMMIT "build library version with commit" ON)
 option(BUILD_GIT_COMMIT_GEN_FILE "generate commit log file" ON)
 option(BUILD_PYTHON "build python file" ON)
 option(ENABLE_PTRACER "build ptracer" OFF)
-option(BUILD_CPP_EXAMPLE "Compile and package the c++ example." OFF)
+set(BUILD_CPP_EXAMPLE $ENV{BUILD_CPP_EXAMPLE})
 
 if (NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RELEASE)
@@ -218,7 +218,7 @@ include_directories(${INCLUDE_DIRS})
 
 add_subdirectory(src)
 
-if (BUILD_CPP_EXAMPLE)
+if ("${BUILD_CPP_EXAMPLE}" STREQUAL "ON")
     add_subdirectory(example/cpp)
     add_subdirectory(example/mmc_benchmark)
 endif ()
