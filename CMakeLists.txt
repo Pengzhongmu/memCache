@@ -220,6 +220,7 @@ add_subdirectory(src)
 
 if (BUILD_CPP_EXAMPLE)
     add_subdirectory(example/cpp)
+    add_subdirectory(example/mmc_benchmark)
 endif ()
 
 if (BUILD_TESTS STREQUAL "ON")
@@ -228,5 +229,3 @@ if (BUILD_TESTS STREQUAL "ON")
     add_subdirectory(test)
 endif ()
 message("comiple mmc_benchmark.")
-add_subdirectory(example/cpp)
-add_subdirectory(example/mmc_benchmark)
