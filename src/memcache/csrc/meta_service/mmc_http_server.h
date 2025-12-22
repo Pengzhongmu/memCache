@@ -23,10 +23,10 @@ namespace mmc {
 class MmcHttpServer {
 public:
     MmcHttpServer(const std::string& host, const uint16_t port, const MmcMetaManagerPtr& metaMetaManager)
-    : running_(false),
-      host_(host),
-      port_(port),
-      metaMetaManager_(metaMetaManager)
+        : running_(false),
+          host_(host),
+          port_(port),
+          metaMetaManager_(metaMetaManager)
     {
         RegisterUrls();
     }

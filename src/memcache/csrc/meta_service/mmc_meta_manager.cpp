@@ -52,7 +52,7 @@ Result MmcMetaManager::Get(const std::string& key, uint64_t operateId, MmcBlobFi
     }
     objMeta.numBlobs_ = objMeta.blobs_.size();
 
-    MmcMetricManager::GetInstance().IncrementGetCounter();
+    MmcMetaMetricManager::GetInstance().IncrementGetCounter();
     return MMC_OK;
 }
 
@@ -162,7 +162,7 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         tempMetaObj->GetBlobsDesc(objMeta.blobs_);
         objMeta.numBlobs_ = objMeta.blobs_.size();
 
-        MmcMetricManager::GetInstance().IncrementAllocCounter();
+        MmcMetaMetricManager::GetInstance().IncrementAllocCounter();
     }
     return ret;
 }
@@ -212,7 +212,7 @@ Result MmcMetaManager::Remove(const std::string &key)
     MMC_RETURN_ERROR(metaContainer_->Erase(key, objMeta), "remove: Fail to erase from container!");
     PushRemoveList(key, objMeta);
 
-    MmcMetricManager::GetInstance().IncrementRemoveCounter();
+    MmcMetaMetricManager::GetInstance().IncrementRemoveCounter();
     return MMC_OK;
 }
 

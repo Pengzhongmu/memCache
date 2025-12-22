@@ -15,7 +15,7 @@
 #include "mmc_leader_election.h"
 #include "mmc_configuration.h"
 #include "mmc_http_server.h"
-#include "mmc_meta_service_default.h"
+#include "mmc_meta_service.h"
 
 
 namespace ock {
