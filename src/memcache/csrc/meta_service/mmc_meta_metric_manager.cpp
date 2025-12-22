@@ -48,8 +48,6 @@ std::string MmcMetaMetricManager::GetSummary() const
     oss << "Allocation Operations: " << allocCounter_.value() << std::endl;
     oss << "Remove Operations: " << removeCounter_.value() << std::endl;
     oss << "Get Operations: " << getCounter_.value() << std::endl;
-    oss << "Eviction Operations: " << evictCounter_.value() << std::endl;
-    oss << "Stored Keys: " << keyCountGauge_.value() << std::endl;
     
     return oss.str();
 }
