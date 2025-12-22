@@ -11,7 +11,7 @@
 */
 #include "mmc_service.h"
 #include "mmc_common_includes.h"
-#include "mmc_meta_service_default.h"
+#include "mmc_meta_service.h"
 #include "mmc_local_service_default.h"
 
 using namespace ock::mmc;
