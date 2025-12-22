@@ -113,7 +113,8 @@ void MmcHttpServer::RegisterMetricsEndpoint()
     });
 }
 
-bool MmcHttpServer::Start() {
+bool MmcHttpServer::Start()
+{
     if (running_) {
         return true;
     }
@@ -128,7 +129,8 @@ bool MmcHttpServer::Start() {
     return true;
 }
 
-void MmcHttpServer::Stop() {
+void MmcHttpServer::Stop()
+{
     if (!running_) {
         return;
     }
