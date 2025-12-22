@@ -807,8 +807,8 @@ std::vector<mmc_buffer> MmcacheStore::GetBatch(const std::vector<std::string> &k
             for (size_t j = 0; j < i; ++j) {
                 auto tmpPtr = reinterpret_cast<char *>(buffers[j].addr);
                 delete[] tmpPtr;
-                buffers[j].addr = 0
-                buffers[j].len = 0
+                buffers[j].addr = 0;
+                buffers[j].len = 0;
             }
             MMC_LOG_ERROR("Failed to allocate dynamic memory for key: " << keys[i].c_str());
             return buffers;
