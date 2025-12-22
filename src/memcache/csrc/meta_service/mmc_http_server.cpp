@@ -18,6 +18,8 @@
 #include "mmc_meta_metric_manager.h"
 #include "mmc_http_server.h"
 
+constexpr int HTTP_INIT_WAIT_MILLISECONDS = 100;
+
 namespace ock {
 namespace mmc {
 
@@ -140,12 +142,13 @@ bool MmcHttpServer::Start()
         return true;
     }
 
-    if (server_.listen(host_, port_)) {
-        running_ = true;
-        MMC_LOG_INFO("HTTP server started on " << host_ << ":" << port_);
-    } else {
-        MMC_LOG_ERROR("Failed to start HTTP server on " << host_ << ":" << port_);
-    }
+    serverThread_ = std::thread([this]() {
+        server_.listen(host_, port_);
+    });
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(HTTP_INIT_WAIT_MILLISECONDS));
+    running_ = true;
+    MMC_LOG_INFO("HTTP server started on " << host_ << ":" << port_);
 
     return true;
 }
@@ -157,6 +160,9 @@ void MmcHttpServer::Stop()
     }
 
     server_.stop();
+    if (serverThread_.joinable()) {
+        serverThread_.join();
+    }
     running_ = false;
     MMC_LOG_INFO("HTTP server stopped");
 }
