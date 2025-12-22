@@ -93,6 +93,7 @@ public:
     MediaType GetMediaType();
     std::string GetDataOpType() const;
     inline uint32_t RankId() const;
+    [[nodiscard]] bool CanAggregateIO() const noexcept;
 
 private:
     Result InternalCreateBm(const mmc_bm_create_config_t &createConfig);

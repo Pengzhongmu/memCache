@@ -419,11 +419,10 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string>& keys, const st
             partSize.push_back(buf->len);
             shift += MmcBufSize(*buf);
         }
-#ifndef USE_CANN
-        if ((i != (keys.size() - 1))) {
+
+        if (bmProxy_->CanAggregateIO() && (i != (keys.size() - 1))) {
             continue;
         }
-#endif
         auto future = readThreadPool_->Enqueue(
             [&](std::vector<void *> sourcesL, std::vector<void *> destinationsL, const std::vector<uint64_t> sizesL,
                 MediaType localMediaL) -> int32_t {
