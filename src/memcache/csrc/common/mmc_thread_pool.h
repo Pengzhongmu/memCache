@@ -106,11 +106,13 @@ public:
                 worker.join();
             }
         }
+        workers.clear();
     }
 
     ~MmcThreadPool() override
     {
-        Destroy();
+        // 析构函数中不再直接调用Destroy，避免在对象析构时join线程导致的问题
+        // 用户需要在适当的时候显式调用Destroy方法
     }
 
     MmcThreadPool(const MmcThreadPool&) = delete;
