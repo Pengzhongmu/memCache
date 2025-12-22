@@ -145,6 +145,8 @@ bool MmcHttpServer::Start()
     });
 
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    running_ = true;
+    MMC_LOG_INFO("HTTP server started on " << host_ << ":" << port_);
 
     return true;
 }
