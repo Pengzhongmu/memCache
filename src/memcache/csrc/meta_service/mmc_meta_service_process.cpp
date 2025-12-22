@@ -28,7 +28,7 @@
 #include "mmc_configuration.h"
 #include "mmc_env.h"
 #include "mmc_logger.h"
-#include "mmc_meta_service_default.h"
+#include "mmc_meta_service.h"
 #include "mmc_ptracer.h"
 
 

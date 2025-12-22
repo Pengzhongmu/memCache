@@ -24,24 +24,26 @@ Registry &registry = *registry_ptr;
 }
 }
 
+constexpr int FP_OUTPUT_PRECISION = 2;
+
 namespace ock {
 namespace mmc {
 
-MmcMetricManager::MmcMetricManager() :
-    allocCounter_("memcache_alloc_operations_total", "Total number of allocation operations"),
-    removeCounter_("memcache_remove_operations_total", "Total number of remove operations"),
-    getCounter_("memcache_get_operations_total", "Total number of get operations"),
-    evictCounter_("memcache_evict_operations_total", "Total number of eviction operations"),
-    keyCountGauge_("memcache_stored_keys", "Current number of stored keys")
+MmcMetaMetricManager::MmcMetaMetricManager()
+    : allocCounter_("memcache_alloc_operations_total", "Total number of allocation operations"),
+      removeCounter_("memcache_remove_operations_total", "Total number of remove operations"),
+      getCounter_("memcache_get_operations_total", "Total number of get operations"),
+      evictCounter_("memcache_evict_operations_total", "Total number of eviction operations"),
+      keyCountGauge_("memcache_stored_keys", "Current number of stored keys")
 {
 }
 
-std::string MmcMetricManager::GetSummary() const
+std::string MmcMetaMetricManager::GetSummary() const
 {
     std::ostringstream oss;
     
     oss << "=== MemCache Metrics Summary ===" << std::endl;
-    oss << std::fixed << std::setprecision(2);
+    oss << std::fixed << std::setprecision(FP_OUTPUT_PRECISION);
     
     oss << "Allocation Operations: " << allocCounter_.value() << std::endl;
     oss << "Remove Operations: " << removeCounter_.value() << std::endl;
@@ -52,7 +54,7 @@ std::string MmcMetricManager::GetSummary() const
     return oss.str();
 }
 
-std::string MmcMetricManager::GetPrometheusSummary()
+std::string MmcMetaMetricManager::GetPrometheusSummary()
 {
     auto metrics = prometheus::simpleapi::registry.Collect();
     std::ostringstream ss;

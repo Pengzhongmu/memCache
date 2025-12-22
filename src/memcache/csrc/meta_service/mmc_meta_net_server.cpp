@@ -12,7 +12,7 @@
 #include "mmc_meta_net_server.h"
 #include "mmc_msg_base.h"
 #include "mmc_msg_client_meta.h"
-#include "mmc_meta_service_default.h"
+#include "mmc_meta_service.h"
 #include "mmc_ptracer.h"
 
 namespace ock {

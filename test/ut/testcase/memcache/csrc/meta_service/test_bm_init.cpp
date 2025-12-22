@@ -12,7 +12,7 @@
 #include <iostream>
 #include "gtest/gtest.h"
 #include "mmc_ref.h"
-#include "mmc_meta_service_default.h"
+#include "mmc_meta_service.h"
 #include "mmc_local_service_default.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_locality_strategy.h"
