@@ -597,6 +597,19 @@ results = store.remove_batch(keys)
     - `0`: 成功
     - 其他: 错误
 
+#### remove_all
+
+```python
+result = store.remove_all()
+```
+
+**功能**: 删除内存池中所有的key
+
+**返回值**:
+
+- `0`: 成功
+- 其他: 失败
+
 #### is_exist
 
 ```python
