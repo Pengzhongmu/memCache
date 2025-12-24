@@ -8,11 +8,11 @@
 #include <stdexcept>
 #include <mutex>
 #include "nlohmann/json.hpp"
+#include "cuda_api.h"
 #include "helper.h"
 #include "task.h"
 #include "gen_perf.h"
 #include "mmcache_store.h"
-#include "cuda_api.h"
 
 using json = nlohmann::json;
 

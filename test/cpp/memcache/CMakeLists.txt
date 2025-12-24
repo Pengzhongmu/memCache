@@ -22,6 +22,7 @@ add_executable(${TARGET_NAME} ${SOURCES})
 # 添加头文件目录
 target_include_directories(${TARGET_NAME} PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/utils
+        ${CMAKE_CURRENT_SOURCE_DIR}/core
         ${PROJECT_3RDPARTY_SRC_DIR}/cpp-httplib
         ${PROJECT_3RDPARTY_SRC_DIR}/nlohmann/json/single_include/)
 target_link_libraries(${TARGET_NAME} PUBLIC mmc_shared)

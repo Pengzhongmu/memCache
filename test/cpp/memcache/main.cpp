@@ -1,7 +1,3 @@
-//
-// Created by l30026942 on 25-12-7.
-//
-// main.cpp
 #include <iostream>
 #include <string>
 #include <thread>
@@ -9,10 +5,10 @@
 #include <chrono>
 #include <getopt.h>
 
-#include "core/task_agent.h"
-#include "core/mmc_task_imp.h"
-#include "utils/helper.h"
-#include "utils/cuda_api.h"
+#include "task_agent.h"
+#include "mmc_task_imp.h"
+#include "helper.h"
+#include "cuda_api.h"
 
 
 
