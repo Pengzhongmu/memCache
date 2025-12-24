@@ -21,7 +21,6 @@
 #include <arm_acle.h>   // for __crc32c{b,h,w,d}
 #endif
 
-#define DATA_MAGIC 0x12345678ULL
 const std::string rank_cfg_file = "/usr/local/memcache_hybrid/latest/config/rank_conf";  // 默认配置文件名
 const std::string task_cfg_file = "/usr/local/memcache_hybrid/latest/config/task_conf";  // 默认配置文件名
 
