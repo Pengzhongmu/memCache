@@ -91,9 +91,12 @@ bool MmcBmProxy::CanAggregateIO() const noexcept
         return false;
     }
     if (createConfig_.dataOpType == "host_tcp") {
-        return true;
+        return false;
     }
     if (createConfig_.dataOpType == "host_rdma") {
+        return true;
+    }
+    if (createConfig_.dataOpType == "host_urma") {
         return true;
     }
     return false;
