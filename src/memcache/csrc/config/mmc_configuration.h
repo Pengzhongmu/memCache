@@ -313,7 +313,6 @@ public:
         auto protocol = std::string(config.dataOpType);
         std::string logLevelStr = GetString(ConfConstant::OCK_MMC_LOG_LEVEL);
         StringToLower(logLevelStr);
-        config.hostRdmaUbcEnabled = GetBool(ConfConstant::OCK_MMC_HCOM_UBC_ENABLE);
         config.logLevel = MmcOutLogger::Instance().GetLogLevel(logLevelStr);
         GetAccTlsConfig(config.accTlsConfig);
         GetHcomTlsConfig(config.hcomTlsConfig);
