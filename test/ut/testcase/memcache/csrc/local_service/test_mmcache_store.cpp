@@ -90,7 +90,6 @@ static int GenerateLocalConf(std::string confPath)
 
     outFile << "ock.mmc.local_service.hcom_url = tcp://127.0.0.1:7000" << std::endl;
     outFile << "ock.mmc.local_service.hcom.tls.enable = false" << std::endl;
-    outFile << "ock.mmc.local_service.hcom.ubc.enable = false" << std::endl;
     outFile << "ock.mmc.local_service.hcom.tls.ca.path = /opt/ock/security/certs/ca.cert.pem" << std::endl;
     outFile << "ock.mmc.local_service.hcom.tls.ca.crl.path = /opt/ock/security/certs/ca.crl.pem" << std::endl;
     outFile << "ock.mmc.local_service.hcom.tls.cert.path = /opt/ock/security/certs/client.cert.pem" << std::endl;
