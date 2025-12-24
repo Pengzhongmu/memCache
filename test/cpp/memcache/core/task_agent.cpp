@@ -11,13 +11,6 @@
 
 // 启动服务，监听任务
 void TaskAgent::Start() {
-    // start mmc client
-#ifdef USE_CUDA
-    LOG_INFO_AGENT("current local buffer type: cuda");
-#endif
-
-    LOG_INFO_AGENT("start mmc client...");
-    // start agent
     LOG_INFO_AGENT("start agent...");
     running_ = true;
     server_thread_ = std::make_unique<std::thread>([this]() {
@@ -145,12 +138,11 @@ std::unique_ptr<TaskCmd> parse_task_cmd(std::map<std::string, std::string> &para
         }
     }
 
-    // 创建动态对象并返回 unique_ptr
     auto cmd = std::make_unique<TaskCmd>();
     cmd->srcRanks = std::move(srcRanks);
     cmd->task = std::move(task);
 
-    return cmd; // 成功返回 unique_ptr
+    return cmd;
 }
 
 std::vector<TaskCmd> parse_memcache_config(const std::vector<std::string> &cmds)

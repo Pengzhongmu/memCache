@@ -1,7 +1,3 @@
-//
-// Created by l30026942 on 25-12-7.
-//
-
 #ifndef MEMFABRIC_HYBRID_TASK_PROXY_H
 #define MEMFABRIC_HYBRID_TASK_PROXY_H
 #pragma once
