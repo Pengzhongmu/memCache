@@ -38,8 +38,51 @@ void input_hint() {
     std::cin.sync();
     std::cout << ">> ";
 }
+static std::vector<std::string> executeCmd(const std::string &command)
+{
+    std::vector<std::string> outputLines;
+    if (command.empty()) {
+        throw std::invalid_argument("命令不能为空");
+    }
 
+    std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(command.c_str(), "r"), pclose);
+    if (!pipe) {
+        throw std::runtime_error("无法执行命令: " + command);
+    }
+
+    char buffer[256U];
+    while (fgets(buffer, sizeof(buffer), pipe.get()) != nullptr) {
+        buffer[255U] = '\0';
+        auto line = std::string(buffer);
+        if (!line.empty()) {
+            outputLines.push_back(line);
+        }
+    }
+
+    int returnCode = pclose(pipe.release());
+    if (returnCode != 0) {
+        std::cerr << "no device finded npu-smi info." << std::endl << std::endl;
+        return {"0"};
+    }
+
+    return outputLines;
+}
 int main() {
+    auto list = executeCmd("npu-smi info | grep 'No running processes'");
+    for (const auto &line : list) {
+        std::cout << line << std::endl;
+    }
+    uint32_t device_id = 0;
+    for (int i = list.size(); i > 0; --i) {
+        auto it =
+            std::find_if(list[i - 1].begin(), list[i - 1].end(), [](const char c) { return std::isdigit(c); });
+        uint32_t tmp = std::stoul(std::string(1, *it));
+        if (tmp > 0) {
+            std::cout << "change device id to " << tmp << std::endl;
+            device_id = tmp;
+            break;
+        }
+    }
     TrySetProcessNice(-20);
     std::string line;
     std::cout << "Welcome to KV Store CLI. Enter commands:\n"
@@ -54,7 +97,7 @@ int main() {
         return 0;
     }
 
-    const int ret = store->Init(7); // 默认使用设备0
+    const int ret = store->Init(device_id); // 默认使用设备0
     if (ret != 0) {
         LOG_ERROR("Failed to initialize MMCacheStore.");
         // delete store;
