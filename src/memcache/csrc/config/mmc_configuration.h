@@ -36,7 +36,7 @@ constexpr uint64_t DRAM_SIZE_ALIGNMENT = 2097152; // 2MB
 constexpr uint64_t HBM_SIZE_ALIGNMENT = 2097152; // 2MB
 
 const std::string LOG_LEVEL_ENUM_STR = "debug||info||warn||error";
-const std::string LOCAL_SERVER_PROTOCAL_ENUM_STR = "host_rdma||host_tcp||device_rdma||device_sdma";
+const std::string LOCAL_SERVER_PROTOCAL_ENUM_STR = "host_rdma||host_urma||host_tcp||device_rdma||device_sdma";
 
 // 定义单位与字节的转换关系
 enum class MemUnit {
@@ -313,7 +313,6 @@ public:
         auto protocol = std::string(config.dataOpType);
         std::string logLevelStr = GetString(ConfConstant::OCK_MMC_LOG_LEVEL);
         StringToLower(logLevelStr);
-        config.hostRdmaUbcEnabled = GetBool(ConfConstant::OCK_MMC_HCOM_UBC_ENABLE);
         config.logLevel = MmcOutLogger::Instance().GetLogLevel(logLevelStr);
         GetAccTlsConfig(config.accTlsConfig);
         GetHcomTlsConfig(config.hcomTlsConfig);

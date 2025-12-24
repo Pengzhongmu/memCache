@@ -73,7 +73,6 @@ typedef struct {
     mmc_tls_config accTlsConfig;
     int32_t logLevel;
     ExternalLog logFunc;
-    bool hostRdmaUbcEnabled;
     mmc_tls_config hcomTlsConfig;
     mmc_tls_config configStoreTlsConfig;
 } mmc_local_service_config_t;

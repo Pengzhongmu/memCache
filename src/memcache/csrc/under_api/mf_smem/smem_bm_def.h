@@ -81,7 +81,6 @@ typedef struct {
     bool autoRanking;                 /* automatically allocate rank IDs, default is false. */
     uint16_t rankId;                  /* user specified rank ID, valid for autoRanking is False */
     uint32_t flags;                   /* other flag, default 0 */
-    bool hostRdmaUbcEnabled;
     char hcomUrl[64];
     smem_tls_config hcomTlsConfig;
     smem_tls_config storeTlsConfig;
