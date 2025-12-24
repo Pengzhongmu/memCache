@@ -218,11 +218,11 @@ include_directories(${INCLUDE_DIRS})
 
 add_subdirectory(src)
 
-if ("${BUILD_CPP_EXAMPLE}" STREQUAL "ON")
-    add_subdirectory(example/cpp)
-    add_subdirectory(example/mmc_benchmark)
-endif ()
-
+#if ("${BUILD_CPP_EXAMPLE}" STREQUAL "ON")
+#
+#endif ()
+add_subdirectory(example/cpp)
+add_subdirectory(example/mmc_benchmark)
 if (BUILD_TESTS STREQUAL "ON")
     set(CMAKE_CXX_STANDARD 17)
     message(STATUS "BUILD_TESTS = ON, add compile gov")
