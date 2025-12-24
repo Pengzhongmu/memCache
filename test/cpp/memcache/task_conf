@@ -1,0 +1,4 @@
+# 写,预埋数据,不需要多线程及性能相关参数,ranks只需要srcRanks,为预埋进程,dummyKeyCount为重复key数，通过控制dummy和非dummy的key的比例可以实现重复key占比读写
+opType=1 srcRanks=0,1 keyCount=150 dummyKeyCount=850 blockSize=1MB
+# 读,需要性能参数,同时需要srcRanks和dstRanks,dstRanks用于计算key,srcRanks为受测进程，执行读任务
+opType=0 srcRanks=1 dstRanks=0 threads=16 keyCount=150 dummyKeyCount=850 blockSize=1MB ops=100 duration=20
