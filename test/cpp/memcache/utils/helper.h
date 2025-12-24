@@ -1,9 +1,5 @@
-//
-// Created by l30026942 on 25-12-7.
-//
-
-#ifndef MEMFABRIC_HYBRID_HELPER_H
-#define MEMFABRIC_HYBRID_HELPER_H
+#ifndef MEMCACHE_HYBRID_HELPER_H
+#define MEMCACHE_HYBRID_HELPER_H
 
 #include <iostream>
 #include <fstream>
@@ -21,7 +17,6 @@
 #include <arm_acle.h>   // for __crc32c{b,h,w,d}
 #endif
 
-#define DATA_MAGIC 0x12345678ULL
 const std::string rank_cfg_file = "/usr/local/memcache_hybrid/latest/config/rank_conf";  // 默认配置文件名
 const std::string task_cfg_file = "/usr/local/memcache_hybrid/latest/config/task_conf";  // 默认配置文件名
 
@@ -372,4 +367,4 @@ static inline void random_fill_offset_based(void* buf, std::size_t size) {
     }
 }
 
-#endif //MEMFABRIC_HYBRID_HELPER_H
+#endif //MEMCACHE_HYBRID_HELPER_H

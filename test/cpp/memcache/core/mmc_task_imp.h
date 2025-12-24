@@ -1,5 +1,5 @@
-#ifndef MEMFABRIC_HYBRID_MEMCACHE_TASK_H
-#define MEMFABRIC_HYBRID_MEMCACHE_TASK_H
+#ifndef MEMCACHE_HYBRID_MEMCACHE_TASK_H
+#define MEMCACHE_HYBRID_MEMCACHE_TASK_H
 
 #include <iostream>
 #include <vector>
@@ -8,11 +8,11 @@
 #include <stdexcept>
 #include <mutex>
 #include "nlohmann/json.hpp"
+#include "cuda_api.h"
 #include "helper.h"
 #include "task.h"
 #include "gen_perf.h"
 #include "mmcache_store.h"
-#include "cuda_api.h"
 
 using json = nlohmann::json;
 
