@@ -39,7 +39,6 @@ template<typename F, typename... Args>
 using invoke_result_t = typename std::invoke_result<F, Args...>::type;
 #endif
 
-static std::atomic<int32_t> nextId{0};
 constexpr int32_t MIN_NICE = -20;
 constexpr int32_t MAX_NICE = 19;
 
@@ -65,6 +64,7 @@ public:
         if (num_cpus <= 0) {
             num_cpus = 1;
         }
+        static std::atomic<int32_t> nextId{0};
         if (nextId.fetch_add(1) > std::numeric_limits<int16_t>::max() - 1) {
             nextId.store(0);
         }
