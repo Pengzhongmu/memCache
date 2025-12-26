@@ -12,34 +12,6 @@ if(BUILD_PYTHON STREQUAL "ON")
     find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
     find_package(pybind11 REQUIRED)
 endif()
-include_directories(
-        ${PROJECT_MMC_SRC_BASE}/include/
-        ${PROJECT_MMC_SRC_BASE}/include/cpp/
-        ${PROJECT_MMC_SRC_BASE}/csrc/
-        ${PROJECT_MMC_SRC_BASE}/csrc/common
-        ${PROJECT_MMC_SRC_BASE}/csrc/config
-        ${PROJECT_MMC_SRC_BASE}/csrc/client
-        ${PROJECT_MMC_SRC_BASE}/csrc/local_service
-        ${PROJECT_MMC_SRC_BASE}/csrc/entities
-        ${PROJECT_MMC_SRC_BASE}/csrc/ha
-        ${PROJECT_MMC_SRC_BASE}/csrc/meta_service
-        ${PROJECT_MMC_SRC_BASE}/csrc/log
-        ${PROJECT_MMC_SRC_BASE}/csrc/net
-        ${PROJECT_MMC_SRC_BASE}/csrc/net/acc_links_impl
-        ${PROJECT_MMC_SRC_BASE}/csrc/proto
-        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem
-        ${PROJECT_SMEM_SRC_BASE}/include/host
-        ${PROJECT_SMEM_SRC_BASE}/csrc/common
-        ${PROJECT_SMEM_SRC_BASE}/csrc/config_store
-        ${PROJECT_UTIL_SRC_BASE}/ptracer/include
-        ${PROJECT_ACCLINKS_SRC_BASE}/include
-        ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/include/
-        ${PROJECT_3RDPARTY_SRC_DIR}/log/spdlog/include
-        ${PROJECT_3RDPARTY_SRC_DIR}/cpp-httplib
-        ${PROJECT_3RDPARTY_SRC_DIR}/nlohmann/json/single_include/
-        ${PROJECT_3RDPARTY_SRC_DIR}/prometheus-cpp-lite/simpleapi/include
-        ${PROJECT_3RDPARTY_SRC_DIR}/prometheus-cpp-lite/core/include
-)
 
 if (BUILD_TESTS STREQUAL "ON")
     include_directories(
@@ -99,7 +71,38 @@ set(PLATFORM_SRC ${MMC_SRC_COMMON}
 ## build the static and shared library
 add_library(mmc_objects OBJECT ${PLATFORM_SRC})
 target_link_libraries(mmc_objects PUBLIC smem)
-target_compile_options(mmc_objects PRIVATE -fPIC -Wno-float-equal)
+target_compile_options(mmc_objects PRIVATE -fPIC -Wno-float-equal -Wstack-usage=16384 -Werror)
+
+target_include_directories(mmc_objects
+    PRIVATE
+        ${PROJECT_MMC_SRC_BASE}/include/
+        ${PROJECT_MMC_SRC_BASE}/include/cpp/
+        ${PROJECT_MMC_SRC_BASE}/csrc/
+        ${PROJECT_MMC_SRC_BASE}/csrc/common
+        ${PROJECT_MMC_SRC_BASE}/csrc/config
+        ${PROJECT_MMC_SRC_BASE}/csrc/client
+        ${PROJECT_MMC_SRC_BASE}/csrc/local_service
+        ${PROJECT_MMC_SRC_BASE}/csrc/entities
+        ${PROJECT_MMC_SRC_BASE}/csrc/ha
+        ${PROJECT_MMC_SRC_BASE}/csrc/meta_service
+        ${PROJECT_MMC_SRC_BASE}/csrc/log
+        ${PROJECT_MMC_SRC_BASE}/csrc/net
+        ${PROJECT_MMC_SRC_BASE}/csrc/net/acc_links_impl
+        ${PROJECT_MMC_SRC_BASE}/csrc/proto
+        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem
+        ${PROJECT_SMEM_SRC_BASE}/include/host
+        ${PROJECT_SMEM_SRC_BASE}/csrc/common
+        ${PROJECT_SMEM_SRC_BASE}/csrc/config_store
+        ${PROJECT_UTIL_SRC_BASE}/ptracer/include
+        ${PROJECT_ACCLINKS_SRC_BASE}/include
+        ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/include/
+        ${PROJECT_3RDPARTY_SRC_DIR}/log/spdlog/include
+        ${PROJECT_3RDPARTY_SRC_DIR}/nlohmann/json/single_include/
+        ${PROJECT_3RDPARTY_SRC_DIR}/prometheus-cpp-lite/simpleapi/include
+        ${PROJECT_3RDPARTY_SRC_DIR}/prometheus-cpp-lite/core/include
+    SYSTEM
+        ${PROJECT_3RDPARTY_SRC_DIR}/cpp-httplib
+)
 
 add_library(mmc_static STATIC $<TARGET_OBJECTS:mmc_objects>)
 set_target_properties(mmc_static PROPERTIES OUTPUT_NAME "mf_memcache")
