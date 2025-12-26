@@ -469,6 +469,7 @@ std::vector<int> MmcacheStore::BatchGetInto(const std::vector<std::string> &keys
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_GET);
     auto ret = mmcc_batch_get(keyArray, count, bufferArray, 0, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_GET, ret);
+    (void)ret;
     return results;
 }
 
@@ -561,6 +562,7 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
     GetBufferArrays(batchSize, type, buffers, sizes, bufferArrays);
     auto ret = MmcClientDefault::GetInstance()->BatchPut(keys, bufferArrays, options, ALLOC_RANDOM, results);
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT_LAYERS, ret);
+    (void)ret;
     for (size_t i = 0; i < batchSize; i++) {
         results[i] = ReturnWrapper(results[i], keys[i]);
     }
@@ -650,6 +652,7 @@ std::vector<int> MmcacheStore::BatchGetIntoLayers(const std::vector<std::string>
     GetBufferArrays(batchSize, type, buffers, sizes, bufferArrays);
     auto ret = MmcClientDefault::GetInstance()->BatchGet(keys, bufferArrays, 0, results);
     TP_TRACE_END(TP_MMC_PY_BATCH_GET_LAYERS, ret);
+    (void)ret;
     return results;
 }
 
@@ -824,6 +827,7 @@ std::vector<mmc_buffer> MmcacheStore::GetBatch(const std::vector<std::string> &k
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_GET);
     auto ret = mmcc_batch_get(keyArray, count, buffers.data(), 0, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_GET, ret);
+    (void)ret;
     return buffers;
 }
 }  // namespace mmc
