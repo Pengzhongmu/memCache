@@ -17,17 +17,18 @@ else()
     # create dir
     exec_program(mkdir ${BUILD_DIR} ARGS -p ${BUILD_DIR})
     exec_program(mkdir ${BUILD_DIR} ARGS -p ${INSTALL_DIR})
-
-    # configure
-    exec_program(cmake ${BUILD_DIR} ARGS -DCMAKE_BUILD_TYPE=${SPDLOG_BUILD_TYPE} -DCMAKE_INSTALL_PREFIX=${INSTALL_DIR} ${SOURCE_DIR})
-
     # detect ninja
     find_program(NINJA_EXE NAMES ninja)
     if(NINJA_EXE)
         set(MAKE_CMD ninja)
+        set(GENERATOR "Ninja")
     else()
         set(MAKE_CMD make)
+        set(GENERATOR "Unix Makefiles")
     endif()
+
+    # configure
+    exec_program(cmake -G ${GENERATOR} ${BUILD_DIR} ARGS -DCMAKE_BUILD_TYPE=${SPDLOG_BUILD_TYPE} -DCMAKE_INSTALL_PREFIX=${INSTALL_DIR} ${SOURCE_DIR})
 
     # make and make install
     exec_program(${MAKE_CMD} ${BUILD_DIR} ARGS clean)
