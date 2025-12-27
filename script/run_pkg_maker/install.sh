@@ -295,22 +295,24 @@ function install_to_path()
 
 function generate_set_env()
 {
-    # 尝试获取 python3 动态库目录
-    PYTHON_LIB_DIR=$(python3 -c "
-import sysconfig, os, sys;
-libdir = sysconfig.get_config_var('LIBDIR')
-if libdir and os.path.isdir(libdir) and any(f.startswith('libpython') and f.endswith('.so') for f in os.listdir(libdir)):
-    print(libdir)
-else:
-    for d in [os.path.join(sys.prefix, 'lib'), os.path.join(sys.prefix, 'lib64')]:
-        if os.path.isdir(d) and any(f.startswith('libpython') and f.endswith('.so') for f in os.listdir(d)):
-            print(d)
-            break
-" 2>/dev/null)
+    PYTHON_BIN=$(python3 -c "import sys; print(sys.executable)" 2>/dev/null)
+    if [ $? -ne 0 ] || [ -z "$PYTHON_BIN" ] || [ ! -f "$PYTHON_BIN" ]; then
+        echo "[ERROR] Failed to get python3 executable path." >&2
+        exit 1
+    fi
 
-    # 检查 Python 脚本是否成功返回有效路径
-    if [ $? -ne 0 ] || [ -z "$PYTHON_LIB_DIR" ] || [ ! -d "$PYTHON_LIB_DIR" ]; then
-        echo "[ERROR] Failed to locate libpython*.so. Please ensure python3-dev (or equivalent) is installed." >&2
+    PREFIX=$(dirname "$(dirname "$PYTHON_BIN")")
+    PYTHON_LIB_DIR=""
+    for candidate in "$PREFIX/lib" "$PREFIX/lib64"; do
+        if [ -d "$candidate" ] && ls "$candidate"/libpython*.so >/dev/null 2>&1; then
+            PYTHON_LIB_DIR="$candidate"
+            break
+        fi
+    done
+
+    if [ -z "$PYTHON_LIB_DIR" ]; then
+        echo "[ERROR] Failed to locate libpython*.so under $PREFIX/{lib,lib64}." >&2
+        echo "       Please ensure Python was compiled with --enable-shared." >&2
         exit 1
     fi
 
