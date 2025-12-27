@@ -295,10 +295,28 @@ function install_to_path()
 
 function generate_set_env()
 {
-    touch ${default_install_dir}/set_env.sh
-    cat>>${default_install_dir}/set_env.sh<<EOF
+    # 尝试获取 python3 动态库目录
+    PYTHON_LIB_DIR=$(python3 -c "
+import sysconfig, os, sys;
+libdir = sysconfig.get_config_var('LIBDIR')
+if libdir and os.path.isdir(libdir) and any(f.startswith('libpython') and f.endswith('.so') for f in os.listdir(libdir)):
+    print(libdir)
+else:
+    for d in [os.path.join(sys.prefix, 'lib'), os.path.join(sys.prefix, 'lib64')]:
+        if os.path.isdir(d) and any(f.startswith('libpython') and f.endswith('.so') for f in os.listdir(d)):
+            print(d)
+            break
+" 2>/dev/null)
+
+    # 检查 Python 脚本是否成功返回有效路径
+    if [ $? -ne 0 ] || [ -z "$PYTHON_LIB_DIR" ] || [ ! -d "$PYTHON_LIB_DIR" ]; then
+        echo "[ERROR] Failed to locate libpython*.so. Please ensure python3-dev (or equivalent) is installed." >&2
+        exit 1
+    fi
+
+    cat > "${default_install_dir}/set_env.sh" <<EOF
 export MEMCACHE_HYBRID_HOME_PATH=${default_install_dir}/latest
-export LD_LIBRARY_PATH=${default_install_dir}/latest/${pkg_arch}-${os1}/lib64:\$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=${default_install_dir}/latest/${pkg_arch}-${os1}/lib64:${PYTHON_LIB_DIR}:\$LD_LIBRARY_PATH
 export PATH=${default_install_dir}/latest/${pkg_arch}-${os1}/bin:\$PATH
 EOF
 }
