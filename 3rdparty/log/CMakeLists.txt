@@ -34,5 +34,5 @@ else()
     exec_program(${MAKE_CMD} ${BUILD_DIR} ARGS clean)
     exec_program(${MAKE_CMD} ${BUILD_DIR} ARGS install -j8)
 
-    message("-- spdlog: has been success installed")
+    message("-- spdlog: has been success installed by ${MAKE_CMD}")
 endif()
