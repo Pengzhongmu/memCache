@@ -104,6 +104,11 @@ Required-by:
 在安装过程中，会默认尝试安装适配当前环境的MemCache的whl包，如果未安装，则在使用python接口前需要用户手动安装(安装包路径参考上面目录结构中的whl包路径)
 
 ## 运行服务
+
+当前项目运行依赖 CANN 和 Ascend
+HDK，安装使用及注意事项参考[CANN](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/81RC1beta1/index/index.html)
+和[Ascend HDK](https://support.huawei.com/enterprise/zh/undefined/ascend-hdk-pid-252764743)并选择对应版本。
+
 ### MetaService
 
  👆 NOTE：运行前需要根据 [MetaService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-meta.conf 进行相关配置，该文件可以放置到任意可访问的路径
