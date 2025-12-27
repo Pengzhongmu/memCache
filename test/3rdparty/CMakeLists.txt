@@ -22,9 +22,16 @@ if(EXISTS ${CHECK_FILE_LINKS})
     message("-- googletest: has been built, ignored")
     return()
 endif()
-
+set(GENERATOR "Unix Makefiles")
+if(NINJA_EXE)
+    set(MAKE_CMD ninja)
+    set(GENERATOR "Ninja")
+else()
+    set(MAKE_CMD make)
+endif()
 message("-- googletest: will build it")
 set(THIRD_PARTY_CMAKE_ARGS
+        -G "${GENERATOR}"
         -DCMAKE_C_COMPILER=gcc
         -DCMAKE_CXX_COMPILER=g++
         -DCMAKE_C_FLAGS=${CMAKE_C_FLAGS}
