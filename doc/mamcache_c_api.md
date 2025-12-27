@@ -1,382 +1,340 @@
 # MemCache API
 
-## C接口列表
-C语言接口功能齐全，包含metaservice/localservice服务启停接口，客户端初始化和反初始化接口，数据操作接口和日志设置接口。
+## C++接口列表
+C++语言接口功能齐全，基于面向对象设计，提供统一的 `ObjectStore` 抽象基类，封装了实例管理、缓冲区注册、数据操作、批量处理及分层张量等功能。
 
-### 1. 服务启动停止接口
+### 1. 实例创建与生命周期管理接口
 
-#### mmcs_meta_service_start
-```c
-mmc_meta_service_t mmcs_meta_service_start(mmc_meta_service_config_t *config);
+#### ObjectStore::CreateObjectStore
+```c++
+static std::shared_ptr<ObjectStore> CreateObjectStore();
 ```
-**功能**: 启动分布式内存缓存的元数据服务，该服务是全局的。
-
-**参数**:
-- `config`: 元数据服务配置信息
+**功能**: 创建一个分布式内存缓存存储实例。
 
 **返回值**:
-- `mmc_meta_service_t`: 元数据服务句柄（成功），NULL（失败）
+- 返回 std::shared_ptr 管理的智能指针，确保资源自动释放，非空 shared_ptr 表示成功。
 
-#### mmcs_meta_service_stop
-```c
-void mmcs_meta_service_stop(mmc_meta_service_t handle);
+#### Init
+```c++
+virtual int Init(const uint32_t deviceId) = 0;
 ```
-**功能**: 停止分布式内存缓存的元数据服务。
+**功能**: 初始化当前存储实例，绑定到指定设备。
 
 **参数**:
-- `handle`: 元数据服务句柄
-
-#### mmcs_local_service_start
-```c
-mmc_local_service_t mmcs_local_service_start(mmc_local_service_config_t *config);
-```
-**功能**: 启动分布式内存缓存的本地服务，负责本地内存对象的管理。
-
-**参数**:
-- `config`: 本地服务配置信息
+- `deviceId`: 目标设备ID
 
 **返回值**:
-- `mmc_local_service_t`: 本地服务句柄（成功），NULL（失败）
+- `0`：成功
+- 其他：失败
 
-#### mmcs_local_service_stop
-```c
-void mmcs_local_service_stop(mmc_local_service_t handle);
+#### TearDown
+```c++
+virtual int TearDown() = 0;
 ```
-**功能**: 停止分布式内存缓存的本地服务。
+**功能**: 释放当前实例占用的所有资源，断开与元服务和本地服务的连接。
+
+**返回值**:
+- `0`：成功
+- 其他：失败
+
+### 2. 缓冲区注册接口
+
+#### RegisterBuffer
+```c++
+virtual int RegisterBuffer(void *buffer, size_t size) = 0;
+```
+**功能**: 将用户分配的内存区域注册到系统中，以启用 RDMA 或零拷贝传输。
 
 **参数**:
-- `handle`: 本地服务句柄
+- `buffer`: 内存起始地址
+- `size`: 缓冲区字节大小
 
-### 2. 客户端初始化和反初始化
+**返回值**:
+- `0`：成功
+- 其他：失败
 
-#### mmcc_init
-```c
-int32_t mmcc_init(mmc_client_config_t *config);
+#### UnRegisterBuffer
+```c++
+virtual int UnRegisterBuffer(void *buffer, size_t size) = 0;
 ```
-**功能**: 初始化分布式内存缓存客户端，这是一个单例模式。
+**功能**: 注销已注册的内存区域。
 
 **参数**:
-- `config`: 客户端配置信息
+- `buffer`: 内存起始地址
+- `size`: 缓冲区字节大小
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
-
-#### mmcc_uninit
-```c
-void mmcc_uninit();
-```
-**功能**: 反初始化客户端，释放相关资源。
 
 ### 3. 数据操作接口
 
-#### mmcc_register_buffer
-```c
-int32_t mmcc_register_buffer(uint64_t addr, uint64_t size);
+#### GetInto
+```c++
+virtual int GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct = 2) = 0;
 ```
-**功能**: 将指定地址和大小的内存缓冲区注册到BM中，以加速device rdma操作。
+**功能**: 将指定键的数据读入预分配的 buffer 中。
 
 **参数**:
-- `addr`: 要注册的内存缓冲区地址
-- `size`: 要注册的内存缓冲区大小
+- `key`: 数据键（长度 < 256字节）
+- `buffer`: 目标内存地址
+- `size`: 缓冲区容量
+- `direct`: 数据流向
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_unregister_buffer
-```c
-int32_t mmcc_unregister_buffer(uint64_t addr, uint64_t size);
+#### PutFrom
+```c++
+virtual int PutFrom(const std::string &key, void *buffer, size_t size, const int32_t direct = 3,
+                        const ReplicateConfig &replicateConfig = {}) = 0;
 ```
-**功能**: 从BM中注销指定地址和大小的内存缓冲区。
+**功能**: 将 buffer 中的数据写入缓存并关联到 key。
 
 **参数**:
-- `addr`: 要注销的内存缓冲区地址
-- `size`: 要注销的内存缓冲区大小
+- `ReplicateConfig`: 副本策略配置
+- `key`: 数据键（长度 < 256字节）
+- `buffer`: 目标内存地址
+- `size`: 缓冲区容量
+- `direct`: 数据流向
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_local_service_id
-```c
-int32_t mmcc_local_service_id(uint32_t *localServiceId);
+#### Remove
+```c++
+virtual int Remove(const std::string &key) = 0;
 ```
-**功能**: 获取本地服务的实例id。
+**功能**: 删除指定键的数据对象。
 
 **参数**:
-- `localServiceId`: 本地服务的实例id
+- `key`: 数据键（长度 < 256字节）
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_put
-```c
-int32_t mmcc_put(const char *key, mmc_buffer *buf, mmc_put_options options, uint32_t flags);
+#### IsExist
+```c++
+virtual int IsExist(const std::string &key) = 0;
 ```
-**功能**: 将指定 key 的数据放入分布式内存缓存中。支持同步和异步操作。
+**功能**: 检查键是否存在。
 
 **参数**:
+- `key`: 数据键（长度 < 256字节）
 
+**返回值**:
+- `0`: 成功
+- 其他: 失败
+
+#### GetKeyInfo
+```c++
+virtual KeyInfo GetKeyInfo(const std::string &key) = 0;
+```
+**功能**: 获取键的元信息。
+
+**参数**:
 - `key`: 数据的键，长度小于256个字节
-- `buf`: 要放入的数据缓冲区
-- `options`: 放置操作的选项
-- `flags`: 可选标志，保留字段
+
+**返回值**:
+返回 KeyInfo 结构体，包含：
+- `key`: 键名
+- `size`: 数据字节数
+- `deviceId`: 数据所属设备 ID
+- `status`: 状态码（0 表示成功，负值表示错误）
+
+### 4. 批量操作接口
+
+#### BatchGetInto
+```c++
+virtual std::vector<int> BatchGetInto(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
+                                          const std::vector<size_t> &sizes, const int32_t direct = 2) = 0;
+```
+**功能**: 批量读取多个键到各自缓冲区。
+
+**参数**:
+- `keys`: 数据键列表（每个键长度 < 256字节）
+- `buffers`: 目标内存地址列表，必须与keys一一对应
+- `sizes`: 缓冲区容量列表，必须与buffers长度一致
+- `direct`: 数据流向
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_get
-```c
-int32_t mmcc_get(const char *key, mmc_buffer *buf, uint32_t flags);
+#### BatchPutFrom
+```c++
+virtual std::vector<int> BatchPutFrom(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
+                                          const std::vector<size_t> &sizes, const int32_t direct = 3,
+                                          const ReplicateConfig &replicateConfig = {}) = 0;
 ```
-**功能**: 从分布式内存缓存中获取指定 key 的数据。支持同步和异步操作。
+**功能**: 批量写入多个键。
 
 **参数**:
-
-- `key`: 数据的键，长度小于256个字节
-- `buf`: 存储获取数据的缓冲区
-- `flags`: 可选标志，保留字段
+- `ReplicateConfig`: 副本策略配置
+- `keys`: 数据键列表（每个键长度 < 256字节）
+- `buffers`: 目标内存地址列表，必须与keys一一对应
+- `sizes`: 缓冲区容量列表，必须与buffers长度一致
+- `direct`: 数据流向
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_query
-```c
-int32_t mmcc_query(const char *key, mmc_data_info *info, uint32_t flags);
+#### BatchRemove
+```c++
+virtual std::vector<int> BatchRemove(const std::vector<std::string> &keys) = 0;
 ```
-**功能**: 查询分布式内存缓存中指定 key 的数据信息。支持同步和异步操作。
+**功能**: 批量删除。
 
 **参数**:
-
-- `key`: 数据的键，长度小于256个字节
-- `info`: 存储数据信息的结构体
-- `flags`: 可选标志，保留字段
+- `keys`: 数据键列表（每个键长度 < 256字节）
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_remove
-```c
-int32_t mmcc_remove(const char *key, uint32_t flags);
+#### BatchIsExist
+```c++
+virtual std::vector<int> BatchIsExist(const std::vector<std::string> &keys) = 0;
 ```
-**功能**: 从分布式内存缓存中删除指定 key 的对象。支持同步和异步操作。
+**功能**: 批量存在性检查。
 
 **参数**:
-
-- `key`: 数据的键，长度小于256个字节
-- `flags`: 可选标志，保留字段
+- `keys`: 数据键（长度 < 256字节）
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_exist
-```c
-int32_t mmcc_exist(const char *key, uint32_t flags);
+#### BatchGetKeyInfo
+```c++
+virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &keys) = 0;
 ```
-**功能**: 判断指定 key 是否存在于分布式内存缓存中。
+**功能**: 批量查询元信息。
 
 **参数**:
-
-- `key`: 数据的键，长度小于256个字节
-- `flags`: 可选标志，保留字段
+- `keys`: 数据键（长度 < 256字节）
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_batch_query
-```c
-int32_t mmcc_batch_query(const char **keys, size_t keys_count, mmc_data_info *info, uint32_t flags);
+### 5. 分层张量操作
+
+#### PutFromLayers
+```c++
+virtual int PutFromLayers(const std::string &key, const std::vector<void *> &buffers,
+                              const std::vector<size_t> &sizes, const int32_t direct = 3,
+                              const ReplicateConfig &replicateConfig = {}) = 0;
+
 ```
-**功能**: 批量查询指定 keys 的 blob 信息。
+**功能**: 将多个内存块（layers）拼接后作为一个逻辑对象写入缓存，并关联到指定键。
 
 **参数**:
-
-- `keys`: 数据键数组，每个键长度小于256个字节
-- `keys_count`: 键的数量
-- `info`: 输出的键的 Blob 信息
-- `flags`: 操作标志
+- `key`: 数据键（长度 < 256字节）
+- `buffers`: 多层内存地址列表，必须与keys一一对应
+- `sizes`: 每层缓冲区容量大小列表，必须与buffers长度一致
+- `direct`: 数据流向
+- `ReplicateConfig`: 副本策略配置
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_batch_remove
-```c
-int32_t mmcc_batch_remove(const char **keys, uint32_t keys_count, int32_t *remove_results, uint32_t flags);
+#### GetIntoLayers
+```c++
+virtual int GetIntoLayers(const std::string &key, const std::vector<void *> &buffers,
+                              const std::vector<size_t> &sizes, const int32_t direct = 2) = 0;
 ```
-**功能**: 从 BM 中批量删除多个键。
+**功能**: 从缓存中读取指定键的逻辑对象，并按预定义大小分发到多个目标缓冲区。
 
 **参数**:
-- `keys`: 要从 BM 中删除的键列表
-- `keys_count`: 键的数量
-- `remove_results`: 每个删除操作的结果
-- `flags`: 操作标志
-
-**返回值**:
-- `0`: 成功
-- 正值: 发生错误
-- 负值: 其他错误
-
-#### mmcc_batch_exist
-```c
-int32_t mmcc_batch_exist(const char **keys, uint32_t keys_count, int32_t *exist_results, uint32_t flags);
-```
-**功能**: 判断多个键是否存在于 BM 中。
-
-**参数**:
-
-- `keys`: 数据键数组，每个键长度小于256个字节
-- `keys_count`: 键的数量
-- `exist_results`: BM 中键的存在状态列表
-- `flags`: 可选标志，保留字段
+- `keys`: 数据键列表（每个键长度 < 256字节）
+- `buffers`: 多层内存地址列表，必须与keys一一对应
+- `sizes`: 每层缓冲区容量大小列表，必须与buffers长度一致
+- `direct`: 数据流向
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_batch_put
-```c
-int32_t mmcc_batch_put(const char **keys, uint32_t keys_count, const mmc_buffer *bufs,
-                       mmc_put_options& options, uint32_t flags);
+#### BatchPutFromLayers
+```c++
+virtual std::vector<int> BatchPutFromLayers(const std::vector<std::string> &keys,
+                                                const std::vector<std::vector<void *>> &buffers,
+                                                const std::vector<std::vector<size_t>> &sizes, const int32_t direct = 3,
+                                                const ReplicateConfig &replicateConfig = {}) = 0;
 ```
-**功能**: 批量将多个数据对象放入分布式内存缓存中。支持同步和异步操作。
+**功能**: 批量将多个逻辑对象（每个由多层内存块组成）写入缓存。
 
 **参数**:
-- `keys`: 数据对象的键数组
-- `keys_count`: 数组中键的数量
-- `bufs`: 要放入的数据缓冲区数组
-- `options`: 批量放置操作的选项
-- `flags`: 可选标志，保留字段
+- `keys`: 数据键列表（每个键长度 < 256字节）
+- `buffers`: 多层内存地址列表，必须与keys一一对应
+- `sizes`: 每层缓冲区容量大小列表，必须与buffers长度一致
+- `direct`: 数据流向
+- `ReplicateConfig`: 副本策略配置
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-#### mmcc_batch_get
-```c
-int32_t mmcc_batch_get(const char **keys, uint32_t keys_count, mmc_buffer *bufs, uint32_t flags);
+#### BatchGetIntoLayers
+```c++
+virtual std::vector<int> BatchGetIntoLayers(const std::vector<std::string> &keys,
+                                                const std::vector<std::vector<void *>> &buffers,
+                                                const std::vector<std::vector<size_t>> &sizes,
+                                                const int32_t direct = 2) = 0;
 ```
-**功能**: 批量从分布式内存缓存中获取多个数据对象。支持同步和异步操作。
+**功能**: 批量从缓存中读取多个逻辑对象，并分别分发到各自的多层缓冲区。
 
 **参数**:
-- `keys`: 数据对象的键数组
-- `keys_count`: 数组中键的数量
-- `bufs`: 存储检索数据的数据缓冲区数组
-- `flags`: 可选标志，保留字段
+- `keys`: 数据键列表（每个键长度 < 256字节）
+- `buffers`: 多层内存地址列表，必须与keys一一对应
+- `sizes`: 每层缓冲区容量大小列表，必须与buffers长度一致
+- `direct`: 数据流向
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
 
-### 4. 日志设置接口
+### 6. 辅助接口
 
-#### mmc_set_extern_logger
-```c
-int32_t mmc_set_extern_logger(void (*func)(int level, const char *msg));
+#### GetLocalServiceId
+```c++
+virtual int GetLocalServiceId(uint32_t &localServiceId) = 0;
 ```
-**功能**: 设置外部日志函数，用户可以设置自定义的日志记录函数。在自定义的日志记录函数中，用户可以使用统一的日志工具，这样日志消息就可以写入与调用者相同的日志文件中。如果未设置，acc_links日志消息将被打印到标准输出。
-
-日志级别说明：
-- `0`: DEBUG
-- `1`: INFO
-- `2`: WARN
-- `3`: ERROR
+**功能**: 获取当前实例关联的本地服务 ID（用于调试或日志追踪）。
 
 **参数**:
-- `func`: 外部日志记录函数
+- `localServiceId`: 输出参数
 
 **返回值**:
 - `0`: 成功
 - 其他: 失败
-
-#### mmc_set_log_level
-```c
-int32_t mmc_set_log_level(int level);
-```
-**功能**: 设置日志打印级别。
-
-**参数**:
-- `level`: 日志级别，0:debug 1:info 2:warn 3:error
-
-**返回值**:
-- `0`: 成功
-- 其他: 失败
-
-### MmcCopyDirect 枚举类型
-
-用于指定数据拷贝方向的枚举类型：
-- `SMEMB_COPY_H2G`: 从主机内存到全局内存
-- `SMEMB_COPY_L2G`: 从卡上内存到全局内存
-- `SMEMB_COPY_G2H`: 从全局内存到主机内存
-- `SMEMB_COPY_G2L`: 从全局内存到卡上内存
 
 ## 数据结构
 
-### mmc_client_config_t
-客户端配置结构体，包含以下字段：
-- `discoveryURL`: 发现服务URL
-- `rankId`: Rank ID
-- `timeOut`: 超时时间
-- `logLevel`: 日志级别
-- `logFunc`: 外部日志函数
-- `tlsConfig`: TLS配置
-
 ### ReplicateConfig
+副本策略配置，包含以下字段：
+- `replicaNum`: 副本数，默认1，最大8
+- `preferredLocalServiceIDs`: 优先分配的本地服务 ID 列表，列表大小必须小于或等于replicaNum
+
+### KeyInfo
 客户端配置结构体，包含以下字段：
-- `replicaNum`: 副本数，最大为8，默认为1
-- `preferredLocalServiceIDs`: 强制分配的实例id列表，列表大小必须小于或等于replicaNum
+- `key`: 键名
+- `size`: 数据字节数
+- `deviceId`: 数据所属设备ID
+- `status`: 状态码(0=OK)
 
-### mmc_meta_service_config_t
-元数据服务配置结构体，包含以下字段：
-- `discoveryURL`: 发现服务URL
-- `logLevel`: 日志级别
-- `evictThresholdHigh`: 高水位驱逐阈值
-- `evictThresholdLow`: 低水位驱逐阈值
-- `tlsConfig`: TLS配置
+## 常量定义
 
-### mmc_local_service_config_t
-本地服务配置结构体，包含以下字段：
-- `discoveryURL`: 发现服务URL
-- `deviceId`: 设备ID
-- `rankId`: BM全局统一编号
-- `worldSize`: 世界大小
-- `bmIpPort`: BM IP端口
-- `bmHcomUrl`: BM HCOM URL
-- `createId`: 创建ID
-- `dataOpType`: 数据操作类型
-- `localDRAMSize`: 本地DRAM大小
-- `localHBMSize`: 本地HBM大小
-- `flags`: 标志
-- `tlsConfig`: TLS配置
-- `logLevel`: 日志级别
-- `logFunc`: 外部日志函数
-
-### mmc_buffer
-内存缓冲区结构体，包含内存地址、类型和维度信息。
-
-### mmc_put_options
-放置操作选项，包含媒体类型和亲和策略。
-
-### mmc_data_info
-数据信息结构体，包含大小、保护标志、blob数量和有效性标志。
-
-### tls_config
-TLS配置结构体，包含以下字段：
-- `tlsEnable`: TLS启用标志
-- `caPath`: 根证书文件路径
-- `crlPath`: 证书吊销列表文件路径
-- `certPath`: 证书文件路径
-- `keyPath`: 私钥文件路径
-- `keyPassPath`: 私钥加密密码（口令）文件路径
-- `packagePath`: openssl动态库路径
-- `decrypterLibPath`: 自定义口令解密算法动态库路径
+| 常量 | 值 | 说明 |
+| ------------------- | ---- | --------------------------- |
+| COPY_DEVICE_TO_HOST | 2 | 从设备（如 GPU）复制到主机（CPU）|
+| COPY_HOST_TO_DEVICE | 3 | 从主机（CPU）复制到设备（如 GPU）|
 
 ## 错误码
 
