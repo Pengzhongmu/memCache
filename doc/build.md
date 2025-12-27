@@ -35,10 +35,10 @@ bash script/build_and_pack_run.sh --build_mode RELEASE --build_python ON
 
 ```
 
-- build_and_pack_run.sh支持3个参数,按顺序分别是<build_mode> <build_python>
-- build_mode:编译类型,可填RELEASE或DEBUG
-- build_python:是否编译python的whl包,可填ON或OFF
-- 不填入参数情况下,默认执行build_and_pack_run.sh RELEASE ON
+- build_and_pack_run.sh支持3个参数，分别是<build_mode> <build_python> <build_test>
+- build_mode: 编译类型，可填RELEASE或DEBUG，默认RELEASE
+- build_python: 是否编译python的whl包，可填ON或OFF，默认ON
+- build_test: 是否打包测试工具，可填ON或OFF，默认OFF
 
 4. ut运行
 

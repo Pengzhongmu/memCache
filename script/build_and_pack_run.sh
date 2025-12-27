@@ -15,14 +15,14 @@ CURRENT_DIR=$(pwd)
 
 BUILD_MODE="RELEASE"
 BUILD_PYTHON="ON"
-BUILD_TEST="ON"
+BUILD_TEST="OFF"
 
 show_help() {
     echo "Usage: $0 [options]"
     echo "Options:"
     echo "  --build_mode <mode>     Set build mode (RELEASE/DEBUG/ASAN), default: RELEASE"
     echo "  --build_python <ON/OFF> Enable/disable Python build, default: ON"
-    echo "  --build_test <ON/OFF>   Enable/disable package test utilities, default: ON"
+    echo "  --build_test <ON/OFF>   Enable/disable package test utilities, default: OFF"
     echo "  --help                  Show this help message"
     echo ""
     echo "Example:"
