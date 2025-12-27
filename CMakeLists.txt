@@ -222,7 +222,7 @@ add_subdirectory(src)
 #
 #endif ()
 add_subdirectory(example/cpp)
-add_subdirectory(example/mmc_benchmark)
+#add_subdirectory(example/mmc_benchmark)
 if (BUILD_TESTS STREQUAL "ON")
     set(CMAKE_CXX_STANDARD 17)
     message(STATUS "BUILD_TESTS = ON, add compile gov")
