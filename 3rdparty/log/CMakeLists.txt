@@ -21,9 +21,17 @@ else()
     # configure
     exec_program(cmake ${BUILD_DIR} ARGS -DCMAKE_BUILD_TYPE=${SPDLOG_BUILD_TYPE} -DCMAKE_INSTALL_PREFIX=${INSTALL_DIR} ${SOURCE_DIR})
 
+    # detect ninja
+    find_program(NINJA_EXE NAMES ninja)
+    if(NINJA_EXE)
+        set(MAKE_CMD ninja)
+    else()
+        set(MAKE_CMD make)
+    endif()
+
     # make and make install
-    exec_program(make ${BUILD_DIR} ARGS clean)
-    exec_program(make ${BUILD_DIR} ARGS install -j8)
+    exec_program(${MAKE_CMD} ${BUILD_DIR} ARGS clean)
+    exec_program(${MAKE_CMD} ${BUILD_DIR} ARGS install -j8)
 
     message("-- spdlog: has been success installed")
 endif()
