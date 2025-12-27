@@ -28,7 +28,14 @@ else()
     endif()
 
     # configure
-    exec_program(cmake1 -G "${GENERATOR}" ${BUILD_DIR} ARGS -DCMAKE_BUILD_TYPE=${SPDLOG_BUILD_TYPE} -DCMAKE_INSTALL_PREFIX=${INSTALL_DIR} ${SOURCE_DIR})
+    exec_program(cmake ${BUILD_DIR}
+            ARGS
+            -G "${GENERATOR}"
+            -DCMAKE_BUILD_TYPE=${SPDLOG_BUILD_TYPE}
+            -DCMAKE_INSTALL_PREFIX=${INSTALL_DIR}
+            -S ${SOURCE_DIR}
+            -B ${BUILD_DIR}
+    )
 
     # make and make install
     exec_program(${MAKE_CMD} ${BUILD_DIR} ARGS clean)
