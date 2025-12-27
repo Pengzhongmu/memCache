@@ -83,8 +83,13 @@ export LD_LIBRARY_PATH=$PYTHON_HOME/lib:$LD_LIBRARY_PATH
 export PATH=$PYTHON_HOME/bin:$BACK_PATH_EVN
 export CMAKE_PREFIX_PATH=$PYTHON_HOME
 export PYTHON3_EXECUTABLE=$(which python3)
-
+if command -v ninja &> /dev/null; then
+    export GENERATOR="Ninja"
+else
+    export GENERATOR="Unix Makefiles"
+fi
 cmake \
+    -G "$GENERATOR" \
     -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
     -DCMAKE_BUILD_TYPE="${BUILD_MODE}" \
     -DBUILD_COMPILER="${BUILD_COMPILER}" \
@@ -114,6 +119,7 @@ do
         rm -rf build/
         mkdir -p build/
         cmake \
+            -G "$GENERATOR" \
             -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
             -DCMAKE_BUILD_TYPE="${BUILD_MODE}" \
             -DBUILD_COMPILER="${BUILD_COMPILER}" \

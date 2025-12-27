@@ -44,8 +44,13 @@ dos2unix "$MOCKCPP_PATH/src/JmpCodeX86.h"
 dos2unix "$MOCKCPP_PATH/src/JmpOnlyApiHook.cpp"
 dos2unix "$MOCKCPP_PATH/src/UnixCodeModifier.cpp"
 dos2unix $TEST_3RD_PATCH_PATH/*.patch
+if command -v ninja &> /dev/null; then
+    export GENERATOR="Ninja"
+else
+    export GENERATOR="Unix Makefiles"
+fi
 
-cmake -DCMAKE_BUILD_TYPE=DEBUG -DBUILD_TESTS=ON -DBUILD_OPEN_ABI=ON -DBUILD_COMPILER=gcc -S . -B ${BUILD_PATH}
+cmake -G "$GENERATOR" -DCMAKE_BUILD_TYPE=DEBUG -DBUILD_TESTS=ON -DBUILD_OPEN_ABI=ON -DBUILD_COMPILER=gcc -S . -B ${BUILD_PATH}
 make install -j32 -C ${BUILD_PATH}
 export LD_LIBRARY_PATH=$MEMCACHE_LIB_PATH:$SMEM_LIB_PATH:$HYBM_LIB_PATH:$MOCK_CANN_PATH/driver/lib64:$LD_LIBRARY_PATH
 export ASCEND_HOME_PATH=$MOCK_CANN_PATH
