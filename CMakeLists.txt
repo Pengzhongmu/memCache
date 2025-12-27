@@ -218,10 +218,9 @@ include_directories(${INCLUDE_DIRS})
 
 add_subdirectory(src)
 
-#if ("${BUILD_CPP_EXAMPLE}" STREQUAL "ON")
-#
-#endif ()
+if (BUILD_CPP_EXAMPLE)
 add_subdirectory(example/cpp)
+endif ()
 #add_subdirectory(example/mmc_benchmark)
 if (BUILD_TESTS STREQUAL "ON")
     set(CMAKE_CXX_STANDARD 17)
