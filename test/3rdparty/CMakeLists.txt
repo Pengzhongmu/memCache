@@ -43,7 +43,7 @@ set(THIRD_PARTY_CMAKE_ARGS
         -DCMAKE_BUILD_TYPE=RELEASE
         -DCMAKE_INSTALL_LIBDIR=${INSTALL_DIR}/lib
         -DCMAKE_INSTALL_BINDIR=${INSTALL_DIR}/bin
-        -DCMAKE_INSTALL_PREFIX=${INSTALL_DIR}/)
+        -DCMAKE_INSTALL_PREFIX=${INSTALL_DIR})
 
 ######################################################################
 # Google Test and Google Mock
