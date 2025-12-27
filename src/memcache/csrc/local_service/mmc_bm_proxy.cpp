@@ -82,26 +82,6 @@ Result MmcBmProxy::InitBm(const mmc_bm_init_config_t &initConfig, const mmc_bm_c
     return MMC_OK;
 }
 
-bool MmcBmProxy::CanAggregateIO() const noexcept
-{
-    if (createConfig_.dataOpType == "device_sdma") {
-        return false;
-    }
-    if (createConfig_.dataOpType == "device_rdma") {
-        return false;
-    }
-    if (createConfig_.dataOpType == "host_tcp") {
-        return false;
-    }
-    if (createConfig_.dataOpType == "host_rdma") {
-        return true;
-    }
-    if (createConfig_.dataOpType == "host_urma") {
-        return true;
-    }
-    return false;
-}
-
 Result MmcBmProxy::InternalCreateBm(const mmc_bm_create_config_t &createConfig)
 {
     if (createConfig.localHBMSize > 0 && createConfig.localDRAMSize == 0) {
