@@ -46,7 +46,7 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
     MMC_RETURN_ERROR(threadPool_->Start(), "thread pool start failed");
 
     readThreadPool_ = MmcMakeRef<MmcThreadPool>("read_pool", config.readThreadPoolNum);
-    aggregateIO_ = MmcMakeRef<MmcThreadPool>("read_pool", config.aggregateIO);
+    aggregateIO_ = config.aggregateIO;
     MMC_ASSERT_RETURN(readThreadPool_ != nullptr, MMC_MALLOC_FAILED);
     MMC_RETURN_ERROR(readThreadPool_->Start(), "read thread pool start failed");
 
