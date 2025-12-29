@@ -93,9 +93,16 @@ externalproject_add(mock_cpp
         LOG_CONFIGURE On
         LOG_BUILD On
         LOG_INSTALL On)
+# 声明一个 IMPORTED 库（仅声明，不构建）
+add_library(mockcpp STATIC IMPORTED)
+set_property(TARGET mockcpp PROPERTY IMPORTED_LOCATION
+        ${PROJECT_3RDPARTY_BIN_DIR}/mockcpp/lib/libmockcpp.a
+)
 
+# 关键：让这个库依赖 external project
+add_dependencies(mockcpp mock_cpp)
 macro(TARGET_MOCKCPP_HEADER target)
-    add_dependencies(${target} mock_cpp)
+    add_dependencies(${target} mockcpp)
     target_include_directories(${target} PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/mockcpp/include)
     target_link_directories(${target} PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/mockcpp/lib)
     target_link_libraries(${target} ${PROJECT_3RDPARTY_BIN_DIR}/mockcpp/lib/libmockcpp.a)
