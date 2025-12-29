@@ -332,6 +332,13 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
         free(hostSrcs[i]);
         free(hostDests[i]);
     }
+    delete[] hostSrcs;
+    delete[] hostDests;
+    for (uint32_t i = 0; i < keys_count; i++) {
+        free(keys[i]);
+    }
+    free(keys);
+    delete[] bufs;
     sleep(3);
     free(hostSrc);
     free(hostDest);
