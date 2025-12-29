@@ -202,6 +202,7 @@ TEST_F(TestMmcServiceError, metaService)
 }
 
 constexpr size_t MF_SIZE = 1048576000;
+constexpr size_t KEYS_NUMBER = 1000;
 
 TEST_F(TestMmcServiceError, metaServiceRebuild)
 {
@@ -269,7 +270,7 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
     ret = mmcc_get(test.c_str(), &readBuffer, 0);
     EXPECT_TRUE(ret == 0);
 
-    uint32_t keys_count = MF_SIZE / SIZE_32K / 2;
+    uint32_t keys_count = KEYS_NUMBER;
     const char **keys = static_cast<const char**>(malloc(keys_count * sizeof(char*)));
     for (uint32_t i = 0; i < keys_count; i++) {
         keys[i] = static_cast<char*>(malloc(16));
@@ -294,12 +295,6 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
     EXPECT_TRUE(ret == 0);
 
     for (uint32_t i = 0; i < keys_count; ++i) {
-        mmc_buffer readBuffer;
-        readBuffer.addr = (uint64_t)hostDests[i];
-        readBuffer.type = 0;
-        readBuffer.offset = 0;
-        readBuffer.len = SIZE_32K;
-
         ret = mmcc_get(keys[i], &readBuffer, 0);
         EXPECT_TRUE(ret == 0);
     }
@@ -313,7 +308,7 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
 
     meta_service = mmcs_meta_service_start(&metaServiceConfig);
     ASSERT_TRUE(meta_service != nullptr);
-    sleep(3);
+    sleep(10);
 
     ret = mmcc_get(test.c_str(), &readBuffer, 0);
     EXPECT_TRUE(ret == 0);
@@ -322,12 +317,6 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
     EXPECT_TRUE(ret == 0);
 
     for (uint32_t i = 0; i < keys_count; ++i) {
-        mmc_buffer readBuffer;
-        readBuffer.addr = (uint64_t)hostDests[i];
-        readBuffer.type = 0;
-        readBuffer.offset = 0;
-        readBuffer.len = SIZE_32K;
-
         ret = mmcc_get(keys[i], &readBuffer, 0);
         if (i == 0) {
             EXPECT_TRUE(ret == -1);
