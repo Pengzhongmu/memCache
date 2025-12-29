@@ -296,29 +296,35 @@ function install_to_path()
 function generate_set_env()
 {
     PYTHON_BIN=$(python3 -c "import sys; print(sys.executable)" 2>/dev/null)
-    if [ $? -ne 0 ] || [ -z "$PYTHON_BIN" ] || [ ! -f "$PYTHON_BIN" ]; then
-        echo "[ERROR] Failed to get python3 executable path." >&2
-        exit 1
-    fi
-
-    PREFIX=$(dirname "$(dirname "$PYTHON_BIN")")
     PYTHON_LIB_DIR=""
-    for candidate in "$PREFIX/lib" "$PREFIX/lib64"; do
-        if [ -d "$candidate" ] && ls "$candidate"/libpython*.so >/dev/null 2>&1; then
-            PYTHON_LIB_DIR="$candidate"
-            break
-        fi
-    done
+
+    if [ $? -eq 0 ] && [ -n "$PYTHON_BIN" ] && [ -f "$PYTHON_BIN" ]; then
+        PREFIX=$(dirname "$(dirname "$PYTHON_BIN")")
+        for candidate in "$PREFIX/lib" "$PREFIX/lib64"; do
+            if [ -d "$candidate" ] && ls "$candidate"/libpython*.so >/dev/null 2>&1; then
+                PYTHON_LIB_DIR="$candidate"
+                break
+            fi
+        done
+    else
+        echo "[WARNING] Failed to get python3 executable path." >&2
+    fi
 
     if [ -z "$PYTHON_LIB_DIR" ]; then
-        echo "[ERROR] Failed to locate libpython*.so under $PREFIX/{lib,lib64}." >&2
+        echo "[WARNING] Failed to locate libpython*.so under $PREFIX/{lib,lib64}." >&2
         echo "       Please ensure Python was compiled with --enable-shared." >&2
-        exit 1
     fi
+
+    if [ -n "$PYTHON_LIB_DIR" ]; then
+        LD_PATH="${default_install_dir}/latest/${pkg_arch}-${os1}/lib64:${PYTHON_LIB_DIR}"
+    else
+        LD_PATH="${default_install_dir}/latest/${pkg_arch}-${os1}/lib64"
+    fi
+
 
     cat > "${default_install_dir}/set_env.sh" <<EOF
 export MEMCACHE_HYBRID_HOME_PATH=${default_install_dir}/latest
-export LD_LIBRARY_PATH=${default_install_dir}/latest/${pkg_arch}-${os1}/lib64:${PYTHON_LIB_DIR}:\$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=${LD_PATH}:\$LD_LIBRARY_PATH
 export PATH=${default_install_dir}/latest/${pkg_arch}-${os1}/bin:\$PATH
 EOF
 }
