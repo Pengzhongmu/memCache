@@ -133,10 +133,11 @@ bool MmcMetaServiceProcess::CheckIsRunning()
 }
 
 int MmcMetaServiceProcess::LoadConfig()
-{   
+{
     MetaServiceConfig configManager;
     if (MMC_META_CONF_PATH.empty()) {
-        std::cout << "[WARNING] MMC_META_CONFIG_PATH is not set. All configuration items use default values." << std::endl;
+        std::cout << "[WARNING] MMC_META_CONFIG_PATH is not set. "
+        << "All configuration items use default values." << std::endl;
     } else {
         // Read configuration from config file
         const auto confPath = MMC_META_CONF_PATH;
@@ -146,7 +147,8 @@ int MmcMetaServiceProcess::LoadConfig()
         }
         const std::vector<std::string> validationError = configManager.ValidateConf();
         if (!validationError.empty()) {
-            std::cerr << "Wrong configuration in file <" << confPath << ">, because of following mistakes:" << std::endl;
+            std::cerr << "Wrong configuration in file <" << confPath
+            << ">, because of following mistakes:" << std::endl;
             for (auto &item : validationError) {
                 std::cout << item << std::endl;
             }
