@@ -48,7 +48,7 @@ if command -v ninja &> /dev/null; then
     export GENERATOR="Ninja"
     export MAKE_CMD=ninja
 else
-    GENERATOR="Unix Makefiles"
+    export GENERATOR="Unix Makefiles"
     export MAKE_CMD=make
 fi
 
