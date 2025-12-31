@@ -24,6 +24,8 @@
 
 #include "mmc_define.h"
 
+#define PID_TID " [PID: " << getpid() << "] [TID: " << syscall(SYS_gettid) << "] "
+
 namespace ock {
 namespace mmc {
 #define OBJ_MAX_LOG_FILE_SIZE 20971520 // 每个日志文件的最大大小
@@ -107,9 +109,9 @@ public:
         struct tm localTime {};
         if (strftime(strTime, sizeof strTime, "%Y-%m-%d %H:%M:%S.", localtime_r(&timeStamp, &localTime)) != 0) {
             std::cout << strTime << std::setw(MICROSECOND_WIDTH) << std::setfill('0') << tv.tv_usec << " "
-                      << LogLevelDesc(level) << " " << syscall(SYS_gettid) << " " << oss.str() << std::endl;
+                      << LogLevelDesc(level) << PID_TID << oss.str() << std::endl;
         } else {
-            std::cout << " Invalid time " << LogLevelDesc(level) << " " << syscall(SYS_gettid) << " " << oss.str()
+            std::cout << " Invalid time " << LogLevelDesc(level) << PID_TID << oss.str()
                       << std::endl;
         }
 #else
