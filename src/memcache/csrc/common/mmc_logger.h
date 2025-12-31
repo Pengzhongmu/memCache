@@ -125,7 +125,7 @@ public:
         }
     }
 
-    int32_t GetLogLevel(const std::string &logLevelDesc)
+    int32_t GetLogLevel(const std::string &logLevelDesc) const
     {
         for (uint32_t count = DEBUG_LEVEL; count < BUTT_LEVEL; count++) {
             if (logLevelDesc == logLevelDesc_[count]) {
@@ -164,7 +164,7 @@ private:
     ExternalLog logFunc_ = nullptr;
     ExternalAuditLog auditLogFunc_ = nullptr;
 
-    const char *logLevelDesc_[BUTT_LEVEL] = {"debug", "info", "warn", "error"};
+    const char *logLevelDesc_[BUTT_LEVEL] = {"DEBUG", "INFO", "WARN", "ERROR"};
 };
 }  // namespace mmc
 }  // namespace ock
