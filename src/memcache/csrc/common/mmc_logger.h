@@ -170,26 +170,25 @@ private:
 }  // namespace ock
 
 // macro for log
-#ifndef MMC_LOG_FILENAME_SHORT
 #define MMC_LOG_FILENAME_SHORT (strrchr(__FILE__, '/') ? strrchr(__FILE__, '/') + 1 : __FILE__)
-#endif
+#define MMC_LOG_FORMAT "[MMC " << MMC_LOG_FILENAME_SHORT << ":" << __FUNCTION__ << ":" << __LINE__ << "] "
 #define MMC_OUT_LOG(LEVEL, ARGS)                                                      \
     do {                                                                              \
         std::ostringstream oss;                                                       \
-        oss << "[MMC " << MMC_LOG_FILENAME_SHORT << ":" << __LINE__ << "] " << ARGS;  \
+        oss << MMC_LOG_FORMAT << ARGS;                                                \
         ock::mmc::MmcOutLogger::Instance().Log(LEVEL, oss);                           \
     } while (0)
 #define MMC_OUT_AUDIT_LOG(MSG)                                                        \
     do {                                                                              \
         std::ostringstream oss;                                                       \
-        oss << "[MMC " << MMC_LOG_FILENAME_SHORT << ":" << __LINE__ << "] " << (MSG); \
+        oss << MMC_LOG_FORMAT << (MSG);                                               \
         ock::mmc::MmcOutLogger::Instance().AuditLog(oss);                             \
     } while (0)
-#define MMC_LOG_ERROR_WITH_ERRCODE(ARGS, ERRCODE)                                                                  \
-    do {                                                                                                           \
-        std::ostringstream oss;                                                                                    \
-        oss << "[MMC " << MMC_LOG_FILENAME_SHORT << ":" << __LINE__ << "] " << ARGS << ", error code " << ERRCODE; \
-        ock::mmc::MmcOutLogger::Instance().Log(ock::mmc::ERROR_LEVEL, oss);                                        \
+#define MMC_LOG_ERROR_WITH_ERRCODE(ARGS, ERRCODE)                                     \
+    do {                                                                              \
+        std::ostringstream oss;                                                       \
+        oss << MMC_LOG_FORMAT << ARGS << ", error code " << ERRCODE;                  \
+        ock::mmc::MmcOutLogger::Instance().Log(ock::mmc::ERROR_LEVEL, oss);           \
     } while (0)
 
 
