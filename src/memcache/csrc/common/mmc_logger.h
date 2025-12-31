@@ -24,7 +24,7 @@
 
 #include "mmc_define.h"
 
-#define PID_TID " [PID: " << getpid() << "] [TID: " << syscall(SYS_gettid) << "] "
+#define PID_TID " [" << getpid() << "-" << syscall(SYS_gettid) << "]"
 
 namespace ock {
 namespace mmc {
@@ -173,7 +173,7 @@ private:
 
 // macro for log
 #define MMC_LOG_FILENAME_SHORT (strrchr(__FILE__, '/') ? strrchr(__FILE__, '/') + 1 : __FILE__)
-#define MMC_LOG_FORMAT "[MMC " << MMC_LOG_FILENAME_SHORT << ":" << __FUNCTION__ << ":" << __LINE__ << "] "
+#define MMC_LOG_FORMAT "[MMC " << MMC_LOG_FILENAME_SHORT << ":" << __LINE__ << " " << __FUNCTION__ << "] "
 #define MMC_OUT_LOG(LEVEL, ARGS)                                                      \
     do {                                                                              \
         std::ostringstream oss;                                                       \
