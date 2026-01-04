@@ -41,7 +41,7 @@ cd ${ROOT_PATH}/..
 PROJ_DIR=$(pwd)
 
 rm -rf ./build ./output
-
+mkdir -p "${PROJ_DIR}/output
 mkdir build/
 
 if [ "${BUILD_PYTHON}" != "ON" ]; then
