@@ -33,7 +33,7 @@ os.environ["SOURCE_DATE_EPOCH"] = "0"
 
 current_version = os.getenv("MEMCACHE_VERSION")
 if not current_version:
-    sys.exit("Error: MEMCACHE_VERSION environment variable must be set.")
+    print("Error: MEMCACHE_VERSION environment variable must be set.", file=sys.stderr)
 is_manylinux = check_env_flag("IS_MANYLINUX", "FALSE")
 build_open_abi = os.getenv("BUILD_OPEN_ABI", "OFF")
 build_mode = os.getenv("BUILD_MODE", "RELEASE")
