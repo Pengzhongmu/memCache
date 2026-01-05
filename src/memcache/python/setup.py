@@ -121,7 +121,7 @@ setup(
     description="python api for memcache_hybrid",
     packages=find_namespace_packages(exclude=("tests*",)),
     url="https://gitcode.com/Ascend/memcache",
-    license="Apache License Version 2.0",
+    license="Mulan PSL v2",
     python_requires=">=3.7",
     zip_safe=False,
     package_data={"memcache_hybrid": ["_pymmc.cpython*.so", "lib/**", "VERSION"]},
