@@ -147,7 +147,7 @@ class TestServer:
                     continue
                 msg = b''.join(buffer_list).decode('utf-8').replace("\0", "").strip()
                 request = json.loads(msg)
-                logging.debug(f"received request: {request}")
+                logging.debug("received request: %s", request)
 
                 try:
                     self._execute(request)
