@@ -42,6 +42,7 @@ class CliCommand:
     func: Callable
     required_args_num: int
 
+
 class TestServer:
     def __init__(self, ip, port):
         self._ip_port = (ip, int(port))
@@ -188,6 +189,7 @@ def result_handler(func):
 
     return wrapper
 
+
 def tensor_sum(tensor, sizes: List[int] = None):
     if tensor is None:
         return 0
@@ -224,6 +226,7 @@ class MmcTest(TestServer):
             CliCommand("batch_is_exist", "check if a batch of keys exist: [keys]", self.batch_is_exist, 1),
             CliCommand("remove", "remove data: [key]", self.remove, 1),
             CliCommand("remove_batch", "remove a batch of data: [keys]", self.remove_batch, 1),
+            CliCommand("remove_all", "remove all keys", self.remove_all, 0),
             CliCommand("get_key_info", "get data info of: [key]", self.get_key_info, 1),
             CliCommand("batch_get_key_info", "batch get data info of: [keys]", self.batch_get_key_info, 1),
             CliCommand("put_from_layers", "put data from multiple buffers [key] [sizes] [media(0:cpu 1:npu)]",
@@ -269,9 +272,9 @@ class MmcTest(TestServer):
             rep_conf.preferredLocalServiceIDs = preferred_ranks
         res = self._store.put(key, data, rep_conf)
         self.cli_return(res)
-    
+
     @result_handler
-    def put_batch(self, keys: List[str], values: List[bytes], replica_num: int | None = None, 
+    def put_batch(self, keys: List[str], values: List[bytes], replica_num: int | None = None,
                   preferred_ranks: List[int] | None = None):
         rep_conf = ReplicateConfig()
         if replica_num is not None:
@@ -403,6 +406,11 @@ class MmcTest(TestServer):
     @result_handler
     def remove_batch(self, keys: list[str]):
         res = self._store.remove_batch(keys)
+        self.cli_return(res)
+
+    @result_handler
+    def remove_all(self):
+        res = self._store.remove_all()
         self.cli_return(res)
 
     @result_handler
