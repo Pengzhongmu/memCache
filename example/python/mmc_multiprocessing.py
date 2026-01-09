@@ -16,7 +16,7 @@ def worker(index):
     print(f"Worker {index}: PID = {pid}")
     distributed_object_store = DistributedObjectStore()
     initCode = distributed_object_store.init(index)
-    distributed_object_store.put(f"Worker {index}: PID = {pid}, initCode={initCode}", original_data)
+    distributed_object_store.put(f"Start Worker {index}: PID = {pid}, initCode={initCode}", original_data)
     time.sleep(10)
     print(f"Worker {index} (PID {pid}) exiting")
     distributed_object_store.close()
