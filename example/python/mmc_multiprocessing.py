@@ -16,10 +16,11 @@ def worker(index):
         print(f"Worker {index}: PID = {pid}")
         distributed_object_store = DistributedObjectStore()
         initCode = distributed_object_store.init(index)
-        putCode = distributed_object_store.put(f"Start Worker {index}: PID = {pid}, initCode={initCode}", original_data)
+        key = f"Start Worker {index}: PID = {pid}, initCode={initCode}"
+        putCode = distributed_object_store.put(key, original_data)
         sleep_time = random.randint(1, 10)
         time.sleep(sleep_time)
-        print(f"Worker {index} (PID {pid}) exiting , initCode={initCode}, putCode={putCode}")
+        print(key)
         distributed_object_store.close()
 
 
