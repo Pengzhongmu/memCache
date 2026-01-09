@@ -4,17 +4,16 @@ import time
 import multiprocessing as mp
 
 
-def worker():
-    """子进程执行的函数"""
+def worker(index):
+    """子进程执行的函数，接收进程编号作为参数"""
     pid = mp.current_process().pid
-    print(f"Worker process started, PID: {pid}")
+    print(f"Worker {index}: PID = {pid}")
     time.sleep(10)
-    print(f"Worker process with PID {pid} exiting")
-
+    print(f"Worker {index} (PID {pid}) exiting")
 
 def main():
     if len(sys.argv) != 2:
-        print("Usage: python3 test_mmc.py <number_of_processes>")
+        print("Usage: python3 test_mp_with_index.py <number_of_processes>")
         sys.exit(1)
 
     try:
@@ -30,7 +29,7 @@ def main():
     # 创建并启动子进程
     processes = []
     for i in range(n):
-        p = mp.Process(target=worker)
+        p = mp.Process(target=worker, args=(i,))  # 传递 i 作为参数
         p.start()
         processes.append(p)
 
@@ -39,7 +38,6 @@ def main():
         p.join()
 
     print("All processes completed.")
-
 
 if __name__ == "__main__":
     main()
