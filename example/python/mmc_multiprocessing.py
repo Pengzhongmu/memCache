@@ -19,7 +19,8 @@ def worker(index):
         key = f"Start Worker {index}: PID = {pid}, initCode={initCode}"
         putCode = distributed_object_store.put(key, original_data)
         sleep_time = random.randint(1, 10)
-        time.sleep(sleep_time)
+        # time.sleep(sleep_time)
+        time.sleep(5)
         print(key)
         distributed_object_store.close()
 
