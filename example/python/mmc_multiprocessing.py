@@ -12,7 +12,6 @@ def worker(index):
     for i in range(5):
         set_log_level(2)
         original_data = b"some data!"
-        """子进程执行的函数，接收进程编号作为参数"""
         pid = mp.current_process().pid
         print(f"Worker {index}: PID = {pid}")
         distributed_object_store = DistributedObjectStore()
