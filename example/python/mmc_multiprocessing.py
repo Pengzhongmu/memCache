@@ -4,15 +4,19 @@ import time
 import multiprocessing as mp
 from memcache_hybrid import DistributedObjectStore
 import acl
+import memfabric_hybrid
+from memfabric_hybrid import bm
+from memfabric_hybrid import set_log_level
 
 def worker(index):
+    set_log_level(2)
     original_data = b"some data!"
     """子进程执行的函数，接收进程编号作为参数"""
     pid = mp.current_process().pid
     print(f"Worker {index}: PID = {pid}")
     distributed_object_store = DistributedObjectStore()
-    distributed_object_store.init(index)
-    distributed_object_store.put(f"Worker {index}: PID = {pid}", original_data)
+    initCode = distributed_object_store.init(index)
+    distributed_object_store.put(f"Worker {index}: PID = {pid}, initCode={initCode}", original_data)
     time.sleep(10)
     print(f"Worker {index} (PID {pid}) exiting")
     distributed_object_store.close()
