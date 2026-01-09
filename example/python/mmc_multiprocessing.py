@@ -2,14 +2,20 @@
 import sys
 import time
 import multiprocessing as mp
-
+from memcache_hybrid import DistributedObjectStore
+import acl
 
 def worker(index):
+    original_data = b"some data!"
     """子进程执行的函数，接收进程编号作为参数"""
     pid = mp.current_process().pid
     print(f"Worker {index}: PID = {pid}")
+    distributed_object_store = DistributedObjectStore()
+    distributed_object_store.init(index)
+    distributed_object_store.put(f"Worker {index}: PID = {pid}", original_data)
     time.sleep(10)
     print(f"Worker {index} (PID {pid}) exiting")
+    distributed_object_store.close()
 
 def main():
     if len(sys.argv) != 2:
