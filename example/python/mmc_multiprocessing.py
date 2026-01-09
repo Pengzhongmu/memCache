@@ -7,7 +7,7 @@ import acl
 import memfabric_hybrid
 from memfabric_hybrid import bm
 from memfabric_hybrid import set_log_level
-
+import random
 def worker(index):
     for i in range(5):
         set_log_level(2)
@@ -18,7 +18,8 @@ def worker(index):
         distributed_object_store = DistributedObjectStore()
         initCode = distributed_object_store.init(index)
         putCode = distributed_object_store.put(f"Start Worker {index}: PID = {pid}, initCode={initCode}", original_data)
-        time.sleep(10)
+        sleep_time = random.randint(1, 10)
+        time.sleep(sleep_time)
         print(f"Worker {index} (PID {pid}) exiting , initCode={initCode}, putCode={putCode}")
         distributed_object_store.close()
 
