@@ -55,7 +55,7 @@ MemCache将所有特性集成到run包中供用户使用，run包格式为 ```me
 
 其中，version表示MemCache的版本；os表示操作系统，如linux；arch表示架构，如x86或aarch64
 
-注意：MemCache运行时依赖MemFabric，需要先参考[MemFabric使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/build.md)完成MemFabric的安装。
+注意：MemCache运行时依赖MemFabric，需要先参考[MemFabric使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/installation.md)完成MemFabric的安装。
 
 ### run包安装
 
