@@ -198,7 +198,7 @@ public:
             return MMC_ERROR;
         }
         allocator->Stop();
-        MMC_LOG_INFO("Stop one bm successfully, bmRankId=" << loc.rank_);
+        MMC_LOG_INFO("Stop one bm successfully, loc: " << loc);
         globalAllocLock_.UnlockRead();
         return MMC_OK;
     }
