@@ -22,7 +22,7 @@ def worker(index):
         # time.sleep(5)
         print(f"Start Worker {index}: PID = {pid}, initCode={initCode}, putCode={putCode}")
         distributed_object_store.close()
-
+ 
 
 def main():
     if len(sys.argv) != 2:

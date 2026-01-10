@@ -22,12 +22,21 @@
 #include <functional>
 #include <iomanip>
 #include <iostream>
+// test_fork_random_sleep.cpp
+#include <iostream>
+#include <vector>
+#include <unistd.h>
+#include <sys/wait.h>
+#include <random>
+#include <cstdlib>
+#include <ctime>
 #include <random>
 #include <signal.h>
 #include "mmcache.h"
 
 using namespace ock::mmc;
-
+#define TLOG_INFO(msg)  TLOG_INFO(  __FILE__ << ":" << __LINE__ << "[INFO]" << msg << std::endl
+#define TLOG_ERROR(msg) TLOG_INFO(  __FILE__ << ":" << __LINE__ << "[ERR]" << msg << std::endl
 namespace ock::mmc::cpp::test {
 constexpr auto DEFAULT_KEY = "test1";
 constexpr size_t BUFFER_SIZE = 2ULL * 1024 * 1024; // 2MB
@@ -131,7 +140,7 @@ public:
         : store_(std::move(store)), buffer_size_(buffer_size), put_buffer_(buffer_size), get_buffer_(buffer_size),
           put_hash_value_(FNVHashCalculator::calculate(put_buffer_))
     {
-        std::cout << "Initialized with put hash value: " << put_hash_value_ << std::endl;
+        TLOG_INFO("Initialized with put hash value: " << put_hash_value_);
     }
 
     bool performOperation() const
@@ -146,7 +155,7 @@ public:
 
         std::cin >> key;
         if (key.empty()) {
-            std::cerr << "Error: Key cannot be empty" << std::endl;
+            TLOG_INFO("Error: Key cannot be empty");
             return false;
         }
 
@@ -157,7 +166,7 @@ public:
         } else if (operation == "put") {
             handlePut(key);
         } else {
-            std::cerr << "Error: Unknown operation: " << operation << std::endl;
+            TLOG_INFO("Error: Unknown operation: " << operation);
             printUsage();
         }
 
@@ -166,18 +175,18 @@ public:
 
     void initializeDefaultData()
     {
-        std::cout << "Checking if key exists: " << DEFAULT_KEY << std::endl;
+        TLOG_INFO("Checking if key exists: " << DEFAULT_KEY);
 
         if (store_->IsExist(DEFAULT_KEY) == 0) {
             const int result = store_->PutFrom(DEFAULT_KEY, put_buffer_.get(), buffer_size_);
-            std::cout << "Initial PutFrom result: " << result << std::endl;
+            TLOG_INFO("Initial PutFrom result: " << result);
             if (result != 0) {
                 throw std::runtime_error("Failed to put initial data");
             }
         }
 
         const auto batch_result = store_->BatchPutFrom({"kBatchPutFrom"}, {put_buffer_.get()}, {buffer_size_});
-        std::cout << "BatchPutFrom result: " << batch_result[0] << std::endl;
+        TLOG_INFO("BatchPutFrom result: " << batch_result[0]);
         store_->Remove("kBatchPutFrom");
 
         if (store_->IsExist(DEFAULT_KEY) != 0) {
@@ -193,30 +202,30 @@ public:
 private:
     void handleGet(const std::string &key) const
     {
-        std::cout << "Checking existence for key: " << key << std::endl;
+        TLOG_INFO("Checking existence for key: " << key);
         if (store_->IsExist(key) != 0) {
             const int result = store_->GetInto(key, get_buffer_.get(), buffer_size_);
-            std::cout << "GetInto result: " << result << std::endl;
+            TLOG_INFO("GetInto result: " << result);
 
             if (result == 0) {
                 verifyRetrievedData(key);
             }
         } else {
-            std::cout << "Key does not exist: " << key << std::endl;
+            TLOG_INFO("Key does not exist: " << key);
         }
     }
 
     void handleRemove(const std::string &key) const
     {
         const int result = store_->Remove(key);
-        std::cout << "Remove result: " << result << " for key: " << key << std::endl;
+        TLOG_INFO("Remove result: " << result << " for key: " << key);
     }
 
     void handlePut(const std::string &key) const
     {
         int replica_num = 1;
         if (!(std::cin >> replica_num)) {
-            std::cerr << "Error: Invalid replica number" << std::endl;
+            TLOG_INFO("Error: Invalid replica number");
             std::cin.clear();
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
             return;
@@ -226,25 +235,24 @@ private:
         replicate_config.replicaNum = replica_num;
 
         const int result = store_->PutFrom(key, put_buffer_.get(), buffer_size_, 3, replicate_config);
-        std::cout << "PutFrom result: " << result << ", key: " << key << ", replicas: " << replicate_config.replicaNum
-                  << std::endl;
+        TLOG_INFO("PutFrom result: " << result << ", key: " << key << ", replicas: " << replicate_config.replicaNum);
     }
 
     void verifyRetrievedData(const std::string &key) const
     {
         const uint64_t retrieved_hash = FNVHashCalculator::calculate(get_buffer_);
-        std::cout << "Retrieved data hash for key " << key << ": " << retrieved_hash << std::endl;
+        TLOG_INFO("Retrieved data hash for key " << key << ": " << retrieved_hash);
 
         if (retrieved_hash != put_hash_value_) {
-            std::cerr << "Error: Hash mismatch for key " << key << ". Expected: " << put_hash_value_
-                      << ", Got: " << retrieved_hash << std::endl;
+            TLOG_INFO("Error: Hash mismatch for key " << key << ". Expected: " << put_hash_value_
+                                                      << ", Got: " << retrieved_hash);
             throw std::runtime_error("Data verification failed");
         }
     }
 
     static void printUsage()
     {
-        std::cout << "Available operations:\n"
+        TLOG_INFO(  "Available operations:\n"
                   << "  get <key>     - Retrieve data for key\n"
                   << "  put <key> <replicas> - Store data with replication\n"
                   << "  remove <key>  - Remove data for key\n"
@@ -261,7 +269,7 @@ static std::shared_ptr<ObjectStore> g_store{nullptr};
 
 void SignalInterruptHandler(int signal)
 {
-    std::cout << "Received exit signal[" << signal << "]" << std::endl;
+    TLOG_INFO("Received exit signal[" << signal << "]");
     if (g_store) {
         g_store->TearDown();
     }
@@ -271,12 +279,12 @@ void RegisterSignal()
 {
     const sighandler_t oldIntHandler = signal(SIGINT, SignalInterruptHandler);
     if (oldIntHandler == SIG_ERR) {
-        std::cerr << "Register SIGINT handler failed" << std::endl;
+        TLOG_INFO("Register SIGINT handler failed");
     }
 
     const sighandler_t oldTermHandler = signal(SIGTERM, SignalInterruptHandler);
     if (oldTermHandler == SIG_ERR) {
-        std::cerr << "Register SIGTERM handler failed" << std::endl;
+        TLOG_INFO("Register SIGTERM handler failed");
     }
 }
 
@@ -303,7 +311,7 @@ static std::vector<std::string> executeCmd(const std::string &command)
 
     int returnCode = pclose(pipe.release());
     if (returnCode != 0) {
-        std::cerr << "no device finded npu-smi info." << std::endl << std::endl;
+        TLOG_INFO( "no device finded npu-smi info." ) );
         return {"0"};
     }
 
@@ -313,14 +321,91 @@ static std::vector<std::string> executeCmd(const std::string &command)
 
 using namespace ock::mmc::cpp::test;
 
+void worker(int index)
+{
+    pid_t pid = getpid();
+
+    // 使用线程局部或进程局部的随机数生成器
+    // 注意：每个子进程地址空间独立，所以安全
+    std::random_device rd;
+    std::mt19937 gen(rd());
+    std::uniform_int_distribution<int> dis(1, 10);
+    int sleep_time = dis(gen);
+
+    // 输出信息（注意：多进程下 cout 可能交错，但通常可读）
+    TLOG_INFO(  "Worker " << index << ": PID = " << pid << ", will sleep for " << sleep_time << " seconds\n";
+
+    // sleep 指定秒数（POSIX）
+    sleep(static_cast<unsigned int>(sleep_time));
+
+    TLOG_INFO(  "Worker " << index << " (PID " << pid << ") exiting after " << sleep_time << "s\n";
+
+    // 子进程直接 exit，避免返回主函数
+    _exit(0);
+}
+
+int mainFork(int argc, char *argv[])
+{
+    if (argc != 2) {
+        TLOG_INFO("Usage: " << argv[0] << " <number_of_processes>\n");
+        return 1;
+    }
+
+    int n = std::atoi(argv[1]);
+    if (n <= 0) {
+        TLOG_INFO( "Error: Number of processes must be positive\n";
+        return 1;
+    }
+
+    TLOG_INFO(  "Starting " << n << " worker processes with random sleep (1-10s)...\n";
+
+    std::vector<pid_t> child_pids;
+    child_pids.reserve(n);
+
+    // 创建 n 个子进程
+    for (int i = 0; i < n; ++i) {
+        pid_t pid = fork();
+        if (pid == -1) {
+            perror("fork failed");
+            // 清理已创建的子进程
+            for (pid_t p : child_pids) {
+                kill(p, SIGTERM);
+            }
+            return 1;
+        } else if (pid == 0) {
+            // 子进程：执行 worker 并退出
+            worker(i);
+            // 不应该到达这里
+            _exit(1);
+        } else {
+            // 父进程：记录子进程 PID
+            child_pids.push_back(pid);
+        }
+    }
+
+    // 父进程：等待所有子进程结束
+    for (pid_t pid : child_pids) {
+        int status;
+        waitpid(pid, &status, 0);
+        // 可选：检查退出状态
+        // if (WIFEXITED(status)) { ... }
+    }
+
+    TLOG_INFO(  "All processes completed.\n";
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
+    if (argc > 2) {
+        return mainFork(argc, argv);
+    }
     try {
         (void)argc;
         (void)argv;
         auto list = executeCmd("npu-smi info | grep 'No running processes'");
         for (const auto &line : list) {
-            std::cout << line << std::endl;
+            TLOG_INFO(line);
         }
         uint32_t device_id = 0;
         for (int i = list.size(); i > 0; --i) {
@@ -328,7 +413,7 @@ int main(int argc, char *argv[])
                 std::find_if(list[i - 1].begin(), list[i - 1].end(), [](const char c) { return std::isdigit(c); });
             uint32_t tmp = std::stoul(std::string(1, *it));
             if (tmp > 0) {
-                std::cout << "change device id to " << tmp << std::endl;
+                TLOG_INFO("change device id to " << tmp);
                 device_id = tmp;
                 break;
             }
@@ -336,29 +421,29 @@ int main(int argc, char *argv[])
         device_id = std::strtoull(argv[1], nullptr, 10);
         const auto store = ObjectStore::CreateObjectStore();
         if (!store) {
-            std::cerr << "Error: Failed to create object store" << std::endl;
+            TLOG_INFO("Error: Failed to create object store");
             return -1;
         }
         g_store = store;
         if (store->Init(device_id) != 0) {
-            std::cerr << "Error: Failed to initialize MMC Store" << std::endl;
+            TLOG_INFO("Error: Failed to initialize MMC Store");
             return -1;
         }
         StoreOperator operator_(store, BUFFER_SIZE);
         operator_.initializeDefaultData();
 
-        std::cout << "Store operations ready. Type 'exit' to quit.\n";
+        TLOG_INFO(  "Store operations ready. Type 'exit' to quit.\n";
         while (!operator_.performOperation()) {}
 
-        std::cout << "Exiting program." << std::endl;
+        TLOG_INFO(  "Exiting program." );
         SignalInterruptHandler(0);
         return 0;
     } catch (const std::bad_alloc &) {
-        std::cerr << "Error: Memory allocation failed" << std::endl;
+        TLOG_INFO("Error: Memory allocation failed");
     } catch (const std::exception &e) {
-        std::cerr << "Error: " << e.what() << std::endl;
+        TLOG_INFO("Error: " << e.what());
     } catch (...) {
-        std::cerr << "Error: Unknown exception occurred" << std::endl;
+        TLOG_INFO("Error: Unknown exception occurred");
     }
     SignalInterruptHandler(0);
     return -1;
