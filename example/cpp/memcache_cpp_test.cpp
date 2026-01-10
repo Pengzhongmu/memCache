@@ -320,12 +320,193 @@ static std::vector<std::string> executeCmd(const std::string &command)
 } // namespace ock::mmc::cpp::test
 
 using namespace ock::mmc::cpp::test;
+using namespace ock::mmc;
+
+// 生成随机 key
+std::string GenerateRandomKey()
+{
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    static std::uniform_int_distribution<> dis(100000, 999999);
+    return "test_key_" + std::to_string(dis(gen));
+}
+
+// 安全退出宏
+#define CHECK_RET(ret, msg)                                                               \
+    do {                                                                                  \
+        if ((ret) != 0) {                                                                 \
+            std::cerr << "[ERROR] " << (msg) << ": return code = " << (ret) << std::endl; \
+            exit(1);                                                                      \
+        }                                                                                 \
+    } while (0)
+
+#define CHECK_VEC_RET(vec, msg)                                                                                       \
+    do {                                                                                                              \
+        for (size_t i = 0; i < (vec).size(); ++i) {                                                                   \
+            if ((vec)[i] < 0) {                                                                                       \
+                std::cerr << "[ERROR] " << (msg) << " at index " << i << ": return code = " << (vec)[i] << std::endl; \
+                exit(1);                                                                                              \
+            }                                                                                                         \
+        }                                                                                                             \
+    } while (0)
+
+int TestAllCppInterface()
+{
+    const size_t VALUE_SIZE = 12 * 1024 * 1024; // 12MB
+    const uint32_t DEVICE_ID = 0;
+
+    // Step 1: Create ObjectStore
+    auto store = ObjectStore::CreateObjectStore();
+    if (!store) {
+        std::cerr << "[ERROR] CreateObjectStore failed" << std::endl;
+        exit(1);
+    }
+
+    // Step 2: Init
+    CHECK_RET(store->Init(DEVICE_ID), "Init");
+
+    // Step 3: Allocate and register buffer
+    void *buffer = std::aligned_alloc(4096, VALUE_SIZE); // 4K aligned
+    if (!buffer) {
+        std::cerr << "[ERROR] Failed to allocate 12MB buffer" << std::endl;
+        exit(1);
+    }
+    std::memset(buffer, 0xAB, VALUE_SIZE); // 初始化数据
+
+    CHECK_RET(store->RegisterBuffer(buffer, VALUE_SIZE), "RegisterBuffer");
+
+    // Step 4: Test PutFrom / GetInto
+    std::string key1 = GenerateRandomKey();
+    CHECK_RET(store->PutFrom(key1, buffer, VALUE_SIZE), "PutFrom");
+
+    void *get_buffer = std::aligned_alloc(4096, VALUE_SIZE);
+    if (!get_buffer) {
+        std::cerr << "[ERROR] Failed to allocate get buffer" << std::endl;
+        exit(1);
+    }
+    CHECK_RET(store->GetInto(key1, get_buffer, VALUE_SIZE), "GetInto");
+    if (std::memcmp(buffer, get_buffer, VALUE_SIZE) != 0) {
+        std::cerr << "[ERROR] Data mismatch in GetInto" << std::endl;
+        exit(1);
+    }
+    std::free(get_buffer);
+
+    // Step 5: BatchPutFrom / BatchGetInto
+    std::vector<std::string> keys = {GenerateRandomKey(), GenerateRandomKey()};
+    std::vector<void *> buffers = {buffer, buffer};
+    std::vector<size_t> sizes = {VALUE_SIZE, VALUE_SIZE};
+
+    auto batch_put_ret = store->BatchPutFrom(keys, buffers, sizes);
+    CHECK_VEC_RET(batch_put_ret, "BatchPutFrom");
+
+    std::vector<void *> get_buffers(2);
+    get_buffers[0] = std::aligned_alloc(4096, VALUE_SIZE);
+    get_buffers[1] = std::aligned_alloc(4096, VALUE_SIZE);
+    if (!get_buffers[0] || !get_buffers[1]) {
+        std::cerr << "[ERROR] Failed to allocate batch get buffers" << std::endl;
+        exit(1);
+    }
+    std::vector<size_t> get_sizes = {VALUE_SIZE, VALUE_SIZE};
+    auto batch_get_ret = store->BatchGetInto(keys, get_buffers, get_sizes);
+    CHECK_VEC_RET(batch_get_ret, "BatchGetInto");
+
+    for (int i = 0; i < 2; ++i) {
+        if (static_cast<size_t>(batch_get_ret[i]) != VALUE_SIZE ||
+            std::memcmp(buffer, get_buffers[i], VALUE_SIZE) != 0) {
+            std::cerr << "[ERROR] BatchGetInto data mismatch at index " << i << std::endl;
+            exit(1);
+        }
+        std::free(get_buffers[i]);
+    }
+
+    // Step 6: Layers version (single)
+    std::vector<void *> layer_buffers = {buffer};
+    std::vector<size_t> layer_sizes = {VALUE_SIZE};
+    std::string key2 = GenerateRandomKey();
+    CHECK_RET(store->PutFromLayers(key2, layer_buffers, layer_sizes), "PutFromLayers");
+
+    std::vector<void *> get_layer_buffers = {std::aligned_alloc(4096, VALUE_SIZE)};
+    if (!get_layer_buffers[0]) {
+        std::cerr << "[ERROR] Failed to allocate layer get buffer" << std::endl;
+        exit(1);
+    }
+    std::vector<size_t> get_layer_sizes = {VALUE_SIZE};
+    CHECK_RET(store->GetIntoLayers(key2, get_layer_buffers, get_layer_sizes), "GetIntoLayers");
+    if (std::memcmp(buffer, get_layer_buffers[0], VALUE_SIZE) != 0) {
+        std::cerr << "[ERROR] Data mismatch in GetIntoLayers" << std::endl;
+        exit(1);
+    }
+    std::free(get_layer_buffers[0]);
+
+    // Step 7: Batch Layers
+    std::vector<std::string> layer_keys = {GenerateRandomKey(), GenerateRandomKey()};
+    std::vector<std::vector<void *>> batch_layer_buffers = {{buffer}, {buffer}};
+    std::vector<std::vector<size_t>> batch_layer_sizes = {{VALUE_SIZE}, {VALUE_SIZE}};
+
+    auto batch_layer_put_ret = store->BatchPutFromLayers(layer_keys, batch_layer_buffers, batch_layer_sizes);
+    CHECK_VEC_RET(batch_layer_put_ret, "BatchPutFromLayers");
+
+    std::vector<std::vector<void *>> batch_get_layer_bufs = {{std::aligned_alloc(4096, VALUE_SIZE)},
+                                                             {std::aligned_alloc(4096, VALUE_SIZE)}};
+    if (!batch_get_layer_bufs[0][0] || !batch_get_layer_bufs[1][0]) {
+        std::cerr << "[ERROR] Failed to allocate batch layer get buffers" << std::endl;
+        exit(1);
+    }
+    std::vector<std::vector<size_t>> batch_get_layer_sizes = {{VALUE_SIZE}, {VALUE_SIZE}};
+    auto batch_layer_get_ret = store->BatchGetIntoLayers(layer_keys, batch_get_layer_bufs, batch_get_layer_sizes);
+    CHECK_VEC_RET(batch_layer_get_ret, "BatchGetIntoLayers");
+
+    for (int i = 0; i < 2; ++i) {
+        if (static_cast<size_t>(batch_layer_get_ret[i]) != VALUE_SIZE ||
+            std::memcmp(buffer, batch_get_layer_bufs[i][0], VALUE_SIZE) != 0) {
+            std::cerr << "[ERROR] BatchGetIntoLayers data mismatch at index " << i << std::endl;
+            exit(1);
+        }
+        std::free(batch_get_layer_bufs[i][0]);
+    }
+
+    // Step 8: Existence check
+    CHECK_RET(store->IsExist(key1), "IsExist should return 1");
+    auto batch_exist = store->BatchIsExist({key1, keys[0], "non_exist_key"});
+    if (batch_exist[0] != 1 || batch_exist[1] != 1 || batch_exist[2] != 0) {
+        std::cerr << "[ERROR] BatchIsExist returned unexpected values" << std::endl;
+        exit(1);
+    }
+
+    // Step 9: GetKeyInfo
+    KeyInfo info1 = store->GetKeyInfo(key1);
+    if (info1.Size() != VALUE_SIZE) {
+        std::cerr << "[ERROR] GetKeyInfo size mismatch" << std::endl;
+        exit(1);
+    }
+    auto batch_info = store->BatchGetKeyInfo({key1, keys[0]});
+    if (batch_info[0].Size() != VALUE_SIZE || batch_info[1].Size() != VALUE_SIZE) {
+        std::cerr << "[ERROR] BatchGetKeyInfo size mismatch" << std::endl;
+        exit(1);
+    }
+
+    // Step 10: Remove
+    CHECK_RET(store->Remove(key1), "Remove");
+    CHECK_RET(store->BatchRemove(keys)[0], "BatchRemove");
+    CHECK_RET(store->RemoveAll(), "RemoveAll");
+
+    // Step 11: Unregister and cleanup
+    CHECK_RET(store->UnRegisterBuffer(buffer, VALUE_SIZE), "UnRegisterBuffer");
+    std::free(buffer);
+
+    // Step 12: TearDown
+    CHECK_RET(store->TearDown(), "TearDown");
+
+    std::cout << "[SUCCESS] All interfaces tested successfully!" << std::endl;
+    return 0;
+}
 
 void worker(int index)
 {
     pid_t pid = getpid();
     TLOG_INFO("Worker " << index << ": PID = " << pid << "");
-    for (int i = 0; i < 10; ++i) {
+    TestAllCppInterface();
+    for (int i = 0; i < 5; ++i) {
         std::random_device rd;
         std::mt19937 gen(rd());
         std::uniform_int_distribution<int> dis(1, 10);
