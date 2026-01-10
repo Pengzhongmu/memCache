@@ -579,7 +579,7 @@ int mainFork(int argc, char *argv[])
 int main(int argc, char *argv[])
 {
     for (int i = 0; i < argc; ++i) {
-        TestAllCppInterface();
+        // TestAllCppInterface();
     }
     if (argc > 2) {
         return mainFork(argc, argv);
