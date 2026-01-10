@@ -341,7 +341,7 @@ void worker(int index)
             _exit(0);
         }
     }
-    TLOG_INFO("Worker exited,  " << index << ": PID = " << pid);
+    TLOG_INFO("===========Worker exited,  " << index << ": PID = " << pid);
     _exit(0);
 }
 
