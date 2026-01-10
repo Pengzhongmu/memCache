@@ -187,8 +187,8 @@ public:
         const auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockRead();
-            MMC_LOG_ERROR("location not found, rank: " << loc.rank_ << ", mediaType: " << loc.mediaType_);
-            return MMC_INVALID_PARAM;
+            MMC_LOG_WARN("location not found, rank: " << loc.rank_ << ", mediaType: " << loc.mediaType_);
+            return MMC_OK;
         }
 
         const auto &allocator = iter->second;
