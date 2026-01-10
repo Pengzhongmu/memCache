@@ -323,26 +323,21 @@ using namespace ock::mmc::cpp::test;
 
 void worker(int index)
 {
-    for (int i = 0; i < 5; ++i) {
+    TLOG_INFO("Worker " << index << ": PID = " << pid << ", will sleep for " << sleep_time << " seconds\n");
+    for (int i = 0; i < 10; ++i) {
         pid_t pid = getpid();
-        // 使用线程局部或进程局部的随机数生成器
-        // 注意：每个子进程地址空间独立，所以安全
         std::random_device rd;
         std::mt19937 gen(rd());
         std::uniform_int_distribution<int> dis(1, 10);
         int sleep_time = dis(gen);
-
-        // 输出信息（注意：多进程下 cout 可能交错，但通常可读）
-        TLOG_INFO("Worker " << index << ": PID = " << pid << ", will sleep for " << sleep_time << " seconds\n");
         const auto store = ObjectStore::CreateObjectStore();
         auto initCode = store->Init(index);
         auto k = std::to_string(index) + "_" + std::to_string(pid);
         auto putCode = store->PutFrom(k, k.data(), k.size());
-        // sleep 指定秒数（POSIX）
         sleep(static_cast<unsigned int>(sleep_time));
-        TLOG_INFO("Worker " << index << " (PID " << pid << ") exiting after " << sleep_time << "s"
-                            << ", initCode=" << initCode << ", putCode=" << putCode);
         if (initCode || putCode) {
+            TLOG_ERROR("Worker " << index << " (PID " << pid << ") exiting after " << sleep_time << "s"
+                                 << ", initCode=" << initCode << ", putCode=" << putCode);
             _exit(0);
         }
     }
