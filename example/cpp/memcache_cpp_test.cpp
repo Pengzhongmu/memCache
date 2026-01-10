@@ -510,7 +510,7 @@ void worker(int index)
         std::uniform_int_distribution<int> dis(1, 10);
         int sleep_time = dis(gen);
         const auto store = ObjectStore::CreateObjectStore();
-        auto initCode = store->Init(index+5);
+        auto initCode = store->Init(index + 5);
         auto k = std::to_string(index) + "_" + std::to_string(pid);
         auto putCode = store->PutFrom(k, k.data(), k.size());
         sleep(static_cast<unsigned int>(sleep_time));

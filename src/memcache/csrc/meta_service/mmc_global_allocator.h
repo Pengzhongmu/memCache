@@ -225,7 +225,7 @@ public:
             return MMC_INVALID_PARAM;
         }
         allocators_.erase(iter);
-        MMC_LOG_INFO("Unmount one bm successfully, bmRankId=" << loc.rank_);
+        MMC_LOG_INFO("Unmount one bm successfully, loc: " << loc);
         globalAllocLock_.UnlockWrite();
         return MMC_OK;
     }
