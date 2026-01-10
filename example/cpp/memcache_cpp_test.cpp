@@ -352,6 +352,7 @@ std::string GenerateRandomKey()
 
 int TestAllCppInterface()
 {
+    TLOG_INFO("TestAllCppInterface start.");
     const size_t VALUE_SIZE = 12 * 1024 * 1024; // 12MB
     const uint32_t DEVICE_ID = 0;
 
@@ -497,7 +498,7 @@ int TestAllCppInterface()
     // Step 12: TearDown
     CHECK_RET(store->TearDown(), "TearDown");
 
-    std::cout << "[SUCCESS] All interfaces tested successfully!" << std::endl;
+    TLOG_INFO("[SUCCESS] All interfaces tested successfully!");
     return 0;
 }
 
