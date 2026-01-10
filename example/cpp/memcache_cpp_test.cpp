@@ -323,9 +323,9 @@ using namespace ock::mmc::cpp::test;
 
 void worker(int index)
 {
-    TLOG_INFO("Worker " << index << ": PID = " << pid << ", will sleep for " << sleep_time << " seconds\n");
+    pid_t pid = getpid();
+    TLOG_INFO("Worker " << index << ": PID = " << pid << "");
     for (int i = 0; i < 10; ++i) {
-        pid_t pid = getpid();
         std::random_device rd;
         std::mt19937 gen(rd());
         std::uniform_int_distribution<int> dis(1, 10);
@@ -341,7 +341,7 @@ void worker(int index)
             _exit(0);
         }
     }
-    // 子进程直接 exit，避免返回主函数
+    TLOG_INFO("Worker exited,  " << index << ": PID = " << pid);
     _exit(0);
 }
 
