@@ -506,7 +506,6 @@ void worker(int index)
 {
     pid_t pid = getpid();
     TLOG_INFO("Worker " << index << ": PID = " << pid << "");
-    TestAllCppInterface();
     for (int i = 0; i < 5; ++i) {
         std::random_device rd;
         std::mt19937 gen(rd());
@@ -580,6 +579,7 @@ int mainFork(int argc, char *argv[])
 
 int main(int argc, char *argv[])
 {
+    TestAllCppInterface();
     if (argc > 2) {
         return mainFork(argc, argv);
     }
