@@ -510,10 +510,11 @@ void worker(int index)
         std::uniform_int_distribution<int> dis(1, 10);
         int sleep_time = dis(gen);
         const auto store = ObjectStore::CreateObjectStore();
-        auto initCode = store->Init(index + 4);
+        auto initCode = store->Init(index + 3);
         auto k = std::to_string(index) + "_" + std::to_string(pid);
         auto putCode = store->PutFrom(k, k.data(), k.size());
-        sleep(static_cast<unsigned int>(sleep_time));
+        // sleep(static_cast<unsigned int>(sleep_time));
+        sleep(5);
         if (initCode || putCode) {
             TLOG_ERROR("Worker " << index << " (PID " << pid << ") exiting after " << sleep_time << "s"
                                  << ", initCode=" << initCode << ", putCode=" << putCode);
