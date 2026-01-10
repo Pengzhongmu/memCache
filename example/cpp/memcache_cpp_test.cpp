@@ -346,7 +346,7 @@ void worker(int index)
 
 int mainFork(int argc, char *argv[])
 {
-    if (argc != 2) {
+    if (argc < 2) {
         TLOG_INFO("Usage: " << argv[0] << " <number_of_processes>\n");
         return 1;
     }
