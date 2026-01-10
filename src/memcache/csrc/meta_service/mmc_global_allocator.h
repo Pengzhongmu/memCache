@@ -210,7 +210,7 @@ public:
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockWrite();
             MMC_LOG_WARN("Cannot find the given {rank:" << loc.rank_ << ", type:" << loc.mediaType_
-                                                         << "} in the mem pool");
+                                                        << "} in the mem pool");
             return MMC_OK;
         }
         if (iter->second == nullptr) {
