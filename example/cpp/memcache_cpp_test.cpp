@@ -311,7 +311,7 @@ static std::vector<std::string> executeCmd(const std::string &command)
 
     int returnCode = pclose(pipe.release());
     if (returnCode != 0) {
-        TLOG_INFO( "no device finded npu-smi info." ) );
+        TLOG_INFO( "no device finded npu-smi info." );
         return {"0"};
     }
 
