@@ -209,9 +209,9 @@ public:
         auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockWrite();
-            MMC_LOG_ERROR("Cannot find the given {rank:" << loc.rank_ << ", type:" << loc.mediaType_
+            MMC_LOG_WARN("Cannot find the given {rank:" << loc.rank_ << ", type:" << loc.mediaType_
                                                          << "} in the mem pool");
-            return MMC_INVALID_PARAM;
+            return MMC_OK;
         }
         if (iter->second == nullptr) {
             globalAllocLock_.UnlockWrite();
