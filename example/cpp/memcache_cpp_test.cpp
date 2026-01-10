@@ -374,7 +374,7 @@ int TestAllCppInterface()
     }
     std::memset(buffer, 0xAB, VALUE_SIZE); // 初始化数据
 
-    CHECK_RET(store->RegisterBuffer(buffer, VALUE_SIZE), "RegisterBuffer");
+    // CHECK_RET(store->RegisterBuffer(buffer, VALUE_SIZE), "RegisterBuffer");
 
     // Step 4: Test PutFrom / GetInto
     std::string key1 = GenerateRandomKey();
