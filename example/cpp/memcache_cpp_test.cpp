@@ -334,12 +334,14 @@ void worker(int index)
 
     // 输出信息（注意：多进程下 cout 可能交错，但通常可读）
     TLOG_INFO("Worker " << index << ": PID = " << pid << ", will sleep for " << sleep_time << " seconds\n");
-
+    const auto store = ObjectStore::CreateObjectStore();
+    auto initCode = store->Init(index);
+    auto k = std::to_string(index) + "_" + std::to_string(pid);
+    auto putCode = store->PutFrom(k, k.data(), k.size());
     // sleep 指定秒数（POSIX）
     sleep(static_cast<unsigned int>(sleep_time));
-
-    TLOG_INFO("Worker " << index << " (PID " << pid << ") exiting after " << sleep_time << "s\n");
-
+    TLOG_INFO("Worker " << index << " (PID " << pid << ") exiting after " << sleep_time << "s"
+                        << ", initCode=" << initCode << ", putCode=" << putCode);
     // 子进程直接 exit，避免返回主函数
     _exit(0);
 }
