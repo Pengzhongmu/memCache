@@ -465,7 +465,7 @@ int TestAllCppInterface()
     }
 
     // Step 8: Existence check
-    CHECK_RET(store->IsExist(key1), "IsExist should return 1");
+    CHECK_RET(store->IsExist(key1) - 1, "IsExist should return 1");
     auto batch_exist = store->BatchIsExist({key1, keys[0], "non_exist_key"});
     if (batch_exist[0] != 1 || batch_exist[1] != 1 || batch_exist[2] != 0) {
         std::cerr << "[ERROR] BatchIsExist returned unexpected values" << std::endl;
