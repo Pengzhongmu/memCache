@@ -122,7 +122,7 @@ Result MmcMetaService::BmUnregister(uint32_t rank, uint16_t mediaType)
 
     MmcLocation loc{rank, static_cast<MediaType>(mediaType)};
     MMC_RETURN_ERROR(metaMgrProxy_->Unmount(loc), "Unmount loc { " << rank << ", " << mediaType << " } failed");
-    MMC_LOG_INFO("Unmount loc: " << loc << " finish");
+    MMC_LOG_DEBUG("Unmount loc: " << loc << " finish");
     if (rankMediaTypeMap_.find(rank) != rankMediaTypeMap_.end() &&
         rankMediaTypeMap_[rank].find(mediaType) != rankMediaTypeMap_[rank].end()) {
         rankMediaTypeMap_[rank].erase(mediaType);
