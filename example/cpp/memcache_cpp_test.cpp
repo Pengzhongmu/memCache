@@ -519,6 +519,7 @@ void worker(int index)
                                  << ", initCode=" << initCode << ", putCode=" << putCode);
             _exit(0);
         }
+        store->TearDown();
     }
     TLOG_INFO("===========Worker exited,  " << index << ": PID = " << pid);
     _exit(0);
