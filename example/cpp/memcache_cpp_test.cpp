@@ -35,8 +35,8 @@
 #include "mmcache.h"
 
 using namespace ock::mmc;
-#define TLOG_INFO(msg)  TLOG_INFO(  __FILE__ << ":" << __LINE__ << "[INFO]" << msg << std::endl
-#define TLOG_ERROR(msg) TLOG_INFO(  __FILE__ << ":" << __LINE__ << "[ERR]" << msg << std::endl
+#define TLOG_INFO(msg)  std::cout << __FILE__ << ":" << __LINE__ << "[INFO]" << msg << std::endl
+#define TLOG_ERROR(msg) std::cout << __FILE__ << ":" << __LINE__ << "[ERROR]" << msg << std::endl
 namespace ock::mmc::cpp::test {
 constexpr auto DEFAULT_KEY = "test1";
 constexpr size_t BUFFER_SIZE = 2ULL * 1024 * 1024; // 2MB
@@ -333,12 +333,12 @@ void worker(int index)
     int sleep_time = dis(gen);
 
     // 输出信息（注意：多进程下 cout 可能交错，但通常可读）
-    TLOG_INFO(  "Worker " << index << ": PID = " << pid << ", will sleep for " << sleep_time << " seconds\n");
+    TLOG_INFO("Worker " << index << ": PID = " << pid << ", will sleep for " << sleep_time << " seconds\n");
 
     // sleep 指定秒数（POSIX）
     sleep(static_cast<unsigned int>(sleep_time));
 
-    TLOG_INFO(  "Worker " << index << " (PID " << pid << ") exiting after " << sleep_time << "s\n");
+    TLOG_INFO("Worker " << index << " (PID " << pid << ") exiting after " << sleep_time << "s\n");
 
     // 子进程直接 exit，避免返回主函数
     _exit(0);
@@ -353,11 +353,11 @@ int mainFork(int argc, char *argv[])
 
     int n = std::atoi(argv[1]);
     if (n <= 0) {
-        TLOG_INFO( "Error: Number of processes must be positive\n");
+        TLOG_INFO("Error: Number of processes must be positive\n");
         return 1;
     }
 
-    TLOG_INFO(  "Starting " << n << " worker processes with random sleep (1-10s)...\n");
+    TLOG_INFO("Starting " << n << " worker processes with random sleep (1-10s)...\n");
 
     std::vector<pid_t> child_pids;
     child_pids.reserve(n);
@@ -391,7 +391,7 @@ int mainFork(int argc, char *argv[])
         // if (WIFEXITED(status)) { ... }
     }
 
-    TLOG_INFO(  "All processes completed.\n");
+    TLOG_INFO("All processes completed.\n");
     return 0;
 }
 
@@ -432,7 +432,7 @@ int main(int argc, char *argv[])
         StoreOperator operator_(store, BUFFER_SIZE);
         operator_.initializeDefaultData();
 
-        TLOG_INFO(  "Store operations ready. Type 'exit' to quit.\n");
+        TLOG_INFO("Store operations ready. Type 'exit' to quit.\n");
         while (!operator_.performOperation()) {}
 
         TLOG_INFO(  "Exiting program." );
