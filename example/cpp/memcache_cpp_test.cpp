@@ -69,7 +69,7 @@ uint64_t StrU64(const std::string &str)
         return val;
     }
 
-    if (errno == ERANGE || result > static_cast<unsigned long long>(std::numeric_limits<UIntType>::max())) {
+    if (errno == ERANGE || result > static_cast<unsigned long long>(std::numeric_limits<uint64_t>::max())) {
         return val;
     }
 
