@@ -513,8 +513,8 @@ void worker(int index)
         auto initCode = store->Init(index + 3);
         auto k = std::to_string(index) + "_" + std::to_string(pid);
         auto putCode = store->PutFrom(k, k.data(), k.size());
-        // sleep(static_cast<unsigned int>(sleep_time));
-        sleep(5);
+        sleep(static_cast<unsigned int>(sleep_time));
+        // sleep(5);
         if (initCode || putCode) {
             TLOG_ERROR("Worker " << index << " (PID " << pid << ") exiting after " << sleep_time << "s"
                                  << ", initCode=" << initCode << ", putCode=" << putCode);
