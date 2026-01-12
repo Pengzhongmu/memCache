@@ -75,6 +75,7 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
 
 void MmcLocalServiceDefault::Stop()
 {
+    sleep(1);
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
         MMC_LOG_WARN("MmcClientDefault has not been started");
