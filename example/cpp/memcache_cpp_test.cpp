@@ -615,6 +615,7 @@ int mainFork(int argc, char *argv[])
 int main(int argc, char *argv[])
 {
     if (strcmp(argv[1], "all") == 0) {
+        TestAllCppInterface(StrU64(argv[2]), StrU64(argv[3]), StrU64(argv[4]));
         return TestAllCppInterface(StrU64(argv[2]), StrU64(argv[3]), StrU64(argv[4]));
     }
     if (argc > 2) {
