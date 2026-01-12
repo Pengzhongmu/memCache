@@ -453,7 +453,7 @@ TEST_F(TestMmcGlobalAllocator, StopInvalidLocation)
     loc.mediaType_ = MEDIA_DRAM;
     loc.rank_ = 0;
     Result ret = allocator->Stop(loc);
-    EXPECT_EQ(ret, MMC_OK);
+    EXPECT_EQ(ret, MMC_INVALID_PARAM);
 }
 
 TEST_F(TestMmcGlobalAllocator, ReBuild)
