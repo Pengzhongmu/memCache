@@ -448,7 +448,7 @@ class MmcTest(TestServer):
             device = 'npu'
         tensor = self.malloc_tensor(layer_num=layers_num, mini_block_size=mini_block_size, device=device)
         # tensor is None in negative cases whose sizes is 0
-        if tensor is not None and device == 'npu':
+        if tensor is not None:
             self._store.register_buffer(tensor.data_ptr(), mini_block_size * layers_num)
 
         rep_conf = ReplicateConfig()
@@ -463,7 +463,7 @@ class MmcTest(TestServer):
                                           direct,
                                           rep_conf)
         value = tensor_sum(tensor, sizes)
-        if tensor is not None and device == 'npu':
+        if tensor is not None:
             self._store.unregister_buffer(tensor.data_ptr(), mini_block_size * layers_num)
         self.cli_return(str([res, value]))
 
@@ -479,7 +479,7 @@ class MmcTest(TestServer):
             device = 'npu'
         tensor = self.malloc_tensor(layer_num=layers_num, mini_block_size=mini_block_size, device=device)
         # tensor is None in negative cases whose sizes is 0
-        if tensor is not None and device == 'npu':
+        if tensor is not None:
             self._store.register_buffer(tensor.data_ptr(), mini_block_size * layers_num)
         res = self._store.get_into_layers(key,
                                           [] if tensor is None else [layer.data_ptr() for layer in tensor],
@@ -488,7 +488,7 @@ class MmcTest(TestServer):
         if device == 'npu':
             self.sync_stream()
         value = tensor_sum(tensor, sizes)
-        if tensor is not None and device == 'npu':
+        if tensor is not None:
             self._store.unregister_buffer(tensor.data_ptr(), mini_block_size * layers_num)
         self.cli_return(str([res, value]))
 
