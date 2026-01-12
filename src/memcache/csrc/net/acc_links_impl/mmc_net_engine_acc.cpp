@@ -420,9 +420,9 @@ Result NetEngineAcc::RegisterTcpServerHandler()
 Result NetEngineAcc::HandleNewLink(const TcpConnReq &req, const TcpLinkPtr &link) const
 {
     MMC_ASSERT_RETURN(link.Get() != nullptr, MMC_INVALID_PARAM);
-    peerLinkMap_->Remove(req.rankId);
     auto peerId = static_cast<uint32_t>(req.rankId);
     link->UpCtx(peerId);
+    peerLinkMap_->Remove(peerId);
 
     auto newLinkAcc = MmcMakeRef<NetLinkAcc>(peerId, link);
     MMC_ASSERT_RETURN(newLinkAcc != nullptr, MMC_NEW_OBJECT_FAILED);
@@ -498,6 +498,7 @@ Result NetEngineAcc::HandleLinkBroken(const TcpLinkPtr &link) const
     if (linkBrokenHandler_ != nullptr) {
         MMC_RETURN_ERROR(linkBrokenHandler_(linkAcc.Get()), "Failed to remove link with id " << peerId);
     }
+    MMC_LOG_DEBUG("Remove link with peerId: " << peerId);
     return ret;
 }
 
