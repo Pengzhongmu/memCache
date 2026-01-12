@@ -531,7 +531,7 @@ int TestAllCppInterface(uint32_t id, uint64_t sleepAfterInit, uint64_t sleepBefo
     sleep(sleepBeforeDown);
     CHECK_RET(store->TearDown(), "TearDown");
 
-    TLOG_INFO("[SUCCESS] All interfaces tested successfully!");
+    TLOG_INFO("[SUCCESS] All interfaces tested successfully! did=" << id << ", sleepAfterInit=" << sleepAfterInit);
     return 0;
 }
 
