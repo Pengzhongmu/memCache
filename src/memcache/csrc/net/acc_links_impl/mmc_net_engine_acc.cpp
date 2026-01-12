@@ -420,7 +420,7 @@ Result NetEngineAcc::RegisterTcpServerHandler()
 Result NetEngineAcc::HandleNewLink(const TcpConnReq &req, const TcpLinkPtr &link) const
 {
     MMC_ASSERT_RETURN(link.Get() != nullptr, MMC_INVALID_PARAM);
-
+    peerLinkMap_->Remove(req.rankId);
     auto peerId = static_cast<uint32_t>(req.rankId);
     link->UpCtx(peerId);
 
