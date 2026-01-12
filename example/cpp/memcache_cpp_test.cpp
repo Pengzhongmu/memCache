@@ -42,6 +42,40 @@ constexpr auto DEFAULT_KEY = "test1";
 constexpr size_t BUFFER_SIZE = 2ULL * 1024 * 1024; // 2MB
 constexpr uint64_t FNV_OFFSET_BASIS = 14695981039346656037ULL;
 constexpr uint64_t FNV_PRIME = 1099511628211ULL;
+uint64_t StrU64(const std::string &str)
+{
+    uint64_t val = 0;
+    if (str.empty()) {
+        return val;
+    }
+
+    if (str[0] == '-') {
+        return val;
+    }
+
+    char *end = nullptr;
+    errno = 0;
+
+    unsigned long long result = std::strtoull(str.c_str(), &end, 10);
+
+    if (end == str.c_str()) {
+        return val;
+    }
+
+    while (*end != '\0' && std::isspace(*end)) {
+        ++end;
+    }
+    if (*end != '\0') {
+        return val;
+    }
+
+    if (errno == ERANGE || result > static_cast<unsigned long long>(std::numeric_limits<UIntType>::max())) {
+        return val;
+    }
+
+    val = static_cast<uint64_t>(result);
+    return val;
+}
 
 class MemoryManager {
 public:
@@ -350,11 +384,11 @@ std::string GenerateRandomKey()
         }                                                                                                             \
     } while (0)
 
-int TestAllCppInterface()
+int TestAllCppInterface(uint32_t id, uint64_t sleepAfterInit, uint64_t sleepBeforeDown)
 {
-    TLOG_INFO("TestAllCppInterface start.");
+    TLOG_INFO("TestAllCppInterface start, did=" << id << ", sleepAfterInit=" << sleepAfterInit
+                                                << ", sleepBeforeDown=" << sleepBeforeDown);
     const size_t VALUE_SIZE = 12 * 1024 * 1024; // 12MB
-    const uint32_t DEVICE_ID = 0;
 
     // Step 1: Create ObjectStore
     auto store = ObjectStore::CreateObjectStore();
@@ -364,8 +398,8 @@ int TestAllCppInterface()
     }
 
     // Step 2: Init
-    CHECK_RET(store->Init(DEVICE_ID), "Init");
-
+    CHECK_RET(store->Init(id), "Init");
+    sleep(sleepAfterInit);
     // Step 3: Allocate and register buffer
     void *buffer = std::aligned_alloc(4096, VALUE_SIZE); // 4K aligned
     if (!buffer) {
@@ -494,6 +528,7 @@ int TestAllCppInterface()
     std::free(buffer);
 
     // Step 12: TearDown
+    sleep(sleepBeforeDown);
     CHECK_RET(store->TearDown(), "TearDown");
 
     TLOG_INFO("[SUCCESS] All interfaces tested successfully!");
@@ -580,7 +615,7 @@ int mainFork(int argc, char *argv[])
 int main(int argc, char *argv[])
 {
     if (strcmp(argv[1], "all") == 0) {
-        return TestAllCppInterface();
+        return TestAllCppInterface(StrU64(argv[2]), StrU64(argv[3]), StrU64(argv[4]));
     }
     if (argc > 2) {
         return mainFork(argc, argv);
