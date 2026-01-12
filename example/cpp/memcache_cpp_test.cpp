@@ -411,7 +411,7 @@ int TestAllCppInterface(uint32_t id, uint64_t sleepAfterInit, uint64_t sleepBefo
     // CHECK_RET(store->RegisterBuffer(buffer, VALUE_SIZE), "RegisterBuffer");
 
     // Step 4: Test PutFrom / GetInto
-    std::string key1 = GenerateRandomKey();
+    std::string key1 = GenerateRandomKey() + std::to_string(id);
     CHECK_RET(store->PutFrom(key1, buffer, VALUE_SIZE), "PutFrom");
 
     void *get_buffer = std::aligned_alloc(4096, VALUE_SIZE);
@@ -427,7 +427,8 @@ int TestAllCppInterface(uint32_t id, uint64_t sleepAfterInit, uint64_t sleepBefo
     std::free(get_buffer);
 
     // Step 5: BatchPutFrom / BatchGetInto
-    std::vector<std::string> keys = {GenerateRandomKey(), GenerateRandomKey()};
+    std::vector<std::string> keys = {GenerateRandomKey() + std::to_string(id),
+                                     GenerateRandomKey() + std::to_string(id)};
     std::vector<void *> buffers = {buffer, buffer};
     std::vector<size_t> sizes = {VALUE_SIZE, VALUE_SIZE};
 
