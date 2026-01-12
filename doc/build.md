@@ -32,7 +32,7 @@ git submodule update --remote 3rdparty/memfabric_hybrid
 3. 编译
 
 ```
-bash script/build_and_pack_run.sh --build_mode RELEASE --build_python ON
+bash script/build_and_pack_run.sh --build_mode RELEASE --build_python ON --build_test=ON
 
 ```
 

@@ -219,14 +219,14 @@ int MmcMetaServiceProcess::InitLogger(const mmc_meta_service_config_t &options)
         std::cerr << "Failed to init spdlog, error: " << SPDLOG_GetLastErrorMessage() << std::endl;
         return -1;
     }
-    // MmcOutLogger::Instance().SetExternalLogFunction(SPDLOG_LogMessage);
-    // mf::OutLogger::Instance().SetExternalLogFunction(SPDLOG_LogMessage);
+    MmcOutLogger::Instance().SetExternalLogFunction(SPDLOG_LogMessage);
+    mf::OutLogger::Instance().SetExternalLogFunction(SPDLOG_LogMessage);
     ret = SPDLOG_AuditInit(logAuditPath.c_str(), options.logRotationFileSize, options.logRotationFileCount);
     if (ret != 0) {
         std::cerr << "Failed to init audit spdlog, error: " << SPDLOG_GetLastErrorMessage() << std::endl;
         return -1;
     }
-    // MmcOutLogger::Instance().SetExternalAuditLogFunction(SPDLOG_AuditLogMessage);
+    MmcOutLogger::Instance().SetExternalAuditLogFunction(SPDLOG_AuditLogMessage);
 
     return 0;
 }
