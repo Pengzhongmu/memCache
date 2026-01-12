@@ -522,8 +522,9 @@ Result NetEngineAcc::ConnectToPeer(uint32_t peerId, const std::string &peerIp, u
         if (!isForce) {
             MMC_LOG_INFO("The link to peer " << peerId << " already exists");
             return MMC_OK;
-        } else {
-            peerLinkMap_->Remove(peerId);
+        }
+        if (peerLinkMap_->Remove(peerId)) {
+            MMC_LOG_INFO("The link to peer " << peerId << " already removed.");
         }
     }
 
