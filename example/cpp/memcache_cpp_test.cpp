@@ -522,8 +522,9 @@ int TestAllCppInterface(uint32_t id, uint64_t sleepAfterInit, uint64_t sleepBefo
     // Step 10: Remove
     CHECK_RET(store->Remove(key1), "Remove");
     CHECK_RET(store->BatchRemove(keys)[0], "BatchRemove");
-    // CHECK_RET(store->RemoveAll(), "RemoveAll");
-
+    if (!sleepBeforeDown) {
+        CHECK_RET(store->RemoveAll(), "RemoveAll");
+    }
     // Step 11: Unregister and cleanup
     // CHECK_RET(store->UnRegisterBuffer(buffer, VALUE_SIZE), "UnRegisterBuffer");
     std::free(buffer);
