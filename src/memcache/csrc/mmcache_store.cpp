@@ -150,6 +150,12 @@ std::shared_ptr<ObjectStore> ObjectStore::CreateObjectStore()
 int MmcacheStore::Init(const uint32_t deviceId, const bool initBm)
 {
     mmc_init_config config{deviceId, initBm};
+    auto ret = mmc_init(&config);
+    if (ret == MMC_OK) {
+        return MMC_OK;
+    }
+    mmc_uninit();
+    MMC_LOG_WARN("Start retry.");
     return mmc_init(&config);
 }
 
