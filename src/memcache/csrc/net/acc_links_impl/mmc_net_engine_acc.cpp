@@ -491,7 +491,7 @@ Result NetEngineAcc::HandleLinkBroken(const TcpLinkPtr &link) const
 
     const auto result = peerLinkMap_->Remove(peerId);
     if (!result) {
-        MMC_LOG_WARN("Failed to remove link with id " << peerId);
+        MMC_LOG_WARN("Failed to remove link with rankId: " << peerId << ", linkId: " << link->Id());
         return MMC_OK;
     }
     Result ret = MMC_OK;
