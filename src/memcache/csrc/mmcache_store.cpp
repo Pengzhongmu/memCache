@@ -155,7 +155,7 @@ int MmcacheStore::Init(const uint32_t deviceId, const bool initBm)
         return MMC_OK;
     }
     mmc_uninit();
-    MMC_LOG_WARN("Start retry init.");
+    MMC_LOG_WARN("Start retry.");
     return mmc_init(&config);
 }
 
