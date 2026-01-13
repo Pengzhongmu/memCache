@@ -489,13 +489,9 @@ Result NetEngineAcc::HandleLinkBroken(const TcpLinkPtr &link) const
     /* add into peer link map */
     peerLinkMap_->Find(peerId, linkAcc);
 
-    const auto result = peerLinkMap_->Remove(peerId);
-    if (!result) {
-        MMC_LOG_WARN("Failed to remove link with rankId: " << peerId << ", linkId: " << link->Id());
-        return MMC_OK;
-    }
+    peerLinkMap_->Remove(peerId);
     Result ret = MMC_OK;
-    if (linkBrokenHandler_ != nullptr) {
+    if (linkBrokenHandler_ != nullptr && linkAcc.Get() && link->Established()) {
         MMC_RETURN_ERROR(linkBrokenHandler_(linkAcc.Get()), "Failed to remove link with id " << peerId);
     }
     MMC_LOG_DEBUG("Remove link with peerId: " << peerId << ", linkId: " << link->Id());
