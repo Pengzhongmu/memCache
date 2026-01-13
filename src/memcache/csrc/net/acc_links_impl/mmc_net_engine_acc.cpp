@@ -422,7 +422,11 @@ Result NetEngineAcc::HandleNewLink(const TcpConnReq &req, const TcpLinkPtr &link
     MMC_ASSERT_RETURN(link.Get() != nullptr, MMC_INVALID_PARAM);
     auto peerId = static_cast<uint32_t>(req.rankId);
     link->UpCtx(peerId);
-    peerLinkMap_->Remove(peerId);
+    MmcRef<NetLinkAcc> oldLink = nullptr;
+    peerLinkMap_->Find(peerId, oldLink);
+    if (oldLink.Get() != nullptr) {
+        (void)HandleLinkBroken(oldLink->RealLink());
+    }
 
     auto newLinkAcc = MmcMakeRef<NetLinkAcc>(peerId, link);
     MMC_ASSERT_RETURN(newLinkAcc != nullptr, MMC_NEW_OBJECT_FAILED);
@@ -489,12 +493,15 @@ Result NetEngineAcc::HandleLinkBroken(const TcpLinkPtr &link) const
     /* add into peer link map */
     peerLinkMap_->Find(peerId, linkAcc);
 
-    peerLinkMap_->Remove(peerId);
+    const auto result = peerLinkMap_->Remove(peerId);
+    if (!result) {
+        MMC_LOG_WARN("Failed to remove link with id " << peerId);
+        return MMC_ERROR;
+    }
     Result ret = MMC_OK;
-    if (linkBrokenHandler_ != nullptr && link->Established()) {
+    if (linkBrokenHandler_ != nullptr) {
         MMC_RETURN_ERROR(linkBrokenHandler_(linkAcc.Get()), "Failed to remove link with id " << peerId);
     }
-    MMC_LOG_DEBUG("Remove link with peerId: " << peerId << ", linkId: " << link->Id());
     return ret;
 }
 
@@ -519,9 +526,8 @@ Result NetEngineAcc::ConnectToPeer(uint32_t peerId, const std::string &peerIp, u
         if (!isForce) {
             MMC_LOG_INFO("The link to peer " << peerId << " already exists");
             return MMC_OK;
-        }
-        if (peerLinkMap_->Remove(peerId)) {
-            MMC_LOG_INFO("The link to peer " << peerId << " already removed.");
+        } else {
+            peerLinkMap_->Remove(peerId);
         }
     }
 
