@@ -520,7 +520,7 @@ class MmcTest(TestServer):
         if device == 'npu':
             self.sync_stream()
         tensor_sums = [tensor_sum(block, sizes_) for block, sizes_ in zip(blocks, sizes)]
-        for block in blocks:
+        for block, sizes_ in zip(blocks, sizes):
             if block is not None:
                 self._store.unregister_buffer(block.data_ptr(), max(sizes_, default=0) * len(sizes_))
         self.cli_return(str([results, tensor_sums]))
@@ -551,7 +551,7 @@ class MmcTest(TestServer):
         if device == 'npu':
             self.sync_stream()
         tensor_sums = [tensor_sum(block, sizes_) for block, sizes_ in zip(blocks, sizes)]
-        for block in blocks:
+        for block, sizes_ in zip(blocks, sizes):
             if block is not None:
                 self._store.unregister_buffer(block.data_ptr(), max(sizes_, default=0) * len(sizes_))
         self.cli_return(str([results, tensor_sums]))
