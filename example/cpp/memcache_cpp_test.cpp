@@ -39,6 +39,7 @@ using namespace ock::mmc;
 #define TLOG_ERROR(msg) std::cout << __FILE__ << ":" << __LINE__ << "[ERROR]" << msg << std::endl
 namespace ock::mmc::cpp::test {
 constexpr auto DEFAULT_KEY = "test1";
+uint32_t device_id = 0;
 constexpr size_t BUFFER_SIZE = 2ULL * 1024 * 1024; // 2MB
 constexpr uint64_t FNV_OFFSET_BASIS = 14695981039346656037ULL;
 constexpr uint64_t FNV_PRIME = 1099511628211ULL;
@@ -197,6 +198,10 @@ public:
             handleGet(key);
         } else if (operation == "remove") {
             handleRemove(key);
+        } else if (operation == "init") {
+            store_->Init(device_id);
+        } else if (operation == "uninit") {
+            store_->TearDown();
         } else if (operation == "put") {
             handlePut(key);
         } else {
@@ -632,7 +637,6 @@ int main(int argc, char *argv[])
         for (const auto &line : list) {
             TLOG_INFO(line);
         }
-        uint32_t device_id = 0;
         for (int i = list.size(); i > 0; --i) {
             auto it =
                 std::find_if(list[i - 1].begin(), list[i - 1].end(), [](const char c) { return std::isdigit(c); });
