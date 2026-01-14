@@ -188,8 +188,8 @@ public:
         const auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockRead();
-            MMC_LOG_WARN("location not found, rank: " << loc.rank_ << ", mediaType: " << loc.mediaType_);
-            return MMC_OK;
+            MMC_LOG_ERROR("location not found, rank: " << loc.rank_ << ", mediaType: " << loc.mediaType_);
+            return MMC_INVALID_PARAM;
         }
 
         const auto &allocator = iter->second;
@@ -199,7 +199,7 @@ public:
             return MMC_ERROR;
         }
         allocator->Stop();
-        MMC_LOG_INFO("Stop one bm successfully, loc: " << loc);
+        MMC_LOG_INFO("Stop one bm successfully, bmRankId=" << loc.rank_);
         globalAllocLock_.UnlockRead();
         return MMC_OK;
     }
@@ -210,9 +210,9 @@ public:
         auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockWrite();
-            MMC_LOG_WARN("Cannot find the given {rank:" << loc.rank_ << ", type:" << loc.mediaType_
+            MMC_LOG_ERROR("Cannot find the given {rank:" << loc.rank_ << ", type:" << loc.mediaType_
                                                          << "} in the mem pool");
-            return MMC_OK;
+            return MMC_INVALID_PARAM;
         }
         if (iter->second == nullptr) {
             globalAllocLock_.UnlockWrite();
@@ -226,7 +226,7 @@ public:
             return MMC_INVALID_PARAM;
         }
         allocators_.erase(iter);
-        MMC_LOG_DEBUG("Unmount one bm successfully, loc: " << loc);
+        MMC_LOG_INFO("Unmount one bm successfully, bmRankId=" << loc.rank_);
         globalAllocLock_.UnlockWrite();
         return MMC_OK;
     }
