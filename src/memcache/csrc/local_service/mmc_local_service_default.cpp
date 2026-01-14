@@ -80,7 +80,7 @@ void MmcLocalServiceDefault::Stop()
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
-        MMC_LOG_WARN("MmcClientDefault has not been started");
+        MMC_LOG_WARN("MmcClientDefault has not been started" << ", rank: " << options_.rankId);
         return;
     }
     DestroyBm();
