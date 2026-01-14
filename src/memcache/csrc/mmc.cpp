@@ -115,4 +115,5 @@ MMC_API void mmc_uninit()
     }
     mmcc_uninit();
     mmcInit = false;
+    MMC_LOG_ERROR("Mmcc uninit successful, deviceId: " << config->deviceId);
 }
