@@ -86,7 +86,7 @@ void MmcClientDefault::Stop()
         MMC_LOG_WARN("MmcClientDefault has not been started");
         return;
     }
-    MMC_LOG_ERROR("Mmcc stop start, rankId: " << rankId_);
+    MMC_LOG_DEBUG("Mmcc stop start, rankId: " << rankId_);
     if (readThreadPool_ != nullptr) {
         readThreadPool_->Destroy();
     }
