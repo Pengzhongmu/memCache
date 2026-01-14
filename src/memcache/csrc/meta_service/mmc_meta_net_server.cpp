@@ -10,6 +10,8 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_meta_net_server.h"
+
+#include "mf_monotonic_time.h"
 #include "mmc_msg_base.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_meta_service.h"
@@ -167,6 +169,7 @@ Result MetaNetServer::HandleLinkBroken(const NetLinkPtr &link)
 
 Result MetaNetServer::HandleAlloc(const NetContextPtr &context)
 {
+    mf::TriggerDetector::Instance().Trigger();
     MMC_ASSERT_RETURN(context != nullptr, MMC_ERROR);
     AllocRequest req;
     AllocResponse resp;
@@ -189,6 +192,7 @@ Result MetaNetServer::HandleAlloc(const NetContextPtr &context)
 
 Result MetaNetServer::HandleBatchAlloc(const NetContextPtr &context)
 {
+    mf::TriggerDetector::Instance().Trigger();
     BatchAllocRequest req;
     BatchAllocResponse resp;
 
@@ -215,6 +219,7 @@ Result MetaNetServer::HandleBatchAlloc(const NetContextPtr &context)
 
 Result MetaNetServer::HandleUpdate(const NetContextPtr &context)
 {
+    mf::TriggerDetector::Instance().Trigger();
     UpdateRequest req;
     Response resp;
     context->GetRequest<UpdateRequest>(req);
@@ -230,6 +235,7 @@ Result MetaNetServer::HandleUpdate(const NetContextPtr &context)
 
 Result MetaNetServer::HandleBatchUpdate(const NetContextPtr &context)
 {
+    mf::TriggerDetector::Instance().Trigger();
     BatchUpdateRequest req;
     BatchUpdateResponse resp;
     context->GetRequest<BatchUpdateRequest>(req);
