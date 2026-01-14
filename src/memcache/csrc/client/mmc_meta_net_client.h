@@ -13,6 +13,8 @@
 #ifndef SMEM_MMC_META_NET_CLIENT_H
 #define SMEM_MMC_META_NET_CLIENT_H
 
+#include "mf_monotonic_time.h"
+
 #include <chrono>
 #include <thread>
 
@@ -73,6 +75,7 @@ public:
     template <typename REQ, typename RESP>
     Result SyncCall(const REQ &req, RESP &resp, int32_t timeoutInMilliSecond)
     {
+        mf::GroupEventNumCounter::ScopedCounter counter;
         Result ret = MMC_ERROR;
         MMC_ASSERT_RETURN(engine_.Get() != nullptr, ret);
 
