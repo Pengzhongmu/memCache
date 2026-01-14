@@ -438,9 +438,6 @@ Result NetEngineAcc::HandleLinkBroken(const TcpLinkPtr &link) const
     const auto peerId = static_cast<uint32_t>(link->UpCtx());
 
     MmcRef<NetLinkAcc> linkAcc = nullptr;
-    MMC_ASSERT_RETURN(linkAcc != nullptr, MMC_NEW_OBJECT_FAILED);
-
-    /* add into peer link map */
     peerLinkMap_->Find(peerId, linkAcc);
 
     Result ret = MMC_OK;
