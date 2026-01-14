@@ -169,7 +169,6 @@ Result MetaNetServer::HandleLinkBroken(const NetLinkPtr &link)
 
 Result MetaNetServer::HandleAlloc(const NetContextPtr &context)
 {
-    mf::TriggerDetector::Instance().Trigger();
     MMC_ASSERT_RETURN(context != nullptr, MMC_ERROR);
     AllocRequest req;
     AllocResponse resp;
@@ -192,7 +191,6 @@ Result MetaNetServer::HandleAlloc(const NetContextPtr &context)
 
 Result MetaNetServer::HandleBatchAlloc(const NetContextPtr &context)
 {
-    mf::TriggerDetector::Instance().Trigger();
     BatchAllocRequest req;
     BatchAllocResponse resp;
 
@@ -219,7 +217,6 @@ Result MetaNetServer::HandleBatchAlloc(const NetContextPtr &context)
 
 Result MetaNetServer::HandleUpdate(const NetContextPtr &context)
 {
-    mf::TriggerDetector::Instance().Trigger();
     UpdateRequest req;
     Response resp;
     context->GetRequest<UpdateRequest>(req);
@@ -235,7 +232,6 @@ Result MetaNetServer::HandleUpdate(const NetContextPtr &context)
 
 Result MetaNetServer::HandleBatchUpdate(const NetContextPtr &context)
 {
-    mf::TriggerDetector::Instance().Trigger();
     BatchUpdateRequest req;
     BatchUpdateResponse resp;
     context->GetRequest<BatchUpdateRequest>(req);
