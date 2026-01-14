@@ -16,7 +16,6 @@ if (NOT PROJECT_VERSION_RAW MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
 endif ()
 project(memcache VERSION ${PROJECT_VERSION_RAW} LANGUAGES CXX C)
 add_compile_definitions(PROJECT_VERSION_RAW=\"${PROJECT_VERSION_RAW}\")
-message(STATUS "in memfabric cmakefile BUILD_FROM_MEMCACHE: ${BUILD_FROM_MEMCACHE}, version: ${PROJECT_VERSION_RAW}.")
 
 list(GET PROJECT_VERSION_RAW 0 DUMMY)
 string(REPLACE "." ";" VERSION_LIST "${PROJECT_VERSION_RAW}")
