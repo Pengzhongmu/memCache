@@ -643,7 +643,6 @@ int main(int argc, char *argv[])
                 break;
             }
         }
-        device_id = std::strtoull(argv[1], nullptr, 10);
         const auto store = ObjectStore::CreateObjectStore();
         if (!store) {
             TLOG_INFO("Error: Failed to create object store");
