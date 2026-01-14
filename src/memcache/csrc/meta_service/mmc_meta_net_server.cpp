@@ -10,8 +10,6 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_meta_net_server.h"
-
-#include "mf_monotonic_time.h"
 #include "mmc_msg_base.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_meta_service.h"

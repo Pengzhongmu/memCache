@@ -13,11 +13,10 @@
 #ifndef SMEM_MMC_META_NET_CLIENT_H
 #define SMEM_MMC_META_NET_CLIENT_H
 
-#include "mf_monotonic_time.h"
-
 #include <chrono>
 #include <thread>
 
+#include "mf_monotonic_time.h"
 #include "mmc_local_common.h"
 #include "mmc_net_engine.h"
 #include "mmc_blob_common.h"
