@@ -443,8 +443,8 @@ Result NetEngineAcc::HandleLinkBroken(const TcpLinkPtr &link) const
     Result ret = MMC_OK;
     if (linkBrokenHandler_ != nullptr && linkAcc.Get() != nullptr && linkAcc->RealLink() != nullptr) {
         if (linkAcc->RealLink()->Id() == link->Id()) {
-            MMC_RETURN_ERROR(linkBrokenHandler_(linkAcc.Get()), "Failed to remove link with id " << peerId);
             peerLinkMap_->Remove(peerId);
+            MMC_RETURN_ERROR(linkBrokenHandler_(linkAcc.Get()), "Failed to remove link with id " << peerId);
         } else {
             MMC_LOG_WARN("Old linkId: " << link->Id() << ", rankId: " << peerId);
         }
