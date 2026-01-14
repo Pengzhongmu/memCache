@@ -75,7 +75,6 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
     metaNetClient_ = tmpNetClient;
     rpcRetryTimeOut_ = config.rpcRetryTimeOut;
     started_ = true;
-    MMC_LOG_INFO("Mmcc start successful, rankId: " << config.rankId);
     return MMC_OK;
 }
 
@@ -86,7 +85,6 @@ void MmcClientDefault::Stop()
         MMC_LOG_WARN("MmcClientDefault has not been started");
         return;
     }
-    MMC_LOG_INFO("Mmcc stop start, rankId: " << rankId_);
     if (readThreadPool_ != nullptr) {
         readThreadPool_->Destroy();
     }
@@ -102,7 +100,6 @@ void MmcClientDefault::Stop()
         MMC_LOG_INFO("MetaNetClient stopped.");
     }
     started_ = false;
-    MMC_LOG_INFO("Mmcc stop successful, rankId: " << rankId_);
 }
 
 const std::string &MmcClientDefault::Name() const

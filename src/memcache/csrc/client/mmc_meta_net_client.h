@@ -16,7 +16,6 @@
 #include <chrono>
 #include <thread>
 
-#include "mf_monotonic_time.h"
 #include "mmc_local_common.h"
 #include "mmc_net_engine.h"
 #include "mmc_blob_common.h"
@@ -74,7 +73,6 @@ public:
     template <typename REQ, typename RESP>
     Result SyncCall(const REQ &req, RESP &resp, int32_t timeoutInMilliSecond)
     {
-        mf::GroupEventNumCounter::ScopedCounter counter;
         Result ret = MMC_ERROR;
         MMC_ASSERT_RETURN(engine_.Get() != nullptr, ret);
 
