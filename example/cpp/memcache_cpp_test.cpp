@@ -532,10 +532,9 @@ int TestAllCppInterface(uint32_t id, uint64_t sleepAfterInit, uint64_t sleepBefo
     // CHECK_RET(store->UnRegisterBuffer(buffer, VALUE_SIZE), "UnRegisterBuffer");
     std::free(buffer);
 
+    CHECK_RET(store->TearDown(), "TearDown");
     // Step 12: TearDown
     sleep(sleepBeforeDown);
-    CHECK_RET(store->TearDown(), "TearDown");
-
     TLOG_INFO("[SUCCESS] All interfaces tested successfully! did=" << id << ", sleepAfterInit=" << sleepAfterInit);
     return 0;
 }
