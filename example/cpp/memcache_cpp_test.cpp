@@ -619,6 +619,11 @@ int mainFork(int argc, char *argv[])
 
 int main(int argc, char *argv[])
 {
+    std::string cmd = "npu-smi info | grep 910 | wc -l";
+    bool isA3 = false;
+    if (StrU64(executeCmd(cmd).at(0)) > 8) {
+        isA3 = true;
+    }
     if (strcmp(argv[1], "all") == 0) {
         int ret = 0;
         for (uint32_t i = 0; i < 3U; ++i) {
@@ -642,6 +647,7 @@ int main(int argc, char *argv[])
                 std::find_if(list[i - 1].begin(), list[i - 1].end(), [](const char c) { return std::isdigit(c); });
             uint32_t tmp = std::stoul(std::string(1, *it));
             if (tmp > 0) {
+                tmp = isA3 ? tmp * 2 : tmp;
                 TLOG_INFO("change device id to " << tmp);
                 device_id = tmp;
                 break;
