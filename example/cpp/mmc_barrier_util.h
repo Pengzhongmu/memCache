@@ -37,41 +37,41 @@ public:
 
     int32_t Barrier()
     {
-        int ret = 0;
-        char msg[10] = {0};
-        char buffer[10] = {0};
-
-        if (isServer_) {
-            for (int fd : clientFd_) {
-                do {
-                    ret = read(fd, buffer, 10);
-                } while (ret == 0);
-                if (ret <= 0 || buffer[0] != 'S') {
-                    return -71;
-                }
-            }
-
-            msg[0] = 'R';
-            for (int fd : clientFd_) {
-                ret = send(fd, msg, 1, 0);
-                if (ret <= 0) {
-                    return -72;
-                }
-            }
-        } else {
-            msg[0] = 'S';
-            ret = send(localFd_, msg, 1, 0);
-            if (ret <= 0) {
-                return -73;
-            }
-
-            do {
-                ret = read(localFd_, buffer, 10);
-            } while (ret == 0);
-            if (ret <= 0 || buffer[0] != 'R') {
-                return -74;
-            }
-        }
+        // int ret = 0;
+        // char msg[10] = {0};
+        // char buffer[10] = {0};
+        //
+        // if (isServer_) {
+        //     for (int fd : clientFd_) {
+        //         do {
+        //             ret = read(fd, buffer, 10);
+        //         } while (ret == 0);
+        //         if (ret <= 0 || buffer[0] != 'S') {
+        //             return -71;
+        //         }
+        //     }
+        //
+        //     msg[0] = 'R';
+        //     for (int fd : clientFd_) {
+        //         ret = send(fd, msg, 1, 0);
+        //         if (ret <= 0) {
+        //             return -72;
+        //         }
+        //     }
+        // } else {
+        //     msg[0] = 'S';
+        //     ret = send(localFd_, msg, 1, 0);
+        //     if (ret <= 0) {
+        //         return -73;
+        //     }
+        //
+        //     do {
+        //         ret = read(localFd_, buffer, 10);
+        //     } while (ret == 0);
+        //     if (ret <= 0 || buffer[0] != 'R') {
+        //         return -74;
+        //     }
+        // }
         sleep(1);
         return 0;
     }
