@@ -72,6 +72,7 @@ public:
                 return -74;
             }
         }
+        sleep(1);
         return 0;
     }
 

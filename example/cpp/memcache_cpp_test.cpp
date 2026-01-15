@@ -403,10 +403,10 @@ int TestAllCppInterface(uint32_t id, uint64_t sleepAfterInit, uint64_t sleepBefo
         std::cerr << "[ERROR] CreateObjectStore failed" << std::endl;
         exit(1);
     }
-    barrierUtil.Barrier();
+    CHECK_RET(barrierUtil.Barrier(), "Barrier failed");
     // Step 2: Init
     CHECK_RET(store->Init(id), "Init");
-    barrierUtil.Barrier();
+    CHECK_RET(barrierUtil.Barrier(), "Barrier failed");
     // Step 3: Allocate and register buffer
     void *buffer = std::aligned_alloc(4096, VALUE_SIZE); // 4K aligned
     if (!buffer) {
@@ -534,10 +534,10 @@ int TestAllCppInterface(uint32_t id, uint64_t sleepAfterInit, uint64_t sleepBefo
     // CHECK_RET(store->UnRegisterBuffer(buffer, VALUE_SIZE), "UnRegisterBuffer");
     std::free(buffer);
 
-    barrierUtil.Barrier();
+    CHECK_RET(barrierUtil.Barrier(), "Barrier failed");
     CHECK_RET(store->TearDown(), "TearDown");
     // Step 12: TearDown
-    barrierUtil.Barrier();
+    CHECK_RET(barrierUtil.Barrier(), "Barrier failed");
     TLOG_INFO("[SUCCESS] All interfaces tested successfully! did=" << id << ", sleepAfterInit=" << sleepAfterInit);
     return 0;
 }
