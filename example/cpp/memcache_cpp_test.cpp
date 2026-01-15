@@ -391,10 +391,9 @@ std::string GenerateRandomKey()
         }                                                                                                             \
     } while (0)
 
-int TestAllCppInterface(uint32_t id, uint64_t sleepAfterInit, uint64_t sleepBeforeDown)
+int TestAllCppInterface(uint32_t id)
 {
-    TLOG_INFO("TestAllCppInterface start, did=" << id << ", sleepAfterInit=" << sleepAfterInit
-                                                << ", sleepBeforeDown=" << sleepBeforeDown);
+    TLOG_INFO("TestAllCppInterface start, did=" << id);
     const size_t VALUE_SIZE = 12 * 1024 * 1024; // 12MB
 
     // Step 1: Create ObjectStore
@@ -538,7 +537,7 @@ int TestAllCppInterface(uint32_t id, uint64_t sleepAfterInit, uint64_t sleepBefo
     CHECK_RET(store->TearDown(), "TearDown");
     // Step 12: TearDown
     CHECK_RET(barrierUtil.Barrier(), "Barrier failed");
-    TLOG_INFO("[SUCCESS] All interfaces tested successfully! did=" << id << ", sleepAfterInit=" << sleepAfterInit);
+    TLOG_INFO("[SUCCESS] All interfaces tested successfully! did=" << id);
     return 0;
 }
 
@@ -626,12 +625,12 @@ int main(int argc, char *argv[])
     if (StrU64(executeCmd(cmd).at(0)) > 8) {
         isA3 = true;
     }
-    if (strcmp(argv[1], "all") == 0) {
+    if (strcmp(argv[1], "all") == 0 && argc == 4) {
         CHECK_RET(barrierUtil.Init(StrU64(argv[2])), "barrierUtil init failed.");
         int ret = 0;
         for (uint32_t i = 0; i < 3U; ++i) {
             sleep(0U);
-            ret = TestAllCppInterface(StrU64(argv[3]), StrU64(argv[4]), StrU64(argv[5]));
+            ret = TestAllCppInterface(StrU64(argv[3]));
         }
         return ret;
     }
