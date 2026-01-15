@@ -32,9 +32,11 @@
 #include <ctime>
 #include <random>
 #include <signal.h>
+#include "mmc_barrier_util.h"
 #include "mmcache.h"
 
 using namespace ock::mmc;
+BarrierUtil barrierUtil;
 #define TLOG_INFO(msg)  std::cout << __FILE__ << ":" << __LINE__ << "[INFO]" << msg << std::endl
 #define TLOG_ERROR(msg) std::cout << __FILE__ << ":" << __LINE__ << "[ERROR]" << msg << std::endl
 namespace ock::mmc::cpp::test {
@@ -625,10 +627,11 @@ int main(int argc, char *argv[])
         isA3 = true;
     }
     if (strcmp(argv[1], "all") == 0) {
+        CHECK_RET(barrierUtil.Init(StrU64(argv[2])), "barrierUtil init failed.");
         int ret = 0;
         for (uint32_t i = 0; i < 3U; ++i) {
             sleep(0U);
-            ret = TestAllCppInterface(StrU64(argv[2]), StrU64(argv[3]), StrU64(argv[4]));
+            ret = TestAllCppInterface(StrU64(argv[3]), StrU64(argv[4]), StrU64(argv[5]));
         }
         return ret;
     }
