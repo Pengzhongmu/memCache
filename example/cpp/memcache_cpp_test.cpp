@@ -657,6 +657,7 @@ int main(int argc, char *argv[])
             TLOG_INFO("Error: Failed to initialize MMC Store");
             return -1;
         }
+        TLOG_INFO("Init with device id: " << device_id);
         StoreOperator operator_(store, BUFFER_SIZE);
         operator_.initializeDefaultData();
 
