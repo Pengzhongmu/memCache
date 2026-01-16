@@ -199,7 +199,7 @@ GET /metrics/ptracer
 ```
 
 ##### 功能描述
-查询ptracer性能打点数据
+导出metaservice全周期性能打点数据。ptracer数据格式说明可见[ptracer性能打点工具简介](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/ptracer.md)
 
 ##### 请求参数
 无
