@@ -28,8 +28,6 @@ namespace mmc {
 constexpr int MAX_LAYER_NUM = 255;
 constexpr int MAX_BATCH_SIZE = 512;
 constexpr int MAX_KEY_LEN = 256;
-constexpr uint64_t HYBM_DEVICE_VA_START = 0x100000000000UL;      // NPU上的地址空间起始: 16T
-constexpr uint64_t HYBM_DEVICE_VA_SIZE = 0x80000000000UL;        // NPU上的地址空间范围: 8T
 
 static bool CopyPutOptions(const ReplicateConfig &replicateConfig, mmc_put_options &options)
 {
@@ -499,7 +497,7 @@ std::vector<int> MmcacheStore::BatchGetInto(const std::vector<std::string> &keys
 
 bool MmcacheStore::IsInHybmDeviceRange(uint64_t va)
 {
-    return (va >= HYBM_DEVICE_VA_START) && (va < (HYBM_DEVICE_VA_START + HYBM_DEVICE_VA_SIZE));
+    return (va >= ock::mf::HYBM_DEVICE_VA_START) && (va < (ock::mf::HYBM_DEVICE_VA_START + ock::mf::HYBM_DEVICE_VA_SIZE));
 }
 
 int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *> &buffers,
