@@ -80,6 +80,7 @@ void MetaNetClient::Stop()
         engine_->Stop();
         engine_ = nullptr;
     }
+    link2Index_ = nullptr;
     started_ = false;
 }
 

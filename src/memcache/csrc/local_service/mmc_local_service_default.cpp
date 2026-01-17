@@ -84,6 +84,7 @@ void MmcLocalServiceDefault::Stop()
     DestroyBm();
     if (metaNetClient_ != nullptr) {
         metaNetClient_->Stop();
+        metaNetClient_ = nullptr;
     }
     std::lock_guard<std::mutex> guardBlob(blobMutex_);
     blobMap_.clear();
