@@ -154,7 +154,7 @@ Result MetaNetServer::HandleNewLink(const NetLinkPtr &link)
 
 Result MetaNetServer::HandleLinkBroken(const NetLinkPtr &link)
 {
-    MMC_LOG_INFO(name_ << " link broken");
+    MMC_LOG_INFO(name_ << " link broken, " << link->Id());
     MMC_ASSERT_RETURN(metaService_ != nullptr, MMC_ERROR);
     int32_t rankId = link->Id();
     TP_TRACE_BEGIN(TP_MMC_META_CLEAR_RESOURCE);
