@@ -148,7 +148,7 @@ Result MetaNetServer::HandlePing(const NetContextPtr &context)
 
 Result MetaNetServer::HandleNewLink(const NetLinkPtr &link)
 {
-    MMC_LOG_INFO(name_ << " new link");
+    MMC_LOG_INFO(name_ << " new link, " << link->Id());
     return MMC_OK;
 }
 
