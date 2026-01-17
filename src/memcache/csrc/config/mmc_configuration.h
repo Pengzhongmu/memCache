@@ -270,10 +270,10 @@ public:
         AddStrConf(OKC_MMC_LOCAL_SERVICE_BM_IP_PORT, VNoCheck::Create(), 0);
         AddStrConf(OKC_MMC_LOCAL_SERVICE_PROTOCOL,
                    VStrEnum::Create(OKC_MMC_LOCAL_SERVICE_PROTOCOL.first, LOCAL_SERVER_PROTOCAL_ENUM_STR),
-                   1);                                                          // REQUIRED
-        AddStrConf(OKC_MMC_LOCAL_SERVICE_DRAM_SIZE, VNoCheck::Create(), 1);     // REQUIRED
+                   1);                                                      // REQUIRED
+        AddStrConf(OKC_MMC_LOCAL_SERVICE_DRAM_SIZE, VNoCheck::Create(), 1); // REQUIRED
         AddStrConf(OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE, VNoCheck::Create(), 0);
-        AddStrConf(OKC_MMC_LOCAL_SERVICE_HBM_SIZE, VNoCheck::Create(), 1);      // REQUIRED
+        AddStrConf(OKC_MMC_LOCAL_SERVICE_HBM_SIZE, VNoCheck::Create(), 1); // REQUIRED
         AddStrConf(OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE, VNoCheck::Create(), 0);
 
         // HCOM TLS config
@@ -314,7 +314,8 @@ public:
         config.createId = 0;
         SafeCopy(GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL), config.dataOpType, PROTOCOL_SIZE);
         config.localDRAMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_DRAM_SIZE.first, MEM_128MB_BYTES);
-        config.localMaxDRAMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE.first, config.localDRAMSize);
+        config.localMaxDRAMSize =
+            GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE.first, config.localDRAMSize);
         config.localHBMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first, MEM_2MB_BYTES);
         config.localMaxHBMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE.first, config.localHBMSize);
         auto protocol = std::string(config.dataOpType);
@@ -388,7 +389,7 @@ public:
         }
 
         MMC_LOG_INFO("After alignment 2MB, ock.mmc.local_service.dram.size is "
-             << config.localDRAMSize << ", ock.mmc.local_service.max.dram.size is" << config.localMaxDRAMSize);
+                     << config.localDRAMSize << ", ock.mmc.local_service.max.dram.size is" << config.localMaxDRAMSize);
         MMC_LOG_INFO("After alignment 2MB, ock.mmc.local_service.hbm.size is "
                      << config.localHBMSize << ", ock.mmc.local_service.max.hbm.size is " << config.localMaxHBMSize);
 

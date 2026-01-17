@@ -98,14 +98,13 @@ Result MmcBmProxy::InternalCreateBm(const mmc_bm_create_config_t &createConfig)
         return MMC_ERROR;
     }
 
-    smem_bm_create_option_t option{
-        .maxDramSize = createConfig.localMaxDRAMSize,
-        .maxHbmSize = createConfig.localMaxHBMSize,
-        .localDRAMSize = createConfig.localDRAMSize,
-        .localHBMSize = createConfig.localHBMSize,
-        .dataOpType = opType,
-        .flags = createConfig.flags
-    };
+    smem_bm_create_option_t option{};
+    option.maxDramSize = createConfig.localMaxDRAMSize;
+    option.maxHbmSize = createConfig.localMaxHBMSize;
+    option.localDRAMSize = createConfig.localDRAMSize;
+    option.localHBMSize = createConfig.localHBMSize;
+    option.dataOpType = opType;
+    option.flags = createConfig.flags;
     handle_ = smem_bm_create2(createConfig.id, &option);
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to create smem bm");
