@@ -78,6 +78,7 @@ void MetaNetClient::Stop()
     }
     if (engine_ != nullptr) {
         engine_->Stop();
+        engine_ = nullptr;
     }
     started_ = false;
 }

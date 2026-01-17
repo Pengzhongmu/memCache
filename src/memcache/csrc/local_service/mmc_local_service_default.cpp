@@ -132,7 +132,6 @@ Result MmcLocalServiceDefault::DestroyBm()
     if (ret || resp.ret_) {
         MMC_LOG_WARN("unregister ret: " << ret << ", respRet: " << resp.ret_);
     }
-    metaNetClient_->Stop();
     return MMC_OK;
 }
 
