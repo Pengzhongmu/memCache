@@ -34,6 +34,11 @@ public:
 
     void *Data() const override;
 
+    [[nodiscard]] const TcpReqContext &RealContext()
+    {
+        return realContext;
+    }
+
 private:
     const TcpReqContext realContext;
 };

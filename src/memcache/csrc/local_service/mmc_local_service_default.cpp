@@ -124,13 +124,14 @@ Result MmcLocalServiceDefault::DestroyBm()
         }
         type = MoveUp(type);
     }
-    bmProxyPtr_->DestroyBm();
-    bmProxyPtr_ = nullptr;
     Response resp;
     Result ret = SyncCallMeta(req, resp, 30);
-    MMC_RETURN_ERROR(ret, "bm destroy failed!");
-    MMC_RETURN_ERROR(resp.ret_, "bm destroy failed!");
-    return ret;
+    bmProxyPtr_->DestroyBm();
+    bmProxyPtr_ = nullptr;
+    if (ret || resp.ret_) {
+        MMC_LOG_WARN("unregister ret: " << ret << ", respRet: " << resp.ret_);
+    }
+    return MMC_OK;
 }
 
 Result MmcLocalServiceDefault::RegisterBm()
