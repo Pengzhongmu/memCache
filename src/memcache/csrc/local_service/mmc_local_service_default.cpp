@@ -125,6 +125,7 @@ Result MmcLocalServiceDefault::DestroyBm()
         type = MoveUp(type);
     }
     Response resp;
+    // Reverse the initialization order
     Result ret = SyncCallMeta(req, resp, 30);
     bmProxyPtr_->DestroyBm();
     bmProxyPtr_ = nullptr;
