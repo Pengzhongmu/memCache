@@ -347,6 +347,7 @@ NetEngineAcc::~NetEngineAcc()
 
 Result NetEngineAcc::Initialize(const NetEngineOptions &options)
 {
+    std::lock_guard<std::mutex> lock_guard(instanceMutex_);
     if (inited_) {
         MMC_LOG_INFO("NetEngine [" << options.name << "] already initialized");
         return MMC_OK;
@@ -383,6 +384,7 @@ Result NetEngineAcc::Initialize(const NetEngineOptions &options)
 
 void NetEngineAcc::UnInitialize()
 {
+    std::lock_guard<std::mutex> lock_guard(instanceMutex_);
     if (!inited_) {
         MMC_LOG_DEBUG("NetEngine [" << options_.name << "] has not been initialized");
         return;
@@ -391,6 +393,12 @@ void NetEngineAcc::UnInitialize()
     /* un-initialize ctx store */
     if (ctxStore_ != nullptr) {
         ctxStore_->UnInitialize();
+        ctxStore_ = nullptr;
+    }
+
+    if (server_ != nullptr) {
+        server_->Stop();
+        server_ = nullptr;
     }
 
     /* clear link map */
