@@ -1,11 +1,11 @@
 set(SOURCE_DIR ${PROJECT_3RDPARTY_SRC_DIR}/log/spdlog)
 set(BUILD_DIR ${PROJECT_BUILD_PATH}/build/spdlog)
 set(INSTALL_DIR ${PROJECT_3RDPARTY_BIN_DIR}/spdlog)
-set(CHECK_FILE_LINKS ${INSTALL_DIR}/lib/libspdlog.a)
+set(CHECK_FILE_LINKS ${INSTALL_DIR}/lib64/libspdlog.a)
 set(SPDLOG_BUILD_TYPE release)
 IF (x${CMAKE_BUILD_TYPE} STREQUAL "xDEBUG")
     set(SPDLOG_BUILD_TYPE debug)
-    set(CHECK_FILE_LINKS ${INSTALL_DIR}/lib/libspdlogd.a)
+    set(CHECK_FILE_LINKS ${INSTALL_DIR}/lib64/libspdlogd.a)
 endif ()
 message(STATUS "spdlog: check if need to build at ${CHECK_FILE_LINKS}")
 
