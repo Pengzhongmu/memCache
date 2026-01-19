@@ -26,7 +26,6 @@ readonly MOCK_CANN_PATH="$HYBM_LIB_PATH/cann"
 TEST_FILTER="*$1*"
 cd ${PROJECT_FULL_PATH}
 rm -rf ${COVERAGE_PATH}
-rm -rf ${BUILD_PATH}
 rm -rf ${OUTPUT_PATH}
 rm -rf ${TEST_REPORT_PATH}
 mkdir -p ${BUILD_PATH}
