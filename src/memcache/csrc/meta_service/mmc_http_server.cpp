@@ -107,7 +107,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         }
 
         res.status = httplib::OK_200;
-        res.set_content(queryInfo.toJson(key).dump(4), "application/json");
+        res.set_content(queryInfo.toJson(key).dump(4UL), "application/json");
     });
 }
 
@@ -124,7 +124,7 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
         const auto result = metaMetaManager_->GetAllSegmentInfo();
 
         res.status = httplib::OK_200;
-        res.set_content(result.dump(4), "application/json");
+        res.set_content(result.dump(4UL), "application/json");
     });
 }
 
