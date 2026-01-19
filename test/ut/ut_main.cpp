@@ -13,7 +13,7 @@
 
 int main(int argc, char *argv[])
 {
-    int a = 10;
+    int a = 110;
     testing::InitGoogleTest(&argc, argv);
     int ret = RUN_ALL_TESTS();
     return ret;
