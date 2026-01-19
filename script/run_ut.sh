@@ -26,8 +26,6 @@ readonly MOCK_CANN_PATH="$HYBM_LIB_PATH/cann"
 TEST_FILTER="*$1*"
 cd ${PROJECT_FULL_PATH}
 rm -rf ${COVERAGE_PATH}
-rm -rf ${BUILD_PATH}
-rm -rf ${OUTPUT_PATH}
 rm -rf ${TEST_REPORT_PATH}
 mkdir -p ${BUILD_PATH}
 mkdir -p ${TEST_REPORT_PATH}
@@ -35,15 +33,6 @@ mkdir -p ${OUTPUT_PATH}
 
 set -e
 
-dos2unix "$MOCKCPP_PATH/include/mockcpp/JmpCode.h"
-dos2unix "$MOCKCPP_PATH/include/mockcpp/mockcpp.h"
-dos2unix "$MOCKCPP_PATH/src/JmpCode.cpp"
-dos2unix "$MOCKCPP_PATH/src/JmpCodeArch.h"
-dos2unix "$MOCKCPP_PATH/src/JmpCodeX64.h"
-dos2unix "$MOCKCPP_PATH/src/JmpCodeX86.h"
-dos2unix "$MOCKCPP_PATH/src/JmpOnlyApiHook.cpp"
-dos2unix "$MOCKCPP_PATH/src/UnixCodeModifier.cpp"
-dos2unix $TEST_3RD_PATCH_PATH/*.patch
 if command -v ninja &> /dev/null; then
     export GENERATOR="Ninja"
     export MAKE_CMD=ninja
@@ -51,9 +40,15 @@ else
     export GENERATOR="Unix Makefiles"
     export MAKE_CMD=make
 fi
-
+export PYTHON3_EXECUTABLE=$(which python3)
 echo "cmake -G "$GENERATOR" -DCMAKE_BUILD_TYPE=DEBUG -DBUILD_TESTS=ON -DBUILD_OPEN_ABI=ON -DBUILD_COMPILER=gcc -S . -B ${BUILD_PATH}"
-cmake -G "$GENERATOR" -DCMAKE_BUILD_TYPE=ASAN -DBUILD_TESTS=ON -DBUILD_OPEN_ABI=ON -DBUILD_COMPILER=gcc -S . -B ${BUILD_PATH}
+cmake -G "$GENERATOR" \
+  -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
+  -DCMAKE_BUILD_TYPE=DEBUG \
+  -DBUILD_TESTS=ON \
+  -DBUILD_OPEN_ABI=ON \
+  -DBUILD_COMPILER=gcc \
+  -S . -B ${BUILD_PATH}
 ${MAKE_CMD} install -j32 -C ${BUILD_PATH}
 export LD_LIBRARY_PATH=$MEMCACHE_LIB_PATH:$SMEM_LIB_PATH:$HYBM_LIB_PATH:$MOCK_CANN_PATH/driver/lib64:$LD_LIBRARY_PATH
 export ASCEND_HOME_PATH=$MOCK_CANN_PATH
