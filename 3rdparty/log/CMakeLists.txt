@@ -14,6 +14,7 @@ if(EXISTS ${CHECK_FILE_LINKS})
     message(STATUS "spdlog: ${CHECK_FILE_LINKS}")
     message(STATUS "spdlog: has been built, ignored")
 else()
+    message("-- spdlog: start build...")
     # Create directories
     execute_process(
             COMMAND mkdir -p ${BUILD_DIR}
