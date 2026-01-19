@@ -1,7 +1,7 @@
 ### 1 install dir
 ```
 ${INSTALL_PATH}/
-          |--memfabric_hybrid
+          |--memcache_hybrid
               |-- latest
               |-- set_env.sh
               |-- ${version}
