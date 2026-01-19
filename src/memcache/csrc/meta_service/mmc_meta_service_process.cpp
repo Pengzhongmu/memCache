@@ -19,8 +19,13 @@
 #include <iostream>
 #include <mutex>
 #include <unistd.h>
+
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #include <pybind11/embed.h>
 #include <pybind11/numpy.h>
+#pragma GCC diagnostic pop
+
 #include "spdlogger4c.h"
 #include "spdlogger.h"
 #include "mf_out_logger.h"
@@ -28,16 +33,14 @@
 #include "mmc_configuration.h"
 #include "mmc_env.h"
 #include "mmc_logger.h"
-#include "mmc_meta_service_default.h"
+#include "mmc_meta_service.h"
 #include "mmc_ptracer.h"
-
 
 namespace ock {
 namespace mmc {
 static std::mutex g_exitMtx;
 static std::condition_variable g_exitCv;
 static bool g_processExit = false;
-
 
 int MmcMetaServiceProcess::MainForExecutable()
 {
@@ -65,8 +68,8 @@ int MmcMetaServiceProcess::MainForPython()
     ptracer_config_t ptraceConfig{.tracerType = 1, .dumpFilePath = "/var/log/memfabric_hybrid"};
     const auto result = ptracer_init(&ptraceConfig);
     if (result != MMC_OK) {
-        std::cerr << "init ptracer module failed, result: " << result << std::endl;
-        return -1;
+        std::cout << "Warning, init ptracer module failed, result: " << result
+                  << ", error msg: " << ptracer_get_last_err_msg() << std::endl;
     }
 
     if (InitLogger(config_)) {
@@ -75,19 +78,25 @@ int MmcMetaServiceProcess::MainForPython()
     }
 
     if (config_.haEnable) {
-        leaderElection_ = new(std::nothrow)MmcMetaServiceLeaderElection(
-            "leader_election", META_POD_NAME, META_NAMESPACE, META_LEASE_NAME);
+        leaderElection_ = new (std::nothrow)
+            MmcMetaServiceLeaderElection("leader_election", META_POD_NAME, META_NAMESPACE, META_LEASE_NAME);
         if (leaderElection_ == nullptr || leaderElection_->Start(config_) != MMC_OK) {
             std::cerr << "Error, failed to start meta service leader election." << std::endl;
+            Exit();
             return -1;
         }
     }
 
-    metaService_ = new (std::nothrow)MmcMetaServiceDefault("meta_service");
+    metaService_ = new (std::nothrow) MmcMetaService("meta_service");
     if (metaService_ == nullptr || metaService_->Start(config_) != MMC_OK) {
-        delete leaderElection_;
-        leaderElection_ = nullptr;
         std::cerr << "Error, failed to start MmcMetaService." << std::endl;
+        Exit();
+        return -1;
+    }
+
+    if (StartHttpServer() != MMC_OK) {
+        std::cerr << "Error, failed to start the HTTP Service." << std::endl;
+        Exit();
         return -1;
     }
 
@@ -101,7 +110,6 @@ int MmcMetaServiceProcess::MainForPython()
 
     return 0;
 }
-
 
 bool MmcMetaServiceProcess::CheckIsRunning()
 {
@@ -129,23 +137,26 @@ bool MmcMetaServiceProcess::CheckIsRunning()
 
 int MmcMetaServiceProcess::LoadConfig()
 {
-    if (MMC_META_CONF_PATH.empty()) {
-        std::cerr << "MMC_META_CONFIG_PATH is not set." << std::endl;
-        return -1;
-    }
-    const auto confPath = MMC_META_CONF_PATH;
     MetaServiceConfig configManager;
-    if (!configManager.LoadFromFile(confPath)) {
-        std::cerr << "Failed to load config from file" << std::endl;
-        return -1;
-    }
-    const std::vector<std::string> validationError = configManager.ValidateConf();
-    if (!validationError.empty()) {
-        std::cerr << "Wrong configuration in file <" << confPath << ">, because of following mistakes:" << std::endl;
-        for (auto &item : validationError) {
-            std::cout << item << std::endl;
+    if (MMC_META_CONF_PATH.empty()) {
+        std::cout << "[WARNING] MMC_META_CONFIG_PATH is not set. "
+                  << "All configuration items use default values." << std::endl;
+    } else {
+        // Read configuration from config file
+        const auto confPath = MMC_META_CONF_PATH;
+        if (!configManager.LoadFromFile(confPath)) {
+            std::cerr << "Failed to load config from file" << std::endl;
+            return -1;
         }
-        return -1;
+        const std::vector<std::string> validationError = configManager.ValidateConf();
+        if (!validationError.empty()) {
+            std::cerr << "Wrong configuration in file <" << confPath
+                      << ">, because of following mistakes:" << std::endl;
+            for (auto &item : validationError) {
+                std::cout << item << std::endl;
+            }
+            return -1;
+        }
     }
     configManager.GetMetaServiceConfig(config_);
     if (MetaServiceConfig::ValidateTLSConfig(config_.accTlsConfig) != MMC_OK) {
@@ -188,17 +199,14 @@ void MmcMetaServiceProcess::SignalInterruptHandler(const int signal)
     g_exitCv.notify_all();
 }
 
-int MmcMetaServiceProcess::InitLogger(const mmc_meta_service_config_t& options)
+int MmcMetaServiceProcess::InitLogger(const mmc_meta_service_config_t &options)
 {
     const std::string logPath = std::string(options.logPath) + "/logs/mmc-meta.log";
     const std::string logAuditPath = std::string(options.logPath) + "/logs/mmc-meta-audit.log";
 
-    std::cout << "Meta service log level " << options.logLevel
-              << ", log path: " << logPath
-              << ", audit log path: " << logAuditPath
-              << ", log rotation file size: " << options.logRotationFileSize
-              << ", log rotation file count: " << options.logRotationFileCount
-              << std::endl;
+    std::cout << "Meta service log level " << options.logLevel << ", log path: " << logPath
+              << ", audit log path: " << logAuditPath << ", log rotation file size: " << options.logRotationFileSize
+              << ", log rotation file count: " << options.logRotationFileCount << std::endl;
 
     auto ret = MmcOutLogger::Instance().SetLogLevel(static_cast<LogLevel>(options.logLevel));
     if (ret != 0) {
@@ -223,6 +231,46 @@ int MmcMetaServiceProcess::InitLogger(const mmc_meta_service_config_t& options)
     return 0;
 }
 
+int MmcMetaServiceProcess::StartHttpServer()
+{
+    MMC_VALIDATE_RETURN(metaService_ != nullptr, "metaService not been initialized", MMC_ERROR);
+    auto metaMgrProxyPtr = metaService_->GetMetaMgrProxy();
+    MMC_VALIDATE_RETURN(metaMgrProxyPtr != nullptr, "metaMgrProxy is nullptr", MMC_ERROR);
+    auto metaManagerPtr = metaMgrProxyPtr->GetMetaManager();
+    MMC_VALIDATE_RETURN(metaManagerPtr != nullptr, "metaManager is nullptr", MMC_ERROR);
+
+    std::string httpUrl = config_.httpURL;
+    const size_t colonPos = httpUrl.find(':');
+    if (colonPos == std::string::npos) {
+        MMC_LOG_ERROR("Invalid http URL: colon not found.");
+        return MMC_INVALID_PARAM;
+    }
+    std::string host = httpUrl.substr(0, colonPos);
+    std::string portStr = httpUrl.substr(colonPos + 1);
+    uint16_t port;
+
+    try {
+        port = static_cast<uint16_t>(std::stoul(portStr));
+    } catch (const std::invalid_argument &) {
+        MMC_LOG_ERROR("Invalid http URL: port is not a valid number.");
+        return MMC_INVALID_PARAM;
+    } catch (const std::out_of_range &) {
+        MMC_LOG_ERROR("Invalid http URL: port out of range.");
+        return MMC_INVALID_PARAM;
+    }
+
+    MMC_LOG_INFO("Starting HTTP server on " << host << ":" << port);
+
+    try {
+        httpServer_ = new MmcHttpServer(host, port, metaManagerPtr);
+        httpServer_->Start();
+        return MMC_OK;
+    } catch (const std::exception &e) {
+        MMC_LOG_ERROR("Failed to start HTTP server: " << e.what());
+        return MMC_ERROR;
+    }
+}
+
 void MmcMetaServiceProcess::Exit()
 {
     if (metaService_ != nullptr) {
@@ -230,6 +278,9 @@ void MmcMetaServiceProcess::Exit()
     }
     if (leaderElection_ != nullptr) {
         leaderElection_->Stop();
+    }
+    if (httpServer_ != nullptr) {
+        httpServer_->Stop();
     }
     ptracer_uninit();
 }

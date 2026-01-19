@@ -81,8 +81,8 @@ public:
 private:
     uint64_t size_{};
     uint32_t blobNum_{};
-    std::vector<int> loc_{};   // blob's location
-    std::vector<int> type_{};  // blob's media type
+    std::vector<int> loc_{};  // blob's location
+    std::vector<int> type_{}; // blob's media type
 };
 
 class ReplicateConfig {
@@ -113,9 +113,10 @@ public:
     /**
      * @brief init the object store
      * @param deviceId the device id where the process is located
+     * @param initBm client only if set false
      * @return zero on success, other on error
      */
-    virtual int Init(const uint32_t deviceId) = 0;
+    virtual int Init(const uint32_t deviceId, bool initBm = true) = 0;
 
     /**
      * @brief uninit the object store
@@ -130,6 +131,14 @@ public:
      * @return zero on success, other on error
      */
     virtual int RegisterBuffer(void *buffer, size_t size) = 0;
+
+    /**
+     * @brief unregister buffer for zero-copy operations
+     * @param buffer Pointer to the pre-allocated buffer
+     * @param size Number of bytes
+     * @return zero on success, other on error
+     */
+    virtual int UnRegisterBuffer(void *buffer, size_t size) = 0;
 
     /**
      * @brief Get object data directly into a pre-allocated buffer
@@ -253,10 +262,17 @@ public:
     /**
      * @brief Remove objects with keys
      * @param keys Keys of the objects
-     * @return std::vector<int> Remove status for each keys, 1 if success, -1 if error
+     * @return std::vector<int> Remove status for each key, 0 if success, -1 if error
      * exist
      */
     virtual std::vector<int> BatchRemove(const std::vector<std::string> &keys) = 0;
+
+    /**
+     * @brief Remove all objects
+     * @return 0 for success, other values for failure
+     * exist
+     */
+    virtual int RemoveAll() = 0;
 
     /**
      * @brief Check if an object exists
@@ -288,6 +304,6 @@ public:
     virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &keys) = 0;
 };
 
-}  // namespace mmc
-}  // namespace ock
+} // namespace mmc
+} // namespace ock
 #endif

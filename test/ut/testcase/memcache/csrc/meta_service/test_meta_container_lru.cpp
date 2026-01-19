@@ -25,11 +25,11 @@ class TestMmcMetaContainerLRU : public Test {
 protected:
     using Container = MmcMetaContainerLRU<std::string, int>;
     std::unique_ptr<Container> container;
-    
+
     void SetUp() override
     {
-        container = std::make_unique<Container>();
-        container->RegisterMedium(MEDIA_DRAM);
+        auto GetTypeFunc = [](const int &value) -> MediaType { return MEDIA_DRAM; };
+        container = std::make_unique<Container>(GetTypeFunc);
     }
 };
 

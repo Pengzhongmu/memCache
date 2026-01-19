@@ -14,23 +14,29 @@
 
 #include "mmc_leader_election.h"
 #include "mmc_configuration.h"
-#include "mmc_meta_service_default.h"
 
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wstack-usage="
+#pragma GCC diagnostic ignored "-Wfloat-equal"
+#include "mmc_http_server.h"
+#pragma GCC diagnostic pop
+
+#include "mmc_meta_service.h"
 
 namespace ock {
 namespace mmc {
 
 class MmcMetaServiceProcess {
 public:
-    static MmcMetaServiceProcess& getInstance()
+    static MmcMetaServiceProcess &getInstance()
     {
         static MmcMetaServiceProcess meta;
         return meta;
     }
     MmcMetaServiceProcess() = default;
     ~MmcMetaServiceProcess() = default;
-    MmcMetaServiceProcess(const MmcMetaServiceProcess&) = delete;
-    MmcMetaServiceProcess& operator=(const MmcMetaServiceProcess&) = delete;
+    MmcMetaServiceProcess(const MmcMetaServiceProcess &) = delete;
+    MmcMetaServiceProcess &operator=(const MmcMetaServiceProcess &) = delete;
 
     int MainForExecutable();
     int MainForPython();
@@ -40,12 +46,14 @@ private:
     int LoadConfig();
     static void RegisterSignal();
     static void SignalInterruptHandler(const int signal);
-    static int InitLogger(const mmc_meta_service_config_t& options);
+    static int InitLogger(const mmc_meta_service_config_t &options);
+    int StartHttpServer();
     void Exit();
 
     mmc_meta_service_config_t config_{};
-    MmcMetaServiceDefault *metaService_{};
+    MmcMetaService *metaService_{};
     MmcMetaServiceLeaderElection *leaderElection_{};
+    MmcHttpServer *httpServer_{};
 };
 
 } // namespace mmc

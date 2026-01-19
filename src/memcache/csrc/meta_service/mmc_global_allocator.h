@@ -12,6 +12,8 @@
 #ifndef MEM_FABRIC_MMC_GLOBAL_ALLOCATOR_H
 #define MEM_FABRIC_MMC_GLOBAL_ALLOCATOR_H
 
+#include "nlohmann/json.hpp"
+
 #include "mmc_blob_allocator.h"
 #include "mmc_locality_strategy.h"
 #include "mmc_read_write_lock.h"
@@ -110,7 +112,7 @@ public:
         blobs.clear();
     }
 
-    Result Free(const MmcMemBlobPtr& blob)
+    Result Free(const MmcMemBlobPtr &blob)
     {
         if (blob == nullptr) {
             MMC_LOG_ERROR("Free blob failed, blob is nullptr");
@@ -121,8 +123,8 @@ public:
         const auto iter = allocators_.find(location);
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockRead();
-            MMC_LOG_ERROR("Free blob failed, location not found, rank: "
-                << location.rank_ << ", mediaType: " << location.mediaType_);
+            MMC_LOG_ERROR("Free blob failed, location not found, rank: " << location.rank_
+                                                                         << ", mediaType: " << location.mediaType_);
             return MMC_INVALID_PARAM;
         }
 
@@ -150,9 +152,8 @@ public:
             return MMC_OK;
         }
 
-        allocators_[loc] =
-            MmcMakeRef<MmcBlobAllocator>(loc.rank_, loc.mediaType_, localMemInitInfo.bmAddr_,
-                                         localMemInitInfo.capacity_);
+        allocators_[loc] = MmcMakeRef<MmcBlobAllocator>(loc.rank_, loc.mediaType_, localMemInitInfo.bmAddr_,
+                                                        localMemInitInfo.capacity_);
 
         MMC_LOG_INFO("Mount bm on " << loc << ", capacity:" << localMemInitInfo.capacity_ << "  successfully");
         globalAllocLock_.UnlockWrite();
@@ -197,7 +198,7 @@ public:
             return MMC_ERROR;
         }
         allocator->Stop();
-        MMC_LOG_INFO("Stop one bm successfully, bmRankId=" << loc.rank_);
+        MMC_LOG_INFO("Stop one bm successfully, loc: " << loc);
         globalAllocLock_.UnlockRead();
         return MMC_OK;
     }
@@ -224,7 +225,7 @@ public:
             return MMC_INVALID_PARAM;
         }
         allocators_.erase(iter);
-        MMC_LOG_INFO("Unmount one bm successfully, bmRankId=" << loc.rank_);
+        MMC_LOG_DEBUG("Unmount one bm successfully, loc: " << loc);
         globalAllocLock_.UnlockWrite();
         return MMC_OK;
     }
@@ -235,8 +236,8 @@ public:
         const auto iter = allocators_.find(location);
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockRead();
-            MMC_LOG_ERROR("Build from blobs failed, location not found, rank: "
-                << location.rank_ << ", mediaType: " << location.mediaType_);
+            MMC_LOG_ERROR("Build from blobs failed, location not found, rank: " << location.rank_ << ", mediaType: "
+                                                                                << location.mediaType_);
             return MMC_INVALID_PARAM;
         }
 
@@ -254,7 +255,7 @@ public:
     void GetUsedInfo(uint64_t (&totalSize)[MEDIA_NONE], uint64_t (&usedSize)[MEDIA_NONE])
     {
         globalAllocLock_.LockRead();
-        for (auto& allocator : allocators_) {
+        for (auto &allocator : allocators_) {
             auto result = allocator.second->GetUsageInfo();
             totalSize[allocator.first.mediaType_] += result.first;
             usedSize[allocator.first.mediaType_] += result.second;
@@ -273,7 +274,7 @@ public:
         return totalSize[type] - usedSize[type];
     }
 
-    std::vector<MediaType> GetNeedEvictList(const uint64_t level)
+    std::vector<MediaType> GetNeedEvictList(const uint64_t level, std::vector<uint16_t> &nowMemoryThresholds)
     {
         std::vector<MediaType> results;
         uint64_t totalSize[MEDIA_NONE] = {0};
@@ -283,17 +284,35 @@ public:
         for (int i = MEDIA_NONE - 1; i >= 0; i--) {
             if (usedSize[i] > std::numeric_limits<uint64_t>::max() / LEVEL_BASE ||
                 (level != 0 && (totalSize[i] > std::numeric_limits<uint64_t>::max() / level))) {
-                MMC_LOG_ERROR("overflow: usedSize: " << usedSize[i] << ", LEVEL_BASE: " <<
-                    LEVEL_BASE << ", totalSize: " << totalSize[i] << ", level: " << level);
+                MMC_LOG_ERROR("overflow: usedSize: " << usedSize[i] << ", LEVEL_BASE: " << LEVEL_BASE
+                                                     << ", totalSize: " << totalSize[i] << ", level: " << level);
                 continue;
             }
             if (usedSize[i] * LEVEL_BASE > totalSize[i] * level) {
+                uint16_t nowMemoryThreshold = usedSize[i] * LEVEL_BASE / totalSize[i];
                 results.push_back(static_cast<MediaType>(i));
-                MMC_LOG_DEBUG("Medium " << static_cast<MediaType>(i) <<
-                    " need evict, usedSize: " << usedSize[i] << ", totalSize: " << totalSize[i]);
+                nowMemoryThresholds.push_back(nowMemoryThreshold);
+                MMC_LOG_DEBUG("Medium " << static_cast<MediaType>(i) << " need evict, usedSize: " << usedSize[i]
+                                        << ", totalSize: " << totalSize[i]);
             }
         }
         return results;
+    }
+
+    nlohmann::json GetAllSegmentInfo()
+    {
+        globalAllocLock_.LockRead();
+        nlohmann::json segmentArray = nlohmann::json::array();
+        for (const auto &[fst, snd] : allocators_) {
+            const auto &allocator = snd;
+            if (allocator == nullptr) {
+                MMC_LOG_ERROR("allocator is nullptr");
+                continue;
+            }
+            segmentArray.push_back(allocator->GetInfo());
+        }
+        globalAllocLock_.UnlockRead();
+        return segmentArray;
     }
 
 private:
@@ -331,7 +350,7 @@ private:
 
 using MmcGlobalAllocatorPtr = MmcRef<MmcGlobalAllocator>;
 
-}  // namespace mmc
-}  // namespace ock
+} // namespace mmc
+} // namespace ock
 
-#endif  // MEM_FABRIC_MMC_GLOBAL_ALLOCATOR_H
+#endif // MEM_FABRIC_MMC_GLOBAL_ALLOCATOR_H

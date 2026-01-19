@@ -5,6 +5,7 @@
 本样例需要在npu环境下编译运行
 
 ### 如果编译选择CANN依赖
+
 首先,请在环境上提前安装NPU固件驱动和CANN包([环境安装参考链接](https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/81RC1alpha002/softwareinst/instg/instg_0000.html))
 
 HDK固件驱动需要使用**25.0.RC1**
@@ -18,8 +19,8 @@ HDK固件驱动需要使用**25.0.RC1**
 memfabric_hybrid参考安装命令
 
 ```bash
-bash memfabric_hybrid-1.0.0_linux_aarch64.run
-bash memcache_hybrid-1.0.0_linux_aarch64.run
+bash memfabric_hybrid-1.0.0_linux_aarch64.run # 修改为实际的安装包名
+bash memcache_hybrid-1.0.0_linux_aarch64.run  # 修改为实际的安装包名
 source /usr/local/memfabric_hybrid/set_env.sh
 source /usr/local/memcache_hybrid/set_env.sh
 ```

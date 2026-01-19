@@ -91,7 +91,7 @@ function parse_script_args()
         --install-path=*)
             install_path_flag=y
             target_dir=$(echo $1 | cut -d"=" -f2-)
-            target_dir=${target_dir}/memfabric_hybrid
+            target_dir=${target_dir}/memcache_hybrid
             shift
         ;;
         --uninstall)
@@ -111,9 +111,7 @@ function parse_script_args()
             shift
         ;;
         --*)
-            print "ERROR" "Unsupported parameter: $1"
-            print_help
-            exit 1
+            shift
         ;;
         *)
             break
@@ -126,29 +124,6 @@ function check_owner()
 {
     local cur_owner=$(whoami)
 
-    if [ "${ASCEND_TOOLKIT_HOME}" == "" ]; then
-        print "ERROR" "please check env ASCEND_TOOLKIT_HOME is set"
-        exit 1
-    fi
-
-    if [ "${ASCEND_HOME_PATH}" == "" ]; then
-        print "ERROR" "please check env ASCEND_HOME_PATH is set"
-        exit 1
-    else
-        cann_path=${ASCEND_HOME_PATH}
-    fi
-
-    if [ ! -d "${cann_path}" ]; then
-        print "ERROR" "can not find ${cann_path}"
-        exit 1
-    fi
-
-    cann_owner=$(stat -c %U "${cann_path}")
-    if [ "${cann_owner}" != "${cur_owner}" ]; then
-        print "ERROR" "cur_owner is not same with CANN"
-        exit 1
-    fi
-
     if [[ "${cur_owner}" != "root" && "${install_flag}" == "y" ]]; then
         default_install_dir="${HOME}/memcache_hybrid"
     fi
@@ -156,7 +131,7 @@ function check_owner()
     if [ "${install_path_flag}" == "y" ]; then
         default_install_dir="${target_dir}"
     fi
-    print "INFO" "Check owner success"
+    print "INFO" "Check owner success."
 }
 
 function delete_install_files()
@@ -244,8 +219,8 @@ function check_path()
         exit 1
     fi
     username=$(whoami)
-    su - "${username}" -s /bin/bash -c "test -x ${parentPath}" >>/dev/null 2>&1
-    if [ $? -ne 0 ]; then
+    # Run permission check as current user: $(whoami)
+    if [ ! -x "${parentPath}" ]; then
         print "ERROR" "The ${username} do not have the permission to access ${parentPath}, please reset the directory to a right permission."
         exit 1
     fi
@@ -318,10 +293,10 @@ function install_to_path()
 
 function generate_set_env()
 {
-    touch ${default_install_dir}/set_env.sh
-    cat>>${default_install_dir}/set_env.sh<<EOF
+    cat > "${default_install_dir}/set_env.sh" <<EOF
+PYTHON_LIB_DIR=\$(python3 -c 'import sys,os;print(os.path.join(sys.prefix,"lib"))')
 export MEMCACHE_HYBRID_HOME_PATH=${default_install_dir}/latest
-export LD_LIBRARY_PATH=${default_install_dir}/latest/${pkg_arch}-${os1}/lib64:\$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH=${default_install_dir}/latest/${pkg_arch}-${os1}/lib64:\${PYTHON_LIB_DIR}:\$LD_LIBRARY_PATH
 export PATH=${default_install_dir}/latest/${pkg_arch}-${os1}/bin:\$PATH
 EOF
 }

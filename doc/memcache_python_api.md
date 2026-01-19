@@ -49,12 +49,12 @@ CLASSES
      |      __init__(self: _pymmc.DistributedObjectStore) -> None
      |
      |  batch_get_into(...)
-     |      batch_get_into(self: _pymmc.DistributedObjectStore, keys: List[str], buffer_ptrs: List[int], sizes: List[int], direct: int = <MmcCopyDirect.SMEMB_COPY_G2H: 2>) -> List[int]
+     |      batch_get_into(self: _pymmc.DistributedObjectStore, keys: List[str], buffer_ptrs: List[int], sizes: List[int], direct: int = <BmCopyType.G2H: 2>) -> List[int]
      |
      |      Get object data directly into pre-allocated buffers for multiple keys
      |
      |  batch_get_into_layers(...)
-     |      batch_get_into_layers(self: _pymmc.DistributedObjectStore, keys: List[str], buffer_ptrs: List[List[int]], sizes: List[List[int]], direct: int = <MmcCopyDirect.SMEMB_COPY_G2H: 2>) -> List[int]
+     |      batch_get_into_layers(self: _pymmc.DistributedObjectStore, keys: List[str], buffer_ptrs: List[List[int]], sizes: List[List[int]], direct: int = <BmCopyType.G2H: 2>) -> List[int]
      |
      |  batch_get_key_info(...)
      |      batch_get_key_info(self: _pymmc.DistributedObjectStore, keys: List[str]) -> List[_pymmc.KeyInfo]
@@ -65,12 +65,12 @@ CLASSES
      |      Check if multiple objects exist. Returns list of results: 1 if exists, 0 if not exists, -1 if error
      |
      |  batch_put_from(...)
-     |      batch_put_from(self: _pymmc.DistributedObjectStore, keys: List[str], buffer_ptrs: List[int], sizes: List[int], direct: int = <MmcCopyDirect.SMEMB_COPY_H2G: 3>, replicateConfig: _pymmc.ReplicateConfig = <_pymmc.ReplicateConfig object at 0xffffa0b46230>) -> List[int]
+     |      batch_put_from(self: _pymmc.DistributedObjectStore, keys: List[str], buffer_ptrs: List[int], sizes: List[int], direct: int = <BmCopyType.H2G: 3>, replicateConfig: _pymmc.ReplicateConfig = <_pymmc.ReplicateConfig object at 0xffffa0b46230>) -> List[int]
      |
      |      Put object data directly from pre-allocated buffers for multiple keys
      |
      |  batch_put_from_layers(...)
-     |      batch_put_from_layers(self: _pymmc.DistributedObjectStore, keys: List[str], buffer_ptrs: List[List[int]], sizes: List[List[int]], direct: int = <MmcCopyDirect.SMEMB_COPY_H2G: 3>, replicateConfig: _pymmc.ReplicateConfig = <_pymmc.ReplicateConfig object at 0xffffa0b467f0>) ->
+     |      batch_put_from_layers(self: _pymmc.DistributedObjectStore, keys: List[str], buffer_ptrs: List[List[int]], sizes: List[List[int]], direct: int = <BmCopyType.H2G: 3>, replicateConfig: _pymmc.ReplicateConfig = <_pymmc.ReplicateConfig object at 0xffffa0b467f0>) ->
  List[int]
      |
      |  close(...)
@@ -80,12 +80,12 @@ CLASSES
      |      get(self: _pymmc.DistributedObjectStore, arg0: str) -> bytes
      |
      |  get_into(...)
-     |      get_into(self: _pymmc.DistributedObjectStore, key: str, buffer_ptr: int, size: int, direct: int = <MmcCopyDirect.SMEMB_COPY_G2H: 2>) -> int
+     |      get_into(self: _pymmc.DistributedObjectStore, key: str, buffer_ptr: int, size: int, direct: int = <BmCopyType.G2H: 2>) -> int
      |
      |      Get object data directly into a pre-allocated buffer
      |
      |  get_into_layers(...)
-     |      get_into_layers(self: _pymmc.DistributedObjectStore, key: str, buffer_ptrs: List[int], sizes: List[int], direct: int = <MmcCopyDirect.SMEMB_COPY_G2H: 2>) -> int
+     |      get_into_layers(self: _pymmc.DistributedObjectStore, key: str, buffer_ptrs: List[int], sizes: List[int], direct: int = <BmCopyType.G2H: 2>) -> int
      |
      |  get_key_info(...)
      |      get_key_info(self: _pymmc.DistributedObjectStore, arg0: str) -> _pymmc.KeyInfo
@@ -105,12 +105,12 @@ CLASSES
      |      put(self: _pymmc.DistributedObjectStore, key: str, buf: buffer, replicateConfig: _pymmc.ReplicateConfig = <_pymmc.ReplicateConfig object at 0xffffa0b285b0>) -> int
      |
      |  put_from(...)
-     |      put_from(self: _pymmc.DistributedObjectStore, key: str, buffer_ptr: int, size: int, direct: int = <MmcCopyDirect.SMEMB_COPY_H2G: 3>, replicateConfig: _pymmc.ReplicateConfig = <_pymmc.ReplicateConfig object at 0xffffa0b45ef0>) -> int
+     |      put_from(self: _pymmc.DistributedObjectStore, key: str, buffer_ptr: int, size: int, direct: int = <BmCopyType.H2G: 3>, replicateConfig: _pymmc.ReplicateConfig = <_pymmc.ReplicateConfig object at 0xffffa0b45ef0>) -> int
      |
      |      Put object data directly from a pre-allocated buffer
      |
      |  put_from_layers(...)
-     |      put_from_layers(self: _pymmc.DistributedObjectStore, key: str, buffer_ptrs: List[int], sizes: List[int], direct: int = <MmcCopyDirect.SMEMB_COPY_H2G: 3>, replicateConfig: _pymmc.ReplicateConfig = <_pymmc.ReplicateConfig object at 0xffffa0b464f0>) -> int
+     |      put_from_layers(self: _pymmc.DistributedObjectStore, key: str, buffer_ptrs: List[int], sizes: List[int], direct: int = <BmCopyType.H2G: 3>, replicateConfig: _pymmc.ReplicateConfig = <_pymmc.ReplicateConfig object at 0xffffa0b464f0>) -> int
      |
      |  register_buffer(...)
      |      register_buffer(self: _pymmc.DistributedObjectStore, buffer_ptr: int, size: int) -> int
@@ -247,7 +247,7 @@ store = DistributedObjectStore()
 #### init
 
 ```python
-result = store.init(device_id)
+result = store.init(device_id, init_bm=true)
 ```
 
 **功能**: 初始化分布式内存缓存客户端
@@ -255,6 +255,7 @@ result = store.init(device_id)
 **参数**:
 
 - `device_id`: 使用HBM时的NPU卡用户ID（支持ASCEND_RT_VISIBLE_DEVICES映射）
+- `init_bm`: 是否初始化BM提供内存，默认值为 true。设 false 时将启动纯client模式，不支持数据读写操作
 
 **返回值**:
 
@@ -295,6 +296,39 @@ result = store.put(key, data, replicateConfig=defaultConfig)
 
 - `0`: 成功
 - 其他: 失败
+
+#### put_batch
+
+```python
+def put_batch(self, keys: List[str], values: List[bytes], replicateConfig: ReplicateConfig = None) -> int
+```
+
+**功能**: 在单个批处理操作中存储多个对象。
+
+**参数**:
+
+- `keys` (List[str]): 对象标识符列表
+- `values` (List[bytes]): 要存储的二进制数据列表
+- `replicateConfig` (ReplicateConfig, optional): 所有对象的复制配置
+
+
+**返回值**:
+
+- `int`: 状态码 (0: 成功, 非零: 失败错误码)
+
+**示例:**
+
+<details>
+<summary>点击展开：put_batch示例</summary>
+
+```python
+keys = ["key1", "key2", "key3"]
+values = [b"value1", b"value2", b"value3"]
+result = store.put_batch(keys, values)
+assert result == 0, f"put_batch failed: {result}"
+```
+
+</details>
 
 #### put_from
 
@@ -407,6 +441,37 @@ data = store.get(key)
 
 - 成功时返回数据字节串
 - 失败时返回空字节串
+
+#### get_batch
+
+```python
+def get_batch(self, keys: List[str]) -> List[bytes]
+```
+
+**功能**: 在单个batch操作中检索多个对象。
+
+**参数**:
+
+- `keys`(List[str]): 要检索的对象标识符列表
+
+**返回值**:
+
+- `List[bytes]`: 检索到的二进制数据列表
+- 成功时返回二进制数据列表，失败时返回空二进制数据列表
+
+**示例:**
+
+<details>
+<summary>点击展开：get_batch示例</summary>
+
+```python
+keys = ["key1", "key2", "key3"]
+values = store.get_batch(keys)
+for key, value in zip(keys, values):
+    print(f"{key}: {len(value)} bytes")
+```
+
+</details>
 
 #### get_into
 
@@ -533,6 +598,19 @@ results = store.remove_batch(keys)
     - `0`: 成功
     - 其他: 错误
 
+#### remove_all
+
+```python
+result = store.remove_all()
+```
+
+**功能**: 删除内存池中所有的key
+
+**返回值**:
+
+- `0`: 成功
+- 其他: 失败
+
 #### is_exist
 
 ```python
@@ -628,6 +706,24 @@ result = store.register_buffer(buffer_ptr, size)
 - `0`: 成功
 - 其他: 失败
 
+#### unregister_buffer
+
+```python
+result = store.unregister_buffer(buffer_ptr, size)
+```
+
+**功能**: 注销内存缓冲区，用于Device RDMA的加速操作
+
+**参数**:
+
+- `buffer_ptr`: 缓冲区指针
+- `size`: 缓冲区大小
+
+**返回值**:
+
+- `0`: 成功
+- 其他: 失败
+
 ### 使用示例
 
 ```python
@@ -644,14 +740,14 @@ store.close()
 
 ## 文档中涉及到的结构体含义
 
-### MmcCopyDirect 枚举类型
+### BmCopyType 枚举类型
 
 用于指定数据拷贝方向的枚举类型：
 
-- `SMEMB_COPY_H2G`: 从主机内存到全局内存
-- `SMEMB_COPY_L2G`: 从卡上内存到全局内存
-- `SMEMB_COPY_G2H`: 从全局内存到主机内存
-- `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+- `H2G`: 从主机内存到全局内存
+- `L2G`: 从卡上内存到全局内存
+- `G2H`: 从全局内存到主机内存
+- `G2L`: 从全局内存到卡上内存
 
 ## 数据结构
 

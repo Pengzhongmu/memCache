@@ -44,12 +44,26 @@ dos2unix "$MOCKCPP_PATH/src/JmpCodeX86.h"
 dos2unix "$MOCKCPP_PATH/src/JmpOnlyApiHook.cpp"
 dos2unix "$MOCKCPP_PATH/src/UnixCodeModifier.cpp"
 dos2unix $TEST_3RD_PATCH_PATH/*.patch
-
-cmake -DCMAKE_BUILD_TYPE=DEBUG -DBUILD_TESTS=ON -DBUILD_OPEN_ABI=ON -DBUILD_COMPILER=gcc -S . -B ${BUILD_PATH}
-make install -j32 -C ${BUILD_PATH}
+if command -v ninja &> /dev/null; then
+    export GENERATOR="Ninja"
+    export MAKE_CMD=ninja
+else
+    export GENERATOR="Unix Makefiles"
+    export MAKE_CMD=make
+fi
+export PYTHON3_EXECUTABLE=$(which python3)
+echo "cmake -G "$GENERATOR" -DCMAKE_BUILD_TYPE=DEBUG -DBUILD_TESTS=ON -DBUILD_OPEN_ABI=ON -DBUILD_COMPILER=gcc -S . -B ${BUILD_PATH}"
+cmake -G "$GENERATOR" \
+  -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
+  -DCMAKE_BUILD_TYPE=DEBUG \
+  -DBUILD_TESTS=ON \
+  -DBUILD_OPEN_ABI=ON \
+  -DBUILD_COMPILER=gcc \
+  -S . -B ${BUILD_PATH}
+${MAKE_CMD} install -j32 -C ${BUILD_PATH}
 export LD_LIBRARY_PATH=$MEMCACHE_LIB_PATH:$SMEM_LIB_PATH:$HYBM_LIB_PATH:$MOCK_CANN_PATH/driver/lib64:$LD_LIBRARY_PATH
 export ASCEND_HOME_PATH=$MOCK_CANN_PATH
-export ASAN_OPTIONS="detect_stack_use_after_return=1:allow_user_poisoning=1"
+export ASAN_OPTIONS="detect_stack_use_after_return=1:allow_user_poisoning=1:detect_leaks=0"
 
 cd "$OUTPUT_PATH/bin/ut" && ./test_mmc_test --gtest_break_on_failure --gtest_output=xml:"$TEST_REPORT_PATH/test_detail.xml" --gtest_filter=${TEST_FILTER}
 

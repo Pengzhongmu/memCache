@@ -9,8 +9,26 @@
 # See the Mulan PSL v2 for more details.
 
 cmake_minimum_required(VERSION 3.12.0)
-project(memcache VERSION 1.0 LANGUAGES CXX C)
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" VERSION_CONTENT)
+string(STRIP "${VERSION_CONTENT}" PROJECT_VERSION_RAW)
+if (NOT PROJECT_VERSION_RAW MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR "Invalid version format in VERSION file: '${PROJECT_VERSION_RAW}'")
+endif ()
+project(memcache VERSION ${PROJECT_VERSION_RAW} LANGUAGES CXX C)
+message(STATUS "in memfabric cmakefile BUILD_FROM_MEMCACHE: ${BUILD_FROM_MEMCACHE}, version: ${PROJECT_VERSION_RAW}.")
 
+list(GET PROJECT_VERSION_RAW 0 DUMMY)
+string(REPLACE "." ";" VERSION_LIST "${PROJECT_VERSION_RAW}")
+list(LENGTH VERSION_LIST VERSION_LIST_LEN)
+if (NOT VERSION_LIST_LEN EQUAL 3)
+    message(FATAL_ERROR "Expected exactly 3 version components, got: ${VERSION_LIST_LEN}")
+endif ()
+list(GET VERSION_LIST 0 VERSION_MAJOR)
+list(GET VERSION_LIST 1 VERSION_MINOR)
+list(GET VERSION_LIST 2 VERSION_FIX)
+message(STATUS "VERSION_MAJOR=${VERSION_MAJOR}")
+message(STATUS "VERSION_MINOR=${VERSION_MINOR}")
+message(STATUS "VERSION_FIX=${VERSION_FIX}")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
 
@@ -18,7 +36,7 @@ if (BUILD_COMPILER MATCHES gcc)
     #    set(CMAKE_COMPILER gcc)
 else ()
     set(CMAKE_COMPILER bisheng)
-endif()
+endif ()
 
 if (CMAKE_COMPILER MATCHES bisheng AND DEFINED ENV{ASCEND_HOME_PATH})
     set(ASCEND_HOME_PATH $ENV{ASCEND_HOME_PATH})
@@ -27,7 +45,7 @@ if (CMAKE_COMPILER MATCHES bisheng AND DEFINED ENV{ASCEND_HOME_PATH})
 else ()
     if (CMAKE_COMPILER MATCHES bisheng)
         message(WARNING "ASCEND_HOME_PATH not found! Please run set_env.sh first.")
-    endif()
+    endif ()
     #    set(CMAKE_C_COMPILER gcc)
     #    set(CMAKE_CXX_COMPILER g++)
 endif ()
@@ -41,7 +59,6 @@ option(BUILD_GIT_COMMIT "build library version with commit" ON)
 option(BUILD_GIT_COMMIT_GEN_FILE "generate commit log file" ON)
 option(BUILD_PYTHON "build python file" ON)
 option(ENABLE_PTRACER "build ptracer" OFF)
-option(USE_CANN "BM implemented using CANN." ON)
 option(BUILD_CPP_EXAMPLE "Compile and package the c++ example." OFF)
 
 if (NOT CMAKE_BUILD_TYPE)
@@ -57,17 +74,23 @@ message(STATUS "BUILD_PYTHON = ${BUILD_PYTHON}")
 message(STATUS "ENABLE_PTRACER = ${ENABLE_PTRACER}")
 message(STATUS "CMAKE_COMPILER = ${CMAKE_COMPILER}")
 message(STATUS "CMAKE_BUILD_TYPE = ${CMAKE_BUILD_TYPE}")
-
+find_program(NINJA_EXE NAMES ninja)
+if (NINJA_EXE)
+    set(MAKE_CMD ninja)
+else ()
+    set(MAKE_CMD make)
+endif ()
+message(STATUS "MAKE_CMD = ${MAKE_CMD}")
 add_compile_options(-Wunused-variable -Wunused-value -Wcast-align)
 add_compile_options(-fpermissive -Wno-error)
 add_compile_options(-Wcast-qual -Winvalid-pch -Wwrite-strings -Wsign-compare -Wfloat-equal -Wextra -Wno-deprecated-declarations)
 
 if (${CMAKE_BUILD_TYPE} MATCHES "RELEASE")
     #add_compile_options(-fvisibility=hidden -fvisibility-inlines-hidden)
-    add_compile_options(-fstack-protector-strong)
+    add_compile_options(-fstack-protector-strong -Wstack-usage=16384 -Werror)
     add_compile_options(-Wl,-z,noexecstack -Wl,-z,relro -Wl,-z,now -fPIE -fPIC -ftrapv -s)
     add_compile_options(-D_FORTIFY_SOURCE=2 -O2)
-    add_link_options(-Wl,-z,noexecstack,-z,relro,-z,now -pie)
+    add_link_options(-Wl,-z,noexecstack,-z,relro,-z,now)
     add_link_options(-s)
     set(CMAKE_SKIP_RPATH TRUE)
     message(STATUS "build type set to RELEASE")
@@ -90,18 +113,13 @@ if (BUILD_TESTS STREQUAL "ON")
     if (NOT CMAKE_COMPILER MATCHES bisheng)
         add_compile_options(-fprofile-arcs -ftest-coverage)
         add_link_options(-lgcov --coverage)
-    endif()
+    endif ()
     set(BUILD_OPEN_ABI "ON")
 endif ()
 
 
 if (ENABLE_PTRACER STREQUAL "ON")
     add_definitions(-DENABLE_PTRACER=ON)
-endif ()
-
-if (USE_CANN STREQUAL "ON")
-    add_definitions(-DUSE_CANN=ON)
-    message("USE_CANN IS ON.")
 endif ()
 
 if (NOT BUILD_OPEN_ABI STREQUAL "ON")
@@ -118,10 +136,10 @@ if (BUILD_GIT_COMMIT STREQUAL "ON")
     if (EXISTS ${GIT_EXECUTABLE})
         # get commit id from file
         execute_process(
-            COMMAND ${GIT_EXECUTABLE} rev-parse HEAD
-            RESULT_VARIABLE GIT_COMMIT_RESULT
-            OUTPUT_VARIABLE GIT_LAST_COMMIT
-            OUTPUT_STRIP_TRAILING_WHITESPACE)
+                COMMAND ${GIT_EXECUTABLE} rev-parse HEAD
+                RESULT_VARIABLE GIT_COMMIT_RESULT
+                OUTPUT_VARIABLE GIT_LAST_COMMIT
+                OUTPUT_STRIP_TRAILING_WHITESPACE)
         if (${GIT_COMMIT_RESULT} EQUAL 1)
             set(GIT_LAST_COMMIT "empty")
         endif ()
@@ -160,12 +178,12 @@ else ()
 endif ()
 message(STATUS "install dir ${TARGET_INSTALL_DIR}")
 
-if( (BUILD_PYTHON STREQUAL "ON") OR (BUILD_TESTS STREQUAL "ON") )
+if ((BUILD_PYTHON STREQUAL "ON") OR (BUILD_TESTS STREQUAL "ON"))
     # 获取Python头文件路径
     find_program(PYTHON_EXECUTABLE NAMES python3 python)
-    if(NOT PYTHON_EXECUTABLE)
+    if (NOT PYTHON_EXECUTABLE)
         message(FATAL_ERROR "Python not found")
-    endif()
+    endif ()
 
     execute_process(
             COMMAND ${PYTHON_EXECUTABLE} -c
@@ -184,23 +202,23 @@ if( (BUILD_PYTHON STREQUAL "ON") OR (BUILD_TESTS STREQUAL "ON") )
     set(pybind11_cmake_dir "${PYTHON_PYBIND11_HOME}/share/cmake/pybind11")
 
     # 检查路径是否存在且是目录
-    if(NOT EXISTS "${pybind11_cmake_dir}" OR NOT IS_DIRECTORY "${pybind11_cmake_dir}")
+    if (NOT EXISTS "${pybind11_cmake_dir}" OR NOT IS_DIRECTORY "${pybind11_cmake_dir}")
         message(SEND_ERROR "Can not find pybind11 directory: ${pybind11_cmake_dir}\nPlease 'pip3 install pybind11 or pybind11-dev'")
-    endif()
-endif()
+    endif ()
+endif ()
 
 # 判断环境变量 CMAKE_PREFIX_PATH 是否存在
-if(DEFINED ENV{CMAKE_PREFIX_PATH})
+if (DEFINED ENV{CMAKE_PREFIX_PATH})
     # 如果环境变量存在，将其值赋给 CMake 变量
     set(CMAKE_PREFIX_PATH "$ENV{CMAKE_PREFIX_PATH}")
     list(APPEND CMAKE_PREFIX_PATH "${pybind11_cmake_dir}")
     message(STATUS "CMAKE_PREFIX_PATH is exist, and append: ${pybind11_cmake_dir}")
     message(STATUS "Now CMAKE_PREFIX_PATH: ${CMAKE_PREFIX_PATH}")
-else()
+else ()
     # 如果环境变量不存在，设置 CMake 变量的默认值
     set(CMAKE_PREFIX_PATH "${pybind11_cmake_dir}")
     message(STATUS "Not set CMAKE_PREFIX_PATH, and initialize to: ${CMAKE_PREFIX_PATH}")
-endif()
+endif ()
 
 include_directories(
         ${PROJECT_SMEM_SRC_BASE}/include/host
@@ -221,15 +239,18 @@ endforeach ()
 list(REMOVE_DUPLICATES INCLUDE_DIRS)
 
 include_directories(${INCLUDE_DIRS})
-
+add_compile_definitions(PROJECT_VERSION_RAW=\"${PROJECT_VERSION_RAW}\")
+add_compile_definitions(VERSION_MAJOR=${VERSION_MAJOR}
+        VERSION_MINOR=${VERSION_MINOR}
+        VERSION_FIX=${VERSION_FIX})
 add_subdirectory(src)
 
 if (BUILD_CPP_EXAMPLE)
     add_subdirectory(example/cpp)
 endif ()
 
-if(BUILD_TESTS STREQUAL "ON")
+if (BUILD_TESTS STREQUAL "ON")
     set(CMAKE_CXX_STANDARD 17)
     message(STATUS "BUILD_TESTS = ON, add compile gov")
     add_subdirectory(test)
-endif()
+endif ()

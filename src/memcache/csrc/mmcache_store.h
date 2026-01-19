@@ -64,11 +64,13 @@ public:
     MmcacheStore();
     ~MmcacheStore() override;
 
-    int Init(const uint32_t deviceId) override;
+    int Init(const uint32_t deviceId, const bool initBm = true) override;
 
     int TearDown() override;
 
     int RegisterBuffer(void *buffer, size_t size) override;
+
+    int UnRegisterBuffer(void *buffer, size_t size) override;
 
     int GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct = 2) override;
 
@@ -104,6 +106,8 @@ public:
 
     std::vector<int> BatchRemove(const std::vector<std::string> &keys) override;
 
+    int RemoveAll() override;
+
     int IsExist(const std::string &key) override;
 
     std::vector<int> BatchIsExist(const std::vector<std::string> &keys) override;
@@ -115,7 +119,12 @@ public:
     // bellow only python api use
     mmc_buffer Get(const std::string &key);
 
+    std::vector<mmc_buffer> GetBatch(const std::vector<std::string> &key);
+
     int Put(const std::string &key, mmc_buffer &buffer, const ReplicateConfig &replicateConfig = {});
+
+    int PutBatch(const std::vector<std::string> &keys, std::vector<mmc_buffer> &buffers,
+                 const ReplicateConfig &replicateConfig);
 
 private:
     int CheckInput(size_t batchSize, const std::vector<std::vector<void *>> &buffers,
@@ -128,7 +137,7 @@ private:
     static int ReturnWrapper(const int result, const std::string &key);
 };
 
-}  // namespace mmc
-}  // namespace ock
+} // namespace mmc
+} // namespace ock
 
 #endif

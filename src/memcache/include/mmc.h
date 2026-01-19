@@ -20,6 +20,7 @@ extern "C" {
 
 typedef struct {
     uint32_t deviceId;
+    bool initBm;
 } mmc_init_config;
 
 /**
@@ -62,6 +63,5 @@ void mmc_uninit(void);
 #ifdef __cplusplus
 }
 #endif
-
 
 #endif //__MEMFABRIC_MMC_H__

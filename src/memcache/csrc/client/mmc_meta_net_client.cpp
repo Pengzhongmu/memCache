@@ -20,7 +20,7 @@ std::map<std::string, MmcRef<MetaNetClient>> MetaNetClientFactory::instances_;
 std::mutex MetaNetClientFactory::instanceMutex_;
 
 MetaNetClient::~MetaNetClient() {}
-MetaNetClient::MetaNetClient(const std::string &serverUrl, const std::string& inputName)
+MetaNetClient::MetaNetClient(const std::string &serverUrl, const std::string &inputName)
     : serverUrl_(serverUrl), name_(inputName)
 {}
 
@@ -57,6 +57,7 @@ Result MetaNetClient::Start(const NetEngineOptions &config)
                                       std::bind(&MetaNetClient::HandleMetaReplicate, this, std::placeholders::_1));
     client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BLOB_COPY_REQ,
                                       std::bind(&MetaNetClient::HandleBlobCopy, this, std::placeholders::_1));
+    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_REMOVE_ALL_REQ, nullptr);
     client->RegLinkBrokenHandler(std::bind(&MetaNetClient::HandleLinkBroken, this, std::placeholders::_1));
     /* start engine */
     MMC_ASSERT_RETURN(client->Start(config) == MMC_OK, MMC_NOT_STARTED);
@@ -108,7 +109,7 @@ Result MetaNetClient::HandleMetaReplicate(const NetContextPtr &context)
     return context->Reply(req.msgId, resp);
 }
 
-Result MetaNetClient::HandleBlobCopy(const NetContextPtr& context)
+Result MetaNetClient::HandleBlobCopy(const NetContextPtr &context)
 {
     BlobCopyRequest req;
     Response resp;
@@ -127,7 +128,7 @@ Result MetaNetClient::HandleBlobCopy(const NetContextPtr& context)
 
 Result MetaNetClient::HandlePing(const NetContextPtr &context)
 {
-    std::string str{(char *)context->Data(), context->DataLen()};
+    std::string str{static_cast<char *>(context->Data()), context->DataLen()};
     NetMsgUnpacker unpacker(str);
     PingMsg req;
     req.Deserialize(unpacker);
@@ -138,7 +139,7 @@ Result MetaNetClient::HandlePing(const NetContextPtr &context)
     recv.Serialize(packer);
     std::string serializedData = packer.String();
     uint32_t retSize = serializedData.length();
-    return context->Reply(req.msgId, const_cast<char *>(serializedData.c_str()), retSize);
+    return context->Reply(req.msgId, serializedData.c_str(), retSize);
 }
 
 Result MetaNetClient::HandleLinkBroken(const NetLinkPtr &link)
@@ -160,5 +161,5 @@ Result MetaNetClient::HandleLinkBroken(const NetLinkPtr &link)
     }
     return MMC_ERROR;
 }
-}
-}
+} // namespace mmc
+} // namespace ock

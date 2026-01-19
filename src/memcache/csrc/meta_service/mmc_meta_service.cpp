@@ -9,10 +9,10 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include "mmc_meta_service_default.h"
+#include "mmc_meta_service.h"
 
 #include "mmc_ref.h"
-#include "mmc_meta_mgr_proxy_default.h"
+#include "mmc_meta_mgr_proxy.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_smem_bm_helper.h"
 #include "spdlogger4c.h"
@@ -21,7 +21,7 @@
 
 namespace ock {
 namespace mmc {
-Result MmcMetaServiceDefault::Start(const mmc_meta_service_config_t &options)
+Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 {
     const int threadCountBase = 4;
     std::lock_guard<std::mutex> guard(mutex_);
@@ -31,7 +31,7 @@ Result MmcMetaServiceDefault::Start(const mmc_meta_service_config_t &options)
     }
     options_ = options;
     MMC_VALIDATE_RETURN(options.evictThresholdHigh > options.evictThresholdLow,
-        "invalid param, evictThresholdHigh must large than evictThresholdLow", MMC_INVALID_PARAM);
+                        "invalid param, evictThresholdHigh must large than evictThresholdLow", MMC_INVALID_PARAM);
 
     metaNetServer_ = MmcMakeRef<MetaNetServer>(this, name_ + "_MetaServer").Get();
     MMC_ASSERT_RETURN(metaNetServer_.Get() != nullptr, MMC_NEW_OBJECT_FAILED);
@@ -55,7 +55,7 @@ Result MmcMetaServiceDefault::Start(const mmc_meta_service_config_t &options)
         MMC_RETURN_ERROR(metaBackUpMgrPtr_->Start(defaultPtr), "metaBackUpMgr start failed");
     }
 
-    metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxyDefault>(metaNetServer_).Get();
+    metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
     MMC_RETURN_ERROR(metaMgrProxy_->Start(MMC_DATA_TTL_MS, options.evictThresholdHigh, options.evictThresholdLow),
                      "Failed to start meta mgr proxy of meta service " << name_);
 
@@ -71,8 +71,8 @@ Result MmcMetaServiceDefault::Start(const mmc_meta_service_config_t &options)
     return MMC_OK;
 }
 
-Result MmcMetaServiceDefault::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
-                                         std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc>& blobMap)
+Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
+                                  std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap)
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
@@ -112,7 +112,7 @@ Result MmcMetaServiceDefault::BmRegister(uint32_t rank, std::vector<uint16_t> me
     return MMC_OK;
 }
 
-Result MmcMetaServiceDefault::BmUnregister(uint32_t rank, uint16_t mediaType)
+Result MmcMetaService::BmUnregister(uint32_t rank, uint16_t mediaType)
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
@@ -122,19 +122,18 @@ Result MmcMetaServiceDefault::BmUnregister(uint32_t rank, uint16_t mediaType)
 
     MmcLocation loc{rank, static_cast<MediaType>(mediaType)};
     MMC_RETURN_ERROR(metaMgrProxy_->Unmount(loc), "Unmount loc { " << rank << ", " << mediaType << " } failed");
-    MMC_LOG_INFO("Unmount loc { " << rank << ", " << mediaType << " } finish");
+    MMC_LOG_DEBUG("Unmount loc: " << loc << " finish");
     if (rankMediaTypeMap_.find(rank) != rankMediaTypeMap_.end() &&
         rankMediaTypeMap_[rank].find(mediaType) != rankMediaTypeMap_[rank].end()) {
         rankMediaTypeMap_[rank].erase(mediaType);
     }
-    if (rankMediaTypeMap_.find(rank) != rankMediaTypeMap_.end() &&
-        rankMediaTypeMap_[rank].empty()) {
+    if (rankMediaTypeMap_.find(rank) != rankMediaTypeMap_.end() && rankMediaTypeMap_[rank].empty()) {
         rankMediaTypeMap_.erase(rank);
     }
     return MMC_OK;
 }
 
-Result MmcMetaServiceDefault::ClearResource(uint32_t rank)
+Result MmcMetaService::ClearResource(uint32_t rank)
 {
     if (!started_) {
         MMC_LOG_ERROR("MetaService (" << name_ << ") is not started.");
@@ -144,20 +143,20 @@ Result MmcMetaServiceDefault::ClearResource(uint32_t rank)
     {
         std::lock_guard<std::mutex> guard(mutex_);
         if (rankMediaTypeMap_.find(rank) == rankMediaTypeMap_.end()) {
-            MMC_LOG_INFO("Rank " << rank << " has no resources.");
+            MMC_LOG_DEBUG("Rank " << rank << " has no resources.");
             return MMC_OK;
         }
         mediaTypes = rankMediaTypeMap_[rank];
     }
 
-    for (const auto& mediaType : mediaTypes) {
+    for (const auto &mediaType : mediaTypes) {
         MMC_LOG_INFO("Clear resource {rank, mediaType} -> { " << rank << ", " << mediaType << " }");
         BmUnregister(rank, mediaType);
     }
     return MMC_OK;
 }
 
-void MmcMetaServiceDefault::Stop()
+void MmcMetaService::Stop()
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
@@ -171,5 +170,5 @@ void MmcMetaServiceDefault::Stop()
     started_ = false;
 }
 
-}  // namespace mmc
-}  // namespace ock
+} // namespace mmc
+} // namespace ock

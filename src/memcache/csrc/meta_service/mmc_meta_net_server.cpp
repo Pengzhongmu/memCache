@@ -10,10 +10,9 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_meta_net_server.h"
-#include "mmc_meta_service.h"
 #include "mmc_msg_base.h"
 #include "mmc_msg_client_meta.h"
-#include "mmc_meta_service_default.h"
+#include "mmc_meta_service.h"
 #include "mmc_ptracer.h"
 
 namespace ock {
@@ -25,18 +24,16 @@ std::string Join(const std::vector<std::string> &vec)
         result += "\"" + str + "\", ";
     }
     if (!vec.empty()) {
-        result.pop_back();  // space
-        result.pop_back();  // comma
+        result.pop_back(); // space
+        result.pop_back(); // comma
     }
     result += "]";
     return result;
 }
 
 MetaNetServer::MetaNetServer(const MmcMetaServicePtr &metaService, const std::string inputName)
-    : metaService_(metaService),
-      name_(inputName)
-{
-}
+    : metaService_(metaService), name_(inputName)
+{}
 MetaNetServer::~MetaNetServer() {}
 Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
 {
@@ -68,6 +65,8 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
                                       std::bind(&MetaNetServer::HandleRemove, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_REMOVE_REQ,
                                       std::bind(&MetaNetServer::HandleBatchRemove, this, std::placeholders::_1));
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_REMOVE_ALL_REQ,
+                                      std::bind(&MetaNetServer::HandleRemoveAll, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_IS_EXIST_REQ,
                                       std::bind(&MetaNetServer::HandleIsExist, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_IS_EXIST_REQ,
@@ -97,16 +96,15 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
 
 Result MetaNetServer::HandleBmRegister(const NetContextPtr &context)
 {
-    auto metaServiceDefaultPtr = Convert<MmcMetaService, MmcMetaServiceDefault>(metaService_);
-    MMC_ASSERT_RETURN(metaServiceDefaultPtr != nullptr, MMC_ERROR);
+    MMC_ASSERT_RETURN(metaService_ != nullptr, MMC_ERROR);
     MMC_ASSERT_RETURN(context != nullptr, MMC_ERROR);
     BmRegisterRequest req;
     context->GetRequest<BmRegisterRequest>(req);
     TP_TRACE_BEGIN(TP_MMC_META_BM_REGISTER);
-    auto result = metaServiceDefaultPtr->BmRegister(req.rank_, req.mediaType_, req.addr_, req.capacity_, req.blobMap_);
+    auto result = metaService_->BmRegister(req.rank_, req.mediaType_, req.addr_, req.capacity_, req.blobMap_);
     TP_TRACE_END(TP_MMC_META_BM_REGISTER, result);
-    MMC_LOG_INFO("HandleBmRegister rank:" << req.rank_ << ", rebuild blob size " << req.blobMap_.size()
-                                          << ", ret:" << result);
+    MMC_LOG_INFO("HandleBmRegister rank: " << req.rank_ << ", rebuild blob size: " << req.blobMap_.size()
+                                           << ", ret: " << result);
     Response resp;
     resp.ret_ = result;
     return context->Reply(req.msgId, resp);
@@ -114,16 +112,17 @@ Result MetaNetServer::HandleBmRegister(const NetContextPtr &context)
 
 Result MetaNetServer::HandleBmUnregister(const NetContextPtr &context)
 {
-    auto metaServiceDefaultPtr = Convert<MmcMetaService, MmcMetaServiceDefault>(metaService_);
+    MMC_ASSERT_RETURN(metaService_ != nullptr, MMC_ERROR);
     BmUnregisterRequest req;
     Response resp;
     resp.ret_ = MMC_OK;
     context->GetRequest<BmUnregisterRequest>(req);
     for (auto type : req.mediaType_) {
         TP_TRACE_BEGIN(TP_MMC_META_BM_UNREGISTER);
-        auto result = metaServiceDefaultPtr->BmUnregister(req.rank_, type);
+        auto result = metaService_->BmUnregister(req.rank_, type);
         TP_TRACE_END(TP_MMC_META_BM_UNREGISTER, result);
-        MMC_LOG_INFO("HandleBmUnregister rank:" << req.rank_ << ", media:" << type << ", ret:" << result);
+        MMC_LOG_INFO("HandleBmUnregister: " << MmcLocation(req.rank_, static_cast<MediaType>(type))
+                                            << ", ret:" << result);
         if (result != MMC_OK) {
             MMC_LOG_ERROR("HandleBmUnregister rank:" << req.rank_ << ", media:" << type << ", ret:" << result);
             resp.ret_ = result;
@@ -145,22 +144,22 @@ Result MetaNetServer::HandlePing(const NetContextPtr &context)
     recv.Serialize(packer);
     std::string serializedData = packer.String();
     uint32_t retSize = serializedData.length();
-    return context->Reply(req.msgId, const_cast<char *>(serializedData.c_str()), retSize);
+    return context->Reply(req.msgId, serializedData.c_str(), retSize);
 }
 
 Result MetaNetServer::HandleNewLink(const NetLinkPtr &link)
 {
-    MMC_LOG_INFO(name_ << " new link");
+    MMC_LOG_INFO(name_ << " new link, id: " << link->Id());
     return MMC_OK;
 }
 
 Result MetaNetServer::HandleLinkBroken(const NetLinkPtr &link)
 {
-    MMC_LOG_INFO(name_ << " link broken");
-    auto metaServiceDefaultPtr = Convert<MmcMetaService, MmcMetaServiceDefault>(metaService_);
+    MMC_LOG_DEBUG(name_ << " link broken");
+    MMC_ASSERT_RETURN(metaService_ != nullptr, MMC_ERROR);
     int32_t rankId = link->Id();
     TP_TRACE_BEGIN(TP_MMC_META_CLEAR_RESOURCE);
-    auto ret = metaServiceDefaultPtr->ClearResource(rankId);
+    auto ret = metaService_->ClearResource(rankId);
     TP_TRACE_END(TP_MMC_META_CLEAR_RESOURCE, ret);
     return ret;
 }
@@ -198,17 +197,15 @@ Result MetaNetServer::HandleBatchAlloc(const NetContextPtr &context)
         return getResult;
     }
 
-    MMC_LOG_INFO("HandleBatchAlloc start. Keys count: " << req.keys_.size()
-                 << ", OperateId: " << req.operateId_
-                 << ", Flags: " << req.flags_);
-    
+    MMC_LOG_INFO("HandleBatchAlloc start. Keys count: " << req.keys_.size() << ", OperateId: " << req.operateId_
+                                                        << ", Flags: " << req.flags_);
+
     auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
     TP_TRACE_BEGIN(TP_MMC_META_BATCH_PUT);
     Result batchResult = metaMgrProxy->BatchAlloc(req, resp);
     TP_TRACE_END(TP_MMC_META_BATCH_PUT, batchResult);
     if (batchResult != MMC_OK) {
-        MMC_LOG_ERROR("BatchAlloc failed. Keys count: " << req.keys_.size()
-                     << ", Error: " << batchResult);
+        MMC_LOG_ERROR("BatchAlloc failed. Keys count: " << req.keys_.size() << ", Error: " << batchResult);
     }
     return context->Reply(req.msgId, resp);
 }
@@ -238,7 +235,8 @@ Result MetaNetServer::HandleBatchUpdate(const NetContextPtr &context)
     TP_TRACE_BEGIN(TP_MMC_META_BATCH_UPDATE);
     auto ret = metaMgrProxy->BatchUpdateState(req, resp);
     TP_TRACE_END(TP_MMC_META_BATCH_UPDATE, ret);
-    MMC_LOG_INFO("HandleBatchUpdate keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
+    (void)ret;
+    MMC_LOG_DEBUG("HandleBatchUpdate keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
     return context->Reply(req.msgId, resp);
 }
@@ -268,6 +266,7 @@ Result MetaNetServer::HandleBatchGet(const NetContextPtr &context)
     TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET);
     auto ret = metaMgrProxy->BatchGet(req, resp);
     TP_TRACE_END(TP_MMC_META_BATCH_GET, ret);
+    (void)ret;
     MMC_LOG_DEBUG("HandleBatchGet keys (size  " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
     return context->Reply(req.msgId, resp);
@@ -298,7 +297,24 @@ Result MetaNetServer::HandleBatchRemove(const NetContextPtr &context)
     TP_TRACE_BEGIN(TP_MMC_META_BATCH_REMOVE);
     auto ret = metaMgrProxy->BatchRemove(req, resp);
     TP_TRACE_END(TP_MMC_META_BATCH_REMOVE, ret);
+    (void)ret;
     MMC_LOG_DEBUG("HandleBatchRemove keys (size  " << req.keys_.size() << ") finish: " << Join(req.keys_));
+
+    return context->Reply(req.msgId, resp);
+}
+
+Result MetaNetServer::HandleRemoveAll(const NetContextPtr &context)
+{
+    RemoveAllRequest req;
+    Response resp;
+    context->GetRequest<RemoveAllRequest>(req);
+
+    MmcMetaMgrProxyPtr metaMgrProxy = metaService_->GetMetaMgrProxy();
+    TP_TRACE_BEGIN(TP_MMC_META_REMOVE_ALL);
+    auto ret = metaMgrProxy->RemoveAll(req, resp);
+    TP_TRACE_END(TP_MMC_META_REMOVE_ALL, ret);
+    (void)ret;
+    MMC_LOG_DEBUG("HandleRemoveAll finished");
 
     return context->Reply(req.msgId, resp);
 }
@@ -328,6 +344,7 @@ Result MetaNetServer::HandleBatchIsExist(const NetContextPtr &context)
     TP_TRACE_BEGIN(TP_MMC_META_BATCH_EXIST);
     auto ret = metaMgrProxy->BatchExistKey(req, resp);
     TP_TRACE_END(TP_MMC_META_BATCH_EXIST, ret);
+    (void)ret;
     MMC_LOG_DEBUG("HandleBatchIsExist keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
     return context->Reply(req.msgId, resp);
@@ -343,6 +360,7 @@ Result MetaNetServer::HandleQuery(const NetContextPtr &context)
     TP_TRACE_BEGIN(TP_MMC_META_QUERY);
     auto ret = metaMgrProxy->Query(req, resp);
     TP_TRACE_END(TP_MMC_META_QUERY, ret);
+    (void)ret;
     MMC_LOG_DEBUG("HandleQuery key " << req.key_ << " finish.");
 
     return context->Reply(req.msgId, resp);
@@ -358,7 +376,8 @@ Result MetaNetServer::HandleBatchQuery(const NetContextPtr &context)
     TP_TRACE_BEGIN(TP_MMC_META_BATCH_QUERY);
     auto ret = metaMgrProxy->BatchQuery(req, resp);
     TP_TRACE_END(TP_MMC_META_BATCH_QUERY, ret);
-    MMC_LOG_INFO("HandleBatchQuery keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
+    (void)ret;
+    MMC_LOG_DEBUG("HandleBatchQuery keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
     return context->Reply(req.msgId, resp);
 }
@@ -373,5 +392,5 @@ void MetaNetServer::Stop()
     engine_->Stop();
     started_ = false;
 }
-}  // namespace mmc
-}  // namespace ock
+} // namespace mmc
+} // namespace ock

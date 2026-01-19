@@ -49,6 +49,7 @@ enum LOCAL_META_OPCODE_REQ : int16_t {
     ML_BATCH_ALLOC_REQ = 15,   /* allocate batch of objects by key and size */
     ML_BATCH_UPDATE_REQ = 16,  /* update batch of objects by key and size */
     LM_BLOB_COPY_REQ = 17,     /* copy blob for other rank */
+    LM_REMOVE_ALL_REQ = 18,    /* remove all keys */
 };
 
 enum LOCAL_META_OPCODE_RESP : int16_t {
@@ -59,13 +60,13 @@ enum LOCAL_META_OPCODE_RESP : int16_t {
     ML_IS_EXIST_RESP = 4, /* unused */
     ML_BATCH_IS_EXIST_RESP = 5,
     ML_BATCH_REMOVE_RESP = 6,
-    ML_BM_UNREGISTER_RESP = 7,  /* unused */
+    ML_BM_UNREGISTER_RESP = 7, /* unused */
     ML_BATCH_ALLOC_RESP = 8,
     ML_QUERY_RESP = 9,
     ML_BATCH_QUERY_RESP = 10,
     ML_BATCH_UPDATE_RESP = 11,
 };
-}  // namespace mmc
-}  // namespace ock
+} // namespace mmc
+} // namespace ock
 
-#endif  // MEMFABRIC_MMC_MSG_BASE_H
+#endif // MEMFABRIC_MMC_MSG_BASE_H

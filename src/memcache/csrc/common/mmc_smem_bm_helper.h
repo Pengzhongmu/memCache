@@ -19,7 +19,7 @@ namespace ock {
 namespace mmc {
 class MmcSmemBmHelper {
 public:
-    static inline smem_bm_data_op_type TransSmemBmDataOpType(const std::string& dataOpType)
+    static inline smem_bm_data_op_type TransSmemBmDataOpType(const std::string &dataOpType)
     {
         if (dataOpType == "device_sdma") {
             return SMEMB_DATA_OP_SDMA;
@@ -33,10 +33,13 @@ public:
         if (dataOpType == "host_rdma") {
             return SMEMB_DATA_OP_HOST_RDMA;
         }
+        if (dataOpType == "host_urma") {
+            return SMEMB_DATA_OP_HOST_URMA;
+        }
         return SMEMB_DATA_OP_BUTT;
     }
 
-    static inline smem_tls_config TransSmemTlsConfig(const mmc_tls_config& config)
+    static inline smem_tls_config TransSmemTlsConfig(const mmc_tls_config &config)
     {
         smem_tls_config smemConfig = {};
         smemConfig.tlsEnable = config.tlsEnable;
@@ -52,6 +55,6 @@ public:
     }
 };
 
-}
-}
+} // namespace mmc
+} // namespace ock
 #endif // MF_HYBRID_MMC_SMEM_BM_HELPER_H

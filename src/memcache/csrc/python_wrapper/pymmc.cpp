@@ -24,12 +24,6 @@ using namespace ock::mf;
 
 void DefineMmcStructModule(py::module_ &m)
 {
-    py::enum_<smem_bm_copy_type>(m, "MmcCopyDirect")
-        .value("SMEMB_COPY_L2G", SMEMB_COPY_L2G)
-        .value("SMEMB_COPY_G2L", SMEMB_COPY_G2L)
-        .value("SMEMB_COPY_G2H", SMEMB_COPY_G2H)
-        .value("SMEMB_COPY_H2G", SMEMB_COPY_H2G);
-
     // Define the KeyInfo class
     py::class_<KeyInfo, std::shared_ptr<KeyInfo>>(m, "KeyInfo", py::buffer_protocol())
         .def("size", &KeyInfo::Size)
@@ -69,9 +63,11 @@ PYBIND11_MODULE(_pymmc, m)
     // Define the MmcacheStore class
     py::class_<MmcacheStore>(m, "DistributedObjectStore")
         .def(py::init<>())
-        .def("init", &MmcacheStore::Init, py::call_guard<py::gil_scoped_release>(), py::arg("device_id"))
+        .def("init", &MmcacheStore::Init, py::call_guard<py::gil_scoped_release>(), py::arg("device_id"),
+             py::arg("init_bm") = true)
         .def("remove", &MmcacheStore::Remove, py::call_guard<py::gil_scoped_release>())
         .def("remove_batch", &MmcacheStore::BatchRemove, py::call_guard<py::gil_scoped_release>())
+        .def("remove_all", &MmcacheStore::RemoveAll, py::call_guard<py::gil_scoped_release>())
         .def("is_exist", &MmcacheStore::IsExist, py::call_guard<py::gil_scoped_release>())
         .def("batch_is_exist", &MmcacheStore::BatchIsExist, py::call_guard<py::gil_scoped_release>(), py::arg("keys"),
              "Check if multiple objects exist. Returns list of results: 1 if exists, 0 if not exists, -1 if error")
@@ -88,6 +84,15 @@ PYBIND11_MODULE(_pymmc, m)
                 return self.RegisterBuffer(buffer, size);
             },
             py::arg("buffer_ptr"), py::arg("size"), "Register a memory buffer for direct access operations")
+        .def(
+            "unregister_buffer",
+            [](MmcacheStore &self, uintptr_t buffer_ptr, size_t size) {
+                // UnRegister memory buffer for RDMA operations
+                void *buffer = reinterpret_cast<void *>(buffer_ptr);
+                py::gil_scoped_release release;
+                return self.UnRegisterBuffer(buffer, size);
+            },
+            py::arg("buffer_ptr"), py::arg("size"), "UnRegister a memory buffer for direct access operations")
         .def(
             "get_into",
             [](MmcacheStore &self, const std::string &key, uintptr_t buffer_ptr, size_t size, const int32_t &direct) {
@@ -221,7 +226,8 @@ PYBIND11_MODULE(_pymmc, m)
             },
             py::arg("keys"), py::arg("buffer_ptrs"), py::arg("sizes"), py::arg("direct") = SMEMB_COPY_H2G,
             py::arg("replicateConfig") = defaultConfig)
-        .def("put",
+        .def(
+            "put",
             [](MmcacheStore &self, const std::string &key, const py::buffer &buf,
                const ReplicateConfig &replicateConfig) {
                 py::buffer_info info = buf.request(false);
@@ -233,15 +239,61 @@ PYBIND11_MODULE(_pymmc, m)
                 return self.Put(key, buffer, replicateConfig);
             },
             py::arg("key"), py::arg("buf"), py::arg("replicateConfig") = defaultConfig)
-        .def("get", [](MmcacheStore &self, const std::string &key) {
-            mmc_buffer buffer = self.Get(key);
-            py::gil_scoped_acquire acquire_gil;
-            if (buffer.addr == 0) {
-                return py::bytes("");
-            } else {
-                auto dataPtr = reinterpret_cast<char *>(buffer.addr);
-                std::shared_ptr<char[]> dataSharedPtr(dataPtr, [](char *p) { delete[] p; });
-                return py::bytes(dataPtr, buffer.len);
+        .def(
+            "put_batch",
+            [](MmcacheStore &self, const std::vector<std::string> &keys, const std::vector<py::buffer> &buffers,
+               const ReplicateConfig &replicateConfig) {
+                // Convert pybuffers to spans without copying
+                std::vector<py::buffer_info> infos;
+                std::vector<mmc_buffer> bufs;
+                infos.reserve(buffers.size());
+                bufs.reserve(buffers.size());
+
+                for (const auto &buf : buffers) {
+                    infos.emplace_back(buf.request(false));
+                    const auto &info = infos.back();
+                    bufs.emplace_back(mmc_buffer{.addr = reinterpret_cast<uint64_t>(info.ptr),
+                                                 .type = MEDIA_DRAM,
+                                                 .offset = 0,
+                                                 .len = static_cast<uint64_t>(info.size)});
+                }
+                py::gil_scoped_release release;
+                return self.PutBatch(keys, bufs, replicateConfig);
+            },
+            py::arg("keys"), py::arg("values"), py::arg("replicateConfig") = defaultConfig)
+        .def("get",
+             [](MmcacheStore &self, const std::string &key) {
+                 mmc_buffer buffer = self.Get(key);
+                 py::gil_scoped_acquire acquire_gil;
+                 if (buffer.addr == 0) {
+                     return py::bytes("");
+                 } else {
+                     auto dataPtr = reinterpret_cast<char *>(buffer.addr);
+                     std::shared_ptr<char[]> dataSharedPtr(dataPtr, [](char *p) { delete[] p; });
+                     return py::bytes(dataPtr, buffer.len);
+                 }
+             })
+        .def("get_batch", [](MmcacheStore &self, const std::vector<std::string> &keys) {
+            const auto kNullString = pybind11::bytes("\\0", 0);
+            {
+                py::gil_scoped_release release_gil;
+                auto bufferArray = self.GetBatch(keys);
+
+                py::gil_scoped_acquire acquire_gil;
+                std::vector<pybind11::bytes> results;
+                results.reserve(keys.size());
+
+                for (size_t i = 0; i < keys.size(); ++i) {
+                    mmc_buffer buffer = bufferArray[i];
+                    if (buffer.addr == 0) {
+                        results.emplace_back(kNullString);
+                        continue;
+                    }
+                    auto dataPtr = reinterpret_cast<char *>(buffer.addr);
+                    std::shared_ptr<char[]> dataSharedPtr(dataPtr, [](char *p) { delete[] p; });
+                    results.emplace_back(py::bytes(dataPtr, buffer.len));
+                }
+                return results;
             }
         });
 }
