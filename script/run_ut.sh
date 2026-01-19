@@ -34,13 +34,13 @@ mkdir -p ${OUTPUT_PATH}
 set -e
 
 smart_dos2unix() {
-    local file="$1"
-    if [ ! -f "$file" ]; then
-        return 0
-    fi
-    if grep -l $'\r$' "$file" >/dev/null 2>&1; then
-        dos2unix "$file"
-    fi
+#    local file="$1"
+#    if [ ! -f "$file" ]; then
+#        return 0
+#    fi
+#    if grep -l $'\r$' "$file" >/dev/null 2>&1; then
+#        dos2unix "$file"
+#    fi
 }
 
 smart_dos2unix "$MOCKCPP_PATH/include/mockcpp/JmpCode.h"
