@@ -27,6 +27,7 @@ static bool mmcInit = false;
 
 MMC_API int32_t mmc_init(const mmc_init_config *config)
 {
+    int a = 1;
     static constexpr int32_t PROCESS_NICE = -5;
     MmcThreadPool::TrySetProcessNice(PROCESS_NICE);
     MMC_VALIDATE_RETURN(config != nullptr, "config is null", MMC_INVALID_PARAM);
