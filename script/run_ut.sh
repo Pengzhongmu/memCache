@@ -39,7 +39,6 @@ smart_dos2unix() {
     if [ ! -f "$file" ]; then
         return 0
     fi
-    # 检查是否包含 \r\n（CRLF）
     if grep -l $'\r$' "$file" >/dev/null 2>&1; then
         dos2unix "$file"
     fi
