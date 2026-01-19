@@ -210,6 +210,11 @@ GET /metrics/summary
 ##### 请求参数
 无
 
+##### CURL请求示例
+```
+curl http://127.0.0.1:8000/metrics/summary
+```
+
 ##### 返回结果示例
 ```
 === MemCache Metrics Summary ===
