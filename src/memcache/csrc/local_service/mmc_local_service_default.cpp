@@ -125,13 +125,6 @@ Result MmcLocalServiceDefault::DestroyBm()
         }
         type = MoveUp(type);
     }
-    // bmProxyPtr_->DestroyBm();
-    // bmProxyPtr_ = nullptr;
-    // Response resp;
-    // Result ret = SyncCallMeta(req, resp, 30);
-    // MMC_RETURN_ERROR(ret, "bm destroy failed!");
-    // MMC_RETURN_ERROR(resp.ret_, "bm destroy failed!");
-    // return ret;
     Response resp;
     // Reverse the initialization order
     Result ret = SyncCallMeta(req, resp, 30);
