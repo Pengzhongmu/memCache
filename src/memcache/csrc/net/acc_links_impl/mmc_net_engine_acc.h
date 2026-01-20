@@ -59,7 +59,6 @@ private:
 
     /* not hot used variables */
     NetEngineOptions options_{};
-    std::mutex instanceMutex_;
     bool started_ = false;
     bool inited_ = false;
     std::mutex connectMutex_;
