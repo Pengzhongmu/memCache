@@ -58,7 +58,7 @@ TEST_F(TestBmInit, Init)
     std::string bmUrl = "tcp://127.0.0.1:5681";
     std::string hcomUrl = "tcp://127.0.0.1:5682";
     mmc_meta_service_config_t metaServiceConfig{};
-    metaServiceConfig.logLevel = INFO_LEVEL;
+    metaServiceConfig.logLevel = DEBUG_LEVEL;
     metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
     metaServiceConfig.logRotationFileCount = 20;
     metaServiceConfig.evictThresholdHigh = 70;
