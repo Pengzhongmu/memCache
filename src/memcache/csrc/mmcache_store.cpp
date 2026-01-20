@@ -519,14 +519,9 @@ int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *
     } else if (direct == SMEMB_COPY_H2G) {
         type = MEDIA_DRAM;
     } else if (direct == SMEMB_COPY_AUTO) {
-        if (buffers.empty()) return MMC_INVALID_PARAM;
-        void* first = buffers[0];
-        uint64_t va = reinterpret_cast<uint64_t>(first);
-        if (IsInHybmDeviceRange(va)) {
-            type = MEDIA_HBM;
-        } else {
-            type = MEDIA_DRAM;
-        }
+        MMC_ASSERT_RETURN(!buffers.empty(), MMC_INVALID_PARAM);
+        uint64_t va = reinterpret_cast<uint64_t>(buffers[0]);
+        type = IsInHybmDeviceRange(va) ? MEDIA_HBM : MEDIA_DRAM;
     }
 
     if (key.length() == 0 || key.length() > MAX_KEY_LEN) {
@@ -631,14 +626,9 @@ int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *
     } else if (direct == SMEMB_COPY_G2H) {
         type = MEDIA_DRAM;
     } else if (direct == SMEMB_COPY_AUTO) {
-        if (buffers.empty()) return MMC_INVALID_PARAM;
-        void* first = buffers[0];
-        uint64_t va = reinterpret_cast<uint64_t>(first);
-        if (IsInHybmDeviceRange(va)) {
-            type = MEDIA_HBM;
-        } else {
-            type = MEDIA_DRAM;
-        }
+        MMC_ASSERT_RETURN(!buffers.empty(), MMC_INVALID_PARAM);
+        uint64_t va = reinterpret_cast<uint64_t>(buffers[0]);
+        type = IsInHybmDeviceRange(va) ? MEDIA_HBM : MEDIA_DRAM;
     }
 
     if (key.length() == 0 || key.length() > MAX_KEY_LEN) {
