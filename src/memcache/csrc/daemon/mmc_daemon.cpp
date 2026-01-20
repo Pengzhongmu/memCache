@@ -16,6 +16,5 @@ using namespace ock::mmc;
 
 int main(int argc, char *argv[])
 {
-    int a = 2;
     return MmcMetaServiceProcess::getInstance().MainForExecutable();
 }
