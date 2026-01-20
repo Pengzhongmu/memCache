@@ -391,7 +391,7 @@ void NetEngineAcc::UnInitialize()
     /* un-initialize ctx store */
     if (ctxStore_ != nullptr) {
         ctxStore_->UnInitialize();
-        // ctxStore_ = nullptr;
+        ctxStore_ = nullptr;
     }
 
     /* clear link map */
