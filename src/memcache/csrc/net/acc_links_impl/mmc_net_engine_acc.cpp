@@ -394,14 +394,14 @@ void NetEngineAcc::UnInitialize()
         ctxStore_ = nullptr;
     }
 
-    if (server_ != nullptr) {
-        server_->Stop();
-        server_ = nullptr;
-    }
-
     /* clear link map */
     if (peerLinkMap_ != nullptr) {
         peerLinkMap_->Clear();
+    }
+
+    if (server_ != nullptr) {
+        server_->Stop();
+        server_ = nullptr;
     }
 
     inited_ = false;
