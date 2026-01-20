@@ -33,6 +33,15 @@ mkdir -p ${OUTPUT_PATH}
 
 set -e
 
+dos2unix "$MOCKCPP_PATH/include/mockcpp/JmpCode.h"
+dos2unix "$MOCKCPP_PATH/include/mockcpp/mockcpp.h"
+dos2unix "$MOCKCPP_PATH/src/JmpCode.cpp"
+dos2unix "$MOCKCPP_PATH/src/JmpCodeArch.h"
+dos2unix "$MOCKCPP_PATH/src/JmpCodeX64.h"
+dos2unix "$MOCKCPP_PATH/src/JmpCodeX86.h"
+dos2unix "$MOCKCPP_PATH/src/JmpOnlyApiHook.cpp"
+dos2unix "$MOCKCPP_PATH/src/UnixCodeModifier.cpp"
+dos2unix $TEST_3RD_PATCH_PATH/*.patch
 if command -v ninja &> /dev/null; then
     export GENERATOR="Ninja"
     export MAKE_CMD=ninja
