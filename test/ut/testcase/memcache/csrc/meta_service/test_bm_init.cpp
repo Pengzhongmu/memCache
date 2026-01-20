@@ -95,5 +95,4 @@ TEST_F(TestBmInit, Init)
     ASSERT_TRUE(response.numBlobs_ == 1);
     ASSERT_TRUE(response.blobs_[0].size_ == SIZE_32K);
     localServicePtr1->Stop();
-    metaServicePtr->Stop();
 }
