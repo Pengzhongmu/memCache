@@ -399,10 +399,10 @@ void NetEngineAcc::UnInitialize()
         peerLinkMap_->Clear();
     }
 
-    // if (server_ != nullptr) {
-    //     server_->Stop();
-    //     server_ = nullptr;
-    // }
+    if (server_ != nullptr) {
+        server_->Stop();
+        server_ = nullptr;
+    }
 
     inited_ = false;
 }
