@@ -81,8 +81,6 @@ class TestServer:
                 return float(arg)
             elif param_type == str:
                 return str(arg)
-            elif param_type == bool:
-                return arg.lower() in ['true', '1', 'yes']
             elif param_type == bytes:
                 return bytes(arg, 'utf-8')
             elif param_type == List[bytes]:
@@ -130,7 +128,7 @@ class TestServer:
                 client_socket, _ = self._server_socket.accept()
                 executor.submit(self._handle_client, client_socket)
 
-    def _handle_client(self, client_socket: socket):
+    def _handle_client(self, client_socket: socket.socket):
         self._thread_local.client_socket = client_socket
         buffer_list = []
         try:
