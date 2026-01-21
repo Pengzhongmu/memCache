@@ -111,6 +111,11 @@ TEST_F(TestMmcServiceError, metaService)
         .localHBMSize = 104857600,
         .localMaxHBMSize = 104857600,
         .flags = 0,
+        .accTlsConfig = mmc_tls_config{},
+        .logLevel = INFO_LEVEL,
+        .logFunc = nullptr,
+        .hcomTlsConfig = mmc_tls_config{},
+        .configStoreTlsConfig = mmc_tls_config{},
     };
     localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;
@@ -253,6 +258,11 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
         .localHBMSize = MF_SIZE,
         .localMaxHBMSize = MF_SIZE,
         .flags = 0,
+        .accTlsConfig = mmc_tls_config{},
+        .logLevel = INFO_LEVEL,
+        .logFunc = nullptr,
+        .hcomTlsConfig = mmc_tls_config{},
+        .configStoreTlsConfig = mmc_tls_config{},
     };
     localServiceConfig.logLevel = ERROR_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;

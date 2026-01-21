@@ -84,6 +84,11 @@ TEST_F(TestMmcMetaService, Init)
         .localHBMSize = 104857600,
         .localMaxHBMSize = 104857600,
         .flags = 0,
+        .accTlsConfig = mmc_tls_config{},
+        .logLevel = INFO_LEVEL,
+        .logFunc = nullptr,
+        .hcomTlsConfig = mmc_tls_config{},
+        .configStoreTlsConfig = mmc_tls_config{},
     };
     localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;
@@ -144,6 +149,11 @@ TEST_F(TestMmcMetaService, ExistRequest)
         .localHBMSize = 104857600,
         .localMaxHBMSize = 104857600,
         .flags = 0,
+        .accTlsConfig = mmc_tls_config{},
+        .logLevel = INFO_LEVEL,
+        .logFunc = nullptr,
+        .hcomTlsConfig = mmc_tls_config{},
+        .configStoreTlsConfig = mmc_tls_config{},
     };
     localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;
@@ -212,6 +222,11 @@ TEST_F(TestMmcMetaService, BatchExistRequest)
         .localHBMSize = 104857600,
         .localMaxHBMSize = 104857600,
         .flags = 0,
+        .accTlsConfig = mmc_tls_config{},
+        .logLevel = INFO_LEVEL,
+        .logFunc = nullptr,
+        .hcomTlsConfig = mmc_tls_config{},
+        .configStoreTlsConfig = mmc_tls_config{},
     };
     localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;
@@ -299,6 +314,11 @@ TEST_F(TestMmcMetaService, QueryRequest)
         .localHBMSize = 104857600,
         .localMaxHBMSize = 104857600,
         .flags = 0,
+        .accTlsConfig = mmc_tls_config{},
+        .logLevel = INFO_LEVEL,
+        .logFunc = nullptr,
+        .hcomTlsConfig = mmc_tls_config{},
+        .configStoreTlsConfig = mmc_tls_config{},
     };
     localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;
@@ -370,6 +390,11 @@ TEST_F(TestMmcMetaService, BatchQueryRequest)
         .localHBMSize = 104857600,
         .localMaxHBMSize = 104857600,
         .flags = 0,
+        .accTlsConfig = mmc_tls_config{},
+        .logLevel = INFO_LEVEL,
+        .logFunc = nullptr,
+        .hcomTlsConfig = mmc_tls_config{},
+        .configStoreTlsConfig = mmc_tls_config{},
     };
     localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;

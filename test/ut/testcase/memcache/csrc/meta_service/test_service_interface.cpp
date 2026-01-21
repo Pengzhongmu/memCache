@@ -117,6 +117,11 @@ TEST_F(TestMmcServiceInterface, MultiLevelEvict)
         .localHBMSize = totalSize,
         .localMaxHBMSize = totalSize,
         .flags = 0,
+        .accTlsConfig = mmc_tls_config{},
+        .logLevel = INFO_LEVEL,
+        .logFunc = nullptr,
+        .hcomTlsConfig = mmc_tls_config{},
+        .configStoreTlsConfig = mmc_tls_config{},
     };
     localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;
@@ -216,6 +221,11 @@ TEST_F(TestMmcServiceInterface, metaServiceStart)
         .localHBMSize = 104857600,
         .localMaxHBMSize = 104857600,
         .flags = 0,
+        .accTlsConfig = mmc_tls_config{},
+        .logLevel = INFO_LEVEL,
+        .logFunc = nullptr,
+        .hcomTlsConfig = mmc_tls_config{},
+        .configStoreTlsConfig = mmc_tls_config{},
     };
     localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;

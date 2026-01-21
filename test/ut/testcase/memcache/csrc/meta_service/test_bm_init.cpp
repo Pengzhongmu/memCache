@@ -85,6 +85,11 @@ TEST_F(TestBmInit, Init)
         .localHBMSize = 104857600,
         .localMaxHBMSize = 104857600,
         .flags = 0,
+        .accTlsConfig = mmc_tls_config{},
+        .logLevel = INFO_LEVEL,
+        .logFunc = nullptr,
+        .hcomTlsConfig = mmc_tls_config{},
+        .configStoreTlsConfig = mmc_tls_config{},
     };
     localServiceConfig1.logLevel = INFO_LEVEL;
     localServiceConfig1.accTlsConfig.tlsEnable = false;
