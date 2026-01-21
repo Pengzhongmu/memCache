@@ -102,13 +102,18 @@ def write_worker(device: int):
     device_id = device
     set_device(device_id)
     print(f"npu:{device_id} 开始，PID: {os.getpid()}")
+    one_tensor = malloc_npu_blocks(max(one_block_size, default=0), 1, one_batch_count)
     tensor1 = malloc_npu_blocks(max(size1, default=0), len(size1), one_batch_count)
     tensor2 = malloc_npu_blocks(max(size2, default=0), len(size2), one_batch_count)
+    store = DistributedObjectStore()
     print(f"==== Start to init memcache device:{device_id}")
-    store = init_mooncake(device_id)
-    store.register(tensor1.data_ptr(), max(size1, default=0) * len(size1) * one_batch_count)
-    store.register(tensor2.data_ptr(), max(size2, default=0) * len(size2) * one_batch_count)
+    res = store.init(device_id)
+    if res != 0:
+        raise f"Failed to start pid:{os.getpid()} deviceId:{device_id}"
     print(f"==== Success to init device:{device_id}")
+    store.register_buffer(one_tensor.data_ptr(), max(one_block_size, default=0) * one_batch_count)
+    store.register_buffer(tensor1.data_ptr(), max(size1, default=0) * len(size1) * one_batch_count)
+    store.register_buffer(tensor2.data_ptr(), max(size2, default=0) * len(size2) * one_batch_count)
     for i in range(call_count):
         keys = []
         buffs = []
@@ -116,19 +121,20 @@ def write_worker(device: int):
         for j in range(one_batch_count):
             key = key_prefix + str(device) + '_' + str(i) + '_' + str(j)
             keys.append(key)
-            block_buffs = [item for pair in zip(get_col_tensors_ptr_by_index(tensor1, len(size1), j),
-                                                get_col_tensors_ptr_by_index(tensor2, len(size2), j)) for item in pair]
+            if is_2d is True:
+                block_buffs = [item for pair in zip(get_col_tensors_ptr_by_index(tensor1, len(size1), j), get_col_tensors_ptr_by_index(tensor2, len(size2), j)) for item in pair]
+                sizes.append(block_size)
+            else:
+                block_buffs = get_col_tensors_ptr_by_index(one_tensor, 1, j)
+                sizes.append(one_block_size)
             buffs.append(block_buffs)
-            sizes.append(block_size)
         start = time.perf_counter()
-        ret = store.put_batch(keys, buffs, sizes)
+        ret = store.batch_put_from_layers(keys, buffs, sizes, 0)
         end = time.perf_counter()
         duration_us = (end - start) * 1_000_000
-        print(f"put_batch : {duration_us:.2f} μs")
-        for j in range(one_batch_count):
-            block_tensors = [item for pair in zip(get_col_tensors_by_index(tensor1, len(size1), j),
-                                                  get_col_tensors_by_index(tensor2, len(size2), j)) for item in pair]
-            print(f"==== key({keys[j]}) res({ret[j]})) sum({tensor_sum(block_tensors, block_size)})")
+        if i % 1024 == 0:
+            process_num = i / call_count * 100
+            print(f"npu:{device_id} {process_num}%")
     print(f"===== npu:{device_id} 结束 wait......")
     sleep(30 * 60)
 
