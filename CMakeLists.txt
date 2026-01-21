@@ -245,6 +245,7 @@ add_compile_definitions(VERSION_MAJOR=${VERSION_MAJOR}
         VERSION_FIX=${VERSION_FIX})
 add_subdirectory(src)
 
+set(BUILD_CPP_EXAMPLE ON)
 if (BUILD_CPP_EXAMPLE)
     add_subdirectory(example/cpp)
 endif ()
