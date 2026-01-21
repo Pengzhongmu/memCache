@@ -245,9 +245,9 @@ add_compile_definitions(VERSION_MAJOR=${VERSION_MAJOR}
         VERSION_FIX=${VERSION_FIX})
 add_subdirectory(src)
 
-#if (BUILD_CPP_EXAMPLE)
+if (BUILD_CPP_EXAMPLE)
     add_subdirectory(example/cpp)
-#endif ()
+endif ()
 
 if (BUILD_TESTS STREQUAL "ON")
     set(CMAKE_CXX_STANDARD 17)
