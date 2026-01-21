@@ -71,26 +71,8 @@ TEST_F(TestBmInit, Init)
     MmcMetaServicePtr metaServicePtr = Convert<MmcMetaService, MmcMetaService>(metaServiceDefault);
     ASSERT_TRUE(metaServicePtr->Start(metaServiceConfig) == MMC_OK);
 
-    mmc_local_service_config_t localServiceConfig1 = {
-        .discoveryURL = "",
-        .deviceId = 0,
-        .rankId = 0,
-        .worldSize = 1,
-        .bmIpPort = "",
-        .bmHcomUrl = "",
-        .createId = 0,
-        .dataOpType = "device_sdma",
-        .localDRAMSize = 0,
-        .localMaxDRAMSize = 0,
-        .localHBMSize = 104857600,
-        .localMaxHBMSize = 104857600,
-        .flags = 0,
-        .accTlsConfig = mmc_tls_config{},
-        .logLevel = INFO_LEVEL,
-        .logFunc = nullptr,
-        .hcomTlsConfig = mmc_tls_config{},
-        .configStoreTlsConfig = mmc_tls_config{},
-    };
+    mmc_local_service_config_t localServiceConfig1 = {"", 0, 0,         1,         "", "", 0, "device_sdma",
+                                                      0,  0, 104857600, 104857600, 0};
     localServiceConfig1.logLevel = INFO_LEVEL;
     localServiceConfig1.accTlsConfig.tlsEnable = false;
     UrlStringToChar(metaUrl, localServiceConfig1.discoveryURL);

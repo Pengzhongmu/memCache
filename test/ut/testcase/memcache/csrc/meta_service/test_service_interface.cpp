@@ -104,25 +104,7 @@ TEST_F(TestMmcServiceInterface, MultiLevelEvict)
     uint64_t totalSize = SIZE_32K * 10;
 
     mmc_local_service_config_t localServiceConfig = {
-        .discoveryURL = "",
-        .deviceId = 0,
-        .rankId = 0,
-        .worldSize = 1,
-        .bmIpPort = "",
-        .bmHcomUrl = "",
-        .createId = 0,
-        .dataOpType = "device_sdma",
-        .localDRAMSize = totalSize,
-        .localMaxDRAMSize = totalSize,
-        .localHBMSize = totalSize,
-        .localMaxHBMSize = totalSize,
-        .flags = 0,
-        .accTlsConfig = mmc_tls_config{},
-        .logLevel = INFO_LEVEL,
-        .logFunc = nullptr,
-        .hcomTlsConfig = mmc_tls_config{},
-        .configStoreTlsConfig = mmc_tls_config{},
-    };
+        "", 0, 0, 1, "", "", 0, "device_sdma", totalSize, totalSize, totalSize, totalSize, 0};
     localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;
     UrlStringToChar(metaUrl, localServiceConfig.discoveryURL);
@@ -208,25 +190,7 @@ TEST_F(TestMmcServiceInterface, metaServiceStart)
     ASSERT_TRUE(meta_service != nullptr);
 
     mmc_local_service_config_t localServiceConfig = {
-        .discoveryURL = "",
-        .deviceId = 0,
-        .rankId = 0,
-        .worldSize = 1,
-        .bmIpPort = "",
-        .bmHcomUrl = "",
-        .createId = 0,
-        .dataOpType = "device_sdma",
-        .localDRAMSize = 104857600,
-        .localMaxDRAMSize = 104857600,
-        .localHBMSize = 104857600,
-        .localMaxHBMSize = 104857600,
-        .flags = 0,
-        .accTlsConfig = mmc_tls_config{},
-        .logLevel = INFO_LEVEL,
-        .logFunc = nullptr,
-        .hcomTlsConfig = mmc_tls_config{},
-        .configStoreTlsConfig = mmc_tls_config{},
-    };
+        "", 0, 0, 1, "", "", 0, "device_sdma", 104857600, 104857600, 104857600, 104857600, 0};
     localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;
     UrlStringToChar(metaUrl, localServiceConfig.discoveryURL);
