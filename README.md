@@ -77,6 +77,7 @@ MemCache核心能力是提供大容量内存池和高性能的H2D、D2H、**D2RH
 ├── test                                    # test目录
 │  ├── python                               # python测试用例
 │  ├── k8s_deploy                           # k8s ha样例脚本
+│  ├── fuzz                                 # fuzz目录
 │  └── ut                                   # 单元测试用例
 ├── src                                     # 源码
 │  ├── memcache                             # MemCache 源码
