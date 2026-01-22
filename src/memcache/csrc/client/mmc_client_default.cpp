@@ -412,10 +412,22 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
                 return MMC_ERROR;
             }
             // classify addr by rank
-            partSrc.push_back(reinterpret_cast<void *>(blobs[0].gva_ + shift));
-            partDst.push_back(reinterpret_cast<void *>(buf->addr + buf->offset));
-            partSize.push_back(buf->len);
-            shift += MmcBufSize(*buf);
+	    uint64_t kBlockSize = 1048576;
+            uint64_t lsrcAddr = blobs[0].gva_ + shift;
+            uint64_t ldstAddr = buf->addr + buf->offset;
+            for (uint64_t koffset = 0; koffset < buf->len;) {
+                uint64_t kSize = buf->len - koffset > kBlockSize ? kBlockSize : buf->len - koffset;
+                partSrc.push_back(reinterpret_cast<void *>(lsrcAddr + koffset));
+                partDst.push_back(reinterpret_cast<void *>(ldstAddr + koffset));
+                partSize.push_back(kSize);
+                koffset += kSize;
+               // shift += MmcBufSize(*buf);
+             }
+
+            // partSrc.push_back(reinterpret_cast<void *>(blobs[0].gva_ + shift));
+            // partDst.push_back(reinterpret_cast<void *>(buf->addr + buf->offset));
+            // partSize.push_back(buf->len);
+             shift += MmcBufSize(*buf);
         }
 
         if (aggregateIO_ && (i != (keys.size() - 1))) {
