@@ -779,8 +779,13 @@ mmc_buffer MmcacheStore::Get(const std::string &key)
 {
     mmc_data_info info;
     auto res = mmcc_query(key.c_str(), &info, 0);
-    if (res != MMC_OK) {
+    if (res != MMC_OK) { 
         MMC_LOG_ERROR("Failed to query key " << key << ", error code: " << res);
+        return {};
+    }
+
+    if (info.valid) {
+        MMC_LOG_ERROR("Failed to query key " << key << ", info invalid");
         return {};
     }
 

@@ -15,6 +15,7 @@
 #include "mmc_logger.h"
 #include "mmc_meta_metric_manager.h"
 #include "mmc_types.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
@@ -31,7 +32,11 @@ Result MmcMetaManager::Get(const std::string &key, uint64_t operateId, MmcBlobFi
         return ret;
     }
 
-    metaContainer_->Promote(key);
+    ret = metaContainer_->Promote(key);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("Get key: " << key << " Promote failed. ErrCode: " << ret);
+        return ret;
+    }
 
     std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(memObj)]);
     objMeta.prot_ = memObj->Prot();
@@ -61,6 +66,12 @@ Result MmcMetaManager::ExistKey(const std::string &key)
     MmcMemObjMetaPtr memObj;
     auto ret = metaContainer_->Get(key, memObj);
     if (ret != MMC_OK) {
+        evictMapLock_.LockRead();
+        if (evictMap_.find(key) != evictMap_.end()) {
+            evictMapLock_.UnlockRead();
+            return MMC_OK;
+        }
+        evictMapLock_.UnlockRead();
         if (ret == MMC_UNMATCHED_KEY) {
             MMC_LOG_DEBUG("Not exist, key:" << key << " ret:" << ret);
         } else {
@@ -68,20 +79,25 @@ Result MmcMetaManager::ExistKey(const std::string &key)
         }
         return ret;
     }
-    {
-        std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(memObj)]);
-        MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
-        if (filterPtr == nullptr) {
-            MMC_LOG_ERROR("Failed to alloc filter");
-            return MMC_MALLOC_FAILED;
-        }
-        std::vector<MmcMemBlobPtr> blobs = memObj->GetBlobs(filterPtr);
-        if (blobs.empty()) {
-            MMC_LOG_ERROR("Key is exist but do not have readable blob key:" << key);
-            return MMC_OBJECT_NOT_EXISTS;
-        }
+
+    ret = metaContainer_->Promote(key);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("ExistKey key: " << key << " Promote failed. ErrCode: " << ret);
+        return ret;
     }
-    metaContainer_->Promote(key);
+    
+    std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(memObj)]);
+    MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
+    if (filterPtr == nullptr) {
+        MMC_LOG_ERROR("Failed to alloc filter");
+        return MMC_MALLOC_FAILED;
+    }
+    std::vector<MmcMemBlobPtr> blobs = memObj->GetBlobs(filterPtr);
+    if (blobs.empty()) {
+        MMC_LOG_ERROR("Key is exist but do not have readable blob key:" << key);
+        return MMC_OBJECT_NOT_EXISTS;
+    }
+    
     return MMC_OK;
 }
 
@@ -392,7 +408,7 @@ Result MmcMetaManager::GetAllKeys(std::vector<std::string> &keys)
     return MMC_OK;
 }
 
-Result MmcMetaManager::CopyBlob(const MmcMemObjMetaPtr &objMeta, const MmcMemBlobDesc &srcBlob,
+Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta, const MmcMemBlobDesc &srcBlob,
                                 const MmcLocation &dstLoc)
 {
     if (objMeta == nullptr) {
@@ -410,34 +426,53 @@ Result MmcMetaManager::CopyBlob(const MmcMemObjMetaPtr &objMeta, const MmcMemBlo
     std::vector<MmcMemBlobPtr> blobs;
     Result ret = MMC_OK;
     do {
-        ret = globalAllocator_->Alloc(allocOpt, blobs);
-        if (ret != MMC_OK || blobs.empty()) {
-            MMC_LOG_ERROR("alloc failed, ret " << ret);
-            ret = MMC_MALLOC_FAILED;
-            break;
-        }
+        if (dfcEnable_ && dstLoc.mediaType_ == MEDIA_NONE) {
+            MmcMemBlobDesc blobDesc{0, 0, 0, 0};
+            BlobCopyRequest request{key, srcBlob, blobDesc};
+            request.moveToDfc_ = true;
+            Response response;
+            // rpc 到目标节点复制
+            // MMC_LOG_ERROR("**********copy blob meta send start key:" << key);
+            TP_TRACE_BEGIN(TP_MMC_META_TO_LOCAL_DFC_COPY);
+            ret = metaNetServer_->SyncCall(request.srcBlob_.rank_, request, response, TIMEOUT_SECOND);
+            TP_TRACE_END(TP_MMC_META_TO_LOCAL_DFC_COPY, ret);
+            // MMC_LOG_ERROR("**********copy blob meta send end key:" << key);
+            if (ret != MMC_OK || response.ret_ != MMC_OK) {
+                MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
+                                                    << " failed:" << ret << "," << response.ret_);
+                ret = MMC_ERROR;
+                break;
+            }
+        } else {
+            ret = globalAllocator_->Alloc(allocOpt, blobs);
+            if (ret != MMC_OK || blobs.empty()) {
+                MMC_LOG_ERROR("alloc failed, ret " << ret);
+                ret = MMC_MALLOC_FAILED;
+                break;
+            }
 
-        BlobCopyRequest request{srcBlob, blobs[0]->GetDesc()};
-        Response response;
-        // rpc 到目标节点复制
-        ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
-        if (ret != MMC_OK || response.ret_ != MMC_OK) {
-            MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
-                                                 << " failed:" << ret << "," << response.ret_);
-            ret = MMC_ERROR;
-            break;
-        }
+            BlobCopyRequest request{key, srcBlob, blobs[0]->GetDesc()};
+            Response response;
+            // rpc 到目标节点复制
+            ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
+            if (ret != MMC_OK || response.ret_ != MMC_OK) {
+                MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
+                                                    << " failed:" << ret << "," << response.ret_);
+                ret = MMC_ERROR;
+                break;
+            }
 
-        ret = blobs[0]->UpdateState(MMC_WRITE_OK);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("Failed to Update blob state, ret: " << ret);
-            break;
-        }
-        // 挂载
-        ret = objMeta->AddBlob(blobs[0]);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("AddBlob failed, ret " << ret);
-            break;
+            ret = blobs[0]->UpdateState(MMC_WRITE_OK);
+            if (ret != MMC_OK) {
+                MMC_LOG_ERROR("Failed to Update blob state, ret: " << ret);
+                break;
+            }
+            // 挂载
+            ret = objMeta->AddBlob(blobs[0]);
+            if (ret != MMC_OK) {
+                MMC_LOG_ERROR("AddBlob failed, ret " << ret);
+                break;
+            }
         }
     } while (0);
 
@@ -457,39 +492,52 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         return MMC_UNMATCHED_KEY;
     }
     {
-        std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
         std::vector<MmcMemBlobDesc> blobsDesc;
         MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, READABLE);
         if (filter == nullptr) {
             MMC_LOG_ERROR("Fail to malloc filter");
             return MMC_MALLOC_FAILED;
         }
-        objMeta->GetBlobsDesc(blobsDesc, filter);
-        if (blobsDesc.empty()) {
-            MMC_LOG_ERROR("blob for " << src << " to " << dst << " is empty with key : " << key << "," << objMeta);
-            return MMC_UNMATCHED_KEY;
+        {
+            std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
+            
+            objMeta->GetBlobsDesc(blobsDesc, filter);
+            if (blobsDesc.empty()) {
+                MMC_LOG_ERROR("blob for " << src << " to " << dst << " is empty with key : " << key << "," << objMeta);
+                return MMC_UNMATCHED_KEY;
+            }
         }
 
-        auto ret = CopyBlob(objMeta, blobsDesc[0], dst);
+        auto ret = CopyBlob(key, objMeta, blobsDesc[0], dst);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("key: " << key << " copy blob failed, ret " << ret);
             return ret;
         }
 
-        filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
-        if (filter == nullptr) {
-            MMC_LOG_ERROR("Fail to malloc filter");
-            return MMC_MALLOC_FAILED;
-        }
-        ret = objMeta->FreeBlobs(key, globalAllocator_, filter);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("key: " << key << " free blob failed, ret " << ret);
-            return ret;
+        {
+            std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
+            filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
+            if (filter == nullptr) {
+                MMC_LOG_ERROR("Fail to malloc filter");
+                return MMC_MALLOC_FAILED;
+            }
+            ret = objMeta->FreeBlobs(key, globalAllocator_, filter);
+            if (ret != MMC_OK) {
+                MMC_LOG_ERROR("key: " << key << " free blob failed, ret " << ret);
+                return ret;
+            }
         }
         MMC_LOG_INFO("move " << key << " from " << src << " to " << dst << " " << blobsDesc[0] << ", " << objMeta);
     }
-    // insert to lru with metaItemMtx
-    metaContainer_->InsertLru(key, dst.mediaType_);
+    if (dfcEnable_ && dst.mediaType_ == MEDIA_NONE) {
+        metaContainer_->Erase(key);
+        evictMapLock_.LockWrite();
+        evictMap_.insert(key);
+        evictMapLock_.UnlockWrite();
+    } else {
+        // insert to lru with metaItemMtx
+        metaContainer_->InsertLru(key, dst.mediaType_);
+    }
     return MMC_OK;
 }
 
@@ -509,7 +557,7 @@ Result MmcMetaManager::ReplicateBlob(const std::string &key, const MmcLocation &
         return MMC_UNMATCHED_KEY;
     }
 
-    return CopyBlob(objMeta, blobsDesc[0], loc);
+    return CopyBlob(key, objMeta, blobsDesc[0], loc);
 }
 
 EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta)
@@ -520,20 +568,27 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         MMC_LOG_ERROR("objMeta is null");
         return EvictResult::FAIL;
     }
+
     MediaType dstMedium = objMeta->MoveTo(true);
     MediaType srcMedium = MoveUp(dstMedium);
-    if (dstMedium == MEDIA_NONE || srcMedium == MEDIA_NONE) {
-        PushRemoveList(key, objMeta);
-        return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
-    }
     MmcLocation src{UINT32_MAX, srcMedium};
     MmcLocation dst{UINT32_MAX, dstMedium};
-
-    uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
-    if (freeSize < objMeta->Size()) {
-        MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:" << objMeta->Size());
-        PushRemoveList(key, objMeta);
-        return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
+    if (dstMedium == MEDIA_NONE || srcMedium == MEDIA_NONE) {
+        evictMapLock_.LockRead();
+        if (!dfcEnable_ || evictMap_.find(key) != evictMap_.end()) {
+        // if (!dfcEnable_ || dfcProxy_->Exist(key) == 0) {
+            evictMapLock_.UnlockRead();
+            PushRemoveList(key, objMeta);
+            return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
+        }
+        evictMapLock_.UnlockRead();
+    } else {
+        uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
+        if (freeSize < objMeta->Size()) {
+            MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:" << objMeta->Size());
+            PushRemoveList(key, objMeta);
+            return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
+        }
     }
 
     auto future = threadPool_->Enqueue(

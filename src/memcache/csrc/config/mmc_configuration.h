@@ -210,6 +210,9 @@ public:
                    0);
         AddStrConf(OCK_MMC_CS_TLS_DECRYPTER_PATH,
                    VStrLength::Create(OCK_MMC_CS_TLS_DECRYPTER_PATH.first, TLS_PATH_MAX_LEN), 0);
+
+        AddBoolConf(OCK_MMC_DFC_ENABLE, VNoCheck::Create());
+        AddStrConf(OCK_MMC_DFC_PATH, VStrLength::Create(OCK_MMC_DFC_PATH.first, PATH_MAX_LEN));
     }
 
     void GetMetaServiceConfig(mmc_meta_service_config_t &config)
@@ -232,6 +235,8 @@ public:
         config.logRotationFileCount = GetInt(ConfConstant::OCK_MMC_LOG_ROTATION_FILE_COUNT);
         GetAccTlsConfig(config.accTlsConfig);
         GetConfigStoreTlsConfig(config.configStoreTlsConfig);
+        config.dfcEnable = GetBool(ConfConstant::OCK_MMC_DFC_ENABLE);
+        SafeCopy(GetString(ConfConstant::OCK_MMC_DFC_PATH), config.dfcPath, PATH_MAX_LEN);
     }
 };
 
@@ -300,6 +305,8 @@ public:
             OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE,
             VIntRange::Create(OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE.first, MIN_THREAD_POOL_SIZE, MAX_THREAD_POOL_SIZE),
             0);
+        AddBoolConf(OCK_MMC_DFC_ENABLE, VNoCheck::Create());
+        AddStrConf(OCK_MMC_DFC_PATH, VStrLength::Create(OCK_MMC_DFC_PATH.first, PATH_MAX_LEN));
     }
 
     void GetLocalServiceConfig(mmc_local_service_config_t &config)
@@ -320,6 +327,8 @@ public:
         GetAccTlsConfig(config.accTlsConfig);
         GetHcomTlsConfig(config.hcomTlsConfig);
         GetConfigStoreTlsConfig(config.configStoreTlsConfig);
+        config.dfcEnable = GetBool(ConfConstant::OCK_MMC_DFC_ENABLE);
+        SafeCopy(GetString(ConfConstant::OCK_MMC_DFC_PATH), config.dfcPath, PATH_MAX_LEN);
     }
 
     void GetClientConfig(mmc_client_config_t &config)
@@ -335,6 +344,7 @@ public:
         StringToUpper(logLevelStr);
         config.logLevel = MmcOutLogger::Instance().GetLogLevel(logLevelStr);
         GetAccTlsConfig(config.tlsConfig);
+        config.dfcEnable = GetBool(ConfConstant::OCK_MMC_DFC_ENABLE);
     }
 
     static Result ValidateLocalServiceConfig(mmc_local_service_config_t &config)

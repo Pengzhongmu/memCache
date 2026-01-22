@@ -23,11 +23,12 @@
 #include "mmc_meta_backup_mgr.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_thread_pool.h"
+#include "mmc_dfc_proxy.h"
 
 namespace ock {
 namespace mmc {
 
-constexpr uint32_t META_MAMAGER_MTX_NUM = 61;
+constexpr uint32_t META_MAMAGER_MTX_NUM = 331;
 constexpr int METAMGR_POOL_BASE = 16;
 
 struct MmcMemMetaDesc {
@@ -86,8 +87,10 @@ struct MmcMemMetaDesc {
 
 class MmcMetaManager : public MmcReferable {
 public:
-    explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh, uint16_t evictThresholdLow)
-        : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh), evictThresholdLow_(evictThresholdLow)
+    explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
+                            uint16_t evictThresholdLow, bool dfcEnable)
+        : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh),
+          evictThresholdLow_(evictThresholdLow), dfcEnable_(dfcEnable)
     {}
 
     ~MmcMetaManager() override
@@ -101,6 +104,10 @@ public:
         if (started_) {
             MMC_LOG_INFO("MmcMetaMgrProxyDefault already started");
             return MMC_OK;
+        }
+        if (dfcEnable_) {
+            dfcProxy_ = MmcDfcProxyFactory::GetInstance("dfcProxyDefault");
+            MMC_ASSERT_RETURN(dfcProxy_ != nullptr, MMC_MALLOC_FAILED);
         }
         globalAllocator_ = MmcMakeRef<MmcGlobalAllocator>();
         MMC_ASSERT_RETURN(globalAllocator_ != nullptr, MMC_MALLOC_FAILED);
@@ -119,6 +126,9 @@ public:
         std::lock_guard<std::mutex> guard(mutex_);
         if (!started_) {
             return;
+        }
+        if (dfcEnable_ && dfcProxy_ != nullptr) {
+            dfcProxy_ = nullptr;
         }
         threadPool_->Destroy();
         started_ = false;
@@ -225,7 +235,8 @@ public:
     }
 
 private:
-    Result CopyBlob(const MmcMemObjMetaPtr &objMeta, const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
+    Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
+                    const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
 
     Result RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMap);
 
@@ -251,17 +262,21 @@ private:
 private:
     std::mutex mutex_;
     bool started_ = false;
+    bool dfcEnable_ = false;
     std::atomic<bool> evictCheck_{false}; /* if the worker started */
 
     std::mutex metaItemMtxs_[META_MAMAGER_MTX_NUM];
     MmcRef<MmcMetaContainer<std::string, MmcMemObjMetaPtr>> metaContainer_;
     MmcGlobalAllocatorPtr globalAllocator_;
+    std::unordered_set<std::string> evictMap_;
+    ReadWriteLock evictMapLock_;
 
     uint64_t defaultTtlMs_; /* default ttl in milliseconds */
     uint16_t evictThresholdHigh_;
     uint16_t evictThresholdLow_;
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
+    MmcDfcProxyPtr dfcProxy_;
 };
 using MmcMetaManagerPtr = MmcRef<MmcMetaManager>;
 } // namespace mmc

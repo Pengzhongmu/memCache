@@ -12,7 +12,7 @@
 #include "mmc_local_service_default.h"
 #include "mmc_meta_net_client.h"
 #include "mmc_msg_client_meta.h"
-#include "mmc_bm_proxy.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
@@ -36,6 +36,14 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         ock::mmc::MmcOutLogger::Instance().SetExternalLogFunction(options_.logFunc);
     }
     MMC_RETURN_ERROR(InitBm(), "Failed to init bm of local service " << name_);
+
+    if (options_.dfcEnable) {
+        if (InitDfc() != MMC_OK) {
+            MMC_LOG_ERROR("Failed to init dfc of local service " << name_);
+            DestroyBm();
+            return MMC_ERROR;
+        }
+    }
 
     metaNetClient_ = MetaNetClientFactory::GetInstance(this->options_.discoveryURL, "MetaClientCommon").Get();
     MMC_ASSERT_RETURN(metaNetClient_.Get() != nullptr, MMC_NEW_OBJECT_FAILED);
@@ -67,7 +75,8 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         std::bind(&MmcLocalServiceDefault::RegisterBm, this),
         std::bind(&MmcLocalServiceDefault::UpdateMetaBackup, this, std::placeholders::_1, std::placeholders::_2,
                   std::placeholders::_3),
-        std::bind(&MmcLocalServiceDefault::CopyBlob, this, std::placeholders::_1, std::placeholders::_2));
+        std::bind(&MmcLocalServiceDefault::CopyBlob, this, std::placeholders::_1, std::placeholders::_2,
+                  std::placeholders::_3, std::placeholders::_4));
     started_ = true;
     MMC_LOG_INFO("Started LocalService (" << name_ << ") server " << options_.discoveryURL);
     return MMC_OK;
@@ -139,7 +148,7 @@ Result MmcLocalServiceDefault::RegisterBm()
     req.rank_ = options_.rankId;
     for (MediaType type = MEDIA_DRAM; type != MEDIA_NONE;) {
         uint64_t gva = bmProxyPtr_->GetGva(type);
-        if (gva != 0) {
+        if (gva != 0 && bmProxyPtr_->GetCapacity(type) != 0) {
             req.addr_.emplace_back(gva);
             req.mediaType_.emplace_back(type);
             req.capacity_.emplace_back(bmProxyPtr_->GetCapacity(type));
@@ -168,6 +177,14 @@ Result MmcLocalServiceDefault::RegisterBm()
     MMC_RETURN_ERROR(resp.ret_, "bm register failed, bmRankId=" << req.rank_ << ", retCode=" << resp.ret_);
     MMC_LOG_INFO("bm register succeed, bmRankId=" << req.rank_ << ", type num=" << req.mediaType_.size());
     return MMC_OK;
+}
+
+Result MmcLocalServiceDefault::InitDfc()
+{
+    MmcDfcProxyPtr dfcProxy = MmcDfcProxyFactory::GetInstance("dfcProxyDefault");
+    MMC_ASSERT_RETURN(dfcProxy != nullptr, MMC_ERROR);
+    dfcProxyPtr_ = dfcProxy;
+    return dfcProxy->InitDfc(options_.dfcPath);
 }
 
 Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops, const std::vector<std::string> &keys,
@@ -204,18 +221,32 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
     return MMC_OK;
 }
 
-Result MmcLocalServiceDefault::CopyBlob(const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst)
+Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlobDesc& src, const MmcMemBlobDesc& dst,
+                                        bool moveToDfc)
 {
-    MmcBmProxyPtr bmProxy = MmcBmProxyFactory::GetInstance("bmProxyDefault");
-    if (bmProxy == nullptr) {
+    if (bmProxyPtr_ == nullptr) {
         MMC_LOG_ERROR("bm proxy is null, src=" << src << ", dst=" << dst);
         return MMC_ERROR;
     }
 
-    auto ret = bmProxy->Copy(src.gva_, dst.gva_, dst.size_, SMEMB_COPY_G2G);
-    if (ret != MMC_OK) {
-        MMC_LOG_ERROR("bm put failed:" << ret << ", src=" << src << ", dst=" << dst);
-        return MMC_ERROR;
+    if (moveToDfc) {
+        if (!options_.dfcEnable || dfcProxyPtr_ == nullptr) {
+            MMC_LOG_ERROR("dfc proxy is null, src=" << src << ", dst=" << dst);
+            return MMC_ERROR;
+        }
+        TP_TRACE_BEGIN(TP_MMC_LOCAL_DFC_PUT);
+        Result ret = dfcProxyPtr_->Put(key, reinterpret_cast<void*>(src.gva_), src.size_);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("dfc put failed:" << ret << ", src=" << src << ", dst=" << dst);
+            return MMC_ERROR;
+        }
+        TP_TRACE_END(TP_MMC_LOCAL_DFC_PUT, ret);
+    } else {
+        auto ret = bmProxyPtr_->Copy(src.gva_, dst.gva_, dst.size_, SMEMB_COPY_G2G);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("bm put failed:" << ret << ", src=" << src << ", dst=" << dst);
+            return MMC_ERROR;
+        }
     }
     return MMC_OK;
 }

@@ -148,6 +148,43 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
         }
         resp.results_.emplace_back(ret);
     }
+
+    if (false) {
+    // if (dfcEnable_) {
+        // int dfcHit = 0;
+        // int memcacheHit = 0;
+        std::vector<std::string> dfcKeys;
+        std::vector<size_t> dfcIndices;
+        dfcKeys.reserve(req.keys_.size());
+        dfcIndices.reserve(req.keys_.size());
+        for (size_t i = 0; i < req.keys_.size(); ++i) {
+            if (resp.results_[i] == MMC_UNMATCHED_KEY) {
+                dfcKeys.emplace_back(req.keys_[i]);
+                dfcIndices.emplace_back(i);
+            }
+            // } else {
+            //     memcacheHit++;
+            // }
+        }
+        if (!dfcKeys.empty()) {
+            // std::vector<int> dfcResults(dfcKeys.size(), 0);
+            bool *dfcResults = new bool[dfcKeys.size()];
+            Result ret = dfcProxy_->BatchExist(dfcKeys, dfcResults);
+            if (ret != 0) {
+                MMC_LOG_ERROR("dfc batch exist failed, ret: " << ret);
+                return MMC_ERROR;
+            }
+            for (size_t idx = 0; idx < dfcIndices.size(); ++idx) {
+                const size_t resultIndex = dfcIndices[idx];
+                resp.results_[resultIndex] = dfcResults[idx] ? MMC_OK : MMC_UNMATCHED_KEY;
+                // if (dfcResults[idx]) {
+                //     dfcHit++;
+                // }
+            }
+            delete [] dfcResults;
+        }
+        // MMC_LOG_INFO("BatchExistKey total count: " << req.keys_.size() << " memcache hit: " << memcacheHit << " dfc hit: " << dfcHit);
+    }
     return MMC_OK;
 }
 
