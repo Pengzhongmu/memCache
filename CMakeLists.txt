@@ -32,9 +32,6 @@ message(STATUS "VERSION_FIX=${VERSION_FIX}")
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_INTERPROCEDURAL_OPTIMIZATION OFF)
 
-set(CMAKE_C_COMPILER gcc)
-set(CMAKE_CXX_COMPILER g++)
-
 option(ENABLE_TRACE_LOG "Enable trace log" OFF)
 option(ENABLE_ASAN "Enable ASAN" OFF)
 option(BUILD_TESTS "build test or not" OFF)
