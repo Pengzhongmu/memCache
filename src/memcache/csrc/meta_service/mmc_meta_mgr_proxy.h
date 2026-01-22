@@ -17,6 +17,7 @@
 #include "mmc_meta_manager.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_meta_net_server.h"
+#include "mmc_dfc_proxy.h"
 
 namespace ock {
 namespace mmc {
@@ -27,20 +28,26 @@ public:
 
     ~MmcMetaMgrProxy() override = default;
 
-    Result Start(uint64_t defaultTtl, uint16_t evictThresholdHigh, uint16_t evictThresholdLow)
+    Result Start(uint64_t defaultTtl, uint16_t evictThresholdHigh, uint16_t evictThresholdLow, bool dfcEnable)
     {
         std::lock_guard<std::mutex> guard(mutex_);
         if (started_) {
             MMC_LOG_INFO("MmcMetaMgrProxyDefault already started");
             return MMC_OK;
         }
-        metaMangerPtr_ = MmcMakeRef<MmcMetaManager>(defaultTtl, evictThresholdHigh, evictThresholdLow);
+        metaMangerPtr_ = MmcMakeRef<MmcMetaManager>(defaultTtl, evictThresholdHigh, evictThresholdLow, dfcEnable);
         if (metaMangerPtr_ == nullptr) {
             MMC_LOG_ERROR("new object failed, probably out of memory");
             return MMC_NEW_OBJECT_FAILED;
         }
+        if (dfcEnable) {
+            MmcDfcProxyPtr dfcProxy = MmcDfcProxyFactory::GetInstance("dfcProxyDefault");
+            MMC_ASSERT_RETURN(dfcProxy != nullptr, MMC_MALLOC_FAILED);
+            dfcProxy_ = dfcProxy;
+        }
         metaMangerPtr_->SetMetaNetServer(netServerPtr_);
         MMC_RETURN_ERROR(metaMangerPtr_->Start(), "MmcMetaManager start failed");
+        dfcEnable_ = dfcEnable;
         started_ = true;
         return MMC_OK;
     }
@@ -70,7 +77,14 @@ public:
 
     Result Remove(const RemoveRequest &req, Response &resp)
     {
-        return resp.ret_ = metaMangerPtr_->Remove(req.key_);
+        resp.ret_ = metaMangerPtr_->Remove(req.key_);
+        if (dfcEnable_) {
+            Result ret = dfcProxy_->Delete(req.key_);
+            if (resp.ret_ != MMC_OK) {
+                resp.ret_ = ret;
+            }
+        }
+        return resp.ret_;
     }
 
     Result BatchRemove(const BatchRemoveRequest &req, BatchRemoveResponse &resp)
@@ -78,6 +92,19 @@ public:
         resp.results_.reserve(req.keys_.size());
         for (const std::string &key : req.keys_) {
             resp.results_.emplace_back(metaMangerPtr_->Remove(key));
+        }
+        if (dfcEnable_) {
+            std::vector<int> dfcResults(req.keys_.size(), MMC_OK);
+            Result ret = dfcProxy_->BatchDelete(req.keys_, dfcResults);
+            if (ret != 0) {
+                MMC_LOG_ERROR("dfc batch delete failed, ret: " << ret);
+                return MMC_ERROR;
+            }
+            for (size_t i = 0; i < req.keys_.size(); ++i) {
+                if (resp.results_[i] != MMC_OK) {
+                    resp.results_[i] = dfcResults[i];
+                }
+            }
         }
         return MMC_OK;
     }
@@ -100,14 +127,35 @@ public:
 
     Result ExistKey(const IsExistRequest &req, IsExistResponse &resp)
     {
-        return resp.ret_ = metaMangerPtr_->ExistKey(req.key_);
+        resp.ret_ = metaMangerPtr_->ExistKey(req.key_);
+        if (resp.ret_ != MMC_OK && dfcEnable_) {
+            resp.ret_ = dfcProxy_->Exist(req.key_) == 0 ? MMC_OK : MMC_UNMATCHED_KEY;
+        }
+        return resp.ret_;
     }
 
     Result BatchExistKey(const BatchIsExistRequest &req, BatchIsExistResponse &resp);
 
     Result Query(const QueryRequest &req, QueryResponse &resp)
     {
-        return metaMangerPtr_->Query(req.key_, resp.queryInfo_);
+        Result ret = metaMangerPtr_->Query(req.key_, resp.queryInfo_);
+        if (ret != MMC_OK && dfcEnable_) {
+            size_t length = 0;
+            ret = dfcProxy_->GetLength(req.key_, length);
+            if (ret == MMC_OK) {
+                resp.queryInfo_.valid_ = true;
+                resp.queryInfo_.size_ = length;
+                resp.queryInfo_.numBlobs_ = 1;
+                resp.queryInfo_.blobRanks_[0] = UINT32_MAX;
+                resp.queryInfo_.blobTypes_[0] = 2;
+                resp.queryInfo_.prot_ = 0;
+                return MMC_OK;
+            } else {
+                MMC_LOG_WARN("dfc get length failed, ret: " << ret);
+                return MMC_UNMATCHED_KEY;
+            }
+        }
+        return ret;
     }
 
     Result BatchQuery(const BatchQueryRequest &req, BatchQueryResponse &resp)
@@ -116,6 +164,37 @@ public:
             MemObjQueryInfo queryInfo;
             metaMangerPtr_->Query(key, queryInfo);
             resp.batchQueryInfos_.push_back(queryInfo);
+        }
+        if (dfcEnable_) {
+            std::vector<std::string> dfcKeys;
+            std::vector<size_t> dfcIndices;
+            dfcKeys.reserve(req.keys_.size());
+            dfcIndices.reserve(req.keys_.size());
+            for (size_t i = 0; i < req.keys_.size(); ++i) {
+                if (!resp.batchQueryInfos_[i].valid_) {
+                    dfcKeys.emplace_back(req.keys_[i]);
+                    dfcIndices.emplace_back(i);
+                }
+            }
+            if (!dfcKeys.empty()) {
+                std::vector<size_t> dfcLengths(dfcKeys.size(), 0);
+                std::vector<int> dfcResults(dfcKeys.size(), MMC_OK);
+                Result ret = dfcProxy_->BatchGetLength(dfcKeys, dfcLengths, dfcResults);
+                if (ret != 0) {
+                    MMC_LOG_ERROR("dfc batch get length failed, ret: " << ret);
+                    return MMC_ERROR;
+                }
+                for (size_t idx = 0; idx < dfcIndices.size(); ++idx) {
+                    const size_t resultIndex = dfcIndices[idx];
+                    resp.batchQueryInfos_[resultIndex].valid_ = true;
+                    resp.batchQueryInfos_[resultIndex].size_ = dfcLengths[idx];
+                    resp.batchQueryInfos_[resultIndex].numBlobs_ = 1;
+                    resp.batchQueryInfos_[resultIndex].blobRanks_[0] = UINT32_MAX;
+                    resp.batchQueryInfos_[resultIndex].blobTypes_[0] = 2;
+                    resp.batchQueryInfos_[resultIndex].prot_ = 0;
+                }
+            }
+            
         }
         return MMC_OK;
     }
@@ -128,8 +207,10 @@ public:
 private:
     std::mutex mutex_;
     bool started_ = false;
+    bool dfcEnable_ = false;
     MmcMetaManagerPtr metaMangerPtr_;
     MetaNetServerPtr netServerPtr_;
+    MmcDfcProxyPtr dfcProxy_;
     const int32_t timeOut_ = 60;
 };
 using MmcMetaMgrProxyPtr = MmcRef<MmcMetaMgrProxy>;
