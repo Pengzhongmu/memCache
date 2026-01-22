@@ -201,8 +201,8 @@ void MmcMetaServiceProcess::SignalInterruptHandler(const int signal)
 
 int MmcMetaServiceProcess::InitLogger(const mmc_meta_service_config_t &options)
 {
-    const std::string logPath = std::string(options.logPath) + "/logs/mmc-meta.log";
-    const std::string logAuditPath = std::string(options.logPath) + "/logs/mmc-meta-audit.log";
+    const std::string logPath = std::string(options.logPath) + "/memcache_logs/mmc-meta.log";
+    const std::string logAuditPath = std::string(options.logPath) + "/memcache_logs/mmc-meta-audit.log";
 
     std::cout << "Meta service log level " << options.logLevel << ", log path: " << logPath
               << ", audit log path: " << logAuditPath << ", log rotation file size: " << options.logRotationFileSize
