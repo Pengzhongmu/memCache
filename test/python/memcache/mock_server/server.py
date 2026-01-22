@@ -242,13 +242,13 @@ class MmcTest(TestServer):
             CliCommand("batch_get_into_layers", func=self.batch_get_into_layers, required_args_num=3,
                        cmd_desc="batch get data into multiple buffers [keys] [sizes] [media(0:cpu 1:npu)]"),
             CliCommand("perf_test_put_from", func=self.perf_test_put_from, required_args_num=2,
-                       cmd_desc="test the performance of put_from: [size] [iter] [medium] [register]"),
+                       cmd_desc="test put_from performance: [size] [iter] [medium] [register] [preferred_rank]"),
             CliCommand("perf_test_get_into", func=self.perf_test_get_into, required_args_num=2,
-                       cmd_desc="test the performance of get_into: [size] [iter] [medium] [register]"),
+                       cmd_desc="test get_into performance: [size] [iter] [medium] [register]"),
             CliCommand("perf_test_put_from_layers", func=self.perf_test_put_from_layers, required_args_num=2,
-                       cmd_desc="test the performance of put_from_layers: [sizes] [iter] [medium] [register]"),
+                       cmd_desc="test put_from_layers performance: [sizes] [iter] [medium] [register] [preferred_rank]"),
             CliCommand("perf_test_get_into_layers", func=self.perf_test_get_into_layers, required_args_num=2,
-                       cmd_desc="test the performance of get_into_layers: [sizes] [iter] [medium] [register]"),
+                       cmd_desc="test get_into_layers performance: [sizes] [iter] [medium] [register]"),
         ]
         self.register_command(cmds)
 
@@ -564,7 +564,8 @@ class MmcTest(TestServer):
         self.cli_return(str([results, tensor_sums]))
 
     @result_handler
-    def perf_test_put_from(self, size: int, iter_count: int, medium: str='npu', register: bool=True):
+    def perf_test_put_from(self, size: int, iter_count: int, medium: str='npu', register: bool=True,
+                           preferred_rank: int | None = None):
         if medium not in ('cpu', 'npu'):
             raise RuntimeError(f"Invalid device: {medium}")
 
@@ -574,11 +575,15 @@ class MmcTest(TestServer):
         if register:
             self._store.register_buffer(tensor.data_ptr(), size)
 
+        rep_conf = ReplicateConfig()
+        if preferred_rank is not None:
+            rep_conf.preferredLocalServiceIDs = [preferred_rank]
+
         res = 0
         start = time.time()
         for i in range(iter_count):
             key = str(i)
-            res = self._store.put_from(key, tensor.data_ptr(), size, direct)
+            res = self._store.put_from(key, tensor.data_ptr(), size, direct, rep_conf)
             if res != 0:
                 logging.error("put_from failed: %s", res)
                 break
@@ -616,7 +621,8 @@ class MmcTest(TestServer):
         self.cli_return(str([res, end - start]))
 
     @result_handler
-    def perf_test_put_from_layers(self, sizes: List[int], iter_count: int, medium: str='npu', register: bool=True):
+    def perf_test_put_from_layers(self, sizes: List[int], iter_count: int, medium: str = 'npu', register: bool = True,
+                                  preferred_rank: int | None = None):
         if medium not in ('cpu', 'npu'):
             raise RuntimeError(f"Invalid device: {medium}")
 
@@ -628,11 +634,15 @@ class MmcTest(TestServer):
         if register:
             self._store.register_buffer(tensor.data_ptr(), mini_block_size * layers_num)
 
+        rep_conf = ReplicateConfig()
+        if preferred_rank is not None:
+            rep_conf.preferredLocalServiceIDs = [preferred_rank]
+
         res = 0
         start = time.time()
         for i in range(iter_count):
             key = str(i)
-            res = self._store.put_from_layers(key, [layer.data_ptr() for layer in tensor], sizes, direct)
+            res = self._store.put_from_layers(key, [layer.data_ptr() for layer in tensor], sizes, direct, rep_conf)
             if res != 0:
                 logging.error("put_from_layers failed: %s", res)
                 break
