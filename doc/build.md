@@ -30,6 +30,7 @@ git submodule update --remote 3rdparty/memfabric_hybrid
 ```
 
 3. 编译
+
 执行如下命令进行编译，编译成功后，会生成run包在output目录下
 
 ```
