@@ -238,17 +238,17 @@ class MmcTest(TestServer):
             CliCommand("get_into_layers", "get data into multiple buffers [key] [sizes] [media(0:cpu 1:npu)]",
                        self.get_into_layers, 3),
             CliCommand("batch_put_from_layers", func=self.batch_put_from_layers, required_args_num=3,
-                       cmd_desc="batch put data from multiple buffers [keys] [sizes] [media(0:cpu 1:npu)]"),
+                cmd_desc="batch put data from multiple buffers [keys] [sizes] [media(0:cpu 1:npu)]"),
             CliCommand("batch_get_into_layers", func=self.batch_get_into_layers, required_args_num=3,
-                       cmd_desc="batch get data into multiple buffers [keys] [sizes] [media(0:cpu 1:npu)]"),
+                cmd_desc="batch get data into multiple buffers [keys] [sizes] [media(0:cpu 1:npu)]"),
             CliCommand("perf_test_put_from", func=self.perf_test_put_from, required_args_num=2,
-                       cmd_desc="test put_from performance: [size] [iter] [medium] [register] [preferred_rank]"),
+                cmd_desc="test put_from performance: [size] [iter_count] [medium] [register] [preferred_rank]"),
             CliCommand("perf_test_get_into", func=self.perf_test_get_into, required_args_num=2,
-                       cmd_desc="test get_into performance: [size] [iter] [medium] [register]"),
+                cmd_desc="test get_into performance: [size] [iter_count] [medium] [register]"),
             CliCommand("perf_test_put_from_layers", func=self.perf_test_put_from_layers, required_args_num=2,
-                       cmd_desc="test put_from_layers performance: [sizes] [iter] [medium] [register] [preferred_rank]"),
+                cmd_desc="test put_from_layers performance: [sizes] [iter_count] [medium] [register] [preferred_rank]"),
             CliCommand("perf_test_get_into_layers", func=self.perf_test_get_into_layers, required_args_num=2,
-                       cmd_desc="test get_into_layers performance: [sizes] [iter] [medium] [register]"),
+                cmd_desc="test get_into_layers performance: [sizes] [iter_count] [medium] [register]"),
         ]
         self.register_command(cmds)
 
