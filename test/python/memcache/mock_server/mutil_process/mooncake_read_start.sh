@@ -1,0 +1,9 @@
+#!/bin/bash
+rm -rf /var/log/memfabric_hybrid/*
+rm -rf /root/ascend/log/debug/plog/*
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
+source /usr/local/memfabric_hybrid/set_env.sh
+export HCOM_SET_LOG_LEVEL=3
+export MMC_LOCAL_CONFIG_PATH=$PWD/mmc-read.conf
+#nohup python3 mooncake_read.py &> read.log 2>&1 &
+python3 mooncake_read.py
