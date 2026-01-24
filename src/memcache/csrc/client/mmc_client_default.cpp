@@ -546,7 +546,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
                     dfcLengths.emplace_back(totalSize);
                 }
                 // void* bufs[dfcKeys.size()];
-                bufs.reserve(dfcKeys.size());
+                bufs.resize(dfcKeys.size());
                 // if (!success) {
                 //     break;
                 // }
