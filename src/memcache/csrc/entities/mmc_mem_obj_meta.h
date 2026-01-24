@@ -100,7 +100,7 @@ public:
 
     MediaType GetBlobType();
 
-    std::mutex& Mutex()
+    inline std::mutex &Mutex()
     {
         return mutex_;
     }
@@ -132,7 +132,7 @@ private:
     uint8_t numBlobs_{0};            /* number of blob that the memory object, i.e. replica count */
     std::list<MmcMemBlobPtr> blobs_; /* 24 bytes */
     uint64_t size_{0};               /* byteSize of each blob */
-    mutable std::mutex mutex_;        /* must lock before read/write this meta */
+    std::mutex mutex_;               /* must lock before read/write this meta */
 };
 
 using MmcMemObjMetaPtr = MmcRef<MmcMemObjMeta>;

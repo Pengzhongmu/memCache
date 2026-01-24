@@ -175,11 +175,13 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
         return MMC_UNMATCHED_KEY;
     }
     MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(loc.rank_, loc.mediaType_, NONE);
-    std::unique_lock<std::mutex> guard(metaObj->Mutex());
-    ret = metaObj->UpdateBlobsState(key, filter, operateId, actRet);
-    if (ret != MMC_OK) {
-        MMC_LOG_ERROR("UpdateState: Failed to update blob state, ret: " << ret);
-        return ret;
+    {
+        std::unique_lock<std::mutex> guard(metaObj->Mutex());
+        ret = metaObj->UpdateBlobsState(key, filter, operateId, actRet);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("UpdateState: Failed to update blob state, ret: " << ret);
+            return ret;
+        }
     }
     if (actRet == MMC_WRITE_FAIL) {
         ret = Remove(key);
@@ -193,11 +195,14 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
 
 void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta)
 {
-    auto future =
-        threadPool_->Enqueue([&](const std::string keyL, const MmcMemObjMetaPtr metaL,
-                                 MmcGlobalAllocatorPtr allocator) { return metaL->FreeBlobs(keyL, allocator); },
-                             key, meta, globalAllocator_);
+    auto future = threadPool_->Enqueue(
+        [&](const std::string keyL, const MmcMemObjMetaPtr metaL, MmcGlobalAllocatorPtr allocator) {
+            std::unique_lock<std::mutex> guard(metaL->Mutex());
+            return metaL->FreeBlobs(keyL, allocator);
+        },
+        key, meta, globalAllocator_);
     if (!future.valid()) {
+        // already locked when call, no need lock again
         meta->FreeBlobs(key, globalAllocator_);
     }
 }
@@ -206,6 +211,7 @@ Result MmcMetaManager::Remove(const std::string &key)
 {
     MmcMemObjMetaPtr objMeta;
     MMC_RETURN_ERROR(metaContainer_->Erase(key, objMeta), "remove: Fail to erase from container!");
+    std::unique_lock<std::mutex> guard(objMeta->Mutex());
     PushRemoveList(key, objMeta);
 
     MmcMetaMetricManager::GetInstance().IncrementRemoveCounter();
@@ -215,6 +221,7 @@ Result MmcMetaManager::Remove(const std::string &key)
 Result MmcMetaManager::RemoveAll()
 {
     auto removeFunc = [this](const std::string &key, const MmcMemObjMetaPtr &objMeta) -> void {
+        std::unique_lock<std::mutex> guard(objMeta->Mutex());
         this->PushRemoveList(key, objMeta);
     };
 
