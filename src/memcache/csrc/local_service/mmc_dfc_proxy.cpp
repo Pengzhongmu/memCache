@@ -78,11 +78,10 @@ Result MmcDfcProxy::Put(const std::string &key, void *buf, size_t length)
     MMC_ASSERT_RETURN(buf != nullptr, MMC_INVALID_PARAM);
     MMC_ASSERT_RETURN(!key.empty(), MMC_INVALID_PARAM);
 
-    dfc_options options = NO_POLICY;
     uint32_t flags = 0;
     // MMC_LOG_ERROR("===========dfc_put: " << key);
     TP_TRACE_BEGIN(TP_MMC_DFC_PUT);
-    int32_t ret = DlDfcApi::DfcPut(key.c_str(), buf, length, options, flags);
+    int32_t ret = DlDfcApi::DfcPut(key.c_str(), buf, length, flags);
     TP_TRACE_END(TP_MMC_DFC_PUT, ret);
     // MMC_LOG_ERROR("===========dfc_put end: " << key);
     return ret;
@@ -95,11 +94,10 @@ Result MmcDfcProxy::Get(const std::string &key, void *buf, size_t length)
     MMC_ASSERT_RETURN(buf != nullptr, MMC_INVALID_PARAM);
     MMC_ASSERT_RETURN(!key.empty(), MMC_INVALID_PARAM);
 
-    dfc_options options = NO_POLICY;
     uint32_t flags = 0;
     // MMC_LOG_ERROR("===========dfc_get: " << key);
     TP_TRACE_BEGIN(TP_MMC_DFC_GET);
-    int32_t ret = DlDfcApi::DfcGet(key.c_str(), buf, length, options, flags);
+    int32_t ret = DlDfcApi::DfcGet(key.c_str(), buf, length, flags);
     TP_TRACE_END(TP_MMC_DFC_GET, ret);
     // MMC_LOG_ERROR("===========dfc_get end: " << key);
     return ret;
@@ -173,7 +171,6 @@ Result MmcDfcProxy::BatchPut(const std::vector<std::string> &keys, const std::ve
     std::vector<void *> bufferPtrs(bufs.begin(), bufs.end());
     std::vector<size_t> lengthCopy(lengths.begin(), lengths.end());
 
-    dfc_options options = NO_POLICY;
     uint32_t flags = 0;
 
     // std::string allKeys;
@@ -185,7 +182,7 @@ Result MmcDfcProxy::BatchPut(const std::vector<std::string> &keys, const std::ve
     // }
     // MMC_LOG_ERROR("===========dfc_batch_put: " << allKeys);
     TP_TRACE_BEGIN(TP_MMC_DFC_BATCH_PUT);
-    int32_t ret = DlDfcApi::DfcBatchPut(keyPtrs.data(), keysCount, bufferPtrs.data(), lengthCopy.data(), results.data(), options,
+    int32_t ret = DlDfcApi::DfcBatchPut(keyPtrs.data(), keysCount, bufferPtrs.data(), lengthCopy.data(), results.data(),
         flags);
     TP_TRACE_END(TP_MMC_DFC_BATCH_PUT, ret);
     // MMC_LOG_ERROR("===========dfc_batch_put end: " << allKeys);
@@ -207,7 +204,6 @@ Result MmcDfcProxy::BatchGet(const std::vector<std::string> &keys, void **bufs,
         keyPtrs.emplace_back(key.c_str());
     }
 
-    dfc_options options = NO_POLICY;
     uint32_t flags = 0;
 
     // std::string allKeys;
@@ -219,8 +215,7 @@ Result MmcDfcProxy::BatchGet(const std::vector<std::string> &keys, void **bufs,
     // }
     // MMC_LOG_ERROR("===========dfc_batch_get: " << allKeys);
     TP_TRACE_BEGIN(TP_MMC_DFC_BATCH_GET);
-    int32_t ret = DlDfcApi::DfcBatchGet(keyPtrs.data(), keysCount, bufs, lengths.data(), results.data(), options,
-        flags);
+    int32_t ret = DlDfcApi::DfcBatchGet(keyPtrs.data(), keysCount, bufs, lengths.data(), results.data(), flags);
     TP_TRACE_END(TP_MMC_DFC_BATCH_GET, ret);
     // MMC_LOG_ERROR("===========dfc_batch_get end: " << allKeys);
     return ret;
