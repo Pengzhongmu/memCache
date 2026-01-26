@@ -16,3 +16,9 @@
 |--------------------------------------|-------------------|----------|
 | [C++ example](./cpp/README.md)       | MemCache C++样例    | C++      |
 | [python example](./python/README.md) | MemCache Python样例 | Python   |
+
+## 常见问题
+
+| 现象                                 | 介绍                                    |
+|------------------------------------|---------------------------------------|
+| store初始化失败  ❗                     | [link](../doc/faq/store_init_fail.md)      |
