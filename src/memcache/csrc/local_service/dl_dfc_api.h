@@ -29,21 +29,16 @@ typedef enum {
     KV_SEPARATES
 } kv_worker_mode;
 
-typedef enum {
-    NO_POLICY,
-    NDS_POLICY
-} dfc_options;
-
 // 定义函数指针类型
 using dfc_client_initFunc = int32_t (*)(kv_worker_mode);
 using dfc_server_initFunc = int32_t (*)(kv_worker_mode);
-using dfc_putFunc = int32_t (*)(const char *, void *, size_t, dfc_options, uint32_t);
-using dfc_getFunc = int32_t (*)(const char *, void *, size_t, dfc_options, uint32_t);
+using dfc_putFunc = int32_t (*)(const char *, void *, size_t, uint32_t);
+using dfc_getFunc = int32_t (*)(const char *, void *, size_t, uint32_t);
 using dfc_existFunc = int32_t (*)(const char *, uint32_t);
 using dfc_deleteFunc = int32_t (*)(const char *, uint32_t);
 using dfc_get_lengthFunc = int32_t (*)(const char *, size_t *, uint32_t);
-using dfc_batch_putFunc = int32_t (*)(const char **, uint32_t, void **, size_t *, int *, dfc_options, uint32_t);
-using dfc_batch_getFunc = int32_t (*)(const char **, uint32_t, void **, size_t *, int *, dfc_options, uint32_t);
+using dfc_batch_putFunc = int32_t (*)(const char **, uint32_t, void **, size_t *, int *, uint32_t);
+using dfc_batch_getFunc = int32_t (*)(const char **, uint32_t, void **, size_t *, int *, uint32_t);
 using dfc_batch_existFunc = int32_t (*)(const char **, uint32_t, bool *, uint32_t);
 using dfc_batch_deleteFunc = int32_t (*)(const char **, uint32_t, int32_t *, uint32_t);
 using dfc_batch_get_lengthFunc = int32_t (*)(const char **, uint32_t, size_t *, int32_t *, uint32_t);
@@ -70,20 +65,20 @@ public:
         return pDfcServerInit(mode);
     }
 
-    static inline Result DfcPut(const char *key, void *buf, size_t length, dfc_options options, uint32_t flags)
+    static inline Result DfcPut(const char *key, void *buf, size_t length, uint32_t flags)
     {
         if (pDfcPut == nullptr) {
             return MMC_NOT_INITIALIZED;
         }
-        return pDfcPut(key, buf, length, options, flags);
+        return pDfcPut(key, buf, length, flags);
     }
 
-    static inline Result DfcGet(const char *key, void *buf, size_t length, dfc_options options, uint32_t flags)
+    static inline Result DfcGet(const char *key, void *buf, size_t length, uint32_t flags)
     {
         if (pDfcGet == nullptr) {
             return MMC_NOT_INITIALIZED;
         }
-        return pDfcGet(key, buf, length, options, flags);
+        return pDfcGet(key, buf, length, flags);
     }
 
     static inline Result DfcExist(const char *key, uint32_t flags)
@@ -111,21 +106,21 @@ public:
     }
 
     static inline Result DfcBatchPut(const char **keys, uint32_t keys_count, void **bufs, size_t *lengths,
-                                     int *results, dfc_options options, uint32_t flags)
+                                     int *results, uint32_t flags)
     {
         if (pDfcBatchPut == nullptr) {
             return MMC_NOT_INITIALIZED;
         }
-        return pDfcBatchPut(keys, keys_count, bufs, lengths, results, options, flags);
+        return pDfcBatchPut(keys, keys_count, bufs, lengths, results, flags);
     }
 
     static inline Result DfcBatchGet(const char **keys, uint32_t keys_count, void **bufs, size_t *lengths,
-                                     int *results, dfc_options options, uint32_t flags)
+                                     int *results, uint32_t flags)
     {
         if (pDfcBatchGet == nullptr) {
             return MMC_NOT_INITIALIZED;
         }
-        return pDfcBatchGet(keys, keys_count, bufs, lengths, results, options, flags);
+        return pDfcBatchGet(keys, keys_count, bufs, lengths, results, flags);
     }
 
     static inline Result DfcBatchExist(const char **keys, uint32_t keys_count, bool *results, uint32_t flags)
