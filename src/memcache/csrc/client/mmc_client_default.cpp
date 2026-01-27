@@ -520,41 +520,19 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
             // MMC_LOG_INFO("BatchGet memcache get: " << keys.size() - dfcKeys.size() << " dfc get: " << dfcKeys.size());
             if (!dfcKeys.empty()) {
                 TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET);
-                // std::vector<void *> dfcDataPtrs;
-                // std::vector<char *> dfcOwnedPtrs;
                 std::vector<size_t> dfcLengths;
                 std::vector<int> dfcResults(dfcKeys.size(), 0);
-                // bool success = true;
-                // dfcDataPtrs.reserve(dfcKeys.size());
-                // dfcOwnedPtrs.reserve(dfcKeys.size());
                 dfcLengths.reserve(dfcKeys.size());
                 TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_1);
                 for (size_t idx : dfcIndices) {
                     size_t totalSize = bufArrs[idx].TotalSize();
                     if (totalSize == 0) {
-                        // dfcDataPtrs.emplace_back(nullptr);
-                        // dfcOwnedPtrs.emplace_back(nullptr);
                         dfcLengths.emplace_back(0);
                         continue;
                     }
-                    // auto dataPtr = new (std::nothrow) char[totalSize];
-                    // if (dataPtr == nullptr) {
-                    //     MMC_LOG_ERROR("Failed to allocate dynamic memory for dfc fallback key " << keys[idx]);
-                    //     for (auto ptr : dfcOwnedPtrs) {
-                    //         delete[] ptr;
-                    //     }
-                    //     success = false;
-                    //     break;
-                    // }
-                    // dfcDataPtrs.emplace_back(static_cast<void *>(dataPtr));
-                    // dfcOwnedPtrs.emplace_back(dataPtr);
                     dfcLengths.emplace_back(totalSize);
                 }
-                // void* bufs[dfcKeys.size()];
                 bufs.resize(dfcKeys.size());
-                // if (!success) {
-                //     break;
-                // }
                 TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_1, MMC_OK);
 
                 TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_2);
@@ -562,17 +540,10 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
                 TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_2, MMC_OK);
                 if (dfcRet != MMC_OK) {
                     MMC_LOG_ERROR("dfc batch get failed, ret: " << dfcRet);
-                    // for (auto ptr : dfcOwnedPtrs) {
-                    //     delete[] ptr;
-                    // }
                     break;
                 }
 
-                // std::vector<std::string> fallbackKeys;
-                // std::vector<size_t> fallbackIndices;
-                // std::vector<mmc_buffer> fallbackBuffers;
                 fallbackKeys.reserve(dfcKeys.size());
-                // fallbackIndices.reserve(dfcKeys.size());
                 fallbackBuffers.reserve(dfcKeys.size());
 
                 TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_3);
@@ -635,7 +606,6 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
                         .len = dfcLengths[i],
                     };
                     fallbackKeys.emplace_back(dfcKeys[i]);
-                    // fallbackIndices.emplace_back(originIndex);
                     fallbackBuffers.emplace_back(buffer);
                 }
 
@@ -648,70 +618,6 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
                 }
                 TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_3, MMC_OK);
 
-                // std::vector<std::string> refillKeys;
-                // std::vector<size_t> refillIndices;
-                // if (!fallbackKeys.empty()) {
-                //     TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_4);
-                //     mmc_put_options options{MEDIA_DRAM, NATIVE_AFFINITY, 1, {}};
-                //     std::fill_n(options.preferredLocalServiceIDs, MAX_BLOB_COPIES, -1);
-                //     std::vector<int> fallbackPutResults(fallbackKeys.size(), MMC_ERROR);
-                //     Result putRet = BatchPut(fallbackKeys, fallbackBuffers, options, 0, fallbackPutResults);
-                //     if (putRet != MMC_OK) {
-                //         MMC_LOG_ERROR("dfc fallback batch put failed, ret: " << putRet);
-                //     }
-                //     for (size_t j = 0; j < fallbackKeys.size(); ++j) {
-                //         size_t originIndex = fallbackIndices[j];
-                //         batchResult[originIndex] = fallbackPutResults[j];
-                //         if (fallbackPutResults[j] == MMC_OK) {
-                //             refillKeys.emplace_back(fallbackKeys[j]);
-                //             refillIndices.emplace_back(originIndex);
-                //         }
-                //     }
-                //     TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_4, MMC_OK);
-                // }
-
-                // TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_5);
-                // // for (auto ptr : dfcOwnedPtrs) {
-                // //     delete[] ptr;
-                // // }
-                // size_t keysCount = dfcKeys.size();
-                // auto future = ioFreeThreadPool_->Enqueue(
-                //     [this, bufs, keysCount]() -> int32_t {
-                //         return dfcProxy_->BatchGetFree(const_cast<void **>(bufs.data()), keysCount);
-                //     });
-                // if (!future.valid()) {
-                //     dfcProxy_->BatchGetFree(bufs.data(), dfcKeys.size());
-                // }
-                // TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_5, MMC_OK);
-
-                // if (!refillKeys.empty()) {
-                //     TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_6);
-                //     uint64_t refillOperateId = GenerateOperateId(rankId_);
-                //     BatchGetRequest refillRequest{refillKeys, rankId_, refillOperateId};
-                //     BatchAllocResponse refillResponse;
-                //     MMC_RETURN_ERROR(metaNetClient_->SyncCall(refillRequest, refillResponse, rpcRetryTimeOut_),
-                //                     "client " << name_ << " batch get dfc refill failed");
-                //     if (refillResponse.blobs_.size() != refillKeys.size() ||
-                //         refillResponse.numBlobs_.size() != refillKeys.size()) {
-                //         MMC_LOG_ERROR("dfc refill response size mismatch. expected: " << refillKeys.size()
-                //                         << ", got: " << refillResponse.blobs_.size());
-                //         return MMC_ERROR;
-                //     }
-
-                //     for (size_t i = 0; i < refillKeys.size(); ++i) {
-                //         const size_t originIndex = refillIndices[i];
-                //         response.blobs_[originIndex] = refillResponse.blobs_[i];
-                //         response.numBlobs_[originIndex] = refillResponse.numBlobs_[i];
-                //         if (response.results_.size() == keys.size()) {
-                //             if (refillResponse.results_.size() == refillKeys.size()) {
-                //                 response.results_[originIndex] = refillResponse.results_[i];
-                //             } else {
-                //                 response.results_[originIndex] = MMC_OK;
-                //             }
-                //         }
-                //     }
-                //     TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_6, MMC_OK);
-                // }
                 TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET, MMC_OK);
             }
         } while (0);
@@ -751,7 +657,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     }
 
     if (dfcEnable_ && !dfcKeys.empty()) {
-        TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_5);
+        TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_4);
         size_t keysCount = dfcKeys.size();
         auto future = ioFreeThreadPool_->Enqueue(
             [this, bufs, keysCount, fallbackKeys, fallbackBuffers]() -> int32_t {
@@ -766,7 +672,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         if (!future.valid()) {
             dfcProxy_->BatchGetFree(bufs.data(), dfcKeys.size());
         }
-        TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_5, MMC_OK);
+        TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_4, MMC_OK);
     }
     
     return MMC_OK;
