@@ -14,6 +14,7 @@ string(STRIP "${VERSION_CONTENT}" PROJECT_VERSION_RAW)
 if (NOT PROJECT_VERSION_RAW MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
     message(FATAL_ERROR "Invalid version format in VERSION file: '${PROJECT_VERSION_RAW}'")
 endif ()
+set(CMAKE_DEPENDS_USE_COMPILER FALSE)
 project(memcache VERSION ${PROJECT_VERSION_RAW} LANGUAGES CXX C)
 message(STATUS "in memfabric cmakefile BUILD_FROM_MEMCACHE: ${BUILD_FROM_MEMCACHE}, version: ${PROJECT_VERSION_RAW}.")
 
