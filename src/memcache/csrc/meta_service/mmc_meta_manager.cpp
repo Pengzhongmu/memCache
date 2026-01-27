@@ -432,11 +432,9 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
             request.moveToDfc_ = true;
             Response response;
             // rpc 到目标节点复制
-            // MMC_LOG_ERROR("**********copy blob meta send start key:" << key);
             TP_TRACE_BEGIN(TP_MMC_META_TO_LOCAL_DFC_COPY);
             ret = metaNetServer_->SyncCall(request.srcBlob_.rank_, request, response, TIMEOUT_SECOND);
             TP_TRACE_END(TP_MMC_META_TO_LOCAL_DFC_COPY, ret);
-            // MMC_LOG_ERROR("**********copy blob meta send end key:" << key);
             if (ret != MMC_OK || response.ret_ != MMC_OK) {
                 MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
                                                     << " failed:" << ret << "," << response.ret_);
