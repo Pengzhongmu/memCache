@@ -117,6 +117,10 @@ MemCache核心能力是提供大容量内存池和高性能的H2D、D2H、**D2RH
 
 - MemCache软件依赖 [MemFabric](https://gitcode.com/Ascend/memfabric_hybrid)，相关配套与MemFabric相同
 
+## 📌FAQ
+
+常见问题请参考：[FAQ](https://gitcode.com/Ascend/memcache/wiki/FAQ.md)
+
 ## 📝相关信息
 
 - [安全声明](./doc/SECURITYNOTE.md)
