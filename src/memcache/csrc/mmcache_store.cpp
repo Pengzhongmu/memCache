@@ -825,12 +825,15 @@ mmc_buffer MmcacheStore::Get(const std::string &key)
         .len = info.size,
     };
 
+    // It's necessary for DRAM memory to be registered in host rdma case
+    RegisterBuffer(dataPtr, info.size);
     res = mmcc_get(key.c_str(), &buffer, 0);
     if (res != MMC_OK) {
         MMC_LOG_ERROR("Failed to get key " << key << ", error code: " << res);
         delete[] dataPtr;
         return {};
     }
+    UnRegisterBuffer(dataPtr, info.size);
 
     return buffer;
 }
