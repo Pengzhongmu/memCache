@@ -305,7 +305,8 @@ class MmcTest(TestServer):
         else:
             direct = int(MmcDirect.COPY_L2G.value)
             tensor = self.malloc_tensor(mini_block_size=size, device='npu')
-
+        if tensor is not None:
+            self._store.register_buffer(tensor.data_ptr(), size)
         rep_conf = ReplicateConfig()
         if replica_num is not None:
             rep_conf.replicaNum = replica_num
@@ -318,6 +319,8 @@ class MmcTest(TestServer):
         else:
             res = self._store.put_from(key, tensor.data_ptr(), size, direct, rep_conf)
             value = tensor_sum(tensor)
+        if tensor is not None:
+            self._store.unregister_buffer(tensor.data_ptr(), size)
         self.cli_return(str([res, value]))
 
     @result_handler
@@ -338,12 +341,16 @@ class MmcTest(TestServer):
         else:
             direct = int(MmcDirect.COPY_G2L.value)
             tensor = self.malloc_tensor(mini_block_size=size, device='npu')
+        if tensor is not None:
+            self._store.register_buffer(tensor.data_ptr(), size)
         if size <= 0:
             res = self._store.get_into(key, 0, 0, direct)
             value = 0
         else:
             res = self._store.get_into(key, tensor[0].data_ptr(), size, direct)
             value = tensor_sum(tensor)
+        if tensor is not None:
+            self._store.unregister_buffer(tensor.data_ptr(), size)
         self.cli_return(str([res, value]))
 
     @result_handler
@@ -352,12 +359,15 @@ class MmcTest(TestServer):
         blocks = []
         if media == 0:
             direct = int(MmcDirect.COPY_G2H.value)
-            for i in range(len(sizes)):
-                blocks.append(self.malloc_tensor(mini_block_size=sizes[i], device='cpu'))
+            device = 'cpu'
         else:
             direct = int(MmcDirect.COPY_G2L.value)
-            for i in range(len(sizes)):
-                blocks.append(self.malloc_tensor(mini_block_size=sizes[i], device='npu'))
+            device = 'npu'
+        for size in sizes:
+            tensor = self.malloc_tensor(mini_block_size=size, device=device)
+            if tensor is not None:
+                self._store.register_buffer(tensor.data_ptr(), size)
+            blocks.append(tensor)
         for i in range(len(sizes)):
             if blocks[i] is None:
                 data_ptrs.append(0)
@@ -367,6 +377,9 @@ class MmcTest(TestServer):
         values = []
         for i in range(len(sizes)):
             values.append(tensor_sum(blocks[i]))
+        for tensor, size in zip(blocks, sizes):
+            if tensor is not None:
+                self._store.unregister_buffer(tensor.data_ptr(), size)
         self.cli_return(str([res, values]))
 
     @result_handler
@@ -376,12 +389,15 @@ class MmcTest(TestServer):
         blocks = []
         if media == 0:
             direct = int(MmcDirect.COPY_H2G.value)
-            for i in range(len(sizes)):
-                blocks.append(self.malloc_tensor(mini_block_size=sizes[i], device='cpu'))
+            device = 'cpu'
         else:
             direct = int(MmcDirect.COPY_L2G.value)
-            for i in range(len(sizes)):
-                blocks.append(self.malloc_tensor(mini_block_size=sizes[i], device='npu'))
+            device = 'npu'
+        for size in sizes:
+            tensor = self.malloc_tensor(mini_block_size=size, device=device)
+            if tensor is not None:
+                self._store.register_buffer(tensor.data_ptr(), size)
+            blocks.append(tensor)
         for i in range(len(sizes)):
             if blocks[i] is None:
                 data_ptrs.append(0)
@@ -398,6 +414,9 @@ class MmcTest(TestServer):
         values = []
         for i in range(len(sizes)):
             values.append(tensor_sum(blocks[i]))
+        for tensor, size in zip(blocks, sizes):
+            if tensor is not None:
+                self._store.unregister_buffer(tensor.data_ptr(), size)
         self.cli_return(str([res, values]))
 
     @result_handler
