@@ -121,6 +121,7 @@ Result NetEngineAcc::StartInner()
     TcpServerOptions serverOptions;
     serverOptions.version = static_cast<int16_t>(NetProtoVersion::VERSION_1);
     serverOptions.magic = NET_SERVER_MAGIC;
+    MMC_LOG_INFO("Set megic to: " << serverOptions.magic);
     if (options_.startListener) {
         serverOptions.enableListener = true;
         serverOptions.listenIp = options_.ip;
