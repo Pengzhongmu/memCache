@@ -67,11 +67,12 @@ public:
                     excludeRanks.insert(location.rank_);
                     blobs.push_back(blob);
                     allocatedCount++;
-                    if (allocatedCount == allocReq.numBlobs_) {
-                        return MMC_OK;
-                    }
                 }
             }
+        }
+
+        if (allocatedCount == allocReq.numBlobs_) {
+            return MMC_OK;
         }
 
         AllocOptions tmpAllocReq = allocReq;
