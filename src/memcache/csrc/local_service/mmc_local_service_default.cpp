@@ -133,7 +133,7 @@ Result MmcLocalServiceDefault::DestroyBm()
     req.mediaType_.clear();
     req.rank_ = options_.rankId;
     for (MediaType type = MEDIA_DRAM; type != MEDIA_NONE;) {
-        if (bmProxyPtr_->GetGva(type) != 0) {
+        if (bmProxyPtr_->GetGva(type) != 0 && bmProxyPtr_->GetCapacity(type) != 0) {
             req.mediaType_.emplace_back(type);
         }
         type = MoveUp(type);
@@ -157,10 +157,11 @@ Result MmcLocalServiceDefault::RegisterBm()
     req.rank_ = options_.rankId;
     for (MediaType type = MEDIA_DRAM; type != MEDIA_NONE;) {
         uint64_t gva = bmProxyPtr_->GetGva(type);
-        if (gva != 0) {
+        uint64_t capacity = bmProxyPtr_->GetCapacity(type);
+        if (gva != 0 && capacity != 0) {
             req.addr_.emplace_back(gva);
             req.mediaType_.emplace_back(type);
-            req.capacity_.emplace_back(bmProxyPtr_->GetCapacity(type));
+            req.capacity_.emplace_back(capacity);
             MMC_LOG_INFO("mmc local register capacity:" << req.capacity_.back() << ", type:" << req.mediaType_.back());
         }
         type = MoveUp(type);
