@@ -746,6 +746,7 @@ void MmcacheStore::GetBufferArrays(const size_t batchSize, const uint32_t type,
 
 int MmcacheStore::ReturnWrapper(const int result, const std::string &key)
 {
+    std::cout << "ReturnWrapper result: " << result << ", key: " << key << std::endl;
     if (result != MMC_OK) {
         if (result == MMC_DUPLICATED_OBJECT) {
             MMC_LOG_DEBUG("Duplicated key " << key << ", put operation skipped");

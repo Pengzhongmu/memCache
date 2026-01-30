@@ -114,7 +114,7 @@ CONTAINER ID    IMAGE                           COMMAND                   CREATE
 │   └── mmc-meta.conf
 ├── lib
 │   └── libhcom.so
-├── memcache_logs
+├── logs
 └── memfabric_hybrid-1.0.0_linux_aarch64.run  # 请修改为实际路径和文件名
 └── memcache_hybrid-1.0.0_linux_aarch64.run   # 请修改为实际路径和文件名
 ```
@@ -313,7 +313,7 @@ python interactive_app.py
 # 获取主节点pod
 kubectl get leases -n ns-memcache 
 # 主节点执行，查询日志
-cat /home/meta/memcache_logs/mmc-meta.log
+cat /home/meta/logs/mmc-meta.log
 # 杀掉主节点 观察kubectl get leases -n ns-memcache  是否变化，功能是否正常
 kubectl delete pod meta-service-pod-0 -n ns-memcache
 ```
@@ -348,10 +348,10 @@ kubectl exec -it meta-service-pod-0 -n ns-memcache -c meta-service -- bash
 
 **建议**：<br>启动容器服务时，将服务日志写入宿主机或共享目录中，便于观察业务运行状况，或定位问题。需要将宿主机目录挂在到Pod容器中。
 <br>在样例yaml文件中，已经将home目录挂载到了容器内部，因此可以：
-<br>将meta日志路径配置为`/home/memcache`，则对应的业务日志会写到`/home/memcache/memcache_logs/mmc-meta.log`文件中
-<br>将local的测试输出重定向到`/home/memcache/memcache_logs/mmc-local.log`文件中<br>
+<br>将meta日志路径配置为`/home/memcache`，则对应的业务日志会写到`/home/memcache/logs/mmc-meta.log`文件中
+<br>将local的测试输出重定向到`/home/memcache/logs/mmc-local.log`文件中<br>
 （注意local-pods-demo.yaml中的业务启动命令
-`exec python3 /usr/local/memfabric_hybrid/latest/aarch64-linux/script/ha/test-mmc-meta-ha.py > /home/memcache/memcache_logs/mmc-local.log 2>&1`）
+`exec python3 /usr/local/memfabric_hybrid/latest/aarch64-linux/script/ha/test-mmc-meta-ha.py > /home/memcache/logs/mmc-local.log 2>&1`）
 
 
 ### 6. 注意事项
