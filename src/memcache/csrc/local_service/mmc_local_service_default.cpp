@@ -95,11 +95,24 @@ void MmcLocalServiceDefault::Stop()
 
 Result MmcLocalServiceDefault::InitBm()
 {
-    mmc_bm_init_config_t initConfig = {options_.deviceId,  options_.worldSize,     options_.bmIpPort,
-                                       options_.bmHcomUrl, options_.logLevel,      options_.logFunc,
-                                       options_.flags,     options_.hcomTlsConfig, options_.configStoreTlsConfig};
-    mmc_bm_create_config_t createConfig = {options_.createId,      options_.worldSize,    options_.dataOpType,
-                                           options_.localDRAMSize, options_.localHBMSize, options_.flags};
+    mmc_bm_init_config_t initConfig = {.deviceId = options_.deviceId,
+                                       .worldSize = options_.worldSize,
+                                       .ipPort = options_.bmIpPort,
+                                       .hcomUrl = options_.bmHcomUrl,
+                                       .logLevel = options_.logLevel,
+                                       .logFunc = options_.logFunc,
+                                       .flags = options_.flags,
+                                       .hcomTlsConfig = options_.hcomTlsConfig,
+                                       .storeTlsConfig = options_.configStoreTlsConfig};
+
+    mmc_bm_create_config_t createConfig = {.id = options_.createId,
+                                           .memberSize = options_.worldSize,
+                                           .dataOpType = options_.dataOpType,
+                                           .localDRAMSize = options_.localDRAMSize,
+                                           .localMaxDRAMSize = options_.localMaxDRAMSize,
+                                           .localHBMSize = options_.localHBMSize,
+                                           .localMaxHBMSize = options_.localMaxHBMSize,
+                                           .flags = options_.flags};
 
     MmcBmProxyPtr bmProxy = MmcBmProxyFactory::GetInstance("bmProxyDefault");
     MMC_ASSERT_RETURN(bmProxy != nullptr, MMC_ERROR);
@@ -119,11 +132,11 @@ Result MmcLocalServiceDefault::DestroyBm()
     BmUnregisterRequest req;
     req.mediaType_.clear();
     req.rank_ = options_.rankId;
-    for (MediaType type = MEDIA_DRAM; type != MEDIA_NONE;) {
-        if (bmProxyPtr_->GetGva(type) != 0) {
+    for (MediaType type = MEDIA_HBM; type != MEDIA_NONE;) {
+        if (bmProxyPtr_->GetGva(type) != 0 && bmProxyPtr_->GetCapacity(type) != 0) {
             req.mediaType_.emplace_back(type);
         }
-        type = MoveUp(type);
+        type = MoveDown(type);
     }
     Response resp;
     // Reverse the initialization order
@@ -142,15 +155,16 @@ Result MmcLocalServiceDefault::RegisterBm()
 
     BmRegisterRequest req;
     req.rank_ = options_.rankId;
-    for (MediaType type = MEDIA_DRAM; type != MEDIA_NONE;) {
+    for (MediaType type = MEDIA_HBM; type != MEDIA_NONE;) {
         uint64_t gva = bmProxyPtr_->GetGva(type);
-        if (gva != 0) {
+        uint64_t capacity = bmProxyPtr_->GetCapacity(type);
+        if (gva != 0 && capacity != 0) {
             req.addr_.emplace_back(gva);
             req.mediaType_.emplace_back(type);
-            req.capacity_.emplace_back(bmProxyPtr_->GetCapacity(type));
+            req.capacity_.emplace_back(capacity);
             MMC_LOG_INFO("mmc local register capacity:" << req.capacity_.back() << ", type:" << req.mediaType_.back());
         }
-        type = MoveUp(type);
+        type = MoveDown(type);
     }
     req.blobMap_.clear();
 
