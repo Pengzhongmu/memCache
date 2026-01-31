@@ -557,7 +557,6 @@ int Configuration::ValidateAndCreateLogPathConfig(const std::string &logPath)
 
     // 检查路径是否存在，不存在则创建
     if (access(logPath.c_str(), F_OK) != 0) {
-        MMC_LOG_INFO("logPath " << logPath << " does not exist, create it.");
         auto ret = MakeDir(logPath);
         if (ret != 0) {
             MMC_LOG_ERROR("logPath " << logPath << " does not exist, mkdir failed return: " << ret);
