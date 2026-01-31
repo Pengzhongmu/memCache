@@ -26,6 +26,8 @@ readonly MOCK_CANN_PATH="$HYBM_LIB_PATH/cann"
 TEST_FILTER="*$1*"
 cd ${PROJECT_FULL_PATH}
 rm -rf ${COVERAGE_PATH}
+rm -rf ${BUILD_PATH}
+rm -rf ${OUTPUT_PATH}
 rm -rf ${TEST_REPORT_PATH}
 mkdir -p ${BUILD_PATH}
 mkdir -p ${TEST_REPORT_PATH}
@@ -50,12 +52,11 @@ else
     export MAKE_CMD=make
 fi
 export PYTHON3_EXECUTABLE=$(which python3)
-echo "cmake -G "$GENERATOR" -DCMAKE_BUILD_TYPE=DEBUG -DBUILD_GIT_COMMIT=OFF -DBUILD_GIT_COMMIT_GEN_FILE=OFF -DBUILD_TESTS=ON -DBUILD_OPEN_ABI=ON -DBUILD_COMPILER=gcc -S . -B ${BUILD_PATH}"
+echo "cmake -G "$GENERATOR" -DCMAKE_BUILD_TYPE=DEBUG -DBUILD_TESTS=ON -DBUILD_OPEN_ABI=ON -DBUILD_COMPILER=gcc -S . -B ${BUILD_PATH}"
 cmake -G "$GENERATOR" \
   -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
   -DCMAKE_BUILD_TYPE=DEBUG \
   -DBUILD_TESTS=ON \
-  -DBUILD_GIT_COMMIT=OFF -DBUILD_GIT_COMMIT_GEN_FILE=OFF \
   -DBUILD_OPEN_ABI=ON \
   -DBUILD_COMPILER=gcc \
   -S . -B ${BUILD_PATH}
@@ -64,8 +65,6 @@ export LD_LIBRARY_PATH=$MEMCACHE_LIB_PATH:$SMEM_LIB_PATH:$HYBM_LIB_PATH:$MOCK_CA
 export ASCEND_HOME_PATH=$MOCK_CANN_PATH
 export ASAN_OPTIONS="detect_stack_use_after_return=1:allow_user_poisoning=1:detect_leaks=0"
 
-pkill -9 test_mmc_test
-echo "$OUTPUT_PATH/bin/ut/test_mmc_test --gtest_break_on_failure --gtest_filter=${TEST_FILTER}"
 cd "$OUTPUT_PATH/bin/ut" && ./test_mmc_test --gtest_break_on_failure --gtest_output=xml:"$TEST_REPORT_PATH/test_detail.xml" --gtest_filter=${TEST_FILTER}
 
 mkdir -p "$COVERAGE_PATH"

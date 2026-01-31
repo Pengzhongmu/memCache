@@ -160,7 +160,7 @@ endif ()
 
 set(PROJECT_BUILD_PATH ${PROJECT_BINARY_DIR})
 set(PROJECT_3RDPARTY_SRC_DIR ${PROJECT_SOURCE_DIR}/3rdparty)
-set(PROJECT_3RDPARTY_BIN_DIR ${PROJECT_BINARY_DIR}/3rdparty)
+set(PROJECT_3RDPARTY_BIN_DIR ${PROJECT_SOURCE_DIR}/output/3rdparty)
 set(PROJECT_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/output)
 
 # set src base dir and output dir of memcache
@@ -251,10 +251,6 @@ if (BUILD_CPP_EXAMPLE)
 endif ()
 
 if (BUILD_TESTS STREQUAL "ON")
-    set(CMAKE_CXX_STANDARD 17)
-    message(STATUS "BUILD_TESTS = ON, add compile gov")
-    add_subdirectory(test)
-elseif (NOT ${CMAKE_BUILD_TYPE} MATCHES "RELEASE")
     set(CMAKE_CXX_STANDARD 17)
     message(STATUS "BUILD_TESTS = ON, add compile gov")
     add_subdirectory(test)

@@ -82,8 +82,8 @@ int MmcMetaServiceProcess::MainForPython()
             MmcMetaServiceLeaderElection("leader_election", META_POD_NAME, META_NAMESPACE, META_LEASE_NAME);
         if (leaderElection_ == nullptr || leaderElection_->Start(config_) != MMC_OK) {
             std::cerr << "Error, failed to start meta service leader election." << std::endl;
-            // Exit();
-            // return -1;
+            Exit();
+            return -1;
         }
     }
 
