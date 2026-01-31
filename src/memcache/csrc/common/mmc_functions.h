@@ -33,6 +33,8 @@ namespace mmc {
         }                                                                                  \
     } while (0)
 
+constexpr mode_t DEFAULT_DIR_MODE = 0750;
+
 class Func {
 public:
     /**
@@ -53,9 +55,46 @@ public:
      */
     static Result LibraryRealPath(const std::string &libDirPath, const std::string &libName, std::string &realPath);
 
-    static void StrSplit(const std::string &src, const std::string &sep, std::vector<std::string> &out);
+    static void StrSplit(const std::string &src, const std::string &sep, std::vector<std::string> &out)
+    {
+        std::string::size_type pos1 = 0;
+        std::string::size_type pos2 = src.find(sep);
 
-    static int32_t MakeDir(const std::string &name);
+        std::string tmpStr;
+        while (pos2 != std::string::npos) {
+            tmpStr = src.substr(pos1, pos2 - pos1);
+            out.emplace_back(tmpStr);
+            pos1 = pos2 + sep.size();
+            pos2 = src.find(sep, pos1);
+        }
+
+        if (pos1 != src.length()) {
+            tmpStr = src.substr(pos1);
+            out.emplace_back(tmpStr);
+        }
+    }
+
+    static int32_t MakeDir(const std::string &name)
+    {
+        std::vector<std::string> paths;
+        StrSplit(name, "/", paths);
+        int32_t ret = 0;
+        std::string pathTmp;
+        for (auto &item : paths) {
+            if (item.empty()) {
+                continue;
+            }
+
+            pathTmp += "/" + item;
+            if (access(pathTmp.c_str(), F_OK) != 0) {
+                ret = mkdir(pathTmp.c_str(), DEFAULT_DIR_MODE);
+                if (ret != 0 && errno != EEXIST) {
+                    break;
+                }
+            }
+        }
+        return ret;
+    }
 };
 
 inline bool Func::Realpath(std::string &path)
@@ -105,49 +144,6 @@ inline Result Func::LibraryRealPath(const std::string &libDirPath, const std::st
 
     realPath = tmpFullPath;
     return MMC_OK;
-}
-
-inline void Func::StrSplit(const std::string &src, const std::string &sep, std::vector<std::string> &out)
-{
-    std::string::size_type pos1 = 0;
-    std::string::size_type pos2 = src.find(sep);
-
-    std::string tmpStr;
-    while (pos2 != std::string::npos) {
-        tmpStr = src.substr(pos1, pos2 - pos1);
-        out.emplace_back(tmpStr);
-        pos1 = pos2 + sep.size();
-        pos2 = src.find(sep, pos1);
-    }
-
-    if (pos1 != src.length()) {
-        tmpStr = src.substr(pos1);
-        out.emplace_back(tmpStr);
-    }
-}
-
-constexpr mode_t DEFAULT_DIR_MODE = 0750;
-
-inline int32_t Func::MakeDir(const std::string &name)
-{
-    std::vector<std::string> paths;
-    StrSplit(name, "/", paths);
-    int32_t ret = 0;
-    std::string pathTmp;
-    for (auto &item : paths) {
-        if (item.empty()) {
-            continue;
-        }
-
-        pathTmp += "/" + item;
-        if (access(pathTmp.c_str(), F_OK) != 0) {
-            ret = mkdir(pathTmp.c_str(), DEFAULT_DIR_MODE);
-            if (ret != 0 && errno != EEXIST) {
-                break;
-            }
-        }
-    }
-    return ret;
 }
 
 /**
