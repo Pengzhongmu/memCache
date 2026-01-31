@@ -541,6 +541,7 @@ static int32_t MakeDir(const std::string &name)
         if (access(pathTmp.c_str(), F_OK) != 0) {
             ret = mkdir(pathTmp.c_str(), DEFAULT_DIR_MODE);
             if (ret != 0 && errno != EEXIST) {
+                MMC_LOG_ERROR("mkdir failed for path " << name << ", error: " << errno);
                 break;
             }
         }
