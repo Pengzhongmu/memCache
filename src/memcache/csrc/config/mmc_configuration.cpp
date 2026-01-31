@@ -505,11 +505,64 @@ const std::string Configuration::GetLogPath(const std::string &logPath)
     return parentDir + "/" + logPath;
 }
 
-int Configuration::ValidateLogPathConfig(const std::string &logPath)
+static void StrSplit(const std::string &src, const std::string &sep, std::vector<std::string> &out)
+{
+    std::string::size_type pos1 = 0;
+    std::string::size_type pos2 = src.find(sep);
+
+    std::string tmpStr;
+    while (pos2 != std::string::npos) {
+        tmpStr = src.substr(pos1, pos2 - pos1);
+        out.emplace_back(tmpStr);
+        pos1 = pos2 + sep.size();
+        pos2 = src.find(sep, pos1);
+    }
+
+    if (pos1 != src.length()) {
+        tmpStr = src.substr(pos1);
+        out.emplace_back(tmpStr);
+    }
+}
+
+constexpr mode_t DEFAULT_DIR_MODE = 0750;
+
+static int32_t MakeDir(const std::string &name)
+{
+    std::vector<std::string> paths;
+    StrSplit(name, "/", paths);
+    int32_t ret = 0;
+    std::string pathTmp;
+    for (auto &item : paths) {
+        if (item.empty()) {
+            continue;
+        }
+
+        pathTmp += "/" + item;
+        if (access(pathTmp.c_str(), F_OK) != 0) {
+            ret = mkdir(pathTmp.c_str(), DEFAULT_DIR_MODE);
+            if (ret != 0 && errno != EEXIST) {
+                break;
+            }
+        }
+    }
+    return ret;
+}
+
+int Configuration::ValidateAndCreateLogPathConfig(const std::string &logPath)
 {
     if (logPath.empty()) {
         MMC_LOG_ERROR("path is empty.");
         return MMC_ERROR;
+    }
+
+    // 检查路径是否存在，不存在则创建
+    if (access(logPath.c_str(), F_OK) != 0) {
+        MMC_LOG_INFO("logPath " << logPath << " does not exist, create it.");
+        auto ret = MakeDir(logPath);
+        if (ret != 0) {
+            MMC_LOG_ERROR("logPath " << logPath << " does not exist, mkdir failed return: " << ret);
+            return MMC_ERROR;
+        }
     }
     MMC_RETURN_ERROR(ValidatePathNotSymlink(logPath.c_str()), logPath << " does not exist or is a symlink");
     return MMC_OK;
