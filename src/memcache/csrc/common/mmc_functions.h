@@ -52,6 +52,10 @@ public:
      * @return 0 if successful
      */
     static Result LibraryRealPath(const std::string &libDirPath, const std::string &libName, std::string &realPath);
+
+    static void StrSplit(const std::string &src, const std::string &sep, std::vector<std::string> &out);
+
+    static int32_t MakeDir(const std::string &name);
 };
 
 inline bool Func::Realpath(std::string &path)
@@ -103,6 +107,49 @@ inline Result Func::LibraryRealPath(const std::string &libDirPath, const std::st
     return MMC_OK;
 }
 
+inline void Func::StrSplit(const std::string &src, const std::string &sep, std::vector<std::string> &out)
+{
+    std::string::size_type pos1 = 0;
+    std::string::size_type pos2 = src.find(sep);
+
+    std::string tmpStr;
+    while (pos2 != std::string::npos) {
+        tmpStr = src.substr(pos1, pos2 - pos1);
+        out.emplace_back(tmpStr);
+        pos1 = pos2 + sep.size();
+        pos2 = src.find(sep, pos1);
+    }
+
+    if (pos1 != src.length()) {
+        tmpStr = src.substr(pos1);
+        out.emplace_back(tmpStr);
+    }
+}
+
+constexpr mode_t DEFAULT_DIR_MODE = 0750;
+
+inline int32_t Func::MakeDir(const std::string &name)
+{
+    std::vector<std::string> paths;
+    StrSplit(name, "/", paths);
+    int32_t ret = 0;
+    std::string pathTmp;
+    for (auto &item : paths) {
+        if (item.empty()) {
+            continue;
+        }
+
+        pathTmp += "/" + item;
+        if (access(pathTmp.c_str(), F_OK) != 0) {
+            ret = mkdir(pathTmp.c_str(), DEFAULT_DIR_MODE);
+            if (ret != 0 && errno != EEXIST) {
+                break;
+            }
+        }
+    }
+    return ret;
+}
+
 /**
  * 校验路径存在且不是软链接
  * @param path 要校验的路径
@@ -119,8 +166,11 @@ inline int ValidatePathNotSymlink(const char *path)
 
     // 检查路径是否存在
     if (access(path, F_OK) != 0) {
-        MMC_LOG_ERROR("path " << path << " does not exist. ");
-        return MMC_ERROR;
+        auto ret = Func::MakeDir(path);
+        if (ret != 0) {
+            MMC_LOG_ERROR("path " << path << " does not exist, mkdir return: " << ret);
+            return MMC_ERROR;
+        }
     }
 
     // 使用lstat检查是否为软链接
