@@ -119,7 +119,7 @@ inline int ValidatePathNotSymlink(const char *path)
 
     // 检查路径是否存在
     if (access(path, F_OK) != 0) {
-        MMC_LOG_ERROR("path " << path << " does not exist. ");	 
+        MMC_LOG_ERROR("path " << path << " does not exist. ");
         return MMC_ERROR;
     }
 
