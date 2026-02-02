@@ -507,6 +507,8 @@ const std::string Configuration::GetLogPath(const std::string &logPath)
 
 int Configuration::ValidateLogPathConfig(const std::string &logPath)
 {
+    struct stat pathStat{};
+
     if (logPath.empty()) {
         MMC_LOG_ERROR("path is empty.");
         return MMC_ERROR;
@@ -519,15 +521,14 @@ int Configuration::ValidateLogPathConfig(const std::string &logPath)
         }
     }
 
-    struct stat path_stat{};
     // 使用lstat检查是否为软链接
-    if (lstat(logPath.c_str(), &path_stat) != 0) {
+    if (lstat(logPath.c_str(), &pathStat) != 0) {
         MMC_LOG_ERROR("lstat failed for path " << logPath << ", error: " << errno);
         return MMC_ERROR;
     }
 
     // 检查是否为软链接
-    if (S_ISLNK(path_stat.st_mode)) {
+    if (S_ISLNK(pathStat.st_mode)) {
         MMC_LOG_ERROR("path " << logPath << " is a symlink. ");
         return MMC_ERROR;
     }
