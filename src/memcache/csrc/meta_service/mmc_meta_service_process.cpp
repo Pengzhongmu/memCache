@@ -167,7 +167,7 @@ int MmcMetaServiceProcess::LoadConfig()
         std::cerr << "Invalid tls config." << std::endl;
         return -1;
     }
-    if (MetaServiceConfig::ValidateAndCreateLogPathConfig(config_.logPath) != MMC_OK) {
+    if (MetaServiceConfig::ValidateLogPathConfig(config_.logPath) != MMC_OK) {
         std::cerr << "Invalid log path, please check 'ock.mmc.log_path' " << std::endl;
         return -1;
     }

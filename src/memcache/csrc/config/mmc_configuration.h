@@ -105,7 +105,7 @@ public:
 
     const std::string GetBinDir();
     const std::string GetLogPath(const std::string &logPath);
-    static int ValidateAndCreateLogPathConfig(const std::string &logPath);
+    static int ValidateLogPathConfig(const std::string &logPath);
 
     bool Initialized() const
     {

@@ -505,7 +505,7 @@ const std::string Configuration::GetLogPath(const std::string &logPath)
     return parentDir + "/" + logPath;
 }
 
-int Configuration::ValidateAndCreateLogPathConfig(const std::string &logPath)
+int Configuration::ValidateLogPathConfig(const std::string &logPath)
 {
     if (logPath.empty()) {
         MMC_LOG_ERROR("path is empty.");
