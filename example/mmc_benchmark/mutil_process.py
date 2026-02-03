@@ -226,8 +226,8 @@ def read_worker(*args):
     total_size_gb = total_size_bytes / (1024 * 1024 * 1024)
     total_duration_seconds = duration_us / 1_000_000
     bandwidth_gb_per_sec = total_size_gb / total_duration_seconds
-    print(f"device_id:{device_id} read total size:{total_size_bytes} bytes, "
-          f"single size:{total_size_bytes / call_count} bytes, "
-          f"spend time:{duration_us} us, avg:{duration_us / call_count} us, call num:{call_count} "
-          f"bw:{bandwidth_gb_per_sec} GB/s")
+    print(f"\033[91mdevice_id:{device_id} read_total_size:{total_size_bytes} bytes, "
+          f"single_size:{total_size_bytes / call_count:.0f} bytes, call count:{call_count}, "
+          f"total_time:{duration_us:.2f} us, avg_time:{duration_us / call_count:.2f} us, "
+          f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m")
     sleep(10)
