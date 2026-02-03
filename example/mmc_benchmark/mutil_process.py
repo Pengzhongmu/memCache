@@ -19,7 +19,8 @@ import torch_npu
 
 from status_file_manager import StatusFileManager
 from memcache_hybrid import DistributedObjectStore
-from mooncake_store import Mooncakestore, MooncakeConfig
+
+g_local_type="npu"
 
 #size1 = [64 * 1024 for _ in range(64)]
 #size2 = [64 * 1024 for _ in range(64)]
@@ -51,7 +52,7 @@ def allocate_aligned_tensor(shape, dtype=torch.float32, alignment=2*1024*1024):
     total_bytes = num_elements * element_size
 
     padding = alignment - 1
-    buffer = torch.empty(total_bytes + padding, dtype=dtype, device=local_mem_type)
+    buffer = torch.empty(total_bytes + padding, dtype=dtype, device=g_local_type)
 
     address = buffer.data_ptr()
     aligned_address = (address + alignment - 1) & ~(alignment - 1)
@@ -82,6 +83,7 @@ def get_col_tensors_ptr_by_index(tensors, layer_num, block_index):
     return block_ptrs
 
 def init_mooncake(device_id: int):
+    from mooncake_store import Mooncakestore, MooncakeConfig
     config = MooncakeConfig(
         device=device_id,
         protocol='rdma',
@@ -97,20 +99,22 @@ def init_mooncake(device_id: int):
 
 def write_worker(*args):
     device_id = args[0]
-    one_batch_count = args[1]
-    one_block_size = [args[2]]
+    batch_size = args[1]
+    block_size = [args[2]]
     call_count = args[3]
-    is_2d = args[4]
-    local_mem_type = args[5]
-    use_mooncake = args[6]
+    data_dim = args[4]
+    backend = args[5]
+    global g_local_type
+    g_local_type = args[6]
 
     set_device(device_id)
     print(f"npu:{device_id} 开始，PID: {os.getpid()}")
-    one_tensor = malloc_npu_blocks(max(one_block_size, default=0), 1, one_batch_count)
-    tensor1 = malloc_npu_blocks(max(size1, default=0), len(size1), one_batch_count)
-    tensor2 = malloc_npu_blocks(max(size2, default=0), len(size2), one_batch_count)
-    if use_mooncake:
+    one_tensor = malloc_npu_blocks(max(block_size, default=0), 1, batch_size)
+    tensor1 = malloc_npu_blocks(max(size1, default=0), len(size1), batch_size)
+    tensor2 = malloc_npu_blocks(max(size2, default=0), len(size2), batch_size)
+    if backend == "mooncake":
         store = init_mooncake(device_id)
+        print(f"==== Start to init mooncake device:{device_id}")
     else:
         store = DistributedObjectStore()
         print(f"==== Start to init memcache device:{device_id}")
@@ -118,23 +122,23 @@ def write_worker(*args):
         if res != 0:
             raise f"Failed to start pid:{os.getpid()} deviceId:{device_id}"
     print(f"==== Success to init device:{device_id}")
-    store.register_buffer(one_tensor.data_ptr(), max(one_block_size, default=0) * one_batch_count)
-    store.register_buffer(tensor1.data_ptr(), max(size1, default=0) * len(size1) * one_batch_count)
-    store.register_buffer(tensor2.data_ptr(), max(size2, default=0) * len(size2) * one_batch_count)
+    store.register_buffer(one_tensor.data_ptr(), max(block_size, default=0) * batch_size)
+    store.register_buffer(tensor1.data_ptr(), max(size1, default=0) * len(size1) * batch_size)
+    store.register_buffer(tensor2.data_ptr(), max(size2, default=0) * len(size2) * batch_size)
     for i in range(call_count):
         keys = []
         buffs = []
         sizes = []
-        for j in range(one_batch_count):
-            key = key_prefix + str(device) + '_' + str(i) + '_' + str(j)
+        for j in range(batch_size):
+            key = key_prefix + str(device_id) + '_' + str(i) + '_' + str(j)
             keys.append(key)
-            if is_2d is True:
+            if data_dim is True:
                 block_buffs = [item for pair in zip(get_col_tensors_ptr_by_index(tensor1, len(size1), j),
                                                     get_col_tensors_ptr_by_index(tensor2, len(size2), j)) for item in pair]
                 sizes.append(block_size)
             else:
                 block_buffs = get_col_tensors_ptr_by_index(one_tensor, 1, j)
-                sizes.append(one_block_size)
+                sizes.append(block_size)
             buffs.append(block_buffs)
         ret = store.batch_put_from_layers(keys, buffs, sizes, 0)
     print(f"===== npu:{device_id} 结束 wait......")
@@ -143,12 +147,14 @@ def write_worker(*args):
 
 def read_worker(*args):
     device_id = args[0]
-    one_batch_count = args[1]
-    one_block_size = [args[2]]
+    batch_size = args[1]
+    block_size = [args[2]]
     call_count = args[3]
-    is_2d = args[4]
-    local_mem_type = args[5]
-    use_mooncake = args[6]
+    data_dim = args[4]
+    backend = args[5]
+    global g_local_type
+    g_local_type = args[6]
+    process_count = args[7]
 
     set_device(device_id)
     status_manager = []
@@ -157,12 +163,13 @@ def read_worker(*args):
     status_manager[device_id].reset_to_preparing()
     sleep(5)
     print(f"npu:{device_id} 开始，PID: {os.getpid()}")
-    one_tensor = malloc_npu_blocks(max(one_block_size, default=0), 1, one_batch_count)
-    tensor1 = malloc_npu_blocks(max(size1, default=0), len(size1), one_batch_count)
-    tensor2 = malloc_npu_blocks(max(size2, default=0), len(size2), one_batch_count)
+    one_tensor = malloc_npu_blocks(max(block_size, default=0), 1, batch_size)
+    tensor1 = malloc_npu_blocks(max(size1, default=0), len(size1), batch_size)
+    tensor2 = malloc_npu_blocks(max(size2, default=0), len(size2), batch_size)
     
-    if use_mooncake:
+    if backend == "mooncake":
         store = init_mooncake(device_id)
+        print(f"==== Start to init mooncake device:{device_id}")
     else:
         store = DistributedObjectStore()
         print(f"==== Start to init memcache device:{device_id}")
@@ -170,10 +177,10 @@ def read_worker(*args):
         if res != 0:
             raise f"Failed to start pid:{os.getpid()} deviceId:{device_id}"
     print(f"==== Success to init device:{device_id}")
-    store.register_buffer(one_tensor.data_ptr(), max(one_block_size, default=0) * one_batch_count)
-    store.register_buffer(tensor1.data_ptr(), max(size1, default=0) * len(size1) * one_batch_count)
-    store.register_buffer(tensor2.data_ptr(), max(size2, default=0) * len(size2) * one_batch_count)
-    if local_mem_type:
+    store.register_buffer(one_tensor.data_ptr(), max(block_size, default=0) * batch_size)
+    store.register_buffer(tensor1.data_ptr(), max(size1, default=0) * len(size1) * batch_size)
+    store.register_buffer(tensor2.data_ptr(), max(size2, default=0) * len(size2) * batch_size)
+    if g_local_type == "npu":
         direct_t = 1
     else:
         direct_t = 2
@@ -185,15 +192,15 @@ def read_worker(*args):
         keys = []
         buffs = []
         sizes = []
-        for j in range(one_batch_count):
+        for j in range(batch_size):
             key = key_prefix + str(device_id) + '_' + str(i) + '_' + str(j)
             keys.append(key)
-            if is_2d is True:
+            if data_dim is True:
                 block_buffs = [item for pair in zip(get_col_tensors_ptr_by_index(tensor1, len(size1), j), get_col_tensors_ptr_by_index(tensor2, len(size2), j)) for item in pair]
                 sizes.append(block_size)
             else:
                 block_buffs = get_col_tensors_ptr_by_index(one_tensor, 1, j)
-                sizes.append(one_block_size)
+                sizes.append(block_size)
             buffs.append(block_buffs)
         
         keys_list.append(keys)

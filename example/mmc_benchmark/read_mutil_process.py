@@ -12,34 +12,37 @@
 
 from multiprocessing import Process
 import os
+import sys
 
 import torch
 import torch_npu
 from mutil_process import read_worker, write_worker
 
 if __name__ == "__main__":
-    do_read = int(sys.argv[1]) != 0
+    testcase = sys.argv[1]
     process_count = int(sys.argv[2])
     batch_size = int(sys.argv[3])
     block_size = int(sys.argv[4])
     call_count = int(sys.argv[5])
-    is_2d = int(sys.argv[6]) == 0
-    use_mooncake = int(sys.argv[7]) != 0
-    is_hbm = int(sys.argv[8]) != 0
+    data_dim = int(sys.argv[6])
+    backend = sys.argv[7]
+    local_type = sys.argv[8]
 
-    print(f"主进程 PID: {os.getpid()}, {do_read=}, {process_count=}, {batch_size=}, {block_size=}, {call_count=}, {is_2d=}, {use_mooncake=}, {is_hbm=}")
+    print(f"主进程 PID: {os.getpid()}, {testcase=}, {process_count=}, {batch_size=}, {block_size=}, {call_count=}, {data_dim=}, {backend=}, {local_type=}")
 
     process = []
     # 创建两个子进程
     for index in range(process_count):
-        if do_read:
-            p = Process(target=read_worker, args=(index, batch_size, block_size, call_count, is_2d, is_hbm, use_mooncake, ))
+        if testcase == "read":
+            p = Process(target=read_worker, args=(index, batch_size, block_size, call_count, data_dim, backend, local_type, process_count, ))
+            p.start()
+            process.append(p)
+        elif testcase == "write":
+            p = Process(target=write_worker, args=(index, batch_size, block_size, call_count, data_dim, backend, local_type, process_count, ))
             p.start()
             process.append(p)
         else:
-            p = Process(target=write_worker, args=(index, batch_size, block_size, call_count, is_2d, is_hbm, use_mooncake, ))
-            p.start()
-            process.append(p)
+            print(f"{testcase=} error")
 
     for i in range(process_count):
         process[i].join()
