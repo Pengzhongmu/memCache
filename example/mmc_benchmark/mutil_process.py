@@ -19,14 +19,8 @@ import torch_npu
 
 from status_file_manager import StatusFileManager
 from memcache_hybrid import DistributedObjectStore
+from mooncake_store import Mooncakestore, MooncakeConfig
 
-
-is_2d: bool = True
-one_block_size = [8 * 1024 * 1024]
-local_mem_type: str = 'npu'
-process_count: int = 16
-one_batch_count: int = 32
-call_count: int = 64
 #size1 = [64 * 1024 for _ in range(64)]
 #size2 = [64 * 1024 for _ in range(64)]
 size1 = [128 * 1024 for _ in range(61)]
@@ -87,19 +81,42 @@ def get_col_tensors_ptr_by_index(tensors, layer_num, block_index):
         block_ptrs.append(tensors[li][block_index].data_ptr())
     return block_ptrs
 
+def init_mooncake(device_id: int):
+    config = MooncakeConfig(
+        device=device_id,
+        protocol='rdma',
+        device_name= '',
+        local_hostname='29.210.144.83',
+        metadata_server='P2PHANDSHAKE',
+        global_segment_size=1024 * 1024 * 1024 * 64,
+        local_buffer_size=128 * 1024 * 1024,
+        master_server_address='29.210.144.84:50051')
+    store = Mooncakestore(config)
+    return store
 
-def write_worker(device: int):
-    device_id = device
+
+def write_worker(*args):
+    device_id = args[0]
+    one_batch_count = args[1]
+    one_block_size = [args[2]]
+    call_count = args[3]
+    is_2d = args[4]
+    local_mem_type = args[5]
+    use_mooncake = args[6]
+
     set_device(device_id)
     print(f"npu:{device_id} 开始，PID: {os.getpid()}")
     one_tensor = malloc_npu_blocks(max(one_block_size, default=0), 1, one_batch_count)
     tensor1 = malloc_npu_blocks(max(size1, default=0), len(size1), one_batch_count)
     tensor2 = malloc_npu_blocks(max(size2, default=0), len(size2), one_batch_count)
-    store = DistributedObjectStore()
-    print(f"==== Start to init memcache device:{device_id}")
-    res = store.init(device_id)
-    if res != 0:
-        raise f"Failed to start pid:{os.getpid()} deviceId:{device_id}"
+    if use_mooncake:
+        store = init_mooncake(device_id)
+    else:
+        store = DistributedObjectStore()
+        print(f"==== Start to init memcache device:{device_id}")
+        res = store.init(device_id)
+        if res != 0:
+            raise f"Failed to start pid:{os.getpid()} deviceId:{device_id}"
     print(f"==== Success to init device:{device_id}")
     store.register_buffer(one_tensor.data_ptr(), max(one_block_size, default=0) * one_batch_count)
     store.register_buffer(tensor1.data_ptr(), max(size1, default=0) * len(size1) * one_batch_count)
@@ -124,8 +141,15 @@ def write_worker(device: int):
     sleep(30 * 60)
 
 
-def read_worker(device: int):
-    device_id = device
+def read_worker(*args):
+    device_id = args[0]
+    one_batch_count = args[1]
+    one_block_size = [args[2]]
+    call_count = args[3]
+    is_2d = args[4]
+    local_mem_type = args[5]
+    use_mooncake = args[6]
+
     set_device(device_id)
     status_manager = []
     for i in range(process_count):
@@ -136,16 +160,20 @@ def read_worker(device: int):
     one_tensor = malloc_npu_blocks(max(one_block_size, default=0), 1, one_batch_count)
     tensor1 = malloc_npu_blocks(max(size1, default=0), len(size1), one_batch_count)
     tensor2 = malloc_npu_blocks(max(size2, default=0), len(size2), one_batch_count)
-    store = DistributedObjectStore()
-    print(f"==== Start to init memcache device:{device_id}")
-    res = store.init(device_id)
-    if res != 0:
-        raise f"Failed to start pid:{os.getpid()} deviceId:{device_id}"
+    
+    if use_mooncake:
+        store = init_mooncake(device_id)
+    else:
+        store = DistributedObjectStore()
+        print(f"==== Start to init memcache device:{device_id}")
+        res = store.init(device_id)
+        if res != 0:
+            raise f"Failed to start pid:{os.getpid()} deviceId:{device_id}"
     print(f"==== Success to init device:{device_id}")
     store.register_buffer(one_tensor.data_ptr(), max(one_block_size, default=0) * one_batch_count)
     store.register_buffer(tensor1.data_ptr(), max(size1, default=0) * len(size1) * one_batch_count)
     store.register_buffer(tensor2.data_ptr(), max(size2, default=0) * len(size2) * one_batch_count)
-    if local_mem_type == 'npu':
+    if local_mem_type:
         direct_t = 1
     else:
         direct_t = 2
