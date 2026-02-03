@@ -107,8 +107,14 @@ def write_worker(*args):
     backend = args[5]
     global g_local_type
     g_local_type = args[6]
+    process_count = args[7]
 
     set_device(device_id)
+    status_manager = []
+    for i in range(process_count):
+        status_manager.append(StatusFileManager(f"wtask_{i}.txt"))
+    status_manager[device_id].reset_to_preparing()
+
     print(f"npu:{device_id} 开始，PID: {os.getpid()}")
     continus_tensor = malloc_npu_blocks(max(block_size, default=0), 1, batch_size)
     k_tensors = malloc_npu_blocks(max(k_sizes, default=0), len(k_sizes), batch_size)
@@ -126,6 +132,9 @@ def write_worker(*args):
     store.register_buffer(continus_tensor.data_ptr(), max(block_size, default=0) * batch_size)
     store.register_buffer(k_tensors.data_ptr(), max(k_sizes, default=0) * len(k_sizes) * batch_size)
     store.register_buffer(v_tensors.data_ptr(), max(v_sizes, default=0) * len(v_sizes) * batch_size)
+    keys_list = []
+    buffs_list = []
+    sizes_list = []    
     for i in range(call_count):
         keys = []
         buffs = []
@@ -141,8 +150,37 @@ def write_worker(*args):
                 block_buffs = get_col_tensors_ptr_by_index(continus_tensor, 1, j)
                 sizes.append(block_size)
             buffs.append(block_buffs)
+        keys_list.append(keys)
+        buffs_list.append(buffs)
+        sizes_list.append(sizes)
+
+    status_manager[device_id].set_to_ready()
+    for i in range(process_count):
+        status_manager[i].wait_until_ready(timeout=5 * 60)
+    
+    start = time.perf_counter()
+    print(f"===== npu:{device_id} begin on {start} ......")
+
+    for keys, buffs, sizes in zip(keys_list, buffs_list, sizes_list):
         ret = store.batch_put_from_layers(keys, buffs, sizes, 0)
-    print(f"===== npu:{device_id} 结束 wait......")
+
+    print(f"===== npu:{device_id} finish on {time.perf_counter()} ......")
+    status_manager[device_id].reset_to_preparing()
+    for i in range(process_count):
+        status_manager[i].wait_until_ready(timeout=5 * 60, check_ready=False)
+
+    end = time.perf_counter()
+    duration_us = (end - start) * 1_000_000
+    total_size_bytes = sum(sum(size) for size in sizes for sizes in sizes_list)
+    total_size_gb = total_size_bytes / (1024 * 1024 * 1024)
+    total_duration_seconds = duration_us / 1_000_000
+    bandwidth_gb_per_sec = total_size_gb / total_duration_seconds
+    print(f"\033[91mdevice_id:{device_id} write_total_size:{total_size_bytes} bytes, "
+          f"single_size:{total_size_bytes / call_count:.0f} bytes, call count:{call_count}, "
+          f"total_time:{duration_us:.2f} us, avg_time:{duration_us / call_count:.2f} us, "
+          f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m")
+
+    print(f"===== npu:{device_id} write finish, wait read testing ......")
     sleep(30 * 60)
 
 
@@ -223,7 +261,7 @@ def read_worker(*args):
         status_manager[i].wait_until_ready(timeout=5 * 60, check_ready=False)
     end = time.perf_counter()
     duration_us = (end - start) * 1_000_000
-    total_size_bytes = sum(sum(size) for size in sizes) * call_count
+    total_size_bytes = sum(sum(size) for size in sizes for sizes in sizes_list)
     total_size_gb = total_size_bytes / (1024 * 1024 * 1024)
     total_duration_seconds = duration_us / 1_000_000
     bandwidth_gb_per_sec = total_size_gb / total_duration_seconds
