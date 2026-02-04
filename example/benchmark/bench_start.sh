@@ -23,7 +23,7 @@ while getopts 'p:b:s:n:d:e:t:l:' OPT; do
     case $OPT in
     t)
         TEST_CASE="$OPTARG"
-        ;;    
+        ;;
     p)
         PROCESS_COUNT="$OPTARG"
         ;;
