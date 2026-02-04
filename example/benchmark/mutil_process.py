@@ -20,7 +20,7 @@ import torch_npu
 from status_file_manager import StatusFileManager
 from memcache_hybrid import DistributedObjectStore
 
-g_local_type="npu"
+g_local_type = "npu"
 
 layers_num = 61
 k_size = 64 * 1024
@@ -83,12 +83,13 @@ def get_col_tensors_ptr_by_index(tensors, layer_num, block_index):
         block_ptrs.append(tensors[li][block_index].data_ptr())
     return block_ptrs
 
+
 def init_mooncake(device_id: int):
     from mooncake_store import Mooncakestore, MooncakeConfig
     config = MooncakeConfig(
         device=device_id,
         protocol='rdma',
-        device_name= '',
+        device_name='',
         local_hostname='29.210.144.83',
         metadata_server='P2PHANDSHAKE',
         global_segment_size=1024 * 1024 * 1024 * 64,
@@ -144,7 +145,8 @@ def write_worker(*args):
             keys.append(key)
             if data_dim == 2:
                 block_buffs = [item for pair in zip(get_col_tensors_ptr_by_index(k_tensors, len(k_sizes), j),
-                                                    get_col_tensors_ptr_by_index(v_tensors, len(v_sizes), j)) for item in pair]
+                                                    get_col_tensors_ptr_by_index(v_tensors, len(v_sizes), j)) 
+                                                    for item in pair]
                 sizes.append(layers_block_size)
             else:
                 block_buffs = get_col_tensors_ptr_by_index(continus_tensor, 1, j)
@@ -235,7 +237,9 @@ def read_worker(*args):
             key = key_prefix + str(device_id) + '_' + str(i) + '_' + str(j)
             keys.append(key)
             if data_dim == 2:
-                block_buffs = [item for pair in zip(get_col_tensors_ptr_by_index(k_tensors, len(k_sizes), j), get_col_tensors_ptr_by_index(v_tensors, len(v_sizes), j)) for item in pair]
+                block_buffs = [item for pair in zip(get_col_tensors_ptr_by_index(k_tensors, len(k_sizes), j),
+                                                    get_col_tensors_ptr_by_index(v_tensors, len(v_sizes), j)) 
+                                                    for item in pair]
                 sizes.append(layers_block_size)
             else:
                 block_buffs = get_col_tensors_ptr_by_index(continus_tensor, 1, j)
