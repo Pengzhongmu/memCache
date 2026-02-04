@@ -32,3 +32,4 @@ bash bench_start.sh -t read -p 1 -b 16 -s 1048576 -n 100 -d 1 -e memcache -l npu
 | -d             | [1, 2]                   | 测试连续tensor（1）还是离散tensor（2），离散tensor默认为61*128KB + 61*16KB，连续tensor大小为blocksize   |
 | -e             | [memcache, mooncake]     | 内存池后端，默认支持memcache，mooncake须安装相关软件     |
 | -l             | [npu, cpu]               | 测试数据tensor位于NPU还是CPU      |
+
