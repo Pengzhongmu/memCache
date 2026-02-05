@@ -66,12 +66,12 @@ Result MmcMetaManager::ExistKey(const std::string &key)
     MmcMemObjMetaPtr memObj;
     auto ret = metaContainer_->Get(key, memObj);
     if (ret != MMC_OK) {
-        evictMapLock_.LockRead();
-        if (evictMap_.find(key) != evictMap_.end()) {
-            evictMapLock_.UnlockRead();
-            return MMC_OK;
-        }
-        evictMapLock_.UnlockRead();
+        // evictMapLock_.LockRead();
+        // if (evictMap_.find(key) != evictMap_.end()) {
+        //     evictMapLock_.UnlockRead();
+        //     return MMC_OK;
+        // }
+        // evictMapLock_.UnlockRead();
         if (ret == MMC_UNMATCHED_KEY) {
             MMC_LOG_DEBUG("Not exist, key:" << key << " ret:" << ret);
         } else {
@@ -539,9 +539,9 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
     }
     if (dfcEnable_ && dst.mediaType_ == MEDIA_NONE) {
         metaContainer_->Erase(key);
-        evictMapLock_.LockWrite();
-        evictMap_.insert(key);
-        evictMapLock_.UnlockWrite();
+        // evictMapLock_.LockWrite();
+        // evictMap_.insert(key);
+        // evictMapLock_.UnlockWrite();
     } else {
         // insert to lru with metaItemMtx
         metaContainer_->InsertLru(key, dst.mediaType_);
@@ -582,14 +582,14 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     MmcLocation src{UINT32_MAX, srcMedium};
     MmcLocation dst{UINT32_MAX, dstMedium};
     if (dstMedium == MEDIA_NONE || srcMedium == MEDIA_NONE) {
-        evictMapLock_.LockRead();
-        if (!dfcEnable_ || evictMap_.find(key) != evictMap_.end()) {
-        // if (!dfcEnable_ || dfcProxy_->Exist(key) == 0) {
-            evictMapLock_.UnlockRead();
+        // evictMapLock_.LockRead();
+        // if (!dfcEnable_ || evictMap_.find(key) != evictMap_.end()) {
+        if (!dfcEnable_ || dfcProxy_->Exist(key) == 1) {
+            // evictMapLock_.UnlockRead();
             PushRemoveList(key, objMeta);
             return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
         }
-        evictMapLock_.UnlockRead();
+        // evictMapLock_.UnlockRead();
     } else {
         uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
         if (freeSize < objMeta->Size()) {

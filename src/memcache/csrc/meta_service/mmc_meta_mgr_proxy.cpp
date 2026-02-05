@@ -149,8 +149,8 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
         resp.results_.emplace_back(ret);
     }
 
-    if (false) {
-    // if (dfcEnable_) {
+    // if (false) {
+    if (dfcEnable_) {
         std::vector<std::string> dfcKeys;
         std::vector<size_t> dfcIndices;
         dfcKeys.reserve(req.keys_.size());
