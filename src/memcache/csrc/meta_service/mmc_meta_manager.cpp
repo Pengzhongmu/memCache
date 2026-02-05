@@ -506,35 +506,30 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
             MMC_LOG_ERROR("Fail to malloc filter");
             return MMC_MALLOC_FAILED;
         }
-        {
-            std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
             
-            objMeta->GetBlobsDesc(blobsDesc, filter);
-            if (blobsDesc.empty()) {
-                MMC_LOG_ERROR("blob for " << src << " to " << dst << " is empty with key : " << key << "," << objMeta);
-                return MMC_UNMATCHED_KEY;
-            }
+        objMeta->GetBlobsDesc(blobsDesc, filter);
+        if (blobsDesc.empty()) {
+            MMC_LOG_ERROR("blob for " << src << " to " << dst << " is empty with key : " << key << "," << objMeta);
+            return MMC_UNMATCHED_KEY;
         }
-
+        
         auto ret = CopyBlob(key, objMeta, blobsDesc[0], dst);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("key: " << key << " copy blob failed, ret " << ret);
             return ret;
         }
 
-        {
-            std::unique_lock<std::mutex> guard(objMeta->Mutex());
-            filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
-            if (filter == nullptr) {
-                MMC_LOG_ERROR("Fail to malloc filter");
-                return MMC_MALLOC_FAILED;
-            }
-            ret = objMeta->FreeBlobs(key, globalAllocator_, filter);
-            if (ret != MMC_OK) {
-                MMC_LOG_ERROR("key: " << key << " free blob failed, ret " << ret);
-                return ret;
-            }
+        filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
+        if (filter == nullptr) {
+            MMC_LOG_ERROR("Fail to malloc filter");
+            return MMC_MALLOC_FAILED;
         }
+        ret = objMeta->FreeBlobs(key, globalAllocator_, filter);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("key: " << key << " free blob failed, ret " << ret);
+            return ret;
+        }
+        
         MMC_LOG_INFO("move " << key << " from " << src << " to " << dst << " " << blobsDesc[0] << ", " << objMeta);
     }
     if (dfcEnable_ && dst.mediaType_ == MEDIA_NONE) {
