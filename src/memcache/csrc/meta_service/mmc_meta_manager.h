@@ -251,8 +251,8 @@ private:
 
     MmcRef<MmcMetaContainer<std::string, MmcMemObjMetaPtr>> metaContainer_;
     MmcGlobalAllocatorPtr globalAllocator_;
-    std::unordered_set<std::string> evictMap_;
-    ReadWriteLock evictMapLock_;
+    // std::unordered_set<std::string> evictMap_;
+    // ReadWriteLock evictMapLock_;
 
     uint64_t defaultTtlMs_; /* default ttl in milliseconds */
     uint16_t evictThresholdHigh_;
