@@ -203,7 +203,7 @@ Result MmcLocalServiceDefault::InitDfc()
     MmcDfcProxyPtr dfcProxy = MmcDfcProxyFactory::GetInstance("dfcProxyDefault");
     MMC_ASSERT_RETURN(dfcProxy != nullptr, MMC_ERROR);
     dfcProxyPtr_ = dfcProxy;
-    return dfcProxy->InitDfc(options_.dfcPath);
+    return dfcProxy->InitDfc();
 }
 
 Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops, const std::vector<std::string> &keys,

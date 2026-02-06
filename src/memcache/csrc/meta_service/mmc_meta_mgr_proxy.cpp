@@ -166,6 +166,7 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
             Result ret = dfcProxy_->BatchExist(dfcKeys, dfcResults);
             if (ret != 0) {
                 MMC_LOG_ERROR("dfc batch exist failed, ret: " << ret);
+                delete [] dfcResults;
                 return MMC_ERROR;
             }
             for (size_t idx = 0; idx < dfcIndices.size(); ++idx) {

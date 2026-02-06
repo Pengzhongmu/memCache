@@ -135,7 +135,6 @@ private:
     uint64_t defaultTtlMs_ = MMC_DATA_TTL_MS;
     MmcThreadPoolPtr threadPool_;
     MmcThreadPoolPtr readThreadPool_;
-    MmcThreadPoolPtr ioFreeThreadPool_;
     bool aggregateIO_{false};
     size_t aggregateNum_{0};
     MmcThreadPoolPtr writeThreadPool_;

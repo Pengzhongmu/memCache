@@ -128,8 +128,8 @@ public:
     Result ExistKey(const IsExistRequest &req, IsExistResponse &resp)
     {
         resp.ret_ = metaMangerPtr_->ExistKey(req.key_);
-        if (resp.ret_ != MMC_OK && dfcEnable_) {
-            resp.ret_ = dfcProxy_->Exist(req.key_) == 0 ? MMC_OK : MMC_UNMATCHED_KEY;
+        if (resp.ret_ == MMC_UNMATCHED_KEY && dfcEnable_) {
+            resp.ret_ = dfcProxy_->Exist(req.key_) == 1 ? MMC_OK : MMC_UNMATCHED_KEY;
         }
         return resp.ret_;
     }

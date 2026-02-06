@@ -57,7 +57,6 @@ typedef struct {
     mmc_tls_config accTlsConfig;
     mmc_tls_config configStoreTlsConfig;
     bool dfcEnable;
-    char dfcPath[PATH_MAX_SIZE];
 } mmc_meta_service_config_t;
 
 typedef struct {
@@ -80,7 +79,6 @@ typedef struct {
     mmc_tls_config hcomTlsConfig;
     mmc_tls_config configStoreTlsConfig;
     bool dfcEnable;
-    char dfcPath[PATH_MAX_SIZE];
 } mmc_local_service_config_t;
 
 typedef struct {

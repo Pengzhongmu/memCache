@@ -59,7 +59,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
         MmcDfcProxyPtr dfcProxy = MmcDfcProxyFactory::GetInstance("dfcProxyDefault");
         MMC_ASSERT_RETURN(dfcProxy != nullptr, MMC_MALLOC_FAILED);
         dfcProxyPtr_ = dfcProxy;
-        MMC_RETURN_ERROR(dfcProxy->InitDfc(options.dfcPath), "Failed to init dfc of meta service");
+        MMC_RETURN_ERROR(dfcProxy->InitDfc(), "Failed to init dfc of meta service");
     }
 
     metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();

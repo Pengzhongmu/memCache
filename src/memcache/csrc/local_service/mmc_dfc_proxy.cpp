@@ -24,7 +24,7 @@ namespace mmc {
 std::map<std::string, MmcRef<MmcDfcProxy>> MmcDfcProxyFactory::instances_;
 std::mutex MmcDfcProxyFactory::instanceMutex_;
 
-Result MmcDfcProxy::InitDfc(const char *path)
+Result MmcDfcProxy::InitDfc()
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (started_) {
@@ -43,13 +43,7 @@ Result MmcDfcProxy::InitDfc(const char *path)
         return result;
     }
 
-    std::string dfcPath = std::string(path);
-    if (dfcPath.back() != '/') {
-        dfcPath += '/';
-    }
-    dfcPath += "dfc_kv_socket.s";
     kv_worker_mode mode = KV_CONVERGENCE;
-
     result = DlDfcApi::DfcClientInit(mode);
     if (result != MMC_OK) {
         MMC_LOG_ERROR("Failed to init dfc, error: " << result);

@@ -26,7 +26,6 @@ constexpr uint32_t MMC_REGISTER_SET_LEFT_MARK = 1U;
 constexpr int32_t MMC_BATCH_TRANSPORT = 1U;
 constexpr int32_t MMC_ASYNC_TRANSPORT = 2U;
 constexpr uint32_t KEY_MAX_LENTH = 256U;
-constexpr uint32_t MMC_IO_FREE_POOL_NUM = 10;
 
 MmcClientDefault *MmcClientDefault::gClientHandler = nullptr;
 std::mutex MmcClientDefault::gClientHandlerMtx;
@@ -56,10 +55,6 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
         if (result != MMC_OK) {
             return result;
         }
-
-        ioFreeThreadPool_ = MmcMakeRef<MmcThreadPool>("io_free_pool", MMC_IO_FREE_POOL_NUM);
-        MMC_ASSERT_RETURN(ioFreeThreadPool_ != nullptr, MMC_MALLOC_FAILED);
-        MMC_RETURN_ERROR(ioFreeThreadPool_->Start(), "io free thread pool start failed");
     }
 
     threadPool_ = MmcMakeRef<MmcThreadPool>("client_pool", 1);
@@ -659,7 +654,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     if (dfcEnable_ && !dfcKeys.empty()) {
         TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_4);
         size_t keysCount = dfcKeys.size();
-        auto future = ioFreeThreadPool_->Enqueue(
+        auto future = writeThreadPool_->Enqueue(
             [this, bufs, keysCount, fallbackKeys, fallbackBuffers]() -> int32_t {
                 if (!fallbackKeys.empty()) {
                     mmc_put_options options{MEDIA_DRAM, NATIVE_AFFINITY, 1, {}};
