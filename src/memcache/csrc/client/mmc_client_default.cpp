@@ -122,22 +122,28 @@ Result MmcClientDefault::Put(const char *key, mmc_buffer *buf, mmc_put_options &
     return Put(key, buffArr, options, flags);
 }
 
-Result MmcClientDefault::PrePutHandle(const MmcBufferArray &bufArr, mmc_put_options &options, AllocRequest &request,
-                                      uint32_t flags)
+Result MmcClientDefault::PrepareAllocOpt(const MmcBufferArray &bufArr, const mmc_put_options &options, uint32_t flags,
+                                         AllocOptions &allocOpt)
 {
-    options.mediaType = MEDIA_NONE;
-    AllocOptions prot = {bufArr.TotalSize(), 1, options.mediaType, {RankId(options.policy)}, flags};
-    if (options.replicaNum > 0) {
-        prot.numBlobs_ = options.replicaNum;
-    }
-    std::vector<uint32_t> preferredRank;
+    allocOpt.blobSize_ = bufArr.TotalSize();
+    allocOpt.numBlobs_ = std::max<uint16_t>(options.replicaNum, 1u);
+    allocOpt.mediaType_ = MEDIA_NONE;
+    allocOpt.flags_ = flags;
+
     std::copy_if(std::begin(options.preferredLocalServiceIDs), std::end(options.preferredLocalServiceIDs),
-                 std::back_inserter(preferredRank), [](const int32_t x) { return x >= 0; });
-    if (!preferredRank.empty()) {
-        prot.flags_ = ALLOC_FORCE_BY_RANK;
-        prot.preferredRank_ = preferredRank;
+                 std::back_inserter(allocOpt.preferredRank_), [](const int32_t x) { return x >= 0; });
+     // preferredRank_数量需要小于等于replicaNum， 具体参考 MmcGlobalAllocator Alloc方法说明
+    if (allocOpt.preferredRank_.size() > allocOpt.numBlobs_ || allocOpt.numBlobs_ > MAX_BLOB_COPIES) {
+        MMC_LOERROR("preferredRank size:" << allocOpt.preferredRank_.size()
+                                          << " is greater than replicaNum:" << allocOpt.numBlobs_);
+        return MMC_INVALID_PARAM;
     }
-    request.options_ = prot;
+
+    if (!allocOpt.preferredRank_.empty()) {
+        allocOpt.flags_ |= ALLOC_FORCE_BY_RANK;
+    } else {
+        allocOpt.preferredRank_.push_back(RankId(options.policy));
+    }
     return MMC_OK;
 }
 
@@ -149,7 +155,7 @@ Result MmcClientDefault::Put(const std::string &key, const MmcBufferArray &bufAr
     MMC_ASSERT_RETURN(!bufArr.Buffers().empty(), MMC_ERROR);
     uint64_t operateId = GenerateOperateId(rankId_);
     AllocRequest request{key, {}, operateId};
-    MMC_VALIDATE_RETURN(PrePutHandle(bufArr, options, request, flags) == MMC_OK, "put error", MMC_ERROR);
+    MMC_VALIDATE_RETURN(PrepareAllocOpt(bufArr, options, flags, request.options_) == MMC_OK, "put error", MMC_ERROR);
     AllocResponse response;
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " alloc " << key << " failed");
@@ -223,23 +229,14 @@ Result MmcClientDefault::BatchPut(const std::vector<std::string> &keys, const st
     }
 
     // alloc blobs
-    options.mediaType = MEDIA_NONE;
     uint64_t operateId = GenerateOperateId(rankId_);
-    std::vector<uint32_t> preferredRank;
-    std::copy_if(std::begin(options.preferredLocalServiceIDs), std::end(options.preferredLocalServiceIDs),
-                 std::back_inserter(preferredRank), [](const int32_t x) { return x >= 0; });
-    std::vector<AllocOptions> allocOptionsList;
-    auto flag = !preferredRank.empty() ? static_cast<uint32_t>(ALLOC_FORCE_BY_RANK) : flags;
-    uint16_t numBlobs = std::max<uint16_t>(options.replicaNum, 1u);
+    BatchAllocRequest request(keys, {}, flags, operateId);
     for (const auto &bufArr : bufArrs) {
-        AllocOptions tmpAllocOptions = {
-            bufArr.TotalSize(), numBlobs, options.mediaType, {RankId(options.policy)}, flag};
-        if (!preferredRank.empty()) {
-            tmpAllocOptions.preferredRank_ = preferredRank;
-        }
-        allocOptionsList.emplace_back(tmpAllocOptions);
+        AllocOptions tmpAllocOptions{};
+        MMC_VALIDATE_RETURN(PrepareAllocOpt(bufArr, options, flags, tmpAllocOptions) == MMC_OK, "option param error",
+                            MMC_ERROR);
+        request.options_.emplace_back(std::move(tmpAllocOptions));
     }
-    BatchAllocRequest request(keys, allocOptionsList, flag, operateId);
     BatchAllocResponse allocResponse{};
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, allocResponse, rpcRetryTimeOut_), "batch put alloc failed");
     // check alloc result
