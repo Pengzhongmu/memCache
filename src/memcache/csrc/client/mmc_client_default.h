@@ -116,8 +116,8 @@ private:
 
     inline uint32_t RankId(const affinity_policy &policy);
     Result PrePutHandle(const MmcBufferArray &bufArr, mmc_put_options &options, AllocRequest &request, uint32_t flags);
-    Result PrepareBlobs(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob, MediaType &mediaType,
-                        BatchCopyDesc &copyDesc, bool blobIsSrc);
+    Result PrepareBlob(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob, MediaType &mediaType,
+                       BatchCopyDesc &copyDesc, bool blobIsSrc);
     Result PrepareMultiBlobs(const MmcBufferArray &bufArr, const std::vector<MmcMemBlobDesc> &blobs,
                              MediaType &mediaType, BatchCopyDesc &copyDesc, bool blobIsSrc);
     Result PutData2Blobs(const std::vector<std::string> &keys, const std::vector<MmcBufferArray> &bufArrs,
