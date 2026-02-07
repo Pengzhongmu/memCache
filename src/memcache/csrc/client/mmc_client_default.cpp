@@ -89,7 +89,7 @@ void MmcClientDefault::Stop()
         readThreadPool_->Destroy();
     }
     if (writeThreadPool_ != nullptr) {
-        readThreadPool_->Destroy();
+        writeThreadPool_->Destroy();
     }
     if (threadPool_ != nullptr) {
         threadPool_->Destroy();
@@ -125,8 +125,6 @@ Result MmcClientDefault::Put(const char *key, mmc_buffer *buf, mmc_put_options &
 Result MmcClientDefault::PrePutHandle(const MmcBufferArray &bufArr, mmc_put_options &options, AllocRequest &request,
                                       uint32_t flags)
 {
-    MMC_VALIDATE_RETURN(bmProxy_ != nullptr, "BmProxy is null", MMC_CLIENT_NOT_INIT);
-    MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
     options.mediaType = MEDIA_NONE;
     AllocOptions prot = {bufArr.TotalSize(), 1, options.mediaType, {RankId(options.policy)}, flags};
     if (options.replicaNum > 0) {
@@ -146,6 +144,8 @@ Result MmcClientDefault::PrePutHandle(const MmcBufferArray &bufArr, mmc_put_opti
 Result MmcClientDefault::Put(const std::string &key, const MmcBufferArray &bufArr, mmc_put_options &options,
                              uint32_t flags)
 {
+    MMC_VALIDATE_RETURN(bmProxy_ != nullptr, "BmProxy is null", MMC_CLIENT_NOT_INIT);
+    MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
     MMC_ASSERT_RETURN(!bufArr.Buffers().empty(), MMC_ERROR);
     uint64_t operateId = GenerateOperateId(rankId_);
     AllocRequest request{key, {}, operateId};
@@ -349,21 +349,20 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
                                 << ", bufArrs size:" << bufArrs.size());
         return MMC_INVALID_PARAM;
     }
-
+    // get meta
     batchResult.resize(keys.size(), MMC_ERROR);
     const uint64_t operateId = GenerateOperateId(rankId_);
     BatchGetRequest request{keys, rankId_, operateId};
     BatchAllocResponse response;
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " batch get failed");
-
+    // check rsp meta
     if (response.blobs_.size() != keys.size() || response.numBlobs_.size() != keys.size()) {
         MMC_LOG_ERROR("client " << name_ << " batch get response size mismatch: expected " << keys.size() << ", got "
                                 << response.blobs_.size());
         return MMC_ERROR;
     }
-
-    BatchUpdateRequest updateRequest{};
+    // read data
     MediaType mediaType = MEDIA_NONE;
     std::vector<std::tuple<uint32_t, uint32_t, std::future<int32_t>>> futures;
     size_t startKeyIndex = 0;
@@ -372,24 +371,17 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         const MmcBufferArray &bufArr = bufArrs[i];
         const auto &blobs = response.blobs_[i];
         uint8_t numBlobs = response.numBlobs_[i];
-        updateRequest.actionResults_.push_back(MMC_READ_FINISH);
         if (numBlobs <= 0 || blobs.empty() || blobs.size() != numBlobs) {
             MMC_LOG_ERROR("client " << name_ << " batch get failed for key " << keys[i]
                                     << ", blob:" << std::to_string(numBlobs) << ", size:" << blobs.size());
-            updateRequest.ranks_.push_back(UINT32_MAX);
-            updateRequest.mediaTypes_.push_back(MEDIA_NONE);
             continue;
         }
         if (bufArr.TotalSize() != blobs[0].size_) {
             MMC_LOG_ERROR("client " << name_ << " batch get failed for key " << keys[i]
                                     << ", blob:" << std::to_string(numBlobs) << ", size:" << blobs.size()
                                     << " key size:" << bufArr.TotalSize());
-            updateRequest.ranks_.push_back(UINT32_MAX);
-            updateRequest.mediaTypes_.push_back(MEDIA_NONE);
             continue;
         }
-        updateRequest.ranks_.push_back(blobs[0].rank_);
-        updateRequest.mediaTypes_.push_back(blobs[0].mediaType_);
 
         BatchCopyDesc keyCopyDesc{};
         batchResult[i] = PrepareBlobs(bufArr, blobs[0], mediaType, keyCopyDesc, true);
@@ -414,9 +406,17 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     TP_TRACE_BEGIN(TP_MMC_LOCAL_GET_WAIT_FUTURE);
     WaitFeatures(futures, batchResult);
     TP_TRACE_END(TP_MMC_LOCAL_GET_WAIT_FUTURE, 0);
-
-    updateRequest.keys_ = keys;
+    // update read state
+    BatchUpdateRequest updateRequest{};
     updateRequest.operateId_ = operateId;
+    for (size_t i = 0; i < keys.size(); ++i) {
+        for (const auto &blob : response.blobs_[i]) {
+            updateRequest.keys_.push_back(keys[i]);
+            updateRequest.ranks_.push_back(blob.rank_);
+            updateRequest.mediaTypes_.push_back(blob.mediaType_);
+            updateRequest.actionResults_.push_back(MMC_READ_FINISH);
+        }
+    }
     AsyncUpdateState(updateRequest);
     return MMC_OK;
 }
