@@ -677,7 +677,6 @@ std::future<int32_t> MmcClientDefault::SubmitPutTask(BatchCopyDesc &copyDesc, Me
                 return bmProxy_->BatchDataPut(copyDescL.srcs, copyDescL.dsts, copyDescL.sizes, localMediaL);
             },
             copyDesc, mediaType);
-
         if (future.valid()) {
             return future;
         }
@@ -686,9 +685,9 @@ std::future<int32_t> MmcClientDefault::SubmitPutTask(BatchCopyDesc &copyDesc, Me
     // 提交失败 或 直接执行
     std::promise<int32_t> prom{};
     std::future<int32_t> future = prom.get_future();
-    TP_TRACE_BEGIN(TP_MMC_LOCAL_PUT_SYNC);
+    TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_PUT_SYNC);
     auto ret = bmProxy_->BatchDataPut(copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType);
-    TP_TRACE_END(TP_MMC_LOCAL_PUT_SYNC, ret);
+    TP_TRACE_END(TP_MMC_LOCAL_BATCH_PUT_SYNC, ret);
     prom.set_value(ret);
     return future;
 }
@@ -701,7 +700,6 @@ std::future<int32_t> MmcClientDefault::SubmitGetTask(BatchCopyDesc &copyDesc, Me
                 return bmProxy_->BatchDataGet(copyDescL.srcs, copyDescL.dsts, copyDescL.sizes, localMediaL);
             },
             copyDesc, mediaType);
-
         if (future.valid()) {
             return future;
         }
@@ -709,9 +707,9 @@ std::future<int32_t> MmcClientDefault::SubmitGetTask(BatchCopyDesc &copyDesc, Me
     // 提交失败 或 直接执行
     std::promise<int32_t> prom{};
     std::future<int32_t> future = prom.get_future();
-    TP_TRACE_BEGIN(TP_MMC_LOCAL_GET_SYNC);
+    TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_GET_SYNC);
     auto ret = bmProxy_->BatchDataGet(copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType);
-    TP_TRACE_END(TP_MMC_LOCAL_GET_SYNC, ret);
+    TP_TRACE_END(TP_MMC_LOCAL_BATCH_GET_SYNC, ret);
     prom.set_value(ret);
     return future;
 }
