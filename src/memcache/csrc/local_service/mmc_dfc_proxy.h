@@ -32,7 +32,7 @@ public:
     MmcDfcProxy(const MmcDfcProxy&) = delete;
     MmcDfcProxy& operator=(const MmcDfcProxy&) = delete;
 
-    Result InitDfc(const char *path);
+    Result InitDfc();
     void DestroyDfc();
     Result Put(const std::string &key, void *buf, size_t length);
     Result Get(const std::string &key, void *buf, size_t length);

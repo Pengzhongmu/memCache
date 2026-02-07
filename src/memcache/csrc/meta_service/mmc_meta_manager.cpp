@@ -435,21 +435,9 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
     std::vector<MmcMemBlobPtr> blobs;
     Result ret = MMC_OK;
     do {
-        if (dfcEnable_ && dstLoc.mediaType_ == MEDIA_NONE) {
-            MmcMemBlobDesc blobDesc{0, 0, 0, 0};
-            BlobCopyRequest request{key, srcBlob, blobDesc};
-            request.moveToDfc_ = true;
-            Response response;
-            // rpc 到目标节点复制
-            TP_TRACE_BEGIN(TP_MMC_META_TO_LOCAL_DFC_COPY);
-            ret = metaNetServer_->SyncCall(request.srcBlob_.rank_, request, response, TIMEOUT_SECOND);
-            TP_TRACE_END(TP_MMC_META_TO_LOCAL_DFC_COPY, ret);
-            if (ret != MMC_OK || response.ret_ != MMC_OK) {
-                MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
-                                                    << " failed:" << ret << "," << response.ret_);
-                ret = MMC_ERROR;
-                break;
-            }
+        MmcMemBlobDesc blobDesc;
+        if (dfcEnable_ && dstLoc.mediaType_ == MEDIA_SSD) {
+            blobDesc = MmcMemBlobDesc{srcBlob.rank_, 0, srcBlob.size_, dstLoc.mediaType_};
         } else {
             ret = globalAllocator_->Alloc(allocOpt, blobs);
             if (ret != MMC_OK || blobs.empty()) {
@@ -457,18 +445,21 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
                 ret = MMC_MALLOC_FAILED;
                 break;
             }
+            blobDesc = blobs[0]->GetDesc();
+        }
 
-            BlobCopyRequest request{key, srcBlob, blobs[0]->GetDesc()};
-            Response response;
-            // rpc 到目标节点复制
-            ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
-            if (ret != MMC_OK || response.ret_ != MMC_OK) {
-                MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
-                                                    << " failed:" << ret << "," << response.ret_);
-                ret = MMC_ERROR;
-                break;
-            }
+        BlobCopyRequest request{key, srcBlob, blobDesc};
+        Response response;
+        // rpc 到目标节点复制
+        ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
+        if (ret != MMC_OK || response.ret_ != MMC_OK) {
+            MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
+                                                << " failed:" << ret << "," << response.ret_);
+            ret = MMC_ERROR;
+            break;
+        }
 
+        if (!dfcEnable_ || dstLoc.mediaType_ != MEDIA_SSD) {
             ret = blobs[0]->UpdateState(MMC_WRITE_OK);
             if (ret != MMC_OK) {
                 MMC_LOG_ERROR("Failed to Update blob state, ret: " << ret);
@@ -532,11 +523,8 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         
         MMC_LOG_INFO("move " << key << " from " << src << " to " << dst << " " << blobsDesc[0] << ", " << objMeta);
     }
-    if (dfcEnable_ && dst.mediaType_ == MEDIA_NONE) {
+    if (dfcEnable_ && dst.mediaType_ == MEDIA_SSD) {
         metaContainer_->Erase(key);
-        // evictMapLock_.LockWrite();
-        // evictMap_.insert(key);
-        // evictMapLock_.UnlockWrite();
     } else {
         // insert to lru with metaItemMtx
         metaContainer_->InsertLru(key, dst.mediaType_);
@@ -577,20 +565,19 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     MmcLocation src{UINT32_MAX, srcMedium};
     MmcLocation dst{UINT32_MAX, dstMedium};
     if (dstMedium == MEDIA_NONE || srcMedium == MEDIA_NONE) {
-        // evictMapLock_.LockRead();
-        // if (!dfcEnable_ || evictMap_.find(key) != evictMap_.end()) {
-        if (!dfcEnable_ || dfcProxy_->Exist(key) == 1) {
-            // evictMapLock_.UnlockRead();
-            PushRemoveList(key, objMeta);
-            return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
-        }
-        // evictMapLock_.UnlockRead();
+        PushRemoveList(key, objMeta);
+        return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
     } else {
-        uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
-        if (freeSize < objMeta->Size()) {
-            MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:" << objMeta->Size());
+        if (dstMedium == MEDIA_SSD && (!dfcEnable_ || dfcProxy_->Exist(key) == 1)) {
             PushRemoveList(key, objMeta);
             return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
+        } else {
+            uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
+            if (freeSize < objMeta->Size()) {
+                MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:" << objMeta->Size());
+                PushRemoveList(key, objMeta);
+                return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
+            }
         }
     }
 

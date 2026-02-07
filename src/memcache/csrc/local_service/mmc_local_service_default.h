@@ -45,7 +45,7 @@ public:
     Result UpdateMetaBackup(const std::vector<uint32_t> &ops, const std::vector<std::string> &keys,
                             const std::vector<MmcMemBlobDesc> &blobs);
 
-    Result CopyBlob(const std::string& key, const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst, bool moveToDfc);
+    Result CopyBlob(const std::string& key, const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst);
 
     const std::string &Name() const override;
 

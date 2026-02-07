@@ -32,11 +32,6 @@ Result MmcDfcProxy::InitDfc()
         return MMC_OK;
     }
 
-    if (path == nullptr || strlen(path) == 0) {
-        MMC_LOG_ERROR("dfc path is empty");
-        return MMC_INVALID_PARAM;
-    }
-
     Result result = DlDfcApi::LoadLibrary();
     if (result != MMC_OK) {
         MMC_LOG_ERROR("Failed to load dfc library, error: " << result);

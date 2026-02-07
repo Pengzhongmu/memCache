@@ -240,15 +240,14 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
     return MMC_OK;
 }
 
-Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlobDesc& src, const MmcMemBlobDesc& dst,
-                                        bool moveToDfc)
+Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlobDesc& src, const MmcMemBlobDesc& dst)
 {
     if (bmProxyPtr_ == nullptr) {
         MMC_LOG_ERROR("bm proxy is null, src=" << src << ", dst=" << dst);
         return MMC_ERROR;
     }
 
-    if (moveToDfc) {
+    if (dst.mediaType_ == MEDIA_SSD) {
         if (!options_.dfcEnable || dfcProxyPtr_ == nullptr) {
             MMC_LOG_ERROR("dfc proxy is null, src=" << src << ", dst=" << dst);
             return MMC_ERROR;

@@ -644,11 +644,10 @@ struct BlobCopyRequest : public MsgBase {
     std::string key_;
     MmcMemBlobDesc srcBlob_;
     MmcMemBlobDesc dstBlob_;
-    bool moveToDfc_;
 
     BlobCopyRequest() : MsgBase{0, LM_BLOB_COPY_REQ, 0} {}
     BlobCopyRequest(const std::string& key, const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst)
-        : MsgBase{0, LM_BLOB_COPY_REQ, 0}, key_(key), srcBlob_(src), dstBlob_(dst), moveToDfc_(false)
+        : MsgBase{0, LM_BLOB_COPY_REQ, 0}, key_(key), srcBlob_(src), dstBlob_(dst)
     {}
 
     Result Serialize(NetMsgPacker &packer) const override
@@ -659,7 +658,6 @@ struct BlobCopyRequest : public MsgBase {
         packer.Serialize(key_);
         packer.Serialize(srcBlob_);
         packer.Serialize(dstBlob_);
-        packer.Serialize(moveToDfc_);
         return MMC_OK;
     }
 
@@ -671,7 +669,6 @@ struct BlobCopyRequest : public MsgBase {
         packer.Deserialize(key_);
         packer.Deserialize(srcBlob_);
         packer.Deserialize(dstBlob_);
-        packer.Deserialize(moveToDfc_);
         return MMC_OK;
     }
 };
