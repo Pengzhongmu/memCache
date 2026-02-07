@@ -31,6 +31,13 @@ from memcache_hybrid import DistributedObjectStore, ReplicateConfig
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
+# npu env detection
+_HAS_NPU = False
+try:
+    import torch_npu
+    _HAS_NPU = True
+except ImportError:
+    pass
 
 class MmcDirect(Enum):
     COPY_L2G = 0
@@ -197,6 +204,8 @@ def result_handler(func):
 def tensor_sum(tensor, sizes: List[int] = None):
     if tensor is None:
         return 0
+    if _HAS_NPU:
+        tensor = tensor.to("npu")
     if sizes is None:
         return tensor.sum().item()
 
@@ -296,6 +305,10 @@ class MmcTest(TestServer):
     @result_handler
     def put_from(self, key: str, size: int, media: int, replica_num: int | None = None,
                  preferred_ranks: List[int] | None = None):
+        # compatible with none npu env, etc k5
+        if not _HAS_NPU and media == 1:
+            media = 0
+
         if media == 0:
             direct = int(MmcDirect.COPY_H2G.value)
             tensor = self.malloc_tensor(mini_block_size=size, device='cpu')
@@ -332,6 +345,10 @@ class MmcTest(TestServer):
 
     @result_handler
     def get_into(self, key: str, size: int, media: int):
+        # compatible with none npu env, etc k5
+        if not _HAS_NPU and media == 1:
+            media = 0
+
         if media == 0:
             direct = int(MmcDirect.COPY_G2H.value)
             tensor = self.malloc_tensor(mini_block_size=size, device='cpu')
@@ -352,6 +369,10 @@ class MmcTest(TestServer):
 
     @result_handler
     def batch_get_into(self, keys: list, sizes: list, media: int):
+        # compatible with none npu env, etc k5
+        if not _HAS_NPU and media == 1:
+            media = 0
+
         data_ptrs = []
         blocks = []
         if media == 0:
@@ -382,6 +403,10 @@ class MmcTest(TestServer):
     @result_handler
     def batch_put_from(self, keys: list, sizes: list, media: int, replica_num: int | None = None,
                        preferred_ranks: List[int] | None = None):
+        # compatible with none npu env, etc k5
+        if not _HAS_NPU and media == 1:
+            media = 0
+
         data_ptrs = []
         blocks = []
         if media == 0:
@@ -454,6 +479,10 @@ class MmcTest(TestServer):
     @result_handler
     def put_from_layers(self, key: str, sizes: List[int], media: int, replica_num: int | None = None,
                         preferred_ranks: List[int] | None = None):
+        # compatible with none npu env, etc k5
+        if not _HAS_NPU and media == 1:
+            media = 0
+
         layers_num = len(sizes)
         mini_block_size = max(sizes, default=0)
         if media == 0:
@@ -485,6 +514,10 @@ class MmcTest(TestServer):
 
     @result_handler
     def get_into_layers(self, key: str, sizes: List[int], media: int):
+        # compatible with none npu env, etc k5
+        if not _HAS_NPU and media == 1:
+            media = 0
+
         layers_num = len(sizes)
         mini_block_size = max(sizes, default=0)
         if media == 0:
@@ -511,6 +544,10 @@ class MmcTest(TestServer):
     @result_handler
     def batch_put_from_layers(self, keys: List[str], sizes: List[List[int]], media: int, replica_num: int | None = None,
                               preferred_ranks: List[int] | None = None):
+        # compatible with none npu env, etc k5
+        if not _HAS_NPU and media == 1:
+            media = 0
+
         if media == 0:
             direct = MmcDirect.COPY_H2G.value
             device = 'cpu'
@@ -550,6 +587,10 @@ class MmcTest(TestServer):
 
     @result_handler
     def batch_get_into_layers(self, keys: List[str], sizes: List[List[int]], media: int):
+        # compatible with none npu env, etc k5
+        if not _HAS_NPU and media == 1:
+            media = 0
+
         if media == 0:
             direct = MmcDirect.COPY_G2H.value
             device = 'cpu'
@@ -698,6 +739,8 @@ class MmcTest(TestServer):
         self.cli_return(str([res, end - start]))
 
     def set_device(self):
+        if not _HAS_NPU:
+            return
         import acl
         acl.init()
         ret = acl.rt.set_device(self._device_id)
@@ -705,7 +748,8 @@ class MmcTest(TestServer):
             raise RuntimeError(f"acl set device failed, ret={ret}")
 
     def sync_stream(self):
-        import torch_npu
+        if not _HAS_NPU:
+            return
         torch_npu.npu.current_stream().synchronize()
 
     def malloc_tensor(self, layer_num: int = 1, mini_block_size: int = 1024, device='cpu'):
