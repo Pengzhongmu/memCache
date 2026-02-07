@@ -126,6 +126,10 @@ private:
                       std::vector<int> &batchResult);
     void SyncUpdateState(BatchUpdateRequest &updateRequest);
     void AsyncUpdateState(BatchUpdateRequest &updateRequest);
+    std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
+    std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
+
+private:
     static std::mutex gClientHandlerMtx;
     static MmcClientDefault *gClientHandler;
     std::mutex mutex_;

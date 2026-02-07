@@ -405,26 +405,8 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         if (aggregateIO_ && (copyDesc.sizes.size() < aggregateNum_) && (i != (keys.size() - 1))) {
             continue;
         }
-        auto future = readThreadPool_->Enqueue(
-            [&](std::vector<void *> sourcesL, std::vector<void *> destinationsL, const std::vector<uint64_t> sizesL,
-                MediaType localMediaL) -> int32_t {
-                return bmProxy_->BatchDataGet(sourcesL, destinationsL, sizesL, localMediaL);
-            },
-            copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType);
-        if (future.valid()) {
-            futures.push_back(std::make_tuple(startKeyIndex, i, std::move(future)));
-        } else {
-            // 提交失败，直接执行
-            auto ret = bmProxy_->BatchDataGet(copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType);
-            if (ret != MMC_OK) {
-                MMC_LOG_ERROR("batch key from " << startKeyIndex << " to " << i << " failed, error code " << ret);
-                for (size_t j = startKeyIndex; j <= i && j < batchResult.size(); j++) {
-                    if (batchResult[j] != MMC_OK) {
-                        batchResult[j] = ret;
-                    }
-                }
-            }
-        }
+        auto future = SubmitGetTask(copyDesc, mediaType, !(startKeyIndex == 0 && i == (keys.size() - 1)));
+        futures.push_back(std::make_tuple(startKeyIndex, i, std::move(future)));
         copyDesc.Clear();
         startKeyIndex = i + 1;
     }
@@ -599,12 +581,12 @@ void MmcClientDefault::WaitFeatures(std::vector<std::tuple<uint32_t, uint32_t, s
                                     std::vector<int> &batchResult)
 {
     for (auto &tuple : futures) {
-        auto start = std::get<0>(tuple);
-        auto end = std::get<1>(tuple);
         auto res = std::get<2>(tuple).get();
         if (res == 0) {
             continue;
         }
+        auto start = std::get<0>(tuple);
+        auto end = std::get<1>(tuple);
         MMC_LOG_ERROR("batch key from " << start << " to " << end << " failed, error code " << res);
         for (size_t i = start; i <= end && i < batchResult.size(); i++) {
             if (batchResult[i] != 0) {
@@ -687,6 +669,53 @@ Result MmcClientDefault::PrepareMultiBlobs(const MmcBufferArray &bufArr, const s
     return MMC_OK;
 }
 
+std::future<int32_t> MmcClientDefault::SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec)
+{
+    if (asyncExec) {
+        auto future = writeThreadPool_->Enqueue(
+            [&](BatchCopyDesc copyDescL, MediaType localMediaL) -> int32_t {
+                return bmProxy_->BatchDataPut(copyDescL.srcs, copyDescL.dsts, copyDescL.sizes, localMediaL);
+            },
+            copyDesc, mediaType);
+
+        if (future.valid()) {
+            return future;
+        }
+    }
+
+    // 提交失败 或 直接执行
+    std::promise<int32_t> prom{};
+    std::future<int32_t> future = prom.get_future();
+    TP_TRACE_BEGIN(TP_MMC_LOCAL_PUT_SYNC);
+    auto ret = bmProxy_->BatchDataPut(copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType);
+    TP_TRACE_END(TP_MMC_LOCAL_PUT_SYNC, ret);
+    prom.set_value(ret);
+    return future;
+}
+
+std::future<int32_t> MmcClientDefault::SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec)
+{
+    if (asyncExec) {
+        auto future = readThreadPool_->Enqueue(
+            [&](BatchCopyDesc copyDescL, MediaType localMediaL) -> int32_t {
+                return bmProxy_->BatchDataGet(copyDescL.srcs, copyDescL.dsts, copyDescL.sizes, localMediaL);
+            },
+            copyDesc, mediaType);
+
+        if (future.valid()) {
+            return future;
+        }
+    }
+    // 提交失败 或 直接执行
+    std::promise<int32_t> prom{};
+    std::future<int32_t> future = prom.get_future();
+    TP_TRACE_BEGIN(TP_MMC_LOCAL_GET_SYNC);
+    auto ret = bmProxy_->BatchDataGet(copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType);
+    TP_TRACE_END(TP_MMC_LOCAL_GET_SYNC, ret);
+    prom.set_value(ret);
+    return future;
+}
+
 Result MmcClientDefault::PutData2Blobs(const std::vector<std::string> &keys, const std::vector<MmcBufferArray> &bufArrs,
                                        const BatchAllocResponse &allocResponse, std::vector<int> &batchResult)
 {
@@ -723,26 +752,9 @@ Result MmcClientDefault::PutData2Blobs(const std::vector<std::string> &keys, con
         if (aggregateIO_ && (copyDesc.sizes.size() < aggregateNum_) && (i != (keys.size() - 1))) {
             continue;
         }
-        auto future = writeThreadPool_->Enqueue(
-            [&](std::vector<void *> sourcesL, std::vector<void *> destinationsL, const std::vector<uint64_t> sizesL,
-                MediaType localMediaL) -> int32_t {
-                return bmProxy_->BatchDataPut(sourcesL, destinationsL, sizesL, localMediaL);
-            },
-            copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType);
-        if (future.valid()) {
-            futures.push_back(std::make_tuple(startKeyIndex, i, std::move(future)));
-        } else {
-            // 提交失败，直接执行
-            auto ret = bmProxy_->BatchDataPut(copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType);
-            if (ret != MMC_OK) {
-                MMC_LOG_ERROR("batch key from " << startKeyIndex << " to " << i << " failed, error code " << ret);
-                for (size_t j = startKeyIndex; j <= i && j < batchResult.size(); j++) {
-                    if (batchResult[j] == MMC_OK) {
-                        batchResult[j] = ret;
-                    }
-                }
-            }
-        }
+
+        auto future = SubmitPutTask(copyDesc, mediaType, !(startKeyIndex == 0 && i == (keys.size() - 1)));
+        futures.push_back(std::make_tuple(startKeyIndex, i, std::move(future)));
 
         copyDesc.Clear();
         startKeyIndex = i + 1;
