@@ -399,6 +399,11 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         copyDesc.Clear();
         startKeyIndex = i + 1;
     }
+    //  last key is invalid, task not submit
+    if (!copyDesc.sizes.empty()) {
+        auto future = SubmitGetTask(copyDesc, mediaType, !(startKeyIndex == 0));
+        futures.push_back(std::make_tuple(startKeyIndex, (keys.size() - 1), std::move(future)));
+    }
 
     TP_TRACE_BEGIN(TP_MMC_LOCAL_GET_WAIT_FUTURE);
     WaitFeatures(futures, batchResult);
@@ -579,14 +584,14 @@ void MmcClientDefault::WaitFeatures(std::vector<std::tuple<uint32_t, uint32_t, s
 {
     for (auto &tuple : futures) {
         auto res = std::get<2>(tuple).get();
-        if (res == 0) {
+        if (res == MMC_OK) {
             continue;
         }
         auto start = std::get<0>(tuple);
         auto end = std::get<1>(tuple);
         MMC_LOG_ERROR("batch key from " << start << " to " << end << " failed, error code " << res);
         for (size_t i = start; i <= end && i < batchResult.size(); i++) {
-            if (batchResult[i] != 0) {
+            if (batchResult[i] == MMC_OK) {
                 batchResult[i] = res;
             }
         }
@@ -753,6 +758,11 @@ Result MmcClientDefault::PutData2Blobs(const std::vector<std::string> &keys, con
 
         copyDesc.Clear();
         startKeyIndex = i + 1;
+    }
+    //  last key is invalid, task not submit
+    if (!copyDesc.sizes.empty()) {
+        auto future = SubmitGetTask(copyDesc, mediaType, !(startKeyIndex == 0));
+        futures.push_back(std::make_tuple(startKeyIndex, (keys.size() - 1), std::move(future)));
     }
 
     TP_TRACE_BEGIN(TP_MMC_LOCAL_PUT_WAIT_FUTURE);
