@@ -761,7 +761,7 @@ Result MmcClientDefault::PutData2Blobs(const std::vector<std::string> &keys, con
     }
     //  last key is invalid, task not submit
     if (!copyDesc.sizes.empty()) {
-        auto future = SubmitGetTask(copyDesc, mediaType, !(startKeyIndex == 0));
+        auto future = SubmitPutTask(copyDesc, mediaType, !(startKeyIndex == 0));
         futures.push_back(std::make_tuple(startKeyIndex, (keys.size() - 1), std::move(future)));
     }
 
