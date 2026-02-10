@@ -42,10 +42,10 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
     MMC_ASSERT_RETURN(bmProxy_ != nullptr, MMC_MALLOC_FAILED);
     rankId_ = bmProxy_->RankId();
 
-    dfcEnable_ = config.dfcEnable;
-    if (dfcEnable_) {
-        dfcProxy_ = MmcDfcProxyFactory::GetInstance("dfcProxyDefault");
-        MMC_ASSERT_RETURN(dfcProxy_ != nullptr, MMC_MALLOC_FAILED);
+    ubsIoEnable_ = config.ubsIoEnable;
+    if (ubsIoEnable_) {
+        ubsIoProxy_ = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
+        MMC_ASSERT_RETURN(ubsIoProxy_ != nullptr, MMC_MALLOC_FAILED);
 
         char *path = std::getenv("ASCEND_HOME_PATH");
         MMC_ASSERT_RETURN(path != nullptr, MMC_ERROR);
@@ -302,7 +302,7 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " get " << key << " failed");
     if (response.numBlobs_ == 0 || response.blobs_.empty()) {
-        if (!dfcEnable_) {
+        if (!ubsIoEnable_) {
             MMC_LOG_ERROR("client " << name_ << " get " << key << " failed, numblob is:"
                         << static_cast<uint64_t>(response.numBlobs_));
             return MMC_ERROR;
@@ -318,7 +318,7 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
                 .offset = 0,
                 .len = bufArr.TotalSize(),
             };
-            Result ret = dfcProxy_->Get(key, dataPtr, bufArr.TotalSize());
+            Result ret = ubsIoProxy_->Get(key, dataPtr, bufArr.TotalSize());
             if (ret != MMC_OK) {
                 delete[] dataPtr;
                 return MMC_ERROR;
@@ -496,62 +496,62 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         partSize.clear();
     }
 
-    std::vector<std::string> dfcKeys;
+    std::vector<std::string> ubsIoKeys;
     std::vector<void*> bufs;
     std::vector<std::string> fallbackKeys;
     std::vector<mmc_buffer> fallbackBuffers;
-    if (dfcEnable_) {
+    if (ubsIoEnable_) {
         do {
-            // std::vector<std::string> dfcKeys;
-            std::vector<size_t> dfcIndices;
-            dfcKeys.reserve(keys.size());
-            dfcIndices.reserve(keys.size());
+            // std::vector<std::string> ubsIoKeys;
+            std::vector<size_t> ubsIoIndices;
+            ubsIoKeys.reserve(keys.size());
+            ubsIoIndices.reserve(keys.size());
             for (size_t i = 0; i < keys.size(); ++i) {
                 if (batchResult[i] == MMC_ERROR) {
-                    dfcKeys.emplace_back(keys[i]);
-                    dfcIndices.emplace_back(i);
+                    ubsIoKeys.emplace_back(keys[i]);
+                    ubsIoIndices.emplace_back(i);
                 }
             }
-            // MMC_LOG_INFO("BatchGet memcache get: " << keys.size() - dfcKeys.size() << " dfc get: " << dfcKeys.size());
-            if (!dfcKeys.empty()) {
-                TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET);
-                std::vector<size_t> dfcLengths;
-                std::vector<int> dfcResults(dfcKeys.size(), 0);
-                dfcLengths.reserve(dfcKeys.size());
-                TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_1);
-                for (size_t idx : dfcIndices) {
+            // MMC_LOG_INFO("BatchGet memcache get: " << keys.size() - ubsIoKeys.size() << " ubsIo get: " << ubsIoKeys.size());
+            if (!ubsIoKeys.empty()) {
+                TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET);
+                std::vector<size_t> ubsIoLengths;
+                std::vector<int> ubsIoResults(ubsIoKeys.size(), 0);
+                ubsIoLengths.reserve(ubsIoKeys.size());
+                TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_1);
+                for (size_t idx : ubsIoIndices) {
                     size_t totalSize = bufArrs[idx].TotalSize();
                     if (totalSize == 0) {
-                        dfcLengths.emplace_back(0);
+                        ubsIoLengths.emplace_back(0);
                         continue;
                     }
-                    dfcLengths.emplace_back(totalSize);
+                    ubsIoLengths.emplace_back(totalSize);
                 }
-                bufs.resize(dfcKeys.size());
-                TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_1, MMC_OK);
+                bufs.resize(ubsIoKeys.size());
+                TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_1, MMC_OK);
 
-                TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_2);
-                Result dfcRet = dfcProxy_->BatchGet(dfcKeys, bufs.data(), dfcLengths, dfcResults);
-                TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_2, MMC_OK);
-                if (dfcRet != MMC_OK) {
-                    MMC_LOG_ERROR("dfc batch get failed, ret: " << dfcRet);
+                TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_2);
+                Result ubsIoRet = ubsIoProxy_->BatchGet(ubsIoKeys, bufs.data(), ubsIoLengths, ubsIoResults);
+                TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_2, MMC_OK);
+                if (ubsIoRet != MMC_OK) {
+                    MMC_LOG_ERROR("ubsIo batch get failed, ret: " << ubsIoRet);
                     break;
                 }
 
-                fallbackKeys.reserve(dfcKeys.size());
-                fallbackBuffers.reserve(dfcKeys.size());
+                fallbackKeys.reserve(ubsIoKeys.size());
+                fallbackBuffers.reserve(ubsIoKeys.size());
 
-                TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_3);
+                TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_3);
                 std::vector<std::pair<uint32_t, std::future<int32_t>>> aclFutures;
-                for (size_t i = 0; i < dfcKeys.size(); ++i) {
-                    size_t originIndex = dfcIndices[i];
-                    if (dfcResults[i] != 0) {
-                        MMC_LOG_ERROR("dfc batch get failed for key " << dfcKeys[i] << ", result: " << dfcResults[i]);
+                for (size_t i = 0; i < ubsIoKeys.size(); ++i) {
+                    size_t originIndex = ubsIoIndices[i];
+                    if (ubsIoResults[i] != 0) {
+                        MMC_LOG_ERROR("ubsIo batch get failed for key " << ubsIoKeys[i] << ", result: " << ubsIoResults[i]);
                         batchResult[originIndex] = MMC_ERROR;
                         continue;
                     }
-                    if (dfcLengths[i] == 0 || bufs[i] == nullptr) {
-                        MMC_LOG_ERROR("dfc batch get returned invalid length for key " << dfcKeys[i]);
+                    if (ubsIoLengths[i] == 0 || bufs[i] == nullptr) {
+                        MMC_LOG_ERROR("ubsIo batch get returned invalid length for key " << ubsIoKeys[i]);
                         batchResult[originIndex] = MMC_ERROR;
                         continue;
                     }
@@ -598,9 +598,9 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
                         .addr = reinterpret_cast<uintptr_t>(bufs[i]),
                         .type = MEDIA_DRAM,
                         .offset = 0,
-                        .len = dfcLengths[i],
+                        .len = ubsIoLengths[i],
                     };
-                    fallbackKeys.emplace_back(dfcKeys[i]);
+                    fallbackKeys.emplace_back(ubsIoKeys[i]);
                     fallbackBuffers.emplace_back(buffer);
                 }
 
@@ -611,9 +611,9 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
                         batchResult[future.first] = MMC_ERROR;
                     }
                 }
-                TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_3, MMC_OK);
+                TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_3, MMC_OK);
 
-                TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET, MMC_OK);
+                TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET, MMC_OK);
             }
         } while (0);
     }
@@ -651,9 +651,9 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         MMC_LOG_WARN("get batch update enqueue failed");
     }
 
-    if (dfcEnable_ && !dfcKeys.empty()) {
-        TP_TRACE_BEGIN(TP_MMC_CLIENT_DFC_BATCH_GET_4);
-        size_t keysCount = dfcKeys.size();
+    if (ubsIoEnable_ && !ubsIoKeys.empty()) {
+        TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_4);
+        size_t keysCount = ubsIoKeys.size();
         auto future = writeThreadPool_->Enqueue(
             [this, bufs, keysCount, fallbackKeys, fallbackBuffers]() -> int32_t {
                 if (!fallbackKeys.empty()) {
@@ -662,12 +662,12 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
                     std::vector<int> fallbackPutResults(fallbackKeys.size(), MMC_ERROR);
                     BatchPut(fallbackKeys, fallbackBuffers, options, 0, fallbackPutResults);
                 }
-                return dfcProxy_->BatchGetFree(const_cast<void **>(bufs.data()), keysCount);
+                return ubsIoProxy_->BatchGetFree(const_cast<void **>(bufs.data()), keysCount);
             });
         if (!future.valid()) {
-            dfcProxy_->BatchGetFree(bufs.data(), dfcKeys.size());
+            ubsIoProxy_->BatchGetFree(bufs.data(), ubsIoKeys.size());
         }
-        TP_TRACE_END(TP_MMC_CLIENT_DFC_BATCH_GET_4, MMC_OK);
+        TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_4, MMC_OK);
     }
     
     return MMC_OK;

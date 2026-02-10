@@ -37,9 +37,9 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
     }
     MMC_RETURN_ERROR(InitBm(), "Failed to init bm of local service " << name_);
 
-    if (options_.dfcEnable) {
-        if (InitDfc() != MMC_OK) {
-            MMC_LOG_ERROR("Failed to init dfc of local service " << name_);
+    if (options_.ubsIoEnable) {
+        if (InitUbsIo() != MMC_OK) {
+            MMC_LOG_ERROR("Failed to init ubsIo of local service " << name_);
             DestroyBm();
             return MMC_ERROR;
         }
@@ -198,12 +198,12 @@ Result MmcLocalServiceDefault::RegisterBm()
     return MMC_OK;
 }
 
-Result MmcLocalServiceDefault::InitDfc()
+Result MmcLocalServiceDefault::InitUbsIo()
 {
-    MmcDfcProxyPtr dfcProxy = MmcDfcProxyFactory::GetInstance("dfcProxyDefault");
-    MMC_ASSERT_RETURN(dfcProxy != nullptr, MMC_ERROR);
-    dfcProxyPtr_ = dfcProxy;
-    return dfcProxy->InitDfc();
+    MmcUbsIoProxyPtr ubsIoProxy = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
+    MMC_ASSERT_RETURN(ubsIoProxy != nullptr, MMC_ERROR);
+    ubsIoProxyPtr_ = ubsIoProxy;
+    return ubsIoProxy->InitUbsIo();
 }
 
 Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops, const std::vector<std::string> &keys,
@@ -248,17 +248,17 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
     }
 
     if (dst.mediaType_ == MEDIA_SSD) {
-        if (!options_.dfcEnable || dfcProxyPtr_ == nullptr) {
-            MMC_LOG_ERROR("dfc proxy is null, src=" << src << ", dst=" << dst);
+        if (!options_.ubsIoEnable || ubsIoProxyPtr_ == nullptr) {
+            MMC_LOG_ERROR("ubsIo proxy is null, src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }
-        TP_TRACE_BEGIN(TP_MMC_LOCAL_DFC_PUT);
-        Result ret = dfcProxyPtr_->Put(key, reinterpret_cast<void*>(src.gva_), src.size_);
+        TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_PUT);
+        Result ret = ubsIoProxyPtr_->Put(key, reinterpret_cast<void*>(src.gva_), src.size_);
         if (ret != MMC_OK) {
-            MMC_LOG_ERROR("dfc put failed:" << ret << ", src=" << src << ", dst=" << dst);
+            MMC_LOG_ERROR("ubsIo put failed:" << ret << ", src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }
-        TP_TRACE_END(TP_MMC_LOCAL_DFC_PUT, ret);
+        TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_PUT, ret);
     } else {
         auto ret = bmProxyPtr_->Copy(src.gva_, dst.gva_, dst.size_, SMEMB_COPY_G2G);
         if (ret != MMC_OK) {

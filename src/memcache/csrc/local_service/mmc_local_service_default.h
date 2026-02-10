@@ -15,7 +15,7 @@
 #include "mmc_meta_net_client.h"
 #include "mmc_local_service.h"
 #include "mmc_bm_proxy.h"
-#include "mmc_dfc_proxy.h"
+#include "mmc_ubs_io_proxy.h"
 #include "mmc_blob_common.h"
 #include "mmc_def.h"
 
@@ -38,7 +38,7 @@ public:
 
     Result InitBm();
 
-    Result InitDfc();
+    Result InitUbsIo();
 
     Result DestroyBm();
 
@@ -62,7 +62,7 @@ public:
 private:
     MetaNetClientPtr metaNetClient_;
     MmcBmProxyPtr bmProxyPtr_;
-    MmcDfcProxyPtr dfcProxyPtr_;
+    MmcUbsIoProxyPtr ubsIoProxyPtr_;
     int32_t pid_ = 0;
     std::mutex mutex_;
     std::mutex blobMutex_;

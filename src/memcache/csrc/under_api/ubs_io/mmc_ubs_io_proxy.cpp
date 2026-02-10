@@ -17,18 +17,18 @@
 #include "mmc_logger.h"
 #include "mmc_ptracer.h"
 #include "dl_dfc_api.h"
-#include "mmc_dfc_proxy.h"
+#include "mmc_ubs_io_proxy.h"
 
 namespace ock {
 namespace mmc {
-std::map<std::string, MmcRef<MmcDfcProxy>> MmcDfcProxyFactory::instances_;
-std::mutex MmcDfcProxyFactory::instanceMutex_;
+std::map<std::string, MmcRef<MmcUbsIoProxy>> MmcUbsIoProxyFactory::instances_;
+std::mutex MmcUbsIoProxyFactory::instanceMutex_;
 
-Result MmcDfcProxy::InitDfc()
+Result MmcUbsIoProxy::InitUbsIo()
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (started_) {
-        MMC_LOG_INFO("MmcDfcProxy " << name_ << " already init");
+        MMC_LOG_INFO("MmcUbsIoProxy " << name_ << " already init");
         return MMC_OK;
     }
 
@@ -50,7 +50,7 @@ Result MmcDfcProxy::InitDfc()
     return MMC_OK;
 }
 
-void MmcDfcProxy::DestroyDfc()
+void MmcUbsIoProxy::DestroyUbsIo()
 {
     if (started_) {
         DlDfcApi::CleanupLibrary();
@@ -58,66 +58,66 @@ void MmcDfcProxy::DestroyDfc()
     }
 }
 
-Result MmcDfcProxy::Put(const std::string &key, void *buf, size_t length)
+Result MmcUbsIoProxy::Put(const std::string &key, void *buf, size_t length)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
     MMC_ASSERT_RETURN(buf != nullptr, MMC_INVALID_PARAM);
     MMC_ASSERT_RETURN(!key.empty(), MMC_INVALID_PARAM);
 
     uint32_t flags = 0;
-    TP_TRACE_BEGIN(TP_MMC_DFC_PUT);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_PUT);
     int32_t ret = DlDfcApi::DfcPut(key.c_str(), buf, length, flags);
-    TP_TRACE_END(TP_MMC_DFC_PUT, ret);
+    TP_TRACE_END(TP_MMC_UBS_IO_PUT, ret);
     return ret;
 }
 
-Result MmcDfcProxy::Get(const std::string &key, void *buf, size_t length)
+Result MmcUbsIoProxy::Get(const std::string &key, void *buf, size_t length)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
     MMC_ASSERT_RETURN(buf != nullptr, MMC_INVALID_PARAM);
     MMC_ASSERT_RETURN(!key.empty(), MMC_INVALID_PARAM);
 
     uint32_t flags = 0;
-    TP_TRACE_BEGIN(TP_MMC_DFC_GET);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_GET);
     int32_t ret = DlDfcApi::DfcGet(key.c_str(), buf, length, flags);
-    TP_TRACE_END(TP_MMC_DFC_GET, ret);
+    TP_TRACE_END(TP_MMC_UBS_IO_GET, ret);
     return ret;
 }
 
-Result MmcDfcProxy::Exist(const std::string &key)
+Result MmcUbsIoProxy::Exist(const std::string &key)
 {
     MMC_ASSERT_RETURN(started_, false);
     MMC_ASSERT_RETURN(!key.empty(), false);
 
     uint32_t flags = 0;
-    TP_TRACE_BEGIN(TP_MMC_DFC_EXIST);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_EXIST);
     int32_t ret = DlDfcApi::DfcExist(key.c_str(), flags);
-    TP_TRACE_END(TP_MMC_DFC_EXIST, MMC_OK);
+    TP_TRACE_END(TP_MMC_UBS_IO_EXIST, MMC_OK);
     return ret;
 }
 
-Result MmcDfcProxy::Delete(const std::string &key)
+Result MmcUbsIoProxy::Delete(const std::string &key)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
     MMC_ASSERT_RETURN(!key.empty(), MMC_INVALID_PARAM);
 
     uint32_t flags = 0;
-    TP_TRACE_BEGIN(TP_MMC_DFC_DELETE);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_DELETE);
     int32_t ret = DlDfcApi::DfcDelete(key.c_str(), flags);
-    TP_TRACE_END(TP_MMC_DFC_DELETE, ret);
+    TP_TRACE_END(TP_MMC_UBS_IO_DELETE, ret);
     return ret;
 }
 
-Result MmcDfcProxy::GetLength(const std::string &key, size_t &length)
+Result MmcUbsIoProxy::GetLength(const std::string &key, size_t &length)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
     MMC_ASSERT_RETURN(!key.empty(), MMC_INVALID_PARAM);
 
     uint32_t flags = 0;
     size_t tempLength = 0;
-    TP_TRACE_BEGIN(TP_MMC_DFC_LENGTH);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_LENGTH);
     int32_t ret = DlDfcApi::DfcGetLength(key.c_str(), &tempLength, flags);
-    TP_TRACE_END(TP_MMC_DFC_LENGTH, ret);
+    TP_TRACE_END(TP_MMC_UBS_IO_LENGTH, ret);
     if (ret == 0) {
         length = tempLength;
         return MMC_OK;
@@ -125,7 +125,7 @@ Result MmcDfcProxy::GetLength(const std::string &key, size_t &length)
     return MMC_ERROR;
 }
 
-Result MmcDfcProxy::BatchPut(const std::vector<std::string> &keys, const std::vector<void *> &bufs,
+Result MmcUbsIoProxy::BatchPut(const std::vector<std::string> &keys, const std::vector<void *> &bufs,
     const std::vector<size_t> &lengths, std::vector<int> &results)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
@@ -144,14 +144,14 @@ Result MmcDfcProxy::BatchPut(const std::vector<std::string> &keys, const std::ve
 
     uint32_t flags = 0;
 
-    TP_TRACE_BEGIN(TP_MMC_DFC_BATCH_PUT);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_BATCH_PUT);
     int32_t ret = DlDfcApi::DfcBatchPut(keyPtrs.data(), keysCount, bufferPtrs.data(), lengthCopy.data(), results.data(),
         flags);
-    TP_TRACE_END(TP_MMC_DFC_BATCH_PUT, ret);
+    TP_TRACE_END(TP_MMC_UBS_IO_BATCH_PUT, ret);
     return ret;
 }
 
-Result MmcDfcProxy::BatchGet(const std::vector<std::string> &keys, void **bufs,
+Result MmcUbsIoProxy::BatchGet(const std::vector<std::string> &keys, void **bufs,
     std::vector<size_t> &lengths, std::vector<int> &results)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
@@ -167,23 +167,23 @@ Result MmcDfcProxy::BatchGet(const std::vector<std::string> &keys, void **bufs,
 
     uint32_t flags = 0;
 
-    TP_TRACE_BEGIN(TP_MMC_DFC_BATCH_GET);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_BATCH_GET);
     int32_t ret = DlDfcApi::DfcBatchGet(keyPtrs.data(), keysCount, bufs, lengths.data(), results.data(), flags);
-    TP_TRACE_END(TP_MMC_DFC_BATCH_GET, ret);
+    TP_TRACE_END(TP_MMC_UBS_IO_BATCH_GET, ret);
     return ret;
 }
 
-Result MmcDfcProxy::BatchGetFree(void **bufs, int keysCount)
+Result MmcUbsIoProxy::BatchGetFree(void **bufs, int keysCount)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
 
-    TP_TRACE_BEGIN(TP_MMC_DFC_BATCH_FREE);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_BATCH_FREE);
     int32_t ret = DlDfcApi::DfcBatchFreeAddress(bufs, keysCount);
-    TP_TRACE_END(TP_MMC_DFC_BATCH_FREE, ret);
+    TP_TRACE_END(TP_MMC_UBS_IO_BATCH_FREE, ret);
     return ret;
 }
 
-Result MmcDfcProxy::BatchExist(const std::vector<std::string> &keys, bool *results)
+Result MmcUbsIoProxy::BatchExist(const std::vector<std::string> &keys, bool *results)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
     MMC_ASSERT_RETURN(!keys.empty(), MMC_INVALID_PARAM);
@@ -197,13 +197,13 @@ Result MmcDfcProxy::BatchExist(const std::vector<std::string> &keys, bool *resul
 
     uint32_t flags = 0;
 
-    TP_TRACE_BEGIN(TP_MMC_DFC_BATCH_EXIST);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_BATCH_EXIST);
     int32_t ret = DlDfcApi::DfcBatchExist(keyPtrs.data(), keysCount, results, flags);
-    TP_TRACE_END(TP_MMC_DFC_BATCH_EXIST, ret);
+    TP_TRACE_END(TP_MMC_UBS_IO_BATCH_EXIST, ret);
     return ret;
 }
 
-Result MmcDfcProxy::BatchDelete(const std::vector<std::string> &keys, std::vector<int32_t> &results)
+Result MmcUbsIoProxy::BatchDelete(const std::vector<std::string> &keys, std::vector<int32_t> &results)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
     MMC_ASSERT_RETURN(!keys.empty(), MMC_INVALID_PARAM);
@@ -217,13 +217,13 @@ Result MmcDfcProxy::BatchDelete(const std::vector<std::string> &keys, std::vecto
 
     uint32_t flags = 0;
 
-    TP_TRACE_BEGIN(TP_MMC_DFC_BATCH_DELETE);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_BATCH_DELETE);
     int32_t ret = DlDfcApi::DfcBatchDelete(keyPtrs.data(), keysCount, results.data(), flags);
-    TP_TRACE_END(TP_MMC_DFC_BATCH_DELETE, ret);
+    TP_TRACE_END(TP_MMC_UBS_IO_BATCH_DELETE, ret);
     return ret;
 }
 
-Result MmcDfcProxy::BatchGetLength(const std::vector<std::string> &keys, std::vector<size_t> &lengths,
+Result MmcUbsIoProxy::BatchGetLength(const std::vector<std::string> &keys, std::vector<size_t> &lengths,
     std::vector<int32_t> &results)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
@@ -239,9 +239,9 @@ Result MmcDfcProxy::BatchGetLength(const std::vector<std::string> &keys, std::ve
     lengths.assign(keysCount, 0);
     uint32_t flags = 0;
 
-    TP_TRACE_BEGIN(TP_MMC_DFC_BATCH_LENGTH);
+    TP_TRACE_BEGIN(TP_MMC_UBS_IO_BATCH_LENGTH);
     int32_t ret = DlDfcApi::DfcBatchGetLength(keyPtrs.data(), keysCount, lengths.data(), results.data(), flags);
-    TP_TRACE_END(TP_MMC_DFC_BATCH_LENGTH, ret);
+    TP_TRACE_END(TP_MMC_UBS_IO_BATCH_LENGTH, ret);
     return ret;
 }
 }

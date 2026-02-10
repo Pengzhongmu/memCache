@@ -150,30 +150,30 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
     }
 
     // if (false) {
-    if (dfcEnable_) {
-        std::vector<std::string> dfcKeys;
-        std::vector<size_t> dfcIndices;
-        dfcKeys.reserve(req.keys_.size());
-        dfcIndices.reserve(req.keys_.size());
+    if (ubsIoEnable_) {
+        std::vector<std::string> ubsIoKeys;
+        std::vector<size_t> ubsIoIndices;
+        ubsIoKeys.reserve(req.keys_.size());
+        ubsIoIndices.reserve(req.keys_.size());
         for (size_t i = 0; i < req.keys_.size(); ++i) {
             if (resp.results_[i] == MMC_UNMATCHED_KEY) {
-                dfcKeys.emplace_back(req.keys_[i]);
-                dfcIndices.emplace_back(i);
+                ubsIoKeys.emplace_back(req.keys_[i]);
+                ubsIoIndices.emplace_back(i);
             }
         }
-        if (!dfcKeys.empty()) {
-            bool *dfcResults = new bool[dfcKeys.size()];
-            Result ret = dfcProxy_->BatchExist(dfcKeys, dfcResults);
+        if (!ubsIoKeys.empty()) {
+            bool *ubsIoResults = new bool[ubsIoKeys.size()];
+            Result ret = ubsIoProxy_->BatchExist(ubsIoKeys, ubsIoResults);
             if (ret != 0) {
-                MMC_LOG_ERROR("dfc batch exist failed, ret: " << ret);
-                delete [] dfcResults;
+                MMC_LOG_ERROR("ubsIo batch exist failed, ret: " << ret);
+                delete [] ubsIoResults;
                 return MMC_ERROR;
             }
-            for (size_t idx = 0; idx < dfcIndices.size(); ++idx) {
-                const size_t resultIndex = dfcIndices[idx];
-                resp.results_[resultIndex] = dfcResults[idx] ? MMC_OK : MMC_UNMATCHED_KEY;
+            for (size_t idx = 0; idx < ubsIoIndices.size(); ++idx) {
+                const size_t resultIndex = ubsIoIndices[idx];
+                resp.results_[resultIndex] = ubsIoResults[idx] ? MMC_OK : MMC_UNMATCHED_KEY;
             }
-            delete [] dfcResults;
+            delete [] ubsIoResults;
         }
     }
     return MMC_OK;

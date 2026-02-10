@@ -10,8 +10,8 @@
  * See the Mulan PSL v2 for more details.
 */
 
-#ifndef MEM_FABRIC_MMC_DL_DFC_API_H
-#define MEM_FABRIC_MMC_DL_DFC_API_H
+#ifndef MEM_FABRIC_MMC_DL_UBS_IO_API_H
+#define MEM_FABRIC_MMC_DL_UBS_IO_API_H
 
 #include <cstdint>
 #include <cstddef>
@@ -179,4 +179,4 @@ private:
 }  // namespace mmc
 }  // namespace ock
 
-#endif  // MEM_FABRIC_MMC_DL_DFC_API_H
+#endif  // MEM_FABRIC_MMC_DL_UBS_IO_API_H

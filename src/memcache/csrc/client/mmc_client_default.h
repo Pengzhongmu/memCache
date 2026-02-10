@@ -16,7 +16,7 @@
 #include "mmc_meta_net_client.h"
 #include "mmc_def.h"
 #include "mmc_bm_proxy.h"
-#include "mmc_dfc_proxy.h"
+#include "mmc_ubs_io_proxy.h"
 #include "mmc_thread_pool.h"
 #include "mmc_msg_client_meta.h"
 
@@ -125,10 +125,10 @@ private:
     static MmcClientDefault *gClientHandler;
     std::mutex mutex_;
     bool started_ = false;
-    bool dfcEnable_ = false;
+    bool ubsIoEnable_ = false;
     MetaNetClientPtr metaNetClient_;
     MmcBmProxyPtr bmProxy_;
-    MmcDfcProxyPtr dfcProxy_;
+    MmcUbsIoProxyPtr ubsIoProxy_;
     std::string name_;
     uint32_t rankId_{UINT32_MAX};
     uint32_t rpcRetryTimeOut_ = 0;

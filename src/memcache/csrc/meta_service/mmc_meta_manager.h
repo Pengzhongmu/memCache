@@ -23,7 +23,7 @@
 #include "mmc_meta_backup_mgr.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_thread_pool.h"
-#include "mmc_dfc_proxy.h"
+#include "mmc_ubs_io_proxy.h"
 
 namespace ock {
 namespace mmc {
@@ -87,9 +87,9 @@ struct MmcMemMetaDesc {
 class MmcMetaManager : public MmcReferable {
 public:
     explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
-                            uint16_t evictThresholdLow, bool dfcEnable)
+                            uint16_t evictThresholdLow, bool ubsIoEnable)
         : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh),
-          evictThresholdLow_(evictThresholdLow), dfcEnable_(dfcEnable)
+          evictThresholdLow_(evictThresholdLow), ubsIoEnable_(ubsIoEnable)
     {}
 
     ~MmcMetaManager() override
@@ -104,9 +104,9 @@ public:
             MMC_LOG_INFO("MmcMetaMgrProxyDefault already started");
             return MMC_OK;
         }
-        if (dfcEnable_) {
-            dfcProxy_ = MmcDfcProxyFactory::GetInstance("dfcProxyDefault");
-            MMC_ASSERT_RETURN(dfcProxy_ != nullptr, MMC_MALLOC_FAILED);
+        if (ubsIoEnable_) {
+            ubsIoProxy_ = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
+            MMC_ASSERT_RETURN(ubsIoProxy_ != nullptr, MMC_MALLOC_FAILED);
         }
         globalAllocator_ = MmcMakeRef<MmcGlobalAllocator>();
         MMC_ASSERT_RETURN(globalAllocator_ != nullptr, MMC_MALLOC_FAILED);
@@ -126,8 +126,8 @@ public:
         if (!started_) {
             return;
         }
-        if (dfcEnable_ && dfcProxy_ != nullptr) {
-            dfcProxy_ = nullptr;
+        if (ubsIoEnable_ && ubsIoProxy_ != nullptr) {
+            ubsIoProxy_ = nullptr;
         }
         threadPool_->Destroy();
         started_ = false;
@@ -246,7 +246,7 @@ private:
 private:
     std::mutex mutex_;
     bool started_ = false;
-    bool dfcEnable_ = false;
+    bool ubsIoEnable_ = false;
     std::atomic<bool> evictCheck_{false}; /* if the worker started */
 
     MmcRef<MmcMetaContainer<std::string, MmcMemObjMetaPtr>> metaContainer_;
@@ -259,7 +259,7 @@ private:
     uint16_t evictThresholdLow_;
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
-    MmcDfcProxyPtr dfcProxy_;
+    MmcUbsIoProxyPtr ubsIoProxy_;
 };
 using MmcMetaManagerPtr = MmcRef<MmcMetaManager>;
 } // namespace mmc

@@ -55,16 +55,16 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
         MMC_RETURN_ERROR(metaBackUpMgrPtr_->Start(defaultPtr), "metaBackUpMgr start failed");
     }
 
-    if (options.dfcEnable) {
-        MmcDfcProxyPtr dfcProxy = MmcDfcProxyFactory::GetInstance("dfcProxyDefault");
-        MMC_ASSERT_RETURN(dfcProxy != nullptr, MMC_MALLOC_FAILED);
-        dfcProxyPtr_ = dfcProxy;
-        MMC_RETURN_ERROR(dfcProxy->InitDfc(), "Failed to init dfc of meta service");
+    if (options.ubsIoEnable) {
+        MmcUbsIoProxyPtr ubsIoProxy = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
+        MMC_ASSERT_RETURN(ubsIoProxy != nullptr, MMC_MALLOC_FAILED);
+        ubsIoProxyPtr_ = ubsIoProxy;
+        MMC_RETURN_ERROR(ubsIoProxy->InitUbsIo(), "Failed to init ubsIo of meta service");
     }
 
     metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
     MMC_RETURN_ERROR(metaMgrProxy_->Start(MMC_DATA_TTL_MS, options.evictThresholdHigh,
-                     options.evictThresholdLow, options.dfcEnable),
+                     options.evictThresholdLow, options.ubsIoEnable),
                      "Failed to start meta mgr proxy of meta service " << name_);
 
     NetEngineOptions configStoreOpt{};
@@ -174,9 +174,9 @@ void MmcMetaService::Stop()
     metaBackUpMgrPtr_->Stop();
     metaMgrProxy_->Stop();
     metaNetServer_->Stop();
-    if (options_.dfcEnable && dfcProxyPtr_ != nullptr) {
-        dfcProxyPtr_->DestroyDfc();
-        dfcProxyPtr_ = nullptr;
+    if (options_.ubsIoEnable && ubsIoProxyPtr_ != nullptr) {
+        ubsIoProxyPtr_->DestroyUbsIo();
+        ubsIoProxyPtr_ = nullptr;
     }
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
     started_ = false;

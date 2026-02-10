@@ -9,8 +9,8 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#ifndef MEM_FABRIC_MMC_DFC_PROXY_H
-#define MEM_FABRIC_MMC_DFC_PROXY_H
+#ifndef MEM_FABRIC_MMC_UBS_IO_PROXY_H
+#define MEM_FABRIC_MMC_UBS_IO_PROXY_H
 
 #include <mutex>
 #include <map>
@@ -23,14 +23,14 @@
 namespace ock {
 namespace mmc {
 
-class MmcDfcProxy : public MmcReferable {
+class MmcUbsIoProxy : public MmcReferable {
 public:
-    explicit MmcDfcProxy(const std::string &name) : name_(name) {}
-    ~MmcDfcProxy() override = default;
+    explicit MmcUbsIoProxy(const std::string &name) : name_(name) {}
+    ~MmcUbsIoProxy() override = default;
 
     // 删除拷贝构造函数和赋值运算符
-    MmcDfcProxy(const MmcDfcProxy&) = delete;
-    MmcDfcProxy& operator=(const MmcDfcProxy&) = delete;
+    MmcUbsIoProxy(const MmcUbsIoProxy&) = delete;
+    MmcUbsIoProxy& operator=(const MmcUbsIoProxy&) = delete;
 
     Result InitDfc();
     void DestroyDfc();
@@ -55,16 +55,16 @@ private:
     std::mutex mutex_;
 };
 
-using MmcDfcProxyPtr = MmcRef<MmcDfcProxy>;
+using MmcUbsIoProxyPtr = MmcRef<MmcUbsIoProxy>;
 
-class MmcDfcProxyFactory : public MmcReferable {
+class MmcUbsIoProxyFactory : public MmcReferable {
 public:
-    static MmcDfcProxyPtr GetInstance(const std::string& key = "")
+    static MmcUbsIoProxyPtr GetInstance(const std::string& key = "")
     {
         std::lock_guard<std::mutex> lock(instanceMutex_);
         const auto it = instances_.find(key);
         if (it == instances_.end()) {
-            MmcRef<MmcDfcProxy> instance = new (std::nothrow)MmcDfcProxy("dfcProxy");
+            MmcRef<MmcUbsIoProxy> instance = new (std::nothrow)MmcUbsIoProxy("ubsIoProxy");
             if (instance == nullptr) {
                 MMC_LOG_ERROR("new object failed, probably out of memory");
                 return nullptr;
@@ -76,10 +76,10 @@ public:
     }
 
 private:
-    static std::map<std::string, MmcRef<MmcDfcProxy>> instances_;
+    static std::map<std::string, MmcRef<MmcUbsIoProxy>> instances_;
     static std::mutex instanceMutex_;
 };
 }
 }
 
-#endif  // MEM_FABRIC_MMC_DFC_PROXY_H
+#endif  // MEM_FABRIC_MMC_UBS_IO_PROXY_H
