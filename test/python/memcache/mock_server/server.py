@@ -701,7 +701,7 @@ class MmcTest(TestServer):
         try:
             import acl
         except Exception:
-            # 适配k5环境
+            # adjust k5 env
             return
         acl.init()
         ret = acl.rt.set_device(self._device_id)
