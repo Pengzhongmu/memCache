@@ -32,8 +32,8 @@ public:
     MmcUbsIoProxy(const MmcUbsIoProxy&) = delete;
     MmcUbsIoProxy& operator=(const MmcUbsIoProxy&) = delete;
 
-    Result InitDfc();
-    void DestroyDfc();
+    Result InitUbsIo();
+    void DestroyUbsIo();
     Result Put(const std::string &key, void *buf, size_t length);
     Result Get(const std::string &key, void *buf, size_t length);
     Result Exist(const std::string &key);
