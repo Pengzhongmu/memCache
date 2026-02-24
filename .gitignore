@@ -1,6 +1,7 @@
 /.vscode/
 /cmake-build-*/
 /.idea/
+/.trae/
 /output/
 /build/
 /script/git_last_commit.txt
