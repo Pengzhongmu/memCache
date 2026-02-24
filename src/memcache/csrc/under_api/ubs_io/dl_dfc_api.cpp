@@ -23,7 +23,6 @@ void *DlDfcApi::dfcHandle = nullptr;
 const std::string DlDfcApi::gDfcLibName = "libdfc_client.so";
 
 dfc_client_initFunc DlDfcApi::pDfcClientInit = nullptr;
-dfc_server_initFunc DlDfcApi::pDfcServerInit = nullptr;
 dfc_putFunc DlDfcApi::pDfcPut = nullptr;
 dfc_getFunc DlDfcApi::pDfcGet = nullptr;
 dfc_existFunc DlDfcApi::pDfcExist = nullptr;
@@ -52,7 +51,6 @@ Result DlDfcApi::LoadLibrary()
 
     /* load sym */
     DL_LOAD_SYM(pDfcClientInit, dfc_client_initFunc, dfcHandle, "DfcClientInit");
-    DL_LOAD_SYM(pDfcServerInit, dfc_server_initFunc, dfcHandle, "DfcServerInit");
     DL_LOAD_SYM(pDfcPut, dfc_putFunc, dfcHandle, "DfcPut");
     DL_LOAD_SYM(pDfcGet, dfc_getFunc, dfcHandle, "DfcGet");
     DL_LOAD_SYM(pDfcExist, dfc_existFunc, dfcHandle, "DfcExist");
@@ -77,7 +75,6 @@ void DlDfcApi::CleanupLibrary()
     }
 
     pDfcClientInit = nullptr;
-    pDfcServerInit = nullptr;
     pDfcPut = nullptr;
     pDfcGet = nullptr;
     pDfcExist = nullptr;

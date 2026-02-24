@@ -31,7 +31,6 @@ typedef enum {
 
 // 定义函数指针类型
 using dfc_client_initFunc = int32_t (*)(kv_worker_mode);
-using dfc_server_initFunc = int32_t (*)(kv_worker_mode);
 using dfc_putFunc = int32_t (*)(const char *, void *, size_t, uint32_t);
 using dfc_getFunc = int32_t (*)(const char *, void *, size_t, uint32_t);
 using dfc_existFunc = bool (*)(const char *, uint32_t);
@@ -55,14 +54,6 @@ public:
             return MMC_NOT_INITIALIZED;
         }
         return pDfcClientInit(mode);
-    }
-
-    static inline Result DfcServerInit(kv_worker_mode mode)
-    {
-        if (pDfcServerInit == nullptr) {
-            return MMC_NOT_INITIALIZED;
-        }
-        return pDfcServerInit(mode);
     }
 
     static inline Result DfcPut(const char *key, void *buf, size_t length, uint32_t flags)
@@ -163,7 +154,6 @@ private:
     static const std::string gDfcLibName;
 
     static dfc_client_initFunc pDfcClientInit;
-    static dfc_server_initFunc pDfcServerInit;
     static dfc_putFunc pDfcPut;
     static dfc_getFunc pDfcGet;
     static dfc_existFunc pDfcExist;

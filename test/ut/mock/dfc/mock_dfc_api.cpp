@@ -14,6 +14,8 @@
 #include <map>
 #include <mutex>
 #include <string>
+#include <vector>
+#include <algorithm>
 
 // 定义与DFC库相同的类型和函数
 

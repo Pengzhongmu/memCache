@@ -78,7 +78,7 @@ TEST_F(UbsIoProxyTest, Exist) {
 
     // 检查不存在
     result_ = proxy_->Exist(key);
-    ASSERT_NE(result_, MMC_OK);
+    ASSERT_NE(result_, true);
 
     // Put操作
     result_ = proxy_->Put(key, const_cast<char*>(value.c_str()), value.size());
@@ -86,7 +86,7 @@ TEST_F(UbsIoProxyTest, Exist) {
 
     // 检查存在
     result_ = proxy_->Exist(key);
-    ASSERT_EQ(result_, MMC_OK);
+    ASSERT_EQ(result_, true);
 }
 
 TEST_F(UbsIoProxyTest, Delete) {
@@ -100,7 +100,7 @@ TEST_F(UbsIoProxyTest, Delete) {
 
     // 检查存在
     result_ = proxy_->Exist(key);
-    ASSERT_EQ(result_, MMC_OK);
+    ASSERT_EQ(result_, true);
 
     // Delete操作
     result_ = proxy_->Delete(key);
@@ -108,7 +108,7 @@ TEST_F(UbsIoProxyTest, Delete) {
 
     // 检查不存在
     result_ = proxy_->Exist(key);
-    ASSERT_NE(result_, MMC_OK);
+    ASSERT_NE(result_, true);
 }
 
 TEST_F(UbsIoProxyTest, GetLength) {
@@ -207,7 +207,7 @@ TEST_F(UbsIoProxyTest, BatchDelete) {
     // 检查所有键都不存在
     for (const auto& key : keys) {
         result_ = proxy_->Exist(key);
-        ASSERT_NE(result_, MMC_OK);
+        ASSERT_NE(result_, true);
     }
 }
 
