@@ -426,9 +426,13 @@ Result NetEngineAcc::RegisterTcpServerHandler()
 Result NetEngineAcc::HandleNewLink(const TcpConnReq &req, const TcpLinkPtr &link) const
 {
     MMC_ASSERT_RETURN(link.Get() != nullptr, MMC_INVALID_PARAM);
-
     auto peerId = static_cast<uint32_t>(req.rankId);
     link->UpCtx(peerId);
+    MmcRef<NetLinkAcc> oldLink = nullptr;
+    peerLinkMap_->Find(peerId, oldLink);
+    if (oldLink.Get() != nullptr) {
+        (void)HandleLinkBroken(oldLink->RealLink());
+    }
 
     auto newLinkAcc = MmcMakeRef<NetLinkAcc>(peerId, link);
     MMC_ASSERT_RETURN(newLinkAcc != nullptr, MMC_NEW_OBJECT_FAILED);
