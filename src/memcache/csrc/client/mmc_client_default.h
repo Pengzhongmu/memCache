@@ -130,6 +130,28 @@ private:
     void AsyncUpdateState(BatchUpdateRequest &updateRequest);
     std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
+    
+    // UBS IO相关数据结构
+    struct UbsIoBatchGetData {
+        const std::vector<std::string> &keys;
+        const std::vector<MmcBufferArray> &bufArrs;
+        std::vector<int> &batchResult;
+        std::vector<std::string> &ubsIoKeys;
+        std::vector<void*> &bufs;
+        std::vector<std::string> &fallbackKeys;
+        std::vector<mmc_buffer> &fallbackBuffers;
+    };
+    
+    struct UbsIoBatchGetFreeData {
+        const std::vector<std::string> &ubsIoKeys;
+        const std::vector<void*> &bufs;
+        const std::vector<std::string> &fallbackKeys;
+        const std::vector<mmc_buffer> &fallbackBuffers;
+        uint64_t operateId;
+    };
+    
+    void ProcessUbsIoBatchGet(const UbsIoBatchGetData &data);
+    void ProcessUbsIoBatchGetFree(const UbsIoBatchGetFreeData &data);
 
 private:
     static std::mutex gClientHandlerMtx;

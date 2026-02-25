@@ -459,121 +459,16 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     std::vector<std::string> fallbackKeys;
     std::vector<mmc_buffer> fallbackBuffers;
     if (ubsIoEnable_) {
-        do {
-            // std::vector<std::string> ubsIoKeys;
-            std::vector<size_t> ubsIoIndices;
-            ubsIoKeys.reserve(keys.size());
-            ubsIoIndices.reserve(keys.size());
-            for (size_t i = 0; i < keys.size(); ++i) {
-                if (batchResult[i] == MMC_ERROR) {
-                    ubsIoKeys.emplace_back(keys[i]);
-                    ubsIoIndices.emplace_back(i);
-                }
-            }
-            // MMC_LOG_INFO("BatchGet memcache get: " << keys.size() - ubsIoKeys.size() << " ubsIo get: " << ubsIoKeys.size());
-            if (!ubsIoKeys.empty()) {
-                TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET);
-                std::vector<size_t> ubsIoLengths;
-                std::vector<int> ubsIoResults(ubsIoKeys.size(), 0);
-                ubsIoLengths.reserve(ubsIoKeys.size());
-                TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_1);
-                for (size_t idx : ubsIoIndices) {
-                    size_t totalSize = bufArrs[idx].TotalSize();
-                    if (totalSize == 0) {
-                        ubsIoLengths.emplace_back(0);
-                        continue;
-                    }
-                    ubsIoLengths.emplace_back(totalSize);
-                }
-                bufs.resize(ubsIoKeys.size());
-                TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_1, MMC_OK);
-
-                TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_2);
-                Result ubsIoRet = ubsIoProxy_->BatchGet(ubsIoKeys, bufs.data(), ubsIoLengths, ubsIoResults);
-                TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_2, MMC_OK);
-                if (ubsIoRet != MMC_OK) {
-                    MMC_LOG_ERROR("ubsIo batch get failed, ret: " << ubsIoRet);
-                    break;
-                }
-
-                fallbackKeys.reserve(ubsIoKeys.size());
-                fallbackBuffers.reserve(ubsIoKeys.size());
-
-                TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_3);
-                std::vector<std::pair<uint32_t, std::future<int32_t>>> aclFutures;
-                for (size_t i = 0; i < ubsIoKeys.size(); ++i) {
-                    size_t originIndex = ubsIoIndices[i];
-                    if (ubsIoResults[i] != 0) {
-                        MMC_LOG_ERROR("ubsIo batch get failed for key " << ubsIoKeys[i] << ", result: " << ubsIoResults[i]);
-                        batchResult[originIndex] = MMC_ERROR;
-                        continue;
-                    }
-                    if (ubsIoLengths[i] == 0 || bufs[i] == nullptr) {
-                        MMC_LOG_ERROR("ubsIo batch get returned invalid length for key " << ubsIoKeys[i]);
-                        batchResult[originIndex] = MMC_ERROR;
-                        continue;
-                    }
-
-                    auto future = readThreadPool_->Enqueue(
-                        [&](MmcBufferArray bufArr, void* bufAddr) -> int32_t {
-                            int32_t copyRet = 0;
-                            uint64_t offset = 0;
-                            for (auto &buf : bufArr.Buffers()) {
-                                auto src = reinterpret_cast<void *>((uint64_t)bufAddr + offset);
-                                auto dst = reinterpret_cast<void *>(buf.addr + buf.offset);
-                                auto size = buf.len;
-                                auto ret = DlAclApi::AclrtMemcpy(dst, size, src, size, 1);
-                                if (ret != 0) {
-                                    copyRet = ret;
-                                    break;
-                                }
-                                offset += buf.len;
-                            }
-                            return copyRet;
-                        },
-                        bufArrs[originIndex], bufs[i]);
-                    if (future.valid()) {
-                        aclFutures.push_back(std::make_pair(originIndex, std::move(future)));
-                        batchResult[originIndex] = MMC_OK;
-                    } else {
-                        bool copyRet = true;
-                        uint64_t offset = 0;
-                        for (auto &buf : bufArrs[originIndex].Buffers()) {
-                            auto src = reinterpret_cast<void *>((uint64_t)bufs[i] + offset);
-                            auto dst = reinterpret_cast<void *>(buf.addr + buf.offset);
-                            auto size = buf.len;
-                            auto ret = DlAclApi::AclrtMemcpy(dst, size, src, size, 1);
-                            if (ret != 0) {
-                                copyRet = false;
-                                break;
-                            }
-                            offset += buf.len;
-                        }
-                        batchResult[originIndex] = copyRet ? MMC_OK : MMC_ERROR;
-                    }
-
-                    mmc_buffer buffer = {
-                        .addr = reinterpret_cast<uintptr_t>(bufs[i]),
-                        .type = MEDIA_DRAM,
-                        .offset = 0,
-                        .len = ubsIoLengths[i],
-                    };
-                    fallbackKeys.emplace_back(ubsIoKeys[i]);
-                    fallbackBuffers.emplace_back(buffer);
-                }
-
-                for (auto &future : aclFutures) {
-                    auto res = future.second.get();
-                    if (res != 0) {
-                        MMC_LOG_ERROR("batch get h2d key " << keys[future.first] << " failed, error code " << res);
-                        batchResult[future.first] = MMC_ERROR;
-                    }
-                }
-                TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_3, MMC_OK);
-
-                TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET, MMC_OK);
-            }
-        } while (0);
+        UbsIoBatchGetData batchGetData{
+            keys,
+            bufArrs,
+            batchResult,
+            ubsIoKeys,
+            bufs,
+            fallbackKeys,
+            fallbackBuffers
+        };
+        ProcessUbsIoBatchGet(batchGetData);
     }
 
     TP_TRACE_BEGIN(TP_MMC_LOCAL_GET_WAIT_FUTURE);
@@ -593,22 +488,14 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     AsyncUpdateState(updateRequest);
 
     if (ubsIoEnable_ && !ubsIoKeys.empty()) {
-        TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_4);
-        size_t keysCount = ubsIoKeys.size();
-        auto future = writeThreadPool_->Enqueue(
-            [this, bufs, keysCount, fallbackKeys, fallbackBuffers]() -> int32_t {
-                if (!fallbackKeys.empty()) {
-                    mmc_put_options options{MEDIA_DRAM, NATIVE_AFFINITY, 1, {}};
-                    std::fill_n(options.preferredLocalServiceIDs, MAX_BLOB_COPIES, -1);
-                    std::vector<int> fallbackPutResults(fallbackKeys.size(), MMC_ERROR);
-                    BatchPut(fallbackKeys, fallbackBuffers, options, 0, fallbackPutResults);
-                }
-                return ubsIoProxy_->BatchGetFree(const_cast<void **>(bufs.data()), keysCount);
-            });
-        if (!future.valid()) {
-            ubsIoProxy_->BatchGetFree(bufs.data(), ubsIoKeys.size());
-        }
-        TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_4, MMC_OK);
+        UbsIoBatchGetFreeData batchGetFreeData{
+            ubsIoKeys,
+            bufs,
+            fallbackKeys,
+            fallbackBuffers,
+            operateId
+        };
+        ProcessUbsIoBatchGetFree(batchGetFreeData);
     }
     
     return MMC_OK;
@@ -787,6 +674,143 @@ void MmcClientDefault::WaitFeatures(std::vector<std::tuple<uint32_t, uint32_t, s
             }
         }
     }
+}
+
+void MmcClientDefault::ProcessUbsIoBatchGet(const UbsIoBatchGetData &data)
+{
+    do {
+        std::vector<size_t> ubsIoIndices;
+        data.ubsIoKeys.reserve(data.keys.size());
+        ubsIoIndices.reserve(data.keys.size());
+        for (size_t i = 0; i < data.keys.size(); ++i) {
+            if (data.batchResult[i] == MMC_ERROR) {
+                data.ubsIoKeys.emplace_back(data.keys[i]);
+                ubsIoIndices.emplace_back(i);
+            }
+        }
+        if (!data.ubsIoKeys.empty()) {
+            TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET);
+            std::vector<size_t> ubsIoLengths;
+            std::vector<int> ubsIoResults(data.ubsIoKeys.size(), 0);
+            ubsIoLengths.reserve(data.ubsIoKeys.size());
+            TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_1);
+            for (size_t idx : ubsIoIndices) {
+                size_t totalSize = data.bufArrs[idx].TotalSize();
+                if (totalSize == 0) {
+                    ubsIoLengths.emplace_back(0);
+                    continue;
+                }
+                ubsIoLengths.emplace_back(totalSize);
+            }
+            data.bufs.resize(data.ubsIoKeys.size());
+            TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_1, MMC_OK);
+
+            TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_2);
+            Result ubsIoRet = ubsIoProxy_->BatchGet(data.ubsIoKeys, data.bufs.data(), ubsIoLengths, ubsIoResults);
+            TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_2, MMC_OK);
+            if (ubsIoRet != MMC_OK) {
+                MMC_LOG_ERROR("ubsIo batch get failed, ret: " << ubsIoRet);
+                break;
+            }
+
+            data.fallbackKeys.reserve(data.ubsIoKeys.size());
+            data.fallbackBuffers.reserve(data.ubsIoKeys.size());
+
+            TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_3);
+            std::vector<std::pair<uint32_t, std::future<int32_t>>> aclFutures;
+            for (size_t i = 0; i < data.ubsIoKeys.size(); ++i) {
+                size_t originIndex = ubsIoIndices[i];
+                if (ubsIoResults[i] != 0) {
+                    MMC_LOG_ERROR("ubsIo batch get failed for key " << data.ubsIoKeys[i] << ", result: " << ubsIoResults[i]);
+                    data.batchResult[originIndex] = MMC_ERROR;
+                    continue;
+                }
+                if (ubsIoLengths[i] == 0 || data.bufs[i] == nullptr) {
+                    MMC_LOG_ERROR("ubsIo batch get returned invalid length for key " << data.ubsIoKeys[i]);
+                    data.batchResult[originIndex] = MMC_ERROR;
+                    continue;
+                }
+
+                auto future = readThreadPool_->Enqueue(
+                    [&](MmcBufferArray bufArr, void* bufAddr) -> int32_t {
+                        int32_t copyRet = 0;
+                        uint64_t offset = 0;
+                        for (auto &buf : bufArr.Buffers()) {
+                            auto src = reinterpret_cast<void *>((uint64_t)bufAddr + offset);
+                            auto dst = reinterpret_cast<void *>(buf.addr + buf.offset);
+                            auto size = buf.len;
+                            auto ret = DlAclApi::AclrtMemcpy(dst, size, src, size, 1);
+                            if (ret != 0) {
+                                copyRet = ret;
+                                break;
+                            }
+                            offset += buf.len;
+                        }
+                        return copyRet;
+                    },
+                    data.bufArrs[originIndex], data.bufs[i]);
+                if (future.valid()) {
+                    aclFutures.push_back(std::make_pair(originIndex, std::move(future)));
+                    data.batchResult[originIndex] = MMC_OK;
+                } else {
+                    bool copyRet = true;
+                    uint64_t offset = 0;
+                    for (auto &buf : data.bufArrs[originIndex].Buffers()) {
+                        auto src = reinterpret_cast<void *>((uint64_t)data.bufs[i] + offset);
+                        auto dst = reinterpret_cast<void *>(buf.addr + buf.offset);
+                        auto size = buf.len;
+                        auto ret = DlAclApi::AclrtMemcpy(dst, size, src, size, 1);
+                        if (ret != 0) {
+                            copyRet = false;
+                            break;
+                        }
+                        offset += buf.len;
+                    }
+                    data.batchResult[originIndex] = copyRet ? MMC_OK : MMC_ERROR;
+                }
+
+                mmc_buffer buffer = {
+                    .addr = reinterpret_cast<uintptr_t>(data.bufs[i]),
+                    .type = MEDIA_DRAM,
+                    .offset = 0,
+                    .len = ubsIoLengths[i],
+                };
+                data.fallbackKeys.emplace_back(data.ubsIoKeys[i]);
+                data.fallbackBuffers.emplace_back(buffer);
+            }
+
+            for (auto &future : aclFutures) {
+                auto res = future.second.get();
+                if (res != 0) {
+                    MMC_LOG_ERROR("batch get h2d key " << data.keys[future.first] << " failed, error code " << res);
+                    data.batchResult[future.first] = MMC_ERROR;
+                }
+            }
+            TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_3, MMC_OK);
+
+            TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET, MMC_OK);
+        }
+    } while (0);
+}
+
+void MmcClientDefault::ProcessUbsIoBatchGetFree(const UbsIoBatchGetFreeData &data)
+{
+    TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_4);
+    size_t keysCount = data.ubsIoKeys.size();
+    auto future = writeThreadPool_->Enqueue(
+        [this, &data, keysCount]() -> int32_t {
+            if (!data.fallbackKeys.empty()) {
+                mmc_put_options options{MEDIA_DRAM, NATIVE_AFFINITY, 1, {}};
+                std::fill_n(options.preferredLocalServiceIDs, MAX_BLOB_COPIES, -1);
+                std::vector<int> fallbackPutResults(data.fallbackKeys.size(), MMC_ERROR);
+                BatchPut(data.fallbackKeys, data.fallbackBuffers, options, 0, fallbackPutResults);
+            }
+            return ubsIoProxy_->BatchGetFree(const_cast<void **>(data.bufs.data()), keysCount);
+        });
+    if (!future.valid()) {
+        ubsIoProxy_->BatchGetFree(data.bufs.data(), data.ubsIoKeys.size());
+    }
+    TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_4, MMC_OK);
 }
 
 void MmcClientDefault::SyncUpdateState(BatchUpdateRequest &updateRequest)
