@@ -6,10 +6,10 @@
 | --------------------------------------- | ---------- | ----------- | ----------------------- | ------------------------- | ------------------------------------------------------------ |
 | ock.mmc.meta_service_url                | string     | optional    | tcp://127.0.0.1:5000    | tcp://\<ip>\<port>        | port in [1025, 65535]                                        |
 | ock.mmc.meta_service.config_store_url   | string     | optional    | tcp://127.0.0.1:6000    | tcp://\<ip>\<port>        | port in [1025, 65535]                                        |
-| ock.mmc.meta_service.metrics_url        | string     | optional    | 127.0.0.1:8000          | \<ip>\<port>              | port in [1025, 65535]                                        |
+| ock.mmc.meta_service.metrics_url        | string     | optional    | http://127.0.0.1:8000   | tcp://\<ip>\<port>        | port in [1025, 65535]                                        |
 | ock.mmc.meta.ha.enable                  | bool       | optional    | false                   | true/false                | enable meta service master/backup HA in k8s cluster          |
 | ock.mmc.log_level                       | string     | optional    | info                    | debug/info/warn/error     | log level                                                    |
-| ock.mmc.log_path                        | string     | optional    | .                       | relative or absolute path | log path, the absolute path is start with '/'                |
+| ock.mmc.log_path                        | string     | optional    | /var/log/memcache_hybrid| relative or absolute path | log path, the absolute path is start with '/'                |
 | ock.mmc.log_rotation_file_size          | int        | optional    | 20                      | 1 <= n <= 500             | log rotation file size(MB)                                   |
 | ock.mmc.log_rotation_file_count         | int        | optional    | 50                      | 1 <= n <= 50              | log rotation file num                                        |
 | ock.mmc.evict_threshold_high            | int        | optional    | 70                      | 1 <= n <= 100             | evict threshold, 70 mean 70%                                 |
@@ -78,5 +78,6 @@
 | ock.mmc.client.retry_milliseconds             | integer    | optional     | 0                       | [0, 600000]                                          | The total retry time when the meta service connection does not exist |
 | ock.mmc.client.timeout.seconds                | integer    | optional     | 60                      | [1, 600]                                             |                                                              |
 | ock.mmc.client.read_thread_pool.size          | integer    | optional     | 32                      | [1, 64]                                              |                                                              |
-| ock.mmc.client.aggregate.io                   | bool       | optional     | false                   | true/false                                           |                                                              |
 | ock.mmc.client.write_thread_pool.size         | integer    | optional     | 4                       | [1, 64]                                              |                                                              |
+| ock.mmc.client.aggregate.io                   | bool       | optional     | true                    | true/false                                           |                                                              |
+| ock.mmc.client.aggregate.num                  | integer    | optional     | 122                     | [1, 32768]                                           |                                                              |
