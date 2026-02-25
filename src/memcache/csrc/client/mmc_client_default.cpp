@@ -808,7 +808,7 @@ void MmcClientDefault::ProcessUbsIoBatchGetFree(const UbsIoBatchGetFreeData &dat
             return ubsIoProxy_->BatchGetFree(const_cast<void **>(data.bufs.data()), keysCount);
         });
     if (!future.valid()) {
-        ubsIoProxy_->BatchGetFree(data.bufs.data(), data.ubsIoKeys.size());
+        ubsIoProxy_->BatchGetFree(const_cast<void **>(data.bufs.data()), data.ubsIoKeys.size());
     }
     TP_TRACE_END(TP_MMC_CLIENT_UBS_IO_BATCH_GET_4, MMC_OK);
 }
