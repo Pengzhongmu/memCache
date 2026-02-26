@@ -372,15 +372,15 @@ public:
         config.localMaxHBMSize = align_up(config.localMaxHBMSize, alignment);
 
         if (config.localDRAMSize > MAX_DRAM_SIZE) {
-            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB") 
-                                           << ", ock.mmc.local_service.dram.size(" << config.localDRAMSize
-                                           << ") exceeds 1TB");
+            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                             << ", ock.mmc.local_service.dram.size(" << config.localDRAMSize
+                                             << ") exceeds 1TB");
             return MMC_INVALID_PARAM;
         }
         if (config.localMaxDRAMSize > MAX_DRAM_SIZE) {
-            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB") 
-                                           << ", ock.mmc.local_service.max.dram.size(" << config.localMaxDRAMSize
-                                           << ") exceeds 1TB");
+            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                             << ", ock.mmc.local_service.max.dram.size(" << config.localMaxDRAMSize
+                                             << ") exceeds 1TB");
             return MMC_INVALID_PARAM;
         }
         if (config.localMaxDRAMSize < config.localDRAMSize) {
@@ -391,15 +391,15 @@ public:
         }
 
         if (config.localHBMSize > MAX_HBM_SIZE) {
-            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB") 
-                                           << ", ock.mmc.local_service.hbm.size(" << config.localHBMSize
-                                           << ") exceeds 1TB");
+            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                             << ", ock.mmc.local_service.hbm.size(" << config.localHBMSize
+                                             << ") exceeds 1TB");
             return MMC_INVALID_PARAM;
         }
         if (config.localMaxHBMSize > MAX_HBM_SIZE) {
-            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB") 
-                                           << ", ock.mmc.local_service.max.hbm.size(" << config.localMaxHBMSize
-                                           << ") exceeds 1TB");
+            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                             << ", ock.mmc.local_service.max.hbm.size(" << config.localMaxHBMSize
+                                             << ") exceeds 1TB");
             return MMC_INVALID_PARAM;
         }
         if (config.localMaxHBMSize < config.localHBMSize) {
@@ -410,17 +410,17 @@ public:
         }
 
         if (config.localDRAMSize == 0 && config.localHBMSize == 0) {
-            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB") 
-                                           << ", DRAM size and HBM size cannot be 0 at the same time");
+            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                             << ", DRAM size and HBM size cannot be 0 at the same time");
             return MMC_INVALID_PARAM;
         }
 
-        MMC_LOG_INFO("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB") 
-                                       << ", ock.mmc.local_service.dram.size is " << config.localDRAMSize 
-                                       << ", ock.mmc.local_service.max.dram.size is " << config.localMaxDRAMSize);
-        MMC_LOG_INFO("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB") 
-                                       << ", ock.mmc.local_service.hbm.size is " << config.localHBMSize 
-                                       << ", ock.mmc.local_service.max.hbm.size is " << config.localMaxHBMSize);
+        MMC_LOG_INFO("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                        << ", ock.mmc.local_service.dram.size is " << config.localDRAMSize
+                                        << ", ock.mmc.local_service.max.dram.size is " << config.localMaxDRAMSize);
+        MMC_LOG_INFO("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                        << ", ock.mmc.local_service.hbm.size is " << config.localHBMSize
+                                        << ", ock.mmc.local_service.max.hbm.size is " << config.localMaxHBMSize);
 
         MMC_VALIDATE_RETURN(ValidateTLSConfig(config.accTlsConfig) == MMC_OK, "Invalid acc_link TLS config",
                             MMC_INVALID_PARAM);
