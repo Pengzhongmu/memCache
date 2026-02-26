@@ -347,23 +347,25 @@ public:
 
     static Result ValidateLocalServiceConfig(mmc_local_service_config_t &config)
     {
-        // 根据协议类型确定对齐大小
         constexpr uint64_t GB_SIZE_ALIGNMENT = 1073741824; // 1GB
         uint64_t alignment = DRAM_SIZE_ALIGNMENT; // 默认 2MB 对齐
         std::string protocol(config.dataOpType);
-        
-        // 设备类型协议需要 1GB 对齐
+
         if (protocol == "device_rdma" || protocol == "device_sdma") {
             alignment = GB_SIZE_ALIGNMENT;
         }
-        
-        // 向上对齐函数
+
+        MMC_LOG_DEBUG("Before alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                         << ", ock.mmc.local_service.dram.size is " << config.localDRAMSize
+                                         << ", ock.mmc.local_service.max.dram.size is " << config.localMaxDRAMSize
+                                         << ", ock.mmc.local_service.hbm.size is " << config.localHBMSize
+                                         << ", ock.mmc.local_service.max.hbm.size is " << config.localMaxHBMSize);
+
         auto align_up = [](uint64_t size, uint64_t align) {
             if (size == 0) return size;
             return (size + align - 1) / align * align;
         };
-        
-        // 应用向上对齐
+
         config.localDRAMSize = align_up(config.localDRAMSize, alignment);
         config.localMaxDRAMSize = align_up(config.localMaxDRAMSize, alignment);
         config.localHBMSize = align_up(config.localHBMSize, alignment);
