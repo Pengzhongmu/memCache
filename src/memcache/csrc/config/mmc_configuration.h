@@ -380,7 +380,7 @@ public:
         if (config.localMaxDRAMSize > MAX_DRAM_SIZE) {
             MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
                                              << ", ock.mmc.local_service.max.dram.size(" << config.localMaxDRAMSize
-                                             << ") exceeds 1TB");
+                                             << ") exceeds (" << MAX_DRAM_SIZE << ")");
             return MMC_INVALID_PARAM;
         }
         if (config.localMaxDRAMSize < config.localDRAMSize) {
@@ -393,13 +393,13 @@ public:
         if (config.localHBMSize > MAX_HBM_SIZE) {
             MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
                                              << ", ock.mmc.local_service.hbm.size(" << config.localHBMSize
-                                             << ") exceeds 1TB");
+                                             << ") exceeds (" << MAX_DRAM_SIZE << ")");
             return MMC_INVALID_PARAM;
         }
         if (config.localMaxHBMSize > MAX_HBM_SIZE) {
             MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
                                              << ", ock.mmc.local_service.max.hbm.size(" << config.localMaxHBMSize
-                                             << ") exceeds 1TB");
+                                             << ") exceeds (" << MAX_DRAM_SIZE << ")");
             return MMC_INVALID_PARAM;
         }
         if (config.localMaxHBMSize < config.localHBMSize) {
