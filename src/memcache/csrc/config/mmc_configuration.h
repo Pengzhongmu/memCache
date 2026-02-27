@@ -374,7 +374,7 @@ public:
         if (config.localDRAMSize > MAX_DRAM_SIZE) {
             MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
                                              << ", ock.mmc.local_service.dram.size(" << config.localDRAMSize
-                                             << ") exceeds 1TB");
+                                             << ") exceeds (" << MAX_DRAM_SIZE << ")");
             return MMC_INVALID_PARAM;
         }
         if (config.localMaxDRAMSize > MAX_DRAM_SIZE) {
