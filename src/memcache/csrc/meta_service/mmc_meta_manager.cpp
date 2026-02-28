@@ -66,12 +66,6 @@ Result MmcMetaManager::ExistKey(const std::string &key)
     MmcMemObjMetaPtr memObj;
     auto ret = metaContainer_->Get(key, memObj);
     if (ret != MMC_OK) {
-        // evictMapLock_.LockRead();
-        // if (evictMap_.find(key) != evictMap_.end()) {
-        //     evictMapLock_.UnlockRead();
-        //     return MMC_OK;
-        // }
-        // evictMapLock_.UnlockRead();
         if (ret == MMC_UNMATCHED_KEY) {
             MMC_LOG_DEBUG("Not exist, key:" << key << " ret:" << ret);
         } else {
@@ -567,19 +561,20 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     if (dstMedium == MEDIA_NONE || srcMedium == MEDIA_NONE) {
         PushRemoveList(key, objMeta);
         return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
-    } else {
-        if (dstMedium == MEDIA_SSD && (!ubsIoEnable_ || ubsIoProxy_->Exist(key) == 1)) {
+    } else if (dstMedium == MEDIA_SSD && ubsIoEnable_) {
+        if (ubsIoProxy_->Exist(key) == 1) {
             PushRemoveList(key, objMeta);
             return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
-        } else {
-            uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
-            if (freeSize < objMeta->Size()) {
-                MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:" << objMeta->Size());
-                PushRemoveList(key, objMeta);
-                return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
-            }
+        }
+    } else {
+        uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
+        if (freeSize < objMeta->Size()) {
+            MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:" << objMeta->Size());
+            PushRemoveList(key, objMeta);
+            return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
         }
     }
+    
 
     auto future = threadPool_->Enqueue(
         [&](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL) {

@@ -154,7 +154,6 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
         resp.results_.emplace_back(ret);
     }
 
-    // if (false) {
     if (ubsIoEnable_) {
         std::vector<std::string> ubsIoKeys;
         std::vector<size_t> ubsIoIndices;

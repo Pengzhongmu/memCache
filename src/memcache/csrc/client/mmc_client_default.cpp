@@ -315,7 +315,8 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
         } else {
             const auto dataPtr = new (std::nothrow) char[bufArr.TotalSize()];
             if (dataPtr == nullptr) {
-                MMC_LOG_ERROR("Failed to allocate dynamic memory. ");
+                MMC_LOG_ERROR("client " << name_ << " get " << key << " failed, Failed to allocate dynamic memory "
+                                << "allocate size:" << bufArr.TotalSize());
                 return {};
             }
             mmc_buffer buffer = {

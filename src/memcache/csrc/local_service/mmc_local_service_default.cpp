@@ -254,11 +254,11 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
         }
         TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_PUT);
         Result ret = ubsIoProxyPtr_->Put(key, reinterpret_cast<void*>(src.gva_), src.size_);
+        TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_PUT, ret);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("ubsIo put failed:" << ret << ", src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }
-        TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_PUT, ret);
     } else {
         auto ret = bmProxyPtr_->Copy(src.gva_, dst.gva_, dst.size_, SMEMB_COPY_G2G);
         if (ret != MMC_OK) {

@@ -147,7 +147,7 @@ public:
                 resp.queryInfo_.size_ = length;
                 resp.queryInfo_.numBlobs_ = 1;
                 resp.queryInfo_.blobRanks_[0] = UINT32_MAX;
-                resp.queryInfo_.blobTypes_[0] = 2;
+                resp.queryInfo_.blobTypes_[0] = MEDIA_SSD;
                 resp.queryInfo_.prot_ = 0;
                 return MMC_OK;
             } else {
@@ -190,7 +190,7 @@ public:
                     resp.batchQueryInfos_[resultIndex].size_ = ubsIoLengths[idx];
                     resp.batchQueryInfos_[resultIndex].numBlobs_ = 1;
                     resp.batchQueryInfos_[resultIndex].blobRanks_[0] = UINT32_MAX;
-                    resp.batchQueryInfos_[resultIndex].blobTypes_[0] = 2;
+                    resp.batchQueryInfos_[resultIndex].blobTypes_[0] = MEDIA_SSD;
                     resp.batchQueryInfos_[resultIndex].prot_ = 0;
                 }
             }
