@@ -12,8 +12,8 @@
 #include <dlfcn.h>
 #include <cstdint>
 #include <string>
-#include "dl_dfc_api.h"
 #include "mmc_logger.h"
+#include "dl_dfc_api.h"
 
 namespace ock {
 namespace mmc {

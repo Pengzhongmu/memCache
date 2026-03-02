@@ -569,7 +569,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     } else {
         uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
         if (freeSize < objMeta->Size()) {
-            MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:" << objMeta->Size());
+            MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:"
+                                 << objMeta->Size());
             PushRemoveList(key, objMeta);
             return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
         }

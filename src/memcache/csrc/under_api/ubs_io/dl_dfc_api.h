@@ -24,10 +24,10 @@ namespace ock {
 namespace mmc {
 
 // 定义 dfc.h 中的类型，因为不会包含 dfc.h
-typedef enum {
+using kv_worker_mode = enum {
     KV_CONVERGENCE,
     KV_SEPARATES
-} kv_worker_mode;
+};
 
 // 定义函数指针类型
 using dfc_client_initFunc = int32_t (*)(kv_worker_mode);

@@ -15,16 +15,18 @@
 
 using namespace ock::mmc;
 
-class UbsIoProxyTest : public ::testing::Test {
+class TestUbsIoProxy : public ::testing::Test {
 protected:
-    void SetUp() override {
+    void SetUp() override
+    {
         proxy_ = MmcUbsIoProxyFactory::GetInstance("test");
         ASSERT_NE(proxy_, nullptr);
         result_ = proxy_->InitUbsIo();
         ASSERT_EQ(result_, MMC_OK);
     }
 
-    void TearDown() override {
+    void TearDown() override
+    {
         if (proxy_ != nullptr) {
             proxy_->DestroyUbsIo();
         }
@@ -34,7 +36,8 @@ protected:
     Result result_;
 };
 
-TEST_F(UbsIoProxyTest, InitAndDestroy) {
+TEST_F(TestUbsIoProxy, InitAndDestroy)
+{
     // 测试重复初始化
     result_ = proxy_->InitUbsIo();
     ASSERT_EQ(result_, MMC_OK);
@@ -47,7 +50,8 @@ TEST_F(UbsIoProxyTest, InitAndDestroy) {
     ASSERT_EQ(result_, MMC_OK);
 }
 
-TEST_F(UbsIoProxyTest, PutAndGet) {
+TEST_F(TestUbsIoProxy, PutAndGet)
+{
     // 测试基本的Put和Get操作
     std::string key = "test_key";
     std::string value = "test_value";
@@ -63,7 +67,8 @@ TEST_F(UbsIoProxyTest, PutAndGet) {
     ASSERT_STREQ(buffer, value.c_str());
 }
 
-TEST_F(UbsIoProxyTest, GetNonExistent) {
+TEST_F(TestUbsIoProxy, GetNonExistent)
+{
     // 测试获取不存在的键
     std::string key = "non_existent_key";
     char buffer[100] = {0};
@@ -71,7 +76,8 @@ TEST_F(UbsIoProxyTest, GetNonExistent) {
     ASSERT_NE(result_, MMC_OK);
 }
 
-TEST_F(UbsIoProxyTest, Exist) {
+TEST_F(TestUbsIoProxy, Exist)
+{
     // 测试Exist操作
     std::string key = "exist_test_key";
     std::string value = "exist_test_value";
@@ -89,7 +95,8 @@ TEST_F(UbsIoProxyTest, Exist) {
     ASSERT_EQ(result_, true);
 }
 
-TEST_F(UbsIoProxyTest, Delete) {
+TEST_F(TestUbsIoProxy, Delete)
+{
     // 测试Delete操作
     std::string key = "delete_test_key";
     std::string value = "delete_test_value";
@@ -111,7 +118,8 @@ TEST_F(UbsIoProxyTest, Delete) {
     ASSERT_NE(result_, true);
 }
 
-TEST_F(UbsIoProxyTest, GetLength) {
+TEST_F(TestUbsIoProxy, GetLength)
+{
     // 测试GetLength操作
     std::string key = "length_test_key";
     std::string value = "length_test_value";
@@ -127,7 +135,8 @@ TEST_F(UbsIoProxyTest, GetLength) {
     ASSERT_EQ(length, value.size());
 }
 
-TEST_F(UbsIoProxyTest, BatchPutAndGet) {
+TEST_F(TestUbsIoProxy, BatchPutAndGet)
+{
     // 测试批量Put和Get操作
     std::vector<std::string> keys = {"batch_key1", "batch_key2", "batch_key3"};
     std::vector<std::string> values = {"batch_value1", "batch_value2", "batch_value3"};
@@ -165,7 +174,8 @@ TEST_F(UbsIoProxyTest, BatchPutAndGet) {
     ASSERT_EQ(result_, MMC_OK);
 }
 
-TEST_F(UbsIoProxyTest, BatchExist) {
+TEST_F(TestUbsIoProxy, BatchExist)
+{
     // 测试批量Exist操作
     std::vector<std::string> keys = {"exist_key1", "exist_key2", "exist_key3"};
     std::vector<std::string> values = {"value1", "value2", "value3"};
@@ -185,7 +195,8 @@ TEST_F(UbsIoProxyTest, BatchExist) {
     ASSERT_FALSE(exist_results[2]);
 }
 
-TEST_F(UbsIoProxyTest, BatchDelete) {
+TEST_F(TestUbsIoProxy, BatchDelete)
+{
     // 测试批量Delete操作
     std::vector<std::string> keys = {"delete_key1", "delete_key2", "delete_key3"};
     std::vector<std::string> values = {"value1", "value2", "value3"};
@@ -211,7 +222,8 @@ TEST_F(UbsIoProxyTest, BatchDelete) {
     }
 }
 
-TEST_F(UbsIoProxyTest, BatchGetLength) {
+TEST_F(TestUbsIoProxy, BatchGetLength)
+{
     // 测试批量GetLength操作
     std::vector<std::string> keys = {"length_key1", "length_key2"};
     std::vector<std::string> values = {"short", "longer_value"};

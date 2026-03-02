@@ -19,10 +19,10 @@
 
 // 定义与DFC库相同的类型和函数
 
-typedef enum {
+using kv_worker_mode = enum {
     KV_CONVERGENCE,
     KV_SEPARATES
-} kv_worker_mode;
+};
 
 // 全局存储模拟
 std::map<std::string, std::string> gDfcStorage;
@@ -121,7 +121,8 @@ extern "C" int32_t DfcGetLength(const char *key, size_t *length, uint32_t flags)
 }
 
 // 批量写入函数
-extern "C" int32_t DfcBatchPut(const char **keys, uint32_t keys_count, void **bufs, size_t *lengths, int *results, uint32_t flags)
+extern "C" int32_t DfcBatchPut(const char **keys, uint32_t keys_count, void **bufs,
+                               size_t *lengths, int *results, uint32_t flags)
 {
     (void)flags;
     if (keys == nullptr || bufs == nullptr || lengths == nullptr || results == nullptr) {
@@ -148,7 +149,8 @@ std::vector<void*> gAllocatedBuffers;
 std::mutex gBufferMutex;
 
 // 批量读取函数
-extern "C" int32_t DfcBatchGet(const char **keys, uint32_t keys_count, void **bufs, size_t *lengths, int *results, uint32_t flags)
+extern "C" int32_t DfcBatchGet(const char **keys, uint32_t keys_count, void **bufs,
+                               size_t *lengths, int *results, uint32_t flags)
 {
     (void)flags;
     if (keys == nullptr || bufs == nullptr || lengths == nullptr || results == nullptr) {
@@ -238,7 +240,8 @@ extern "C" int32_t DfcBatchDelete(const char **keys, uint32_t keys_count, int32_
 }
 
 // 批量获取长度函数
-extern "C" int32_t DfcBatchGetLength(const char **keys, uint32_t keys_count, size_t *lengths, int32_t *results, uint32_t flags)
+extern "C" int32_t DfcBatchGetLength(const char **keys, uint32_t keys_count, size_t *lengths,
+                                     int32_t *results, uint32_t flags)
 {
     (void)flags;
     if (keys == nullptr || lengths == nullptr || results == nullptr) {

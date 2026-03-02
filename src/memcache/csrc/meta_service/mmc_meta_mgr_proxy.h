@@ -194,7 +194,6 @@ public:
                     resp.batchQueryInfos_[resultIndex].prot_ = 0;
                 }
             }
-            
         }
         return MMC_OK;
     }
