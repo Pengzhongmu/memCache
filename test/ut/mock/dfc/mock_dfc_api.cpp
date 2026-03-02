@@ -19,7 +19,7 @@
 
 // 定义与DFC库相同的类型和函数
 
-using kv_worker_mode = enum {
+enum class kv_worker_mode {
     KV_CONVERGENCE,
     KV_SEPARATES
 };

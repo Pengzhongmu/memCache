@@ -24,7 +24,7 @@ namespace ock {
 namespace mmc {
 
 // 定义 dfc.h 中的类型，因为不会包含 dfc.h
-using kv_worker_mode = enum {
+enum class kv_worker_mode {
     KV_CONVERGENCE,
     KV_SEPARATES
 };

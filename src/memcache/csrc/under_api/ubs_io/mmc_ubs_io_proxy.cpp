@@ -38,7 +38,7 @@ Result MmcUbsIoProxy::InitUbsIo()
         return result;
     }
 
-    kv_worker_mode mode = KV_CONVERGENCE;
+    kv_worker_mode mode = kv_worker_mode::KV_CONVERGENCE;
     result = DlDfcApi::DfcClientInit(mode);
     if (result != MMC_OK) {
         MMC_LOG_ERROR("Failed to init dfc, error: " << result);
