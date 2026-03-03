@@ -10,13 +10,11 @@
  * See the Mulan PSL v2 for more details.
  */
 
-#include "mmc_copy_engine.h"
-
 #include <algorithm>
 #include <cctype>
 
-#include "mmc_logger.h"
-#include "smem_bm_def.h"
+#include "mmc_copy_engine.h"
+#define COPY_EXTEND_FLAG      (1UL << (1)) // Use MTE copy engine on supported platforms (e.g. A3 supernode)
 
 namespace ock {
 namespace mmc {

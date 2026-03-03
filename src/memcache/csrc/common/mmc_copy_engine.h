@@ -3,6 +3,8 @@
 #include <atomic>
 #include <cstdint>
 #include <string>
+#include "mmc_logger.h"
+#include "smem_bm_def.h"
 
 namespace ock {
 namespace mmc {
