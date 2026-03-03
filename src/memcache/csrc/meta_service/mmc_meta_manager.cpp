@@ -575,7 +575,6 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
             return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
         }
     }
-    
 
     auto future = threadPool_->Enqueue(
         [&](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL) {
