@@ -112,6 +112,7 @@ Result MmcLocalServiceDefault::InitBm()
                                            .localMaxDRAMSize = options_.localMaxDRAMSize,
                                            .localHBMSize = options_.localHBMSize,
                                            .localMaxHBMSize = options_.localMaxHBMSize,
+                                           .isSecondMapping = options_.isSecondMapping,
                                            .flags = options_.flags};
 
     MmcBmProxyPtr bmProxy = MmcBmProxyFactory::GetInstance("bmProxyDefault");
