@@ -71,6 +71,7 @@ typedef struct {
     uint64_t localMaxDRAMSize;
     uint64_t localHBMSize;
     uint64_t localMaxHBMSize;
+    bool isSecondMapping;
     uint32_t flags;
     mmc_tls_config accTlsConfig;
     int32_t logLevel;
