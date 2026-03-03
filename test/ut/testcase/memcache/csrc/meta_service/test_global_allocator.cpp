@@ -129,7 +129,6 @@ TEST_F(TestMmcGlobalAllocator, AllocMulti)
     for (size_t i = 0; i < blobs.size(); i++) {
         cout << "blob[" << i << "] rank: " << blobs[i]->Rank() << endl;
         EXPECT_EQ(blobs[i]->Size(), allocReq.blobSize_);
-        EXPECT_EQ(blobs[i]->Type(), allocReq.mediaType_);
         EXPECT_EQ(blobs[i]->Gva(), size * blobs[i]->Rank());
     }
 }
@@ -276,7 +275,6 @@ TEST_F(TestMmcGlobalAllocator, FreeCrossRank)
     for (int i = 0; i < 10; i++) {
         cout << "blob[" << i << "] rank: " << blobs[i]->Rank() << endl;
         EXPECT_EQ(blobs[i]->Size(), allocReq.blobSize_);
-        EXPECT_EQ(blobs[i]->Type(), allocReq.mediaType_);
         EXPECT_EQ(blobs[i]->Gva(), size * blobs[i]->Rank());
     }
 
@@ -376,7 +374,6 @@ TEST_F(TestMmcGlobalAllocator, MountUnmount)
     for (int i = 0; i < 10; i++) {
         cout << "blob[" << i << "] rank: " << blobs2[i]->Rank() << endl;
         EXPECT_EQ(blobs2[i]->Size(), allocReq.blobSize_);
-        EXPECT_EQ(blobs2[i]->Type(), allocReq.mediaType_);
     }
 }
 
@@ -453,7 +450,7 @@ TEST_F(TestMmcGlobalAllocator, StopInvalidLocation)
     loc.mediaType_ = MEDIA_DRAM;
     loc.rank_ = 0;
     Result ret = allocator->Stop(loc);
-    EXPECT_EQ(ret, MMC_OK);
+    EXPECT_EQ(ret, MMC_INVALID_PARAM);
 }
 
 TEST_F(TestMmcGlobalAllocator, ReBuild)

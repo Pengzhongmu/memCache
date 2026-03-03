@@ -31,14 +31,14 @@ git submodule update --remote 3rdparty/memfabric_hybrid
 
 3. 编译
 
-```
-bash script/build_and_pack_run.sh --build_mode RELEASE --build_python ON
+执行如下命令进行编译，编译成功后，会生成run包在output目录下
 
 ```
+bash script/build_and_pack_run.sh --build_mode RELEASE
+```
 
-- build_and_pack_run.sh支持3个参数，分别是<build_mode> <build_python> <build_test>
+- build_and_pack_run.sh支持2个参数，分别是<build_mode> <build_test>
 - build_mode: 编译类型，可填RELEASE或DEBUG，默认RELEASE
-- build_python: 是否编译python的whl包，可填ON或OFF，默认ON
 - build_test: 是否打包测试工具，可填ON或OFF，默认OFF
 
 4. ut运行
@@ -53,9 +53,9 @@ bash script/run_ut.sh
 
 MemCache将所有特性集成到run包中供用户使用，run包格式为 ```memcache_hybrid-${version}_${os}_${arch}.run```
 
-其中，versin表示MemCache的版本；os表示操作系统，如linux；arch表示架构，如x86或aarch64
+其中，version表示MemCache的版本；os表示操作系统，如linux；arch表示架构，如x86或aarch64
 
-注意：MemCache运行时依赖MemFabric，需要先参考[MemFabric使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/build.md)完成MemFabric的安装。
+注意：MemCache运行时依赖MemFabric，需要先参考[MemFabric使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/installation.md)完成MemFabric的安装。
 
 ### run包安装
 
@@ -63,7 +63,7 @@ run包的默认安装根路径为 /usr/local/
 
 安装完成后需要source安装路径下的memcache_hybrid/set_env.sh
 
-参考安装命令如下
+参考安装命令如下（此处以1.0.0版本为例）
 
 ```bash
 bash memcache_hybrid-1.0.0_linux_aarch64.run # 请修改为实际路径和文件名
@@ -88,7 +88,7 @@ bash memcache_hybrid-1.0.0_linux_aarch64.run --install-path=${your path}  # 请�
 pip show memcache_hybrid
 ```
 
-在安装过程中，会默认尝试安装适配当前环境的MemCache的whl包，如果未安装，则在使用python接口前需要用户手动安装(安装包路径参考上面目录结构中的whl包路径)
+在安装过程中，会默认尝试安装适配当前环境的MemCache的whl包，如果未安装，则在使用python接口前需要用户手动安装(生成的whl包放在output/memcache/wheel目录下)
 
 ## 运行服务
 ### MetaService
@@ -129,7 +129,7 @@ pip install memcache_hybrid-1.0.0-cp311-cp311-linux_aarch64.whl # 修改为实�
 2、设置配置文件环境变量
 export MMC_LOCAL_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-local.conf
 
-3、通过MemCache提供的接口初始化客户端并拉起localservice，执行数据写入、查询、获取、删除等，下面的脚本时一个示例：
+3、通过MemCache提供的接口初始化客户端并拉起localservice，执行数据写入、查询、获取、删除等，下面的脚本是一个示例：
 python3 test_mmc_demo.py
 ```
 

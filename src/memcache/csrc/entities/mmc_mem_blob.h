@@ -74,7 +74,7 @@ public:
     MmcMemBlob() = delete;
     MmcMemBlob(const uint32_t &rank, const uint64_t &gva, const uint64_t &size, const MediaType &mediaType,
                const BlobState &state)
-        : rank_(rank), gva_(gva), size_(size), mediaType_(mediaType), state_(state), nextBlob_(nullptr)
+        : rank_(rank), gva_(gva), size_(size), mediaType_(mediaType), state_(state)
     {}
     ~MmcMemBlob() override = default;
 
@@ -163,15 +163,14 @@ public:
         return os << *blob.Get();
     }
 
-    /**
-     * 原则：blob由 MmcMemObjMeta 维护生命周期及锁的保护
-     */
-
     Result Backup(const std::string &key);
 
     Result BackupRemove(const std::string &key);
 
 private:
+    /**
+     * 原则：blob由 MmcMemObjMeta 维护生命周期及锁的保护，不涉及被并发处理的情况
+     */
     const uint32_t rank_;              /* rank id of the blob located */
     const uint64_t gva_;               /* global virtual address */
     const uint64_t size_;              /* data size of the blob */
@@ -179,19 +178,8 @@ private:
     BlobState state_{BlobState::NONE}; /* state of the blob */
     uint16_t prot_{0};                 /* prot, i.e. access */
     MmcMetaLeaseManager metaLeaseManager_;
-    MmcMemBlobPtr nextBlob_;
     static const StateTransTable stateTransTable_;
 };
-
-inline Result MmcMemBlob::Next(const MmcMemBlobPtr &nextBlob)
-{
-    if (nextBlob_ == nullptr) {
-        nextBlob_ = nextBlob;
-        return MMC_OK;
-    } else {
-        return MMC_ERROR;
-    }
-}
 
 inline uint32_t MmcMemBlob::Rank() const
 {
@@ -216,11 +204,6 @@ inline uint16_t MmcMemBlob::Type() const
 inline BlobState MmcMemBlob::State()
 {
     return state_;
-}
-
-inline MmcMemBlobPtr MmcMemBlob::Next()
-{
-    return nextBlob_;
 }
 
 inline uint16_t MmcMemBlob::Prot()

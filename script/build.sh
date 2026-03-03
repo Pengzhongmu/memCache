@@ -14,7 +14,6 @@ export BUILD_TESTS=${2:-OFF}
 export BUILD_OPEN_ABI=${3:-OFF}
 export BUILD_PYTHON=${4:-ON}
 export ENABLE_PTRACER=${5:-ON}
-export BUILD_COMPILER=${6:-gcc}
 
 readonly SCRIPT_FULL_PATH=$(dirname $(readlink -f "$0"))
 readonly PROJECT_FULL_PATH=$(dirname "$SCRIPT_FULL_PATH")
@@ -46,7 +45,6 @@ mkdir build/
 
 if [ "${BUILD_PYTHON}" != "ON" ]; then
     echo "========= [warning] cannot skip build python for meta HA ============"
-    cd ${CUQRRENT_DIR}
     BUILD_PYTHON=ON
 fi
 
@@ -60,7 +58,7 @@ GIT_COMMIT=`git rev-parse HEAD` || true
   echo "git: ${GIT_COMMIT}"
 } > "${PROJ_DIR}/output/VERSION"
 
-cp "${PROJ_DIR}/output/VERSION" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/"
+cp -f "${PROJ_DIR}/output/VERSION" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/"
 rm -f "${PROJ_DIR}/output/VERSION"
 
 readonly BACK_PATH_EVN=$PATH
@@ -95,7 +93,6 @@ cmake \
     -G "$GENERATOR" \
     -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
     -DCMAKE_BUILD_TYPE="${BUILD_MODE}" \
-    -DBUILD_COMPILER="${BUILD_COMPILER}" \
     -DBUILD_TESTS="${BUILD_TESTS}" \
     -DBUILD_OPEN_ABI="${BUILD_OPEN_ABI}" \
     -DBUILD_PYTHON="${BUILD_PYTHON}" \
@@ -125,7 +122,6 @@ do
             -G "$GENERATOR" \
             -DPython3_EXECUTABLE=$PYTHON3_EXECUTABLE \
             -DCMAKE_BUILD_TYPE="${BUILD_MODE}" \
-            -DBUILD_COMPILER="${BUILD_COMPILER}" \
             -DBUILD_TESTS="${BUILD_TESTS}" \
             -DBUILD_OPEN_ABI="${BUILD_OPEN_ABI}" \
             -DBUILD_PYTHON="${BUILD_PYTHON}" \
@@ -152,5 +148,6 @@ done
 mkdir -p "${PROJ_DIR}/output/memcache/wheel"
 cp "${PROJ_DIR}"/src/memcache/python/dist/*.whl "${PROJ_DIR}/output/memcache/wheel"
 rm -rf "${PROJ_DIR}"/src/memcache/python/dist
+rm -rf "${PROJ_DIR}/src/memcache/python/memcache_hybrid/VERSION"
 
 cd ${CURRENT_DIR}

@@ -231,7 +231,9 @@ bool Configuration::SetWithStrAutoConvert(const std::string &key, const std::str
 {
     std::string tempValue = value;
     if (key == ConfConstant::OKC_MMC_LOCAL_SERVICE_DRAM_SIZE.first ||
-        key == ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first) {
+        key == ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE.first ||
+        key == ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first ||
+        key == ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE.first) {
         auto memSize = ParseMemSize(tempValue);
         if (memSize == UINT64_MAX) {
             std::cerr << "DRAM or HBM value (" << tempValue << ") is invalid, "
@@ -505,11 +507,32 @@ const std::string Configuration::GetLogPath(const std::string &logPath)
 
 int Configuration::ValidateLogPathConfig(const std::string &logPath)
 {
+    struct stat pathStat{};
+
     if (logPath.empty()) {
         MMC_LOG_ERROR("path is empty.");
         return MMC_ERROR;
     }
-    MMC_RETURN_ERROR(ValidatePathNotSymlink(logPath.c_str()), logPath << " does not exist or is a symlink");
+
+    // 检查路径是否存在，不存在则返回成功，初始化时spdlog会创建
+    if (access(logPath.c_str(), F_OK) != 0) {
+        if (errno == ENOENT) {
+            return MMC_OK;
+        }
+    }
+
+    // 使用lstat检查是否为软链接
+    if (lstat(logPath.c_str(), &pathStat) != 0) {
+        MMC_LOG_ERROR("lstat failed for path " << logPath << ", error: " << errno);
+        return MMC_ERROR;
+    }
+
+    // 检查是否为软链接
+    if (S_ISLNK(pathStat.st_mode)) {
+        MMC_LOG_ERROR("path " << logPath << " is a symlink. ");
+        return MMC_ERROR;
+    }
+
     return MMC_OK;
 }
 

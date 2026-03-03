@@ -42,19 +42,29 @@ class MmcGlobalAllocator : public MmcReferable {
 public:
     MmcGlobalAllocator() = default;
 
-    // preferredRank为空时（当前实际至少有一个local rank，代码需要考虑为空场景）， numBlobs任意值
-    // preferredRank非空时，不能重复，而且列表大小小于等于 numBlobs
-    // preferredRank大于1的时候，必定是强制分配场景
-    // replicaNum=4
-    // preferredLocalServiceIDs=[0,1]
-    // 0,1 强制，剩下的默认处理；默认处理时候需要排除强制rank列表
-    Result Alloc(const AllocOptions &allocReq, std::vector<MmcMemBlobPtr> &blobs)
+    /**
+     * @brief
+     * blob分配策略实现
+     * @param allocOpt
+     * 1. preferredRank为空时（实际上至少有一个local rank），numBlobs可以是 <= MAX_BLOB_COPIES 的任意值
+     * 2. preferredRank非空时，rank不能重复，且rank个数 <= numBlobs
+     * 3. preferredRank大于1的时候，必定是强制分配场景，例如：
+     *    replicaNum=4，preferredLocalServiceIDs=[0,1]场景，需要强制在0,1上分配两个副本，剩下2个副本按默认分配策略处理；且需要排除已分配过的rank列表
+     * @param blobs
+     * @return Result
+     */
+    Result Alloc(const AllocOptions &allocOpt, std::vector<MmcMemBlobPtr> &blobs)
     {
-        std::unordered_set<uint32_t> uniqueRanks(allocReq.preferredRank_.begin(), allocReq.preferredRank_.end());
-        if (allocReq.numBlobs_ < allocReq.preferredRank_.size() ||
-            uniqueRanks.size() != allocReq.preferredRank_.size()) {
-            MMC_LOG_ERROR("Invalid alloc option: " << allocReq);
+        std::unordered_set<uint32_t> uniqueRanks(allocOpt.preferredRank_.begin(), allocOpt.preferredRank_.end());
+        if (allocOpt.numBlobs_ < allocOpt.preferredRank_.size() ||
+            uniqueRanks.size() != allocOpt.preferredRank_.size()) {
+            MMC_LOG_ERROR("Invalid alloc option: " << allocOpt);
             return MMC_ERROR;
+        }
+
+        AllocOptions allocReq = allocOpt;
+        if (allocReq.mediaType_ == MEDIA_NONE) {
+            allocReq.mediaType_ = static_cast<uint16_t>(GetTopLayerMediumType());
         }
 
         std::unordered_set<uint32_t> excludeRanks;
@@ -187,8 +197,8 @@ public:
         const auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockRead();
-            MMC_LOG_WARN("location not found, rank: " << loc.rank_ << ", mediaType: " << loc.mediaType_);
-            return MMC_OK;
+            MMC_LOG_ERROR("location not found, rank: " << loc.rank_ << ", mediaType: " << loc.mediaType_);
+            return MMC_INVALID_PARAM;
         }
 
         const auto &allocator = iter->second;
@@ -209,9 +219,9 @@ public:
         auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockWrite();
-            MMC_LOG_WARN("Cannot find the given {rank:" << loc.rank_ << ", type:" << loc.mediaType_
+            MMC_LOG_ERROR("Cannot find the given {rank:" << loc.rank_ << ", type:" << loc.mediaType_
                                                          << "} in the mem pool");
-            return MMC_OK;
+            return MMC_INVALID_PARAM;
         }
         if (iter->second == nullptr) {
             globalAllocLock_.UnlockWrite();
@@ -342,6 +352,18 @@ private:
                 break;
         }
         return ret;
+    }
+
+    MediaType GetTopLayerMediumType()
+    {
+        MediaType result = MEDIA_NONE;
+        globalAllocLock_.LockRead();
+        for (const auto &[location, allocator] : allocators_) {
+            result = location.mediaType_;
+            break;
+        }
+        globalAllocLock_.UnlockRead();
+        return result;
     }
 
     MmcAllocators allocators_;
