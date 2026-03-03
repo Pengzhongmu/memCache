@@ -14,6 +14,7 @@
 #include "mmc_client.h"
 #include "mmc_common_includes.h"
 #include "mmc_configuration.h"
+#include "mmc_copy_engine.h"
 #include "mmc_def.h"
 #include "mmc_env.h"
 #include "mmc_service.h"
@@ -58,6 +59,10 @@ MMC_API int32_t mmc_init(const mmc_init_config *config)
     configManager.GetLocalServiceConfig(localServiceConfig);
     MMC_VALIDATE_RETURN(configManager.ValidateLocalServiceConfig(localServiceConfig) == MMC_OK,
                         "Invalid local service config", MMC_INVALID_PARAM);
+    // Configure copy engine (sdma/mte) for smem_bm_copy(*) flags.
+    MmcCopyEngine::Instance().Configure(
+        std::string(localServiceConfig.dataOpType),
+        configManager.GetString(ConfConstant::OCK_MMC_LOCAL_SERVICE_TRANSFER_ENGINE));
 
     MMC_RETURN_ERROR(ock::mmc::MmcOutLogger::Instance().SetLogLevel(static_cast<LogLevel>(localServiceConfig.logLevel)),
                      "failed to set log level " << localServiceConfig.logLevel);
