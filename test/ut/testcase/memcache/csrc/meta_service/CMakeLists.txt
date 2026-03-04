@@ -69,6 +69,7 @@ ADD_UNIT_TEST(test_bm_init
 
 file(GLOB_RECURSE bm_proxy_src
         ${CMAKE_CURRENT_SOURCE_DIR}/test_bm_proxy.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/test_copy_engine.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem_bm.cpp
 )

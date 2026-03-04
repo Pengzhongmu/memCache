@@ -15,6 +15,7 @@
 #include "mmc_logger.h"
 #include "mmc_smem_bm_helper.h"
 #include "mmc_ptracer.h"
+#include "mmc_copy_engine.h"
 
 namespace ock {
 namespace mmc {
@@ -148,7 +149,7 @@ Result MmcBmProxy::Copy(uint64_t srcBmAddr, uint64_t dstBmAddr, uint64_t size, s
     }
     TP_TRACE_BEGIN(TP_SMEM_BM_PUT);
     smem_copy_params params = {(const void *)srcBmAddr, (void *)dstBmAddr, size};
-    auto ret = smem_bm_copy(handle_, &params, type, 0);
+    auto ret = smem_bm_copy(handle_, &params, type, MmcCopyEngine::Instance().Apply(0));
     TP_TRACE_END(TP_SMEM_BM_PUT, ret);
     return ret;
 }
@@ -171,7 +172,7 @@ Result MmcBmProxy::Put(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
     }
     TP_TRACE_BEGIN(TP_SMEM_BM_PUT);
     smem_copy_params params = {(void *)(buf->addr + buf->offset), (void *)bmAddr, buf->len};
-    auto ret = smem_bm_copy(handle_, &params, type, ASYNC_COPY_FLAG);
+    auto ret = smem_bm_copy(handle_, &params, type, MmcCopyEngine::Instance().Apply(ASYNC_COPY_FLAG));
     TP_TRACE_END(TP_SMEM_BM_PUT, ret);
     return ret;
 }
@@ -193,7 +194,7 @@ Result MmcBmProxy::Get(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
     }
     TP_TRACE_BEGIN(TP_SMEM_BM_GET);
     smem_copy_params params = {(void *)bmAddr, (void *)(buf->addr + buf->offset), buf->len};
-    auto ret = smem_bm_copy(handle_, &params, type, ASYNC_COPY_FLAG);
+    auto ret = smem_bm_copy(handle_, &params, type, MmcCopyEngine::Instance().Apply(ASYNC_COPY_FLAG));
     TP_TRACE_END(TP_SMEM_BM_GET, ret);
     return ret;
 }
@@ -275,7 +276,7 @@ Result MmcBmProxy::BatchPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
         shift += MmcBufSize(*buf);
     }
     smem_batch_copy_params batch_params = {sources.data(), destinations.data(), dataSizes.data(), count};
-    return smem_bm_copy_batch(handle_, &batch_params, type, 0);
+    return smem_bm_copy_batch(handle_, &batch_params, type, MmcCopyEngine::Instance().Apply(0));
 }
 
 Result MmcBmProxy::BatchGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob)
@@ -307,7 +308,7 @@ Result MmcBmProxy::BatchGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
         shift += MmcBufSize(*buf);
     }
     smem_batch_copy_params batch_params = {sources.data(), destinations.data(), dataSizes.data(), count};
-    return smem_bm_copy_batch(handle_, &batch_params, type, 0);
+    return smem_bm_copy_batch(handle_, &batch_params, type, MmcCopyEngine::Instance().Apply(0));
 }
 
 Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *> &destinations,
@@ -333,7 +334,7 @@ Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *
                                            static_cast<uint32_t>(sources.size())};
     uint64_t totalSize = std::accumulate(sizes.begin(), sizes.end(), 0ULL);
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_PUT);
-    auto ret = smem_bm_copy_batch(handle_, &batch_params, type, 0);
+    auto ret = smem_bm_copy_batch(handle_, &batch_params, type, MmcCopyEngine::Instance().Apply(0));
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_PUT, ret);
     TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_PUT_SIZE, totalSize * 1000ULL, 0);
     (void)totalSize;
@@ -363,7 +364,7 @@ Result MmcBmProxy::BatchDataGet(std::vector<void *> &sources, std::vector<void *
                                            static_cast<uint32_t>(sources.size())};
     uint64_t totalSize = std::accumulate(sizes.begin(), sizes.end(), 0ULL);
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_GET);
-    auto ret = smem_bm_copy_batch(handle_, &batch_params, type, 0);
+    auto ret = smem_bm_copy_batch(handle_, &batch_params, type, MmcCopyEngine::Instance().Apply(0));
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_GET, ret);
     TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_GET_SIZE, totalSize * 1000ULL, 0);
     (void)totalSize;

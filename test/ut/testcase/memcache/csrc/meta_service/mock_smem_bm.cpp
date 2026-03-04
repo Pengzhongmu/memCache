@@ -9,11 +9,24 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
+#include <atomic>
+#include <cstdint>
 #include <map>
 #include "smem_bm.h"
 
 static uint64_t g_spaces[SMEM_MEM_TYPE_BUTT] = {0};
 static std::map<uint64_t, uint64_t> g_registBuffer{};
+static std::atomic<uint32_t> g_lastCopyFlags{0};
+
+extern "C" uint32_t mmc_test_get_last_smem_copy_flags()
+{
+    return g_lastCopyFlags.load(std::memory_order_relaxed);
+}
+
+extern "C" void mmc_test_reset_last_smem_copy_flags()
+{
+    g_lastCopyFlags.store(0, std::memory_order_relaxed);
+}
 
 // 实现所有函数返回0或默认值
 int32_t smem_bm_config_init(smem_bm_config_t *config)
@@ -99,6 +112,7 @@ uint64_t smem_bm_get_local_mem_size_by_mem_type(smem_bm_t handle, smem_bm_mem_ty
 
 int32_t smem_bm_copy(smem_bm_t handle, smem_copy_params *params, smem_bm_copy_type t, uint32_t flags)
 {
+    g_lastCopyFlags.store(flags, std::memory_order_relaxed);
     return 0;
 }
 
@@ -126,6 +140,7 @@ int32_t smem_bm_unregister_user_mem(smem_bm_t handle, uint64_t addr)
 
 int32_t smem_bm_copy_batch(smem_bm_t handle, smem_batch_copy_params *params, smem_bm_copy_type t, uint32_t flags)
 {
+    g_lastCopyFlags.store(flags, std::memory_order_relaxed);
     return 0;
 }
 
