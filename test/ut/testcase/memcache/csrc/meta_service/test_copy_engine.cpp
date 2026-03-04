@@ -20,8 +20,8 @@
 #include "mmc_types.h"
 #include "smem.h"
 
-extern "C" uint32_t mmc_test_get_last_smem_copy_flags();
-extern "C" void mmc_test_reset_last_smem_copy_flags();
+extern "C" uint32_t MmcTestGetLastSmemCopyFlags();
+extern "C" void MmcTestResetLastSmemCopyFlags();
 
 using namespace ock::mmc;
 
@@ -78,23 +78,23 @@ TEST(TestCopyEngine, MmcBmProxyPutGetFlags)
     const uint64_t dst = bmProxy->GetGva(MEDIA_DRAM);
     ASSERT_NE(dst, 0U);
 
-    mmc_test_reset_last_smem_copy_flags();
+    MmcTestResetLastSmemCopyFlags();
     ASSERT_EQ(bmProxy->Put(&buf, dst, payload.size()), MMC_OK);
-    const uint32_t putFlags = mmc_test_get_last_smem_copy_flags();
+    const uint32_t putFlags = MmcTestGetLastSmemCopyFlags();
     EXPECT_NE((putFlags & static_cast<uint32_t>(ASYNC_COPY_FLAG)), 0U);
     EXPECT_NE((putFlags & static_cast<uint32_t>(COPY_EXTEND_FLAG)), 0U);
 
-    mmc_test_reset_last_smem_copy_flags();
+    MmcTestResetLastSmemCopyFlags();
     ASSERT_EQ(bmProxy->Get(&buf, dst, payload.size()), MMC_OK);
-    const uint32_t getFlags = mmc_test_get_last_smem_copy_flags();
+    const uint32_t getFlags = MmcTestGetLastSmemCopyFlags();
     EXPECT_NE((getFlags & static_cast<uint32_t>(ASYNC_COPY_FLAG)), 0U);
     EXPECT_NE((getFlags & static_cast<uint32_t>(COPY_EXTEND_FLAG)), 0U);
 
     // Switch back to SDMA.
     MmcCopyEngine::Instance().Configure("device_sdma", "sdma");
-    mmc_test_reset_last_smem_copy_flags();
+    MmcTestResetLastSmemCopyFlags();
     ASSERT_EQ(bmProxy->Put(&buf, dst, payload.size()), MMC_OK);
-    const uint32_t putFlags2 = mmc_test_get_last_smem_copy_flags();
+    const uint32_t putFlags2 = MmcTestGetLastSmemCopyFlags();
     EXPECT_NE((putFlags2 & static_cast<uint32_t>(ASYNC_COPY_FLAG)), 0U);
     EXPECT_EQ((putFlags2 & static_cast<uint32_t>(COPY_EXTEND_FLAG)), 0U);
 
@@ -135,9 +135,9 @@ TEST(TestCopyEngine, BatchCopyFlags)
     std::vector<void*> destinations{dst};
     std::vector<uint64_t> sizes{static_cast<uint64_t>(payload.size())};
 
-    mmc_test_reset_last_smem_copy_flags();
+    MmcTestResetLastSmemCopyFlags();
     ASSERT_EQ(bmProxy->BatchDataPut(sources, destinations, sizes, MEDIA_DRAM), MMC_OK);
-    const uint32_t batchFlags = mmc_test_get_last_smem_copy_flags();
+    const uint32_t batchFlags = MmcTestGetLastSmemCopyFlags();
     EXPECT_NE((batchFlags & static_cast<uint32_t>(COPY_EXTEND_FLAG)), 0U);
 
     bmProxy->DestroyBm();

@@ -18,12 +18,12 @@ static uint64_t g_spaces[SMEM_MEM_TYPE_BUTT] = {0};
 static std::map<uint64_t, uint64_t> g_registBuffer{};
 static std::atomic<uint32_t> g_lastCopyFlags{0};
 
-extern "C" uint32_t mmc_test_get_last_smem_copy_flags()
+extern "C" uint32_t MmcTestGetLastSmemCopyFlags()
 {
     return g_lastCopyFlags.load(std::memory_order_relaxed);
 }
 
-extern "C" void mmc_test_reset_last_smem_copy_flags()
+extern "C" void MmcTestResetLastSmemCopyFlags()
 {
     g_lastCopyFlags.store(0, std::memory_order_relaxed);
 }

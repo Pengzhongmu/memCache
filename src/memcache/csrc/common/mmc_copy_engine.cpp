@@ -35,7 +35,6 @@ void MmcCopyEngine::Configure(const std::string& protocol, const std::string& tr
 {
     const std::string proto = ToLower(protocol);
     const std::string engine = ToLower(transferEngine);
-
     if (engine == "mte") {
         if (proto != "device_sdma") {
             MMC_LOG_WARN("ock.mmc.local_service.transfer_engine=mte is only meaningful for device_sdma, protocol="
@@ -47,7 +46,6 @@ void MmcCopyEngine::Configure(const std::string& protocol, const std::string& tr
         MMC_LOG_INFO("smem_bm copy engine set to MTE (COPY_EXTEND_FLAG enabled)");
         return;
     }
-
     extraCopyFlags_.store(0, std::memory_order_relaxed);
     MMC_LOG_INFO("smem_bm copy engine set to SDMA (COPY_EXTEND_FLAG disabled)");
 }
