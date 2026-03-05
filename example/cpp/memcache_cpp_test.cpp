@@ -43,7 +43,7 @@ constexpr size_t BUFFER_SIZE = 2ULL * 1024 * 1024; // 2MB
 constexpr uint64_t FNV_OFFSET_BASIS = 14695981039346656037ULL;
 constexpr uint64_t FNV_PRIME = 1099511628211ULL;
 uint32_t g_deviceId = 0;
-std::shared_ptr<ObjectStore> store = nullptr;
+static std::shared_ptr<ObjectStore> g_store{nullptr};
 uint64_t StrU64(const std::string &str)
 {
     uint64_t val = 0;
@@ -172,8 +172,8 @@ public:
 
 class StoreOperator {
 public:
-    StoreOperator(std::shared_ptr<ObjectStore> store, const size_t buffer_size)
-        : store_(std::move(store)), buffer_size_(buffer_size), put_buffer_(buffer_size), get_buffer_(buffer_size),
+    StoreOperator(const size_t buffer_size)
+        : buffer_size_(buffer_size), put_buffer_(buffer_size), get_buffer_(buffer_size),
           put_hash_value_(FNVHashCalculator::calculate(put_buffer_))
     {
         TLOG_INFO("Initialized with put hash value: " << put_hash_value_);
@@ -202,15 +202,21 @@ public:
         } else if (operation == "put") {
             handlePut(key);
         } else if (operation == "init") {
-            if (store->Init(g_deviceId) != 0) {
+            g_store = ObjectStore::CreateObjectStore();
+            if (!g_store) {
+                TLOG_INFO("Error: Failed to create object store");
+                return false;
+            }
+            if (g_store->Init(g_deviceId) != 0) {
                 TLOG_INFO("Error: Failed to initialize MMC Store");
                 return false;
             }
         } else if (operation == "uninit") {
-            if (store->TearDown() != 0) {
+            if (g_store->TearDown() != 0) {
                 TLOG_INFO("Error: Failed to uninitialize MMC Store");
                 return false;
             }
+            g_store = nullptr;
         } else {
             TLOG_INFO("Error: Unknown operation: " << operation);
             printUsage();
@@ -311,7 +317,6 @@ private:
     MemoryManager get_buffer_;
     uint64_t put_hash_value_;
 };
-static std::shared_ptr<ObjectStore> g_store{nullptr};
 
 void SignalInterruptHandler(int signal)
 {
@@ -655,17 +660,16 @@ int main(int argc, char *argv[])
             }
         }
         g_deviceId = std::strtoull(argv[1], nullptr, 10);
-        store = ObjectStore::CreateObjectStore();
-        if (!store) {
+        g_store = ObjectStore::CreateObjectStore();
+        if (!g_store) {
             TLOG_INFO("Error: Failed to create object store");
             return -1;
         }
-        g_store = store;
-        if (store->Init(g_deviceId) != 0) {
+        if (g_store->Init(g_deviceId) != 0) {
             TLOG_INFO("Error: Failed to initialize MMC Store");
             return -1;
         }
-        StoreOperator operator_(store, BUFFER_SIZE);
+        StoreOperator operator_(BUFFER_SIZE);
         operator_.initializeDefaultData();
 
         TLOG_INFO("Store operations ready. Type 'exit' to quit.\n");
