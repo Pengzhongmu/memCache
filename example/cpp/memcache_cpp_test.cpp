@@ -229,19 +229,19 @@ public:
     {
         TLOG_INFO("Checking if key exists: " << DEFAULT_KEY);
 
-        if (store_->IsExist(DEFAULT_KEY) == 0) {
-            const int result = store_->PutFrom(DEFAULT_KEY, put_buffer_.get(), buffer_size_);
+        if (g_store->IsExist(DEFAULT_KEY) == 0) {
+            const int result = g_store->PutFrom(DEFAULT_KEY, put_buffer_.get(), buffer_size_);
             TLOG_INFO("Initial PutFrom result: " << result);
             if (result != 0) {
                 throw std::runtime_error("Failed to put initial data");
             }
         }
 
-        const auto batch_result = store_->BatchPutFrom({"kBatchPutFrom"}, {put_buffer_.get()}, {buffer_size_});
+        const auto batch_result = g_store->BatchPutFrom({"kBatchPutFrom"}, {put_buffer_.get()}, {buffer_size_});
         TLOG_INFO("BatchPutFrom result: " << batch_result[0]);
-        store_->Remove("kBatchPutFrom");
+        g_store->Remove("kBatchPutFrom");
 
-        if (store_->IsExist(DEFAULT_KEY) != 0) {
+        if (g_store->IsExist(DEFAULT_KEY) != 0) {
             verifyRetrievedData(DEFAULT_KEY);
         }
     }
@@ -255,8 +255,8 @@ private:
     void handleGet(const std::string &key) const
     {
         TLOG_INFO("Checking existence for key: " << key);
-        if (store_->IsExist(key) != 0) {
-            const int result = store_->GetInto(key, get_buffer_.get(), buffer_size_);
+        if (g_store->IsExist(key) != 0) {
+            const int result = g_store->GetInto(key, get_buffer_.get(), buffer_size_);
             TLOG_INFO("GetInto result: " << result);
 
             if (result == 0) {
@@ -269,7 +269,7 @@ private:
 
     void handleRemove(const std::string &key) const
     {
-        const int result = store_->Remove(key);
+        const int result = g_store->Remove(key);
         TLOG_INFO("Remove result: " << result << " for key: " << key);
     }
 
@@ -286,7 +286,7 @@ private:
         ReplicateConfig replicate_config{};
         replicate_config.replicaNum = replica_num;
 
-        const int result = store_->PutFrom(key, put_buffer_.get(), buffer_size_, 3, replicate_config);
+        const int result = g_store->PutFrom(key, put_buffer_.get(), buffer_size_, 3, replicate_config);
         TLOG_INFO("PutFrom result: " << result << ", key: " << key << ", replicas: " << replicate_config.replicaNum);
     }
 
@@ -311,7 +311,6 @@ private:
                   << "  exit          - Exit program\n");
     }
 
-    std::shared_ptr<ObjectStore> store_;
     size_t buffer_size_;
     MemoryManager put_buffer_;
     MemoryManager get_buffer_;
