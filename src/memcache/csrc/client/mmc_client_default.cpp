@@ -397,7 +397,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         return MMC_INVALID_PARAM;
     }
     // get meta
-    batchResult.resize(keys.size(), MMC_ERROR);
+    batchResult.assign(keys.size(), MMC_ERROR);
     const uint64_t operateId = GenerateOperateId(rankId_);
     BatchGetRequest request{keys, rankId_, operateId};
     BatchAllocResponse response;
