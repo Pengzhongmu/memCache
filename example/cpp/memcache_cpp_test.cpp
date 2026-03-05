@@ -202,6 +202,7 @@ public:
         } else if (operation == "put") {
             handlePut(key);
         } else if (operation == "init") {
+            g_store = nullptr;
             g_store = ObjectStore::CreateObjectStore();
             if (!g_store) {
                 TLOG_INFO("Error: Failed to create object store");
