@@ -207,8 +207,8 @@ public:
                 return false;
             }
         } else if (operation == "uninit") {
-            if (store->Init(g_deviceId) != 0) {
-                TLOG_INFO("Error: Failed to initialize MMC Store");
+            if (store->TearDown() != 0) {
+                TLOG_INFO("Error: Failed to uninitialize MMC Store");
                 return false;
             }
         } else {
