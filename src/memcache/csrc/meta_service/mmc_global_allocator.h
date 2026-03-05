@@ -197,8 +197,8 @@ public:
         const auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockRead();
-            MMC_LOG_WARN("location not found, rank: " << loc.rank_ << ", mediaType: " << loc.mediaType_);
-            return MMC_OK;
+            MMC_LOG_ERROR("location not found, rank: " << loc.rank_ << ", mediaType: " << loc.mediaType_);
+            return MMC_INVALID_PARAM;
         }
 
         const auto &allocator = iter->second;
@@ -219,8 +219,8 @@ public:
         auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
             globalAllocLock_.UnlockWrite();
-            MMC_LOG_WARN("Cannot find the given {rank:" << loc.rank_ << ", type:" << loc.mediaType_
-                                                        << "} in the mem pool");
+            MMC_LOG_ERROR("Cannot find the given {rank:" << loc.rank_ << ", type:" << loc.mediaType_
+                                                         << "} in the mem pool");
             return MMC_INVALID_PARAM;
         }
         if (iter->second == nullptr) {

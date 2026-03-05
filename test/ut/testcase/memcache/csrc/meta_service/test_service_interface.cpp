@@ -505,7 +505,7 @@ protected:
 
     ock::mmc::MmcBlobAllocator *allocator;
     char *baseMem;
-    static constexpr uint64_t CAPACITY = 4096 * 256;
+    static constexpr uint64_t CAPACITY = 4096 * 16;
 };
 
 constexpr uint64_t TestMmcBlobAllocator::CAPACITY;
