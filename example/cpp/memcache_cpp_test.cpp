@@ -42,6 +42,8 @@ constexpr auto DEFAULT_KEY = "test1";
 constexpr size_t BUFFER_SIZE = 2ULL * 1024 * 1024; // 2MB
 constexpr uint64_t FNV_OFFSET_BASIS = 14695981039346656037ULL;
 constexpr uint64_t FNV_PRIME = 1099511628211ULL;
+uint32_t g_deviceId = 0;
+std::shared_ptr<ObjectStore> store = nullptr;
 uint64_t StrU64(const std::string &str)
 {
     uint64_t val = 0;
@@ -199,6 +201,16 @@ public:
             handleRemove(key);
         } else if (operation == "put") {
             handlePut(key);
+        } else if (operation == "init") {
+            if (store->Init(g_deviceId) != 0) {
+                TLOG_INFO("Error: Failed to initialize MMC Store");
+                return false;
+            }
+        } else if (operation == "uninit") {
+            if (store->Init(g_deviceId) != 0) {
+                TLOG_INFO("Error: Failed to initialize MMC Store");
+                return false;
+            }
         } else {
             TLOG_INFO("Error: Unknown operation: " << operation);
             printUsage();
@@ -632,25 +644,24 @@ int main(int argc, char *argv[])
         for (const auto &line : list) {
             TLOG_INFO(line);
         }
-        uint32_t device_id = 0;
         for (int i = list.size(); i > 0; --i) {
             auto it =
                 std::find_if(list[i - 1].begin(), list[i - 1].end(), [](const char c) { return std::isdigit(c); });
             uint32_t tmp = std::stoul(std::string(1, *it));
             if (tmp > 0) {
                 TLOG_INFO("change device id to " << tmp);
-                device_id = tmp;
+                g_deviceId = tmp;
                 break;
             }
         }
-        device_id = std::strtoull(argv[1], nullptr, 10);
-        const auto store = ObjectStore::CreateObjectStore();
+        g_deviceId = std::strtoull(argv[1], nullptr, 10);
+        store = ObjectStore::CreateObjectStore();
         if (!store) {
             TLOG_INFO("Error: Failed to create object store");
             return -1;
         }
         g_store = store;
-        if (store->Init(device_id) != 0) {
+        if (store->Init(g_deviceId) != 0) {
             TLOG_INFO("Error: Failed to initialize MMC Store");
             return -1;
         }
