@@ -143,10 +143,10 @@ private:
     };
     
     struct UbsIoBatchGetFreeData {
-        const std::vector<std::string> &ubsIoKeys;
-        const std::vector<void*> &bufs;
-        const std::vector<std::string> &fallbackKeys;
-        const std::vector<mmc_buffer> &fallbackBuffers;
+        const std::vector<std::string> ubsIoKeys;
+        const std::vector<void*> bufs;
+        const std::vector<std::string> fallbackKeys;
+        const std::vector<mmc_buffer> fallbackBuffers;
         uint64_t operateId;
     };
     

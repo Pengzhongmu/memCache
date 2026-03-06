@@ -798,7 +798,7 @@ void MmcClientDefault::ProcessUbsIoBatchGetFree(const UbsIoBatchGetFreeData &dat
     TP_TRACE_BEGIN(TP_MMC_CLIENT_UBS_IO_BATCH_GET_4);
     size_t keysCount = data.ubsIoKeys.size();
     auto future = writeThreadPool_->Enqueue(
-        [this, &data, keysCount]() -> int32_t {
+        [this, data, keysCount]() -> int32_t {
             if (!data.fallbackKeys.empty()) {
                 mmc_put_options options{MEDIA_DRAM, NATIVE_AFFINITY, 1, {}};
                 std::fill_n(options.preferredLocalServiceIDs, MAX_BLOB_COPIES, -1);
