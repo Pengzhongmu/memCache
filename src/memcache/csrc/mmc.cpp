@@ -59,9 +59,10 @@ MMC_API int32_t mmc_init(const mmc_init_config *config)
     configManager.GetLocalServiceConfig(localServiceConfig);
     MMC_VALIDATE_RETURN(configManager.ValidateLocalServiceConfig(localServiceConfig) == MMC_OK,
                         "Invalid local service config", MMC_INVALID_PARAM);
-    MmcCopyEngine::Instance().Configure(
-        std::string(localServiceConfig.dataOpType),
-        configManager.GetString(ConfConstant::OCK_MMC_LOCAL_SERVICE_TRANSFER_ENGINE));
+    const char *engine = (config->transferEngine != nullptr && config->transferEngine[0] != '\0')
+                             ? config->transferEngine
+                             : "sdma";
+    MmcCopyEngine::Instance().Configure(std::string(localServiceConfig.dataOpType), engine);
 
     MMC_RETURN_ERROR(ock::mmc::MmcOutLogger::Instance().SetLogLevel(static_cast<LogLevel>(localServiceConfig.logLevel)),
                      "failed to set log level " << localServiceConfig.logLevel);

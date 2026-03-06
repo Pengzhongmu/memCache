@@ -21,6 +21,8 @@ extern "C" {
 typedef struct {
     uint32_t deviceId;
     bool initBm;
+    /** Optional: copy engine for device_sdma protocol. NULL or "" = "sdma" (default), "mte" = use MTE on supported platforms (e.g. A3 supernode). */
+    const char *transferEngine;
 } mmc_init_config;
 
 /**

@@ -63,8 +63,21 @@ PYBIND11_MODULE(_pymmc, m)
     // Define the MmcacheStore class
     py::class_<MmcacheStore>(m, "DistributedObjectStore")
         .def(py::init<>())
-        .def("init", &MmcacheStore::Init, py::call_guard<py::gil_scoped_release>(), py::arg("device_id"),
-             py::arg("init_bm") = true)
+        .def("init",
+            [](MmcacheStore &self, uint32_t device_id, bool init_bm, const py::object& transfer_engine) {
+                py::gil_scoped_release release;
+                std::string engine_str;
+                const char *engine = nullptr;
+                if (!transfer_engine.is_none()) {
+                    engine_str = py::cast<std::string>(transfer_engine);
+                    engine = engine_str.c_str();
+                }
+                return self.Init(device_id, init_bm, engine);
+            },
+            py::arg("device_id"), py::arg("init_bm") = true,
+            py::arg("transfer_engine") = py::none(),
+            "Initialize store. transfer_engine: None or sdma (default), mte for device_sdma MTE copy.")
+
         .def("remove", &MmcacheStore::Remove, py::call_guard<py::gil_scoped_release>())
         .def("remove_batch", &MmcacheStore::BatchRemove, py::call_guard<py::gil_scoped_release>())
         .def("remove_all", &MmcacheStore::RemoveAll, py::call_guard<py::gil_scoped_release>())

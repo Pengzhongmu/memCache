@@ -37,8 +37,7 @@ void MmcCopyEngine::Configure(const std::string& protocol, const std::string& tr
     const std::string engine = ToLower(transferEngine);
     if (engine == "mte") {
         if (proto != "device_sdma") {
-            MMC_LOG_WARN("ock.mmc.local_service.transfer_engine=mte is only meaningful for device_sdma, protocol="
-                         << protocol << ", keep sdma");
+            MMC_LOG_WARN("transfer_engine=mte is only meaningful for device_sdma, protocol=" << protocol << ", keep sdma");
             extraCopyFlags_.store(0, std::memory_order_relaxed);
             return;
         }

@@ -116,7 +116,7 @@ public:
      * @param initBm client only if set false
      * @return zero on success, other on error
      */
-    virtual int Init(const uint32_t deviceId, bool initBm = true) = 0;
+    virtual int Init(const uint32_t deviceId, bool initBm = true, const char *transferEngine = nullptr) = 0;
 
     /**
      * @brief uninit the object store
