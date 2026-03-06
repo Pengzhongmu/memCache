@@ -68,7 +68,10 @@ typedef struct {
     uint32_t createId;
     char dataOpType[PROTOCOL_SIZE];
     uint64_t localDRAMSize;
+    uint64_t localMaxDRAMSize;
     uint64_t localHBMSize;
+    uint64_t localMaxHBMSize;
+    char memoryPoolMode[PROTOCOL_SIZE];
     uint32_t flags;
     mmc_tls_config accTlsConfig;
     int32_t logLevel;
@@ -85,6 +88,7 @@ typedef struct {
     uint32_t readThreadPoolNum;
     bool aggregateIO;
     uint32_t writeThreadPoolNum;
+    uint32_t aggregateNum;
     int32_t logLevel;
     ExternalLog logFunc;
     mmc_tls_config tlsConfig;
