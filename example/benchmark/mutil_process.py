@@ -171,7 +171,7 @@ def write_worker(*args):
 
     for keys, buffs, sizes in zip(keys_list, buffs_list, sizes_list):
         write_ret = store.batch_put_from_layers(keys, buffs, sizes, 0)
-        if all(x == 0 for x in write_ret):
+        if any(x != 0 for x in write_ret):
             raise f"Failed to put pid:{os.getpid()} deviceId:{device_id}"
 
     print(f"===== npu:{device_id} finish on {time.perf_counter()} ......")
@@ -270,7 +270,7 @@ def read_worker(*args):
     print(f"===== npu:{device_id} begin on {start} ......")
     for keys, buffs, sizes in zip(keys_list, buffs_list, sizes_list):
         read_ret = store.batch_get_into_layers(keys, buffs, sizes, direct_t)
-        if all(x == 0 for x in read_ret):
+        if any(x != 0 for x in read_ret):
             raise f"Failed to get pid:{os.getpid()} deviceId:{device_id}"
     print(f"===== npu:{device_id} finish on {time.perf_counter()} ......")
 
