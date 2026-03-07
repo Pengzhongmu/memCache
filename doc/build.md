@@ -93,9 +93,7 @@ pip show memcache_hybrid
 ## 运行服务
 ### MetaService
 
- 👆 NOTE：运行前需要根据 [MetaService配置项](./memcache_config.md) 对配置文件mmc-meta.conf进行相关配置，该文件可以放置到任意可访问的路径，
-          安装run包，默认在/usr/local/memcache_hybrid/latest/config/mmc-meta.conf，
-          未安装run包，仅安装whl包，默认在/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-meta.conf(以python3.11为例)
+ 👆 NOTE：运行前需要根据 [MetaService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-meta.conf 进行相关配置，该文件可以放置到任意可访问的路径
 
 * **python形式**：*以下均以python311版本whl包（memcache_hybrid-1.0.0-cp311-cp311-linux_aarch64.whl）为例*
 ```
@@ -103,7 +101,7 @@ pip show memcache_hybrid
 pip install memcache_hybrid-1.0.0-cp311-cp311-linux_aarch64.whl # 修改为实际的安装包名
 
 2、设置配置文件环境变量
-export MMC_META_CONFIG_PATH=/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-meta.conf
+export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.conf
 
 3、进入python控制台或者编写python脚本如下即可拉起进程：
 from memcache_hybrid import MetaService
@@ -122,17 +120,14 @@ export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.co
 ```
 
 ### LocalService
- 👆 NOTE：运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件mmc-local.conf进行相关配置，该文件可以放置到任意可访问的路径，
-          安装run包，默认在/usr/local/memcache_hybrid/latest/config/mmc-local.conf,
-          未安装run包，仅安装whl包，默认在/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-local.conf(以python3.11为例)
-
+ 👆 NOTE：运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-local.conf 进行相关配置，该文件可以放置到任意可访问的路径
 * **whl（python）**：
 ```
 1、安装whl包（如在安装run包过程中，已安装whl包，此步骤可省略）
 pip install memcache_hybrid-1.0.0-cp311-cp311-linux_aarch64.whl # 修改为实际的安装包名
 
 2、设置配置文件环境变量
-export MMC_LOCAL_CONFIG_PATH=/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-local.conf
+export MMC_LOCAL_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-local.conf
 
 3、通过MemCache提供的接口初始化客户端并拉起localservice，执行数据写入、查询、获取、删除等，下面的脚本是一个示例：
 python3 test_mmc_demo.py
