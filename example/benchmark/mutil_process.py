@@ -190,6 +190,9 @@ def write_worker(*args):
           f"total_time:{duration_us:.2f} us, avg_time:{duration_us / call_count:.2f} us, "
           f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m")
 
+    status_manager[device_id].set_to_ready()
+    for i in range(process_count):
+        status_manager[i].wait_until_ready(timeout=5 * 60)
     print(f"===== npu:{device_id} write finish, wait read testing ......")
     sleep(30 * 60)
 
