@@ -46,14 +46,12 @@ mkdir -p ${PKG_DIR}/"${ARCH_OS}"
 mkdir ${PKG_DIR}/"${ARCH_OS}"/bin
 mkdir ${PKG_DIR}/"${ARCH_OS}"/include
 mkdir ${PKG_DIR}/"${ARCH_OS}"/lib64
-mkdir ${PKG_DIR}/"${ARCH_OS}"/wheel
 mkdir ${PKG_DIR}/config
 
 # memcache
 cp -r "${OUTPUT_DIR}"/memcache/include/cpp ${PKG_DIR}/"${ARCH_OS}"/include/
 cp "${OUTPUT_DIR}"/memcache/lib64/lib* ${PKG_DIR}/"${ARCH_OS}"/lib64/
 cp "${OUTPUT_DIR}"/memcache/bin/* ${PKG_DIR}/"${ARCH_OS}"/bin/
-cp "${OUTPUT_DIR}"/memcache/wheel/*.whl ${PKG_DIR}/"${ARCH_OS}"/wheel/
 cp "${PROJECT_DIR}"/config/* ${PKG_DIR}/config
 
 if [ "$BUILD_TEST" = "ON" ]; then

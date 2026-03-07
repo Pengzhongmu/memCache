@@ -82,26 +82,44 @@ bash memcache_hybrid-1.0.0_linux_aarch64.run --install-path=${your path}  # 请�
  cat /usr/local/memcache_hybrid/latest/version.info
 ```
 
+### whl包安装
+
+在使用python接口前用户需要安装whl包
+
+1. 用自己编译的whl包进行安装
+
+用上述编译步骤生成的whl包放在output/memcache/wheel目录下
+
+```bash
+# 手动安装
+pip install output/memcache/wheel/memcache_hybrid-1.0.0-cp311-cp311-linux_aarch64.whl
+```
+
+2. whl包已发布到[pypi](https://pypi.org/project/memcache-hybrid/#files)，可以直接进行在线安装
+
+```bash
+# 手动安装（这里以1.0.0版本为例）
+pip install memcache-hybrid==1.0.0
+```
+
 安装的python包可以通过如下命令查看版本
 
 ```text
 pip show memcache_hybrid
 ```
 
-在安装过程中，会默认尝试安装适配当前环境的MemCache的whl包，如果未安装，则在使用python接口前需要用户手动安装(生成的whl包放在output/memcache/wheel目录下)
-
 ## 运行服务
 ### MetaService
 
- 👆 NOTE：运行前需要根据 [MetaService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-meta.conf 进行相关配置，该文件可以放置到任意可访问的路径
+ 👆 NOTE：运行前需要根据 [MetaService配置项](./memcache_config.md) 对配置文件 mmc-meta.conf 进行相关配置，该文件可以放置到任意可访问的路径
 
 * **python形式**：*以下均以python311版本whl包（memcache_hybrid-1.0.0-cp311-cp311-linux_aarch64.whl）为例*
 ```
-1、安装whl包（如在安装run包过程中，已安装whl包，此步骤可省略）
+1、安装whl包（如已安装whl包，此步骤可省略）
 pip install memcache_hybrid-1.0.0-cp311-cp311-linux_aarch64.whl # 修改为实际的安装包名
 
 2、设置配置文件环境变量
-export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.conf
+export MMC_META_CONFIG_PATH=/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-meta.conf
 
 3、进入python控制台或者编写python脚本如下即可拉起进程：
 from memcache_hybrid import MetaService
@@ -120,14 +138,14 @@ export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.co
 ```
 
 ### LocalService
- 👆 NOTE：运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-local.conf 进行相关配置，该文件可以放置到任意可访问的路径
+ 👆 NOTE：运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件 mmc-local.conf 进行相关配置，该文件可以放置到任意可访问的路径
 * **whl（python）**：
 ```
-1、安装whl包（如在安装run包过程中，已安装whl包，此步骤可省略）
+1、安装whl包（如已安装whl包，此步骤可省略）
 pip install memcache_hybrid-1.0.0-cp311-cp311-linux_aarch64.whl # 修改为实际的安装包名
 
 2、设置配置文件环境变量
-export MMC_LOCAL_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-local.conf
+export MMC_LOCAL_CONFIG_PATH=/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-local.conf
 
 3、通过MemCache提供的接口初始化客户端并拉起localservice，执行数据写入、查询、获取、删除等，下面的脚本是一个示例：
 python3 test_mmc_demo.py

@@ -235,32 +235,6 @@ function check_path()
     fi
 }
 
-function install_wheel_package() {
-    wheel_dir="$1"
-    wheel_name="$2"
-    python_version="$3"
-    if [ -z ${wheel_dir} ]; then
-        print "ERROR" "invalid wheel package directory, skip install wheel."
-        return
-    fi
-    if [ -z "${wheel_name}" ]; then
-        print "ERROR" "empty wheel package name, skip install wheel."
-        return
-    fi
-    if [ -z "${python_version}" ]; then
-        print "ERROR" "empty python version, skip install wheel."
-        return
-    fi
-
-    wheel_package=$(find "${wheel_dir}" -name "${wheel_name}-${version1}-cp${python_version}*" -print -quit)
-    if [ -z "${wheel_package}" ]; then
-        print "WARNING" "not found wheel package ${wheel_name} for python-${python_version}, skip install wheel."
-        return
-    fi
-
-    pip3 install "${wheel_package}" --force-reinstall
-}
-
 function install_to_path()
 {
     install_dir=${default_install_dir}/${version1}
@@ -278,17 +252,6 @@ function install_to_path()
 
     cd ${default_install_dir}
     ln -snf ${version1} latest
-
-    pip_path=$(which pip3 2>/dev/null)
-    if [ -z "$pip_path" ]; then
-        print "WARNING" "pip3 Not Found, skip install wheel package."
-        return
-    fi
-
-    wheel_dir="${install_dir}"/"${pkg_arch}"-"${os1}"/wheel
-    python_version=$(python3 -c "import sys; print(''.join(map(str, sys.version_info[:2])))")
-
-    install_wheel_package "${wheel_dir}" memcache_hybrid "${python_version}"
 }
 
 function generate_set_env()

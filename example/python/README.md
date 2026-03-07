@@ -19,16 +19,15 @@ HDK固件驱动需要使用**25.0.RC1**
 memfabric_hybrid参考安装命令
 
 ```bash
-bash memfabric_hybrid-1.0.0_linux_aarch64.run # 修改为实际的安装包名
-bash memcache_hybrid-1.0.0_linux_aarch64.run  # 修改为实际的安装包名
-source /usr/local/memfabric_hybrid/set_env.sh
-source /usr/local/memcache_hybrid/set_env.sh
+pip install memfabric-hybrid
+pip install memcache-hybrid
+export LD_LIBRARY_PATH=/usr/local/lib/python3.11/site-packages/memfabric_hybrid/lib/:$LD_LIBRARY_PATH
 ```
 
 ## 启动元数据服务
 
 ```shell
-export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.conf;
+export MMC_META_CONFIG_PATH=/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-meta.conf;
 python3
 >>> from memcache_hybrid import MetaService
 >>> MetaService.main()
@@ -47,8 +46,8 @@ python3
 选择脚本，直接执行，以test_mmc_start_meta_service_and_simple_test.py为例，会在一个进程里面启动meta服务和localService并且完成put，get等测试（不需要前面步骤单独的启动meta服务进程）
 
 ```shell
-export MMC_LOCAL_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-local.conf;
-export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.conf;
+export MMC_LOCAL_CONFIG_PATH=/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-local.conf;
+export MMC_META_CONFIG_PATH=/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-meta.conf;
 
 python python/test_mmc_start_meta_service_and_simple_test.py
 ```
