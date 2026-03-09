@@ -42,6 +42,7 @@ namespace mmc {
 static volatile sig_atomic_t g_processExitRequested = 0;
 static volatile sig_atomic_t g_receivedExitSignal = 0;
 const std::string PROTOCOL_HTTP = "http://";
+constexpr std::chrono::milliseconds PROCESS_EXIT_POLL_INTERVAL{100u};
 
 int MmcMetaServiceProcess::MainForExecutable()
 {
@@ -105,9 +106,8 @@ int MmcMetaServiceProcess::MainForPython()
     }
 
     MMC_AUDIT_LOG("Meta Service launched successfully");
-
     while (g_processExitRequested == 0) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+        std::this_thread::sleep_for(PROCESS_EXIT_POLL_INTERVAL);
     }
 
     std::cout << "Received exit signal[" << g_receivedExitSignal << "]" << std::endl;
