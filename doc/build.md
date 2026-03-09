@@ -98,8 +98,8 @@ pip install output/memcache/wheel/memcache_hybrid-1.0.0-cp311-cp311-linux_aarch6
 2. whl包已发布到[pypi](https://pypi.org/project/memcache-hybrid/#files)，可以直接进行在线安装
 
 ```bash
-# 手动安装（这里以1.0.0版本为例）
-pip install memcache-hybrid==1.0.0
+# 手动安装
+pip install memcache-hybrid
 ```
 
 安装的python包可以通过如下命令查看版本
