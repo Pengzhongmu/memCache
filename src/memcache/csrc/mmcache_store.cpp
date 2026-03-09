@@ -11,6 +11,8 @@
 */
 
 #include <iostream>
+#include <algorithm>
+#include <cctype>
 
 #include "mmc_client.h"
 #include "mmc_client_default.h"
@@ -30,6 +32,28 @@ constexpr int MAX_BATCH_SIZE = 512;
 constexpr int MAX_KEY_LEN = 256;
 constexpr uint64_t MMC_DEVICE_VA_START = 0x100000000000UL;      // NPU上的地址空间起始: 16T
 constexpr uint64_t MMC_DEVICE_VA_SIZE = 0x80000000000UL;        // NPU上的地址空间范围: 8T
+
+namespace {
+int ParseTransferEngineToFlags(const std::string &engine, uint32_t &flags)
+{
+    flags = 0;
+    if (engine.empty()) {
+        return MMC_OK;
+    }
+    std::string e = engine;
+    std::transform(e.begin(), e.end(), e.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (e == "sdma") {
+        return MMC_OK;
+    }
+    if (e == "mte") {
+        flags |= MMC_FLAG_TRANSFER_ENGINE_MTE;
+        return MMC_OK;
+    }
+    MMC_LOG_ERROR("Invalid transferEngine=\"" << engine << "\", expected \"sdma\" or \"mte\"");
+    return MMC_INVALID_PARAM;
+}
+} // namespace
 
 static bool CopyPutOptions(const ReplicateConfig &replicateConfig, mmc_put_options &options)
 {
@@ -151,7 +175,8 @@ std::shared_ptr<ObjectStore> ObjectStore::CreateObjectStore()
 
 int MmcacheStore::Init(const uint32_t deviceId, const bool initBm)
 {
-    mmc_init_config config{deviceId, initBm};
+    // C 层暂不使用 transferEngine，置空
+    mmc_init_config config{deviceId, initBm, nullptr};
     return mmc_init(&config);
 }
 
@@ -171,8 +196,12 @@ int MmcacheStore::UnRegisterBuffer(void *buffer, size_t size)
     return mmcc_unregister_buffer(reinterpret_cast<uint64_t>(buffer), size);
 }
 
-int MmcacheStore::GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct)
+int MmcacheStore::GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct,
+                          const std::string &transferEngine)
 {
+    uint32_t flags = 0;
+    MMC_RETURN_ERROR(ParseTransferEngineToFlags(transferEngine, flags), "parse transferEngine failed");
+
     uint32_t type = 0;
     switch (direct) {
         case SMEMB_COPY_G2L:
@@ -187,7 +216,7 @@ int MmcacheStore::GetInto(const std::string &key, void *buffer, size_t size, con
     }
     mmc_buffer mmcBuffer = {.addr = reinterpret_cast<uint64_t>(buffer), .type = type, .offset = 0, .len = size};
     TP_TRACE_BEGIN(TP_MMC_PY_GET);
-    auto res = mmcc_get(key.c_str(), &mmcBuffer, 0);
+    auto res = mmcc_get(key.c_str(), &mmcBuffer, flags);
     TP_TRACE_END(TP_MMC_PY_GET, res);
     if (res != MMC_OK) {
         MMC_LOG_ERROR("Failed to get key " << key << ", error code: " << res);
@@ -201,8 +230,11 @@ int MmcacheStore::GetLocalServiceId(uint32_t &localServiceId)
 }
 
 int MmcacheStore::PutFrom(const std::string &key, void *buffer, size_t size, const int32_t direct,
-                          const ReplicateConfig &replicateConfig)
+                          const ReplicateConfig &replicateConfig, const std::string &transferEngine)
 {
+    uint32_t flags = 0;
+    MMC_RETURN_ERROR(ParseTransferEngineToFlags(transferEngine, flags), "parse transferEngine failed");
+
     uint32_t type = 0;
     switch (direct) {
         case SMEMB_COPY_L2G:
@@ -220,7 +252,7 @@ int MmcacheStore::PutFrom(const std::string &key, void *buffer, size_t size, con
     mmc_put_options options{};
     MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), MMC_ERROR);
     TP_TRACE_BEGIN(TP_MMC_PY_PUT);
-    const auto res = mmcc_put(key.c_str(), &mmcBuffer, options, 0);
+    const auto res = mmcc_put(key.c_str(), &mmcBuffer, options, flags);
     auto ret = ReturnWrapper(res, key);
     TP_TRACE_END(TP_MMC_PY_PUT, ret);
     return ret;
@@ -407,8 +439,12 @@ std::vector<KeyInfo> MmcacheStore::BatchGetKeyInfo(const std::vector<std::string
 
 std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
                                             const std::vector<size_t> &sizes, const int32_t direct,
-                                            const ReplicateConfig &replicateConfig)
+                                            const ReplicateConfig &replicateConfig,
+                                            const std::string &transferEngine)
 {
+    uint32_t engineFlags = 0;
+    MMC_VALIDATE_RETURN(ParseTransferEngineToFlags(transferEngine, engineFlags) == MMC_OK,
+                        "parse transferEngine failed", {MMC_INVALID_PARAM});
     const size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", {});
     MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
@@ -446,7 +482,9 @@ std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys
     mmc_put_options options{};
     MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), results);
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT);
-    mmcc_batch_put(keyArray.data(), count, bufferArray.data(), options, ALLOC_RANDOM, results.data());
+    const uint32_t allocFlags = ALLOC_RANDOM;
+    const uint32_t finalFlags = allocFlags | engineFlags;
+    mmcc_batch_put(keyArray.data(), count, bufferArray.data(), options, finalFlags, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT, 0);
     for (size_t i = 0; i < count; i++) {
         results[i] = ReturnWrapper(results[i], keys[i]);
@@ -455,8 +493,12 @@ std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys
 }
 
 std::vector<int> MmcacheStore::BatchGetInto(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
-                                            const std::vector<size_t> &sizes, const int32_t direct)
+                                            const std::vector<size_t> &sizes, const int32_t direct,
+                                            const std::string &transferEngine)
 {
+    uint32_t flags = 0;
+    MMC_VALIDATE_RETURN(ParseTransferEngineToFlags(transferEngine, flags) == MMC_OK,
+                        "parse transferEngine failed", {MMC_INVALID_PARAM});
     size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", {});
     MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
@@ -491,7 +533,7 @@ std::vector<int> MmcacheStore::BatchGetInto(const std::vector<std::string> &keys
                           .len = static_cast<uint64_t>(sizes[i])};
     }
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_GET);
-    auto ret = mmcc_batch_get(keyArray.data(), count, bufferArray.data(), 0, results.data());
+    auto ret = mmcc_batch_get(keyArray.data(), count, bufferArray.data(), flags, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_GET, ret);
     (void)ret;
     return results;
@@ -504,8 +546,11 @@ bool MmcacheStore::IsInHybmDeviceRange(uint64_t va)
 
 int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *> &buffers,
                                 const std::vector<size_t> &sizes, const int32_t direct,
-                                const ReplicateConfig &replicateConfig)
+                                const ReplicateConfig &replicateConfig,
+                                const std::string &transferEngine)
 {
+    uint32_t flags = 0;
+    MMC_RETURN_ERROR(ParseTransferEngineToFlags(transferEngine, flags), "parse transferEngine failed");
     MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, MMC_INVALID_PARAM);
     if (direct != SMEMB_COPY_L2G && direct != SMEMB_COPY_H2G && direct != SMEMB_COPY_AUTO) {
         MMC_LOG_ERROR("Invalid direct(" << direct << "), only" \
@@ -551,7 +596,7 @@ int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *
                           .len = static_cast<uint64_t>(sizes[i])});
     }
     TP_TRACE_BEGIN(TP_MMC_PY_PUT_LAYERS);
-    res = MmcClientDefault::GetInstance()->Put(key, bufArr, options, 0);
+    res = MmcClientDefault::GetInstance()->Put(key, bufArr, options, flags);
     TP_TRACE_END(TP_MMC_PY_PUT_LAYERS, res);
 
     return ReturnWrapper(res, key);
@@ -560,8 +605,12 @@ int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *
 std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string> &keys,
                                                   const std::vector<std::vector<void *>> &buffers,
                                                   const std::vector<std::vector<size_t>> &sizes, const int32_t direct,
-                                                  const ReplicateConfig &replicateConfig)
+                                                  const ReplicateConfig &replicateConfig,
+                                                  const std::string &transferEngine)
 {
+    uint32_t engineFlags = 0;
+    MMC_VALIDATE_RETURN(ParseTransferEngineToFlags(transferEngine, engineFlags) == MMC_OK,
+                        "parse transferEngine failed", {MMC_INVALID_PARAM});
     MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, {});
     const size_t batchSize = keys.size();
     MMC_VALIDATE_RETURN(batchSize > 0, "key vector is empty", {});
@@ -612,7 +661,9 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT_LAYERS);
     std::vector<MmcBufferArray> bufferArrays;
     GetBufferArrays(batchSize, type, buffers, sizes, bufferArrays);
-    auto ret = MmcClientDefault::GetInstance()->BatchPut(keys, bufferArrays, options, ALLOC_RANDOM, results);
+    const uint32_t allocFlags = ALLOC_RANDOM;
+    const uint32_t finalFlags = allocFlags | engineFlags;
+    auto ret = MmcClientDefault::GetInstance()->BatchPut(keys, bufferArrays, options, finalFlags, results);
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT_LAYERS, ret);
     (void)ret;
     for (size_t i = 0; i < batchSize; i++) {
@@ -623,8 +674,11 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
 }
 
 int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *> &buffers,
-                                const std::vector<size_t> &sizes, const int32_t direct)
+                                const std::vector<size_t> &sizes, const int32_t direct,
+                                const std::string &transferEngine)
 {
+    uint32_t flags = 0;
+    MMC_RETURN_ERROR(ParseTransferEngineToFlags(transferEngine, flags), "parse transferEngine failed");
     if (direct != SMEMB_COPY_G2L && direct != SMEMB_COPY_G2H && direct != SMEMB_COPY_AUTO) {
         MMC_LOG_ERROR("Invalid direct(" << direct << "), only" \
                      "1 (SMEMB_COPY_G2L) , 2 (SMEMB_COPY_G2H) and 9 (SMEMB_COPY_AUTO) is supported");
@@ -668,15 +722,19 @@ int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *
     }
     MmcBufferArray bufArr(mmc_buffers);
     TP_TRACE_BEGIN(TP_MMC_PY_GET_LAYERS);
-    auto ret = MmcClientDefault::GetInstance()->Get(key, bufArr, 0);
+    auto ret = MmcClientDefault::GetInstance()->Get(key, bufArr, flags);
     TP_TRACE_END(TP_MMC_PY_GET_LAYERS, ret);
     return ret;
 }
 
 std::vector<int> MmcacheStore::BatchGetIntoLayers(const std::vector<std::string> &keys,
                                                   const std::vector<std::vector<void *>> &buffers,
-                                                  const std::vector<std::vector<size_t>> &sizes, const int32_t direct)
+                                                  const std::vector<std::vector<size_t>> &sizes, const int32_t direct,
+                                                  const std::string &transferEngine)
 {
+    uint32_t flags = 0;
+    MMC_VALIDATE_RETURN(ParseTransferEngineToFlags(transferEngine, flags) == MMC_OK,
+                        "parse transferEngine failed", {MMC_INVALID_PARAM});
     MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, {});
     const size_t batchSize = keys.size();
     MMC_VALIDATE_RETURN(batchSize > 0, "key vector is empty", {});
@@ -724,7 +782,7 @@ std::vector<int> MmcacheStore::BatchGetIntoLayers(const std::vector<std::string>
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_GET_LAYERS);
     std::vector<MmcBufferArray> bufferArrays;
     GetBufferArrays(batchSize, type, buffers, sizes, bufferArrays);
-    auto ret = MmcClientDefault::GetInstance()->BatchGet(keys, bufferArrays, 0, results);
+    auto ret = MmcClientDefault::GetInstance()->BatchGet(keys, bufferArrays, flags, results);
     TP_TRACE_END(TP_MMC_PY_BATCH_GET_LAYERS, ret);
     (void)ret;
     return results;

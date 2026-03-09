@@ -237,6 +237,7 @@ public:
     std::vector<void *> srcs{};
     std::vector<void *> dsts{};
     std::vector<uint64_t> sizes{};
+    uint32_t flags{0};
 
 public:
     void Append(const BatchCopyDesc &desc)
@@ -251,6 +252,7 @@ public:
         srcs.clear();
         dsts.clear();
         sizes.clear();
+        flags = 0;
     }
 };
 

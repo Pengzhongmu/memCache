@@ -146,9 +146,11 @@ public:
      * @param buffer Pointer to the pre-allocated buffer
      * @param size size of the buffer
      * @param direct direct indicate the location of the buffer, for detailed meanings, refer to smem_bm_copy_type
+     * @param transferEngine transfer engine for device_sdma: "" or "sdma" (default), or "mte"
      * @return zero on success, other on error
      */
-    virtual int GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct = 2) = 0;
+    virtual int GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct = 2,
+                        const std::string &transferEngine = "") = 0;
 
     /**
      * @brief Get object data directly into pre-allocated buffers for multiple
@@ -157,11 +159,13 @@ public:
      * @param buffers Vector of pointers to the pre-allocated buffers
      * @param sizes Vector of sizes of the buffers
      * @param direct direct indicate the location of the data, for detailed meanings, refer to smem_bm_copy_type
+     * @param transferEngine transfer engine for device_sdma: "" or "sdma" (default), or "mte"
      * @return Vector of integers, where each element is the number of bytes
      * read on success, or a negative value on error
      */
     virtual std::vector<int> BatchGetInto(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
-                                          const std::vector<size_t> &sizes, const int32_t direct = 2) = 0;
+                                          const std::vector<size_t> &sizes, const int32_t direct = 2,
+                                          const std::string &transferEngine = "") = 0;
 
     /**
      * @brief Get object data directly into a pre-allocated buffer
@@ -169,10 +173,12 @@ public:
      * @param buffer Pointer to the pre-allocated buffers, which belongs to the key
      * @param sizes Vector of sizes of the buffers
      * @param direct direct indicate the location of the data, for detailed meanings, refer to smem_bm_copy_type
+     * @param transferEngine transfer engine for device_sdma: "" or "sdma" (default), or "mte"
      * @return zero on success, other on error
      */
     virtual int GetIntoLayers(const std::string &key, const std::vector<void *> &buffers,
-                              const std::vector<size_t> &sizes, const int32_t direct = 2) = 0;
+                              const std::vector<size_t> &sizes, const int32_t direct = 2,
+                              const std::string &transferEngine = "") = 0;
 
     /**
      * @brief Get object data directly into pre-allocated buffers for multiple
@@ -181,13 +187,15 @@ public:
      * @param buffers Vector of pointers to the pre-allocated buffers
      * @param sizes Vector of sizes of the buffers
      * @param direct direct indicate the location of the data, for detailed meanings, refer to smem_bm_copy_type
+     * @param transferEngine transfer engine for device_sdma: "" or "sdma" (default), or "mte"
      * @return Vector of integers, where each element is the number of bytes
      * read on success, or a negative value on error
      */
     virtual std::vector<int> BatchGetIntoLayers(const std::vector<std::string> &keys,
                                                 const std::vector<std::vector<void *>> &buffers,
                                                 const std::vector<std::vector<size_t>> &sizes,
-                                                const int32_t direct = 2) = 0;
+                                                const int32_t direct = 2,
+                                                const std::string &transferEngine = "") = 0;
 
     /**
      * @brief Put object data directly from a pre-allocated buffer
@@ -196,10 +204,12 @@ public:
      * @param size size of the buffer
      * @param direct direct indicate the location of the buffer, for detailed meanings, refer to smem_bm_copy_type
      * @param replicateConfig Preferred rank for allocation
+     * @param transferEngine transfer engine for device_sdma: "" or "sdma" (default), or "mte"
      * @return 0 on success, negative value on error
      */
     virtual int PutFrom(const std::string &key, void *buffer, size_t size, const int32_t direct = 3,
-                        const ReplicateConfig &replicateConfig = {}) = 0;
+                        const ReplicateConfig &replicateConfig = {},
+                        const std::string &transferEngine = "") = 0;
 
     /**
      * @brief Get current service instance ID
@@ -216,12 +226,14 @@ public:
      * @param sizes Vector of sizes of the buffers
      * @param direct direct indicate the location of the data, for detailed meanings, refer to smem_bm_copy_type
      * @param replicateConfig Preferred rank for allocation
+     * @param transferEngine transfer engine for device_sdma: "" or "sdma" (default), or "mte"
      * @return Vector of integers, where each element is 0 on success, or a
      * negative value on error
      */
     virtual std::vector<int> BatchPutFrom(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
                                           const std::vector<size_t> &sizes, const int32_t direct = 3,
-                                          const ReplicateConfig &replicateConfig = {}) = 0;
+                                          const ReplicateConfig &replicateConfig = {},
+                                          const std::string &transferEngine = "") = 0;
 
     /**
      * @brief Put object data directly from a pre-allocated buffer
@@ -230,11 +242,13 @@ public:
      * @param sizes Vector of sizes of the buffers
      * @param direct direct indicate the location of the data, for detailed meanings, refer to smem_bm_copy_type
      * @param replicateConfig Preferred rank for allocation
+     * @param transferEngine transfer engine for device_sdma: "" or "sdma" (default), or "mte"
      * @return 0 on success, negative value on error
      */
     virtual int PutFromLayers(const std::string &key, const std::vector<void *> &buffers,
                               const std::vector<size_t> &sizes, const int32_t direct = 3,
-                              const ReplicateConfig &replicateConfig = {}) = 0;
+                              const ReplicateConfig &replicateConfig = {},
+                              const std::string &transferEngine = "") = 0;
 
     /**
      * @brief Put object data directly from pre-allocated buffers for multiple
@@ -244,13 +258,15 @@ public:
      * @param sizes Vector of sizes of the buffers
      * @param direct direct indicate the location of the data, for detailed meanings, refer to smem_bm_copy_type
      * @param replicateConfig Preferred rank for allocation
+     * @param transferEngine transfer engine for device_sdma: "" or "sdma" (default), or "mte"
      * @return Vector of integers, where each element is 0 on success, or a
      * negative value on error
      */
     virtual std::vector<int> BatchPutFromLayers(const std::vector<std::string> &keys,
                                                 const std::vector<std::vector<void *>> &buffers,
                                                 const std::vector<std::vector<size_t>> &sizes, const int32_t direct = 3,
-                                                const ReplicateConfig &replicateConfig = {}) = 0;
+                                                const ReplicateConfig &replicateConfig = {},
+                                                const std::string &transferEngine = "") = 0;
 
     /**
      * @brief remove the object

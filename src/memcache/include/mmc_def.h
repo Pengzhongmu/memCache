@@ -22,6 +22,12 @@
 #define TLS_PATH_MAX_LEN   (TLS_PATH_SIZE - 1)
 #define MEM_POOL_MODE_SIZE 64
 
+/* Per-request flags for mmcc_* "flags" parameter */
+/* Low bits are used for allocation strategy (see AllocFlags). */
+#define MMC_ALLOC_MODE_MASK          (0x3U)
+/* High bit: request MTE copy engine for this operation (device_sdma only). */
+#define MMC_FLAG_TRANSFER_ENGINE_MTE (1U << 16)
+
 #ifdef __cplusplus
 extern "C" {
 #endif
