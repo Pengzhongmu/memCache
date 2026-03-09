@@ -21,8 +21,6 @@ namespace ock {
 namespace mmc {
 
 namespace {
-constexpr uint32_t COPY_EXTEND_FLAG = 1U << 1; // align with smem MTE flag
-
 std::string ToLower(std::string s)
 {
     std::transform(s.begin(), s.end(), s.begin(),

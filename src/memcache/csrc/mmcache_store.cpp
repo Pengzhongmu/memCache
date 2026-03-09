@@ -175,8 +175,7 @@ std::shared_ptr<ObjectStore> ObjectStore::CreateObjectStore()
 
 int MmcacheStore::Init(const uint32_t deviceId, const bool initBm)
 {
-    // C 层暂不使用 transferEngine，置空
-    mmc_init_config config{deviceId, initBm, nullptr};
+    mmc_init_config config{deviceId, initBm};
     return mmc_init(&config);
 }
 
