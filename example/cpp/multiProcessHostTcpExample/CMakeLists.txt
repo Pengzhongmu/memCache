@@ -4,6 +4,7 @@ add_executable(${MULTI_PROCESS_HOST_TCP_TARGET}
         multi_process_host_tcp_example.cpp)
 target_link_libraries(${MULTI_PROCESS_HOST_TCP_TARGET} PUBLIC mmc_shared)
 target_link_libraries(${MULTI_PROCESS_HOST_TCP_TARGET} PUBLIC
+        Python3::Python  # 添加 Python 库
         pthread
         dl
 )
