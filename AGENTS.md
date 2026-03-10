@@ -6,6 +6,32 @@
 ## 构建、测试与开发命令
 先执行 `git submodule update --init --recursive` 拉齐依赖。常用命令：`bash script/build.sh DEBUG OFF OFF ON ON` 生成调试构建；`bash script/build_and_pack_run.sh --build_mode RELEASE` 产出 `output/` 下的 run 包与 wheel；`bash script/run_ut.sh` 编译并运行 C++ 单测，支持 `bash script/run_ut.sh meta_service` 按名称过滤；本地调试服务可用 `cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DBUILD_CPP_EXAMPLE=ON` 后执行 `cmake --build build -j`。
 
+### XPU_TYPE=NONE 模式编译与联调（无 NPU/GPU 硬件环境）
+适用于无加速卡硬件的开发环境，使用 TCP 协议进行数据传输。
+
+```bash
+# 1. cmake 配置（Release 模式，启用 C++ Example）
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DXPU_TYPE=NONE -DBUILD_CPP_EXAMPLE=ON
+
+# 2. 编译
+cmake --build build -j
+
+# 3. 修改配置文件使用 host_tcp 协议（config/mmc-local.conf）
+# 将 ock.mmc.local_service.protocol = host_rdma 改为 host_tcp
+sed -i 's/ock.mmc.local_service.protocol = host_rdma/ock.mmc.local_service.protocol = host_tcp/' config/mmc-local.conf
+
+# 4. 启动 Meta Service（终端 1）
+MMC_META_CONFIG_PATH=config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service
+
+# 5. 启动 memcache_cpp_test（终端 2）
+MMC_LOCAL_CONFIG_PATH=config/mmc-local.conf build/example/cpp/memcache_cpp_test 1
+```
+
+**注意事项：**
+- `XPU_TYPE=NONE` 模式下必须使用 `host_tcp` 协议，`host_rdma` 需要 RDMA 硬件支持
+- Meta Service 必须先于 memcache_cpp_test 启动
+- 默认端口：Meta Service `5000`，Config Store `6000`，HCOM `7000`
+
 ## 编码风格与命名规范
 遵循根目录 `.clang-format`：4 空格缩进、禁用 Tab、列宽 120、`PointerAlignment: Right`、`SortIncludes: Never`。C++ 标准为 C++17，优先保持头文件与实现文件同名。类型/类名使用 `PascalCase`，函数与变量使用现有风格，通常为 `camelCase` 或 `mmc_*` 前缀；测试文件统一使用 `test_*.cpp`、Python 用例多为 `test_*.py` 或 `test-*.py`。
 
