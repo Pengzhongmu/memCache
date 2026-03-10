@@ -9,6 +9,9 @@
 - 追踪记录 `/v1/completions` 和 `/v1/chat/completions` 的输入输出
 - 流式写入追踪记录，避免内存溢出
 - 支持动态开启/关闭追踪
+- 可配置请求超时时间
+- 完整的日志记录，便于排查问题
+- 每个请求分配唯一 session_id，便于关联追踪
 
 ## 安装依赖
 
@@ -35,6 +38,7 @@ python trace_proxy.py --host 0.0.0.0 --port 9000 --target-host 127.0.0.1 --targe
 | `--port` | 代理服务器监听端口 | `8000` | 否 |
 | `--target-host` | 目标服务器地址 | - | 是 |
 | `--target-port` | 目标服务器端口 | - | 是 |
+| `--timeout` | 请求超时时间（秒） | `300` | 否 |
 
 ## API 端点
 
@@ -53,7 +57,6 @@ python trace_proxy.py --host 0.0.0.0 --port 9000 --target-host 127.0.0.1 --targe
 |------|------|------|
 | `/tracebegin` | POST | 开始追踪记录 |
 | `/traceend` | POST | 停止追踪记录 |
-| `/healthcheck` | GET | 健康检查 |
 
 ## 使用示例
 
@@ -111,8 +114,8 @@ cat trace_records_20250310_103000.jsonl
 文件格式：JSONL（每行一个 JSON 对象）
 
 ```json
-{"timestamp": "2025-03-10T10:30:00.123456", "input": "Hello, world!", "output": "Hello! How can I help you today?"}
-{"timestamp": "2025-03-10T10:30:05.789012", "input": "[user]: Hello!", "output": "Hi there! What can I do for you?"}
+{"timestamp": "2025-03-10T10:30:00.123456", "input": "Hello, world!", "output": "Hello! How can I help you today?", "session_id": "e6b6d1a9-fe8a-4cae-8dff-ad24a59d4337"}
+{"timestamp": "2025-03-10T10:30:05.789012", "input": "[user]: Hello!", "output": "Hi there! What can I do for you?", "session_id": "f7c7e2b0-ge9b-5dbf-9egg-be35b60e5448"}
 ```
 
 ### 字段说明
@@ -122,6 +125,7 @@ cat trace_records_20250310_103000.jsonl
 | `timestamp` | string | ISO 格式时间戳 |
 | `input` | string | 输入文本（从请求中提取） |
 | `output` | string | 输出文本（从响应中提取） |
+| `session_id` | string | 请求唯一标识符（UUID 格式） |
 
 ### 输入提取规则
 
@@ -139,3 +143,17 @@ cat trace_records_20250310_103000.jsonl
 2. 追踪记录采用流式写入，每个请求完成后立即写入文件，不会占用大量内存
 3. 支持同时追踪多个请求（并发安全）
 4. 如果服务异常终止，已写入的追踪记录不会丢失
+5. 每个请求都会分配唯一的 `session_id`，可在日志和追踪记录中关联
+
+## 日志说明
+
+服务运行时会输出详细日志，格式如下：
+
+```
+2025-03-10 10:30:00,123 - INFO - Proxy started, forwarding to 127.0.0.1:8001, timeout=300.0s
+2025-03-10 10:30:05,456 - INFO - [e6b6d1a9-fe8a-4cae-8dff-ad24a59d4337] Forwarding request to /v1/chat/completions
+2025-03-10 10:30:10,789 - INFO - [e6b6d1a9-fe8a-4cae-8dff-ad24a59d4337] Trace recorded
+2025-03-10 10:30:10,790 - INFO - [e6b6d1a9-fe8a-4cae-8dff-ad24a59d4337] Request completed with status 200
+```
+
+日志中的 `session_id` 与追踪记录中的 `session_id` 对应，便于排查问题。
