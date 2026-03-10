@@ -17,6 +17,7 @@
 #include "mmc_blob_allocator.h"
 #include "mmc_locality_strategy.h"
 #include "mmc_read_write_lock.h"
+#include "mmc_def.h"
 
 namespace ock {
 namespace mmc {
@@ -334,7 +335,7 @@ private:
             return MMC_ERROR;
         }
         Result ret;
-        switch (allocReq.flags_) {
+        switch (allocReq.flags_ & static_cast<uint32_t>(MMC_ALLOC_MODE_MASK)) {
             case ALLOC_ARRANGE:
                 ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
                 break;

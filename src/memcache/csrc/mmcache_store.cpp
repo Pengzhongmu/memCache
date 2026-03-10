@@ -31,6 +31,31 @@ constexpr int MAX_KEY_LEN = 256;
 constexpr uint64_t MMC_DEVICE_VA_START = 0x100000000000UL;      // NPU上的地址空间起始: 16T
 constexpr uint64_t MMC_DEVICE_VA_SIZE = 0x80000000000UL;        // NPU上的地址空间范围: 8T
 
+namespace {
+/**
+ * @brief Decode extended direct parameter into base copy type and mmcc flags.
+ *
+ * direct 的低 8 bit 仍然是 smem_bm_copy_type（方向），高位可 OR 上
+ * SMEMB_COPY_ENGINE_MTE，用于本次请求选择 MTE 引擎。
+ *
+ * @param direct       [in]  扩展后的 direct 参数
+ * @param baseDirect   [out] 低 8 bit 的 copy type（SMEMB_COPY_*）
+ * @param flags        [out] mmcc_* 的 flags，高位可能包含 MMC_FLAG_TRANSFER_ENGINE_MTE
+ */
+int DecodeDirectToCopyAndFlags(int32_t direct, int32_t &baseDirect, uint32_t &flags)
+{
+    flags = 0;
+    // 低 8 bit: 原始 copy type
+    baseDirect = direct & static_cast<int32_t>(SMEMB_COPY_ENGINE_MASK);
+    // 高位: engine 选择
+    uint32_t engineBits = static_cast<uint32_t>(direct) & ~static_cast<uint32_t>(SMEMB_COPY_ENGINE_MASK);
+    if (engineBits & static_cast<uint32_t>(SMEMB_COPY_ENGINE_MTE)) {
+        flags |= MMC_FLAG_TRANSFER_ENGINE_MTE;
+    }
+    return MMC_OK;
+}
+} // namespace
+
 static bool CopyPutOptions(const ReplicateConfig &replicateConfig, mmc_put_options &options)
 {
     if (replicateConfig.preferredLocalServiceIDs.size() > MAX_BLOB_COPIES) {
@@ -173,8 +198,12 @@ int MmcacheStore::UnRegisterBuffer(void *buffer, size_t size)
 
 int MmcacheStore::GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct)
 {
+    int32_t baseDirect = 0;
+    uint32_t flags = 0;
+    MMC_RETURN_ERROR(DecodeDirectToCopyAndFlags(direct, baseDirect, flags), "decode direct failed");
+
     uint32_t type = 0;
-    switch (direct) {
+    switch (baseDirect) {
         case SMEMB_COPY_G2L:
             type = MEDIA_HBM;
             break;
@@ -187,7 +216,7 @@ int MmcacheStore::GetInto(const std::string &key, void *buffer, size_t size, con
     }
     mmc_buffer mmcBuffer = {.addr = reinterpret_cast<uint64_t>(buffer), .type = type, .offset = 0, .len = size};
     TP_TRACE_BEGIN(TP_MMC_PY_GET);
-    auto res = mmcc_get(key.c_str(), &mmcBuffer, 0);
+    auto res = mmcc_get(key.c_str(), &mmcBuffer, flags);
     TP_TRACE_END(TP_MMC_PY_GET, res);
     if (res != MMC_OK) {
         MMC_LOG_ERROR("Failed to get key " << key << ", error code: " << res);
@@ -203,8 +232,12 @@ int MmcacheStore::GetLocalServiceId(uint32_t &localServiceId)
 int MmcacheStore::PutFrom(const std::string &key, void *buffer, size_t size, const int32_t direct,
                           const ReplicateConfig &replicateConfig)
 {
+    int32_t baseDirect = 0;
+    uint32_t flags = 0;
+    MMC_RETURN_ERROR(DecodeDirectToCopyAndFlags(direct, baseDirect, flags), "decode direct failed");
+
     uint32_t type = 0;
-    switch (direct) {
+    switch (baseDirect) {
         case SMEMB_COPY_L2G:
             type = MEDIA_HBM;
             break;
@@ -220,7 +253,7 @@ int MmcacheStore::PutFrom(const std::string &key, void *buffer, size_t size, con
     mmc_put_options options{};
     MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), MMC_ERROR);
     TP_TRACE_BEGIN(TP_MMC_PY_PUT);
-    const auto res = mmcc_put(key.c_str(), &mmcBuffer, options, 0);
+    const auto res = mmcc_put(key.c_str(), &mmcBuffer, options, flags);
     auto ret = ReturnWrapper(res, key);
     TP_TRACE_END(TP_MMC_PY_PUT, ret);
     return ret;
@@ -409,6 +442,11 @@ std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys
                                             const std::vector<size_t> &sizes, const int32_t direct,
                                             const ReplicateConfig &replicateConfig)
 {
+    int32_t baseDirect = 0;
+    uint32_t engineFlags = 0;
+    MMC_VALIDATE_RETURN(DecodeDirectToCopyAndFlags(direct, baseDirect, engineFlags) == MMC_OK,
+                        "decode direct failed", {MMC_INVALID_PARAM});
+
     const size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", {});
     MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
@@ -421,7 +459,7 @@ std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys
         return results;
     }
     uint32_t type = 0;
-    switch (direct) {
+    switch (baseDirect) {
         case SMEMB_COPY_L2G:
             type = MEDIA_HBM;
             break;
@@ -446,7 +484,9 @@ std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys
     mmc_put_options options{};
     MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), results);
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT);
-    mmcc_batch_put(keyArray.data(), count, bufferArray.data(), options, ALLOC_RANDOM, results.data());
+    const uint32_t allocFlags = ALLOC_RANDOM;
+    const uint32_t finalFlags = allocFlags | engineFlags;
+    mmcc_batch_put(keyArray.data(), count, bufferArray.data(), options, finalFlags, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT, 0);
     for (size_t i = 0; i < count; i++) {
         results[i] = ReturnWrapper(results[i], keys[i]);
@@ -457,6 +497,10 @@ std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys
 std::vector<int> MmcacheStore::BatchGetInto(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
                                             const std::vector<size_t> &sizes, const int32_t direct)
 {
+    int32_t baseDirect = 0;
+    uint32_t flags = 0;
+    MMC_VALIDATE_RETURN(DecodeDirectToCopyAndFlags(direct, baseDirect, flags) == MMC_OK,
+                        "decode direct failed", {MMC_INVALID_PARAM});
     size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", {});
     MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
@@ -469,7 +513,7 @@ std::vector<int> MmcacheStore::BatchGetInto(const std::vector<std::string> &keys
         return results;
     }
     uint32_t type = 0;
-    switch (direct) {
+    switch (baseDirect) {
         case SMEMB_COPY_G2L:
             type = MEDIA_HBM;
             break;
@@ -491,7 +535,7 @@ std::vector<int> MmcacheStore::BatchGetInto(const std::vector<std::string> &keys
                           .len = static_cast<uint64_t>(sizes[i])};
     }
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_GET);
-    auto ret = mmcc_batch_get(keyArray.data(), count, bufferArray.data(), 0, results.data());
+    auto ret = mmcc_batch_get(keyArray.data(), count, bufferArray.data(), flags, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_GET, ret);
     (void)ret;
     return results;
@@ -506,19 +550,23 @@ int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *
                                 const std::vector<size_t> &sizes, const int32_t direct,
                                 const ReplicateConfig &replicateConfig)
 {
+    int32_t baseDirect = 0;
+    uint32_t flags = 0;
+    MMC_RETURN_ERROR(DecodeDirectToCopyAndFlags(direct, baseDirect, flags), "decode direct failed");
+
     MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, MMC_INVALID_PARAM);
-    if (direct != SMEMB_COPY_L2G && direct != SMEMB_COPY_H2G && direct != SMEMB_COPY_AUTO) {
+    if (baseDirect != SMEMB_COPY_L2G && baseDirect != SMEMB_COPY_H2G && baseDirect != SMEMB_COPY_AUTO) {
         MMC_LOG_ERROR("Invalid direct(" << direct << "), only" \
                       "0 (SMEMB_COPY_L2G), 3 (SMEMB_COPY_H2G) and 9 (SMEMB_COPY_AUTO) is supported");
         return MMC_INVALID_PARAM;
     }
 
     uint32_t type = MEDIA_DRAM;
-    if (direct == SMEMB_COPY_L2G) {
+    if (baseDirect == SMEMB_COPY_L2G) {
         type = MEDIA_HBM;
-    } else if (direct == SMEMB_COPY_H2G) {
+    } else if (baseDirect == SMEMB_COPY_H2G) {
         type = MEDIA_DRAM;
-    } else if (direct == SMEMB_COPY_AUTO) {
+    } else if (baseDirect == SMEMB_COPY_AUTO) {
         MMC_ASSERT_RETURN(!buffers.empty(), MMC_INVALID_PARAM);
         uint64_t va = reinterpret_cast<uint64_t>(buffers[0]);
         type = IsInHybmDeviceRange(va) ? MEDIA_HBM : MEDIA_DRAM;
@@ -551,7 +599,7 @@ int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *
                           .len = static_cast<uint64_t>(sizes[i])});
     }
     TP_TRACE_BEGIN(TP_MMC_PY_PUT_LAYERS);
-    res = MmcClientDefault::GetInstance()->Put(key, bufArr, options, 0);
+    res = MmcClientDefault::GetInstance()->Put(key, bufArr, options, flags);
     TP_TRACE_END(TP_MMC_PY_PUT_LAYERS, res);
 
     return ReturnWrapper(res, key);
@@ -562,6 +610,10 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
                                                   const std::vector<std::vector<size_t>> &sizes, const int32_t direct,
                                                   const ReplicateConfig &replicateConfig)
 {
+    int32_t baseDirect = 0;
+    uint32_t engineFlags = 0;
+    MMC_VALIDATE_RETURN(DecodeDirectToCopyAndFlags(direct, baseDirect, engineFlags) == MMC_OK,
+                        "decode direct failed", {MMC_INVALID_PARAM});
     MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, {});
     const size_t batchSize = keys.size();
     MMC_VALIDATE_RETURN(batchSize > 0, "key vector is empty", {});
@@ -570,14 +622,14 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
 
     std::vector<int> results(batchSize, MMC_INVALID_PARAM);
 
-    if (direct != SMEMB_COPY_L2G && direct != SMEMB_COPY_H2G && direct != SMEMB_COPY_AUTO) {
+    if (baseDirect != SMEMB_COPY_L2G && baseDirect != SMEMB_COPY_H2G && baseDirect != SMEMB_COPY_AUTO) {
         MMC_LOG_ERROR("Invalid direct(" << direct << "), only" \
                      " 0 (SMEMB_COPY_L2G) , 3 (SMEMB_COPY_H2G) and 9 (SMEMB_COPY_AUTO) is supported");
         return results;
     }
 
     uint32_t type = MEDIA_DRAM;
-    if (direct == SMEMB_COPY_AUTO) {
+    if (baseDirect == SMEMB_COPY_AUTO) {
         if (buffers.empty() || buffers[0].empty()) {
             MMC_LOG_ERROR("Buffers is empty, can't auto detect media type");
             return results;
@@ -585,7 +637,7 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
         uint64_t va = reinterpret_cast<uint64_t>(buffers[0][0]);
         type = IsInHybmDeviceRange(va) ? MEDIA_HBM : MEDIA_DRAM;
     } else {
-        type = (direct == SMEMB_COPY_L2G ? MEDIA_HBM : MEDIA_DRAM);
+        type = (baseDirect == SMEMB_COPY_L2G ? MEDIA_HBM : MEDIA_DRAM);
     }
     
     if (batchSize != buffers.size() || batchSize != sizes.size()) {
@@ -612,7 +664,9 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT_LAYERS);
     std::vector<MmcBufferArray> bufferArrays;
     GetBufferArrays(batchSize, type, buffers, sizes, bufferArrays);
-    auto ret = MmcClientDefault::GetInstance()->BatchPut(keys, bufferArrays, options, ALLOC_RANDOM, results);
+    const uint32_t allocFlags = ALLOC_RANDOM;
+    const uint32_t finalFlags = allocFlags | engineFlags;
+    auto ret = MmcClientDefault::GetInstance()->BatchPut(keys, bufferArrays, options, finalFlags, results);
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT_LAYERS, ret);
     (void)ret;
     for (size_t i = 0; i < batchSize; i++) {
@@ -625,7 +679,11 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
 int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *> &buffers,
                                 const std::vector<size_t> &sizes, const int32_t direct)
 {
-    if (direct != SMEMB_COPY_G2L && direct != SMEMB_COPY_G2H && direct != SMEMB_COPY_AUTO) {
+    int32_t baseDirect = 0;
+    uint32_t flags = 0;
+    MMC_RETURN_ERROR(DecodeDirectToCopyAndFlags(direct, baseDirect, flags), "decode direct failed");
+
+    if (baseDirect != SMEMB_COPY_G2L && baseDirect != SMEMB_COPY_G2H && baseDirect != SMEMB_COPY_AUTO) {
         MMC_LOG_ERROR("Invalid direct(" << direct << "), only" \
                      "1 (SMEMB_COPY_G2L) , 2 (SMEMB_COPY_G2H) and 9 (SMEMB_COPY_AUTO) is supported");
         return MMC_INVALID_PARAM;
@@ -633,11 +691,11 @@ int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *
     MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, MMC_INVALID_PARAM);
 
     uint32_t type = MEDIA_DRAM;
-    if (direct == SMEMB_COPY_G2L) {
+    if (baseDirect == SMEMB_COPY_G2L) {
         type = MEDIA_HBM;
-    } else if (direct == SMEMB_COPY_G2H) {
+    } else if (baseDirect == SMEMB_COPY_G2H) {
         type = MEDIA_DRAM;
-    } else if (direct == SMEMB_COPY_AUTO) {
+    } else if (baseDirect == SMEMB_COPY_AUTO) {
         MMC_ASSERT_RETURN(!buffers.empty(), MMC_INVALID_PARAM);
         uint64_t va = reinterpret_cast<uint64_t>(buffers[0]);
         type = IsInHybmDeviceRange(va) ? MEDIA_HBM : MEDIA_DRAM;
@@ -668,7 +726,7 @@ int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *
     }
     MmcBufferArray bufArr(mmc_buffers);
     TP_TRACE_BEGIN(TP_MMC_PY_GET_LAYERS);
-    auto ret = MmcClientDefault::GetInstance()->Get(key, bufArr, 0);
+    auto ret = MmcClientDefault::GetInstance()->Get(key, bufArr, flags);
     TP_TRACE_END(TP_MMC_PY_GET_LAYERS, ret);
     return ret;
 }
@@ -677,6 +735,10 @@ std::vector<int> MmcacheStore::BatchGetIntoLayers(const std::vector<std::string>
                                                   const std::vector<std::vector<void *>> &buffers,
                                                   const std::vector<std::vector<size_t>> &sizes, const int32_t direct)
 {
+    int32_t baseDirect = 0;
+    uint32_t flags = 0;
+    MMC_VALIDATE_RETURN(DecodeDirectToCopyAndFlags(direct, baseDirect, flags) == MMC_OK,
+                        "decode direct failed", {MMC_INVALID_PARAM});
     MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, {});
     const size_t batchSize = keys.size();
     MMC_VALIDATE_RETURN(batchSize > 0, "key vector is empty", {});
@@ -685,13 +747,13 @@ std::vector<int> MmcacheStore::BatchGetIntoLayers(const std::vector<std::string>
 
     std::vector<int> results(batchSize, MMC_INVALID_PARAM);
 
-    if (direct != SMEMB_COPY_G2L && direct != SMEMB_COPY_G2H && direct != SMEMB_COPY_AUTO) {
+    if (baseDirect != SMEMB_COPY_G2L && baseDirect != SMEMB_COPY_G2H && baseDirect != SMEMB_COPY_AUTO) {
         MMC_LOG_ERROR("Invalid direct(" << direct << "), only"\
                       " 1 (SMEMB_COPY_G2L) , 2 (SMEMB_COPY_G2H) and 9 (SMEMB_COPY_AUTO) is supported");
         return results;
     }
     uint32_t type = MEDIA_DRAM;
-    if (direct == SMEMB_COPY_AUTO) {
+    if (baseDirect == SMEMB_COPY_AUTO) {
         if (buffers.empty() || buffers[0].empty()) {
             MMC_LOG_ERROR("Buffers empty, cannot infer memory type for SMEMB_COPY_AUTO");
             return results;
@@ -699,7 +761,7 @@ std::vector<int> MmcacheStore::BatchGetIntoLayers(const std::vector<std::string>
         uint64_t va = reinterpret_cast<uint64_t>(buffers[0][0]);
         type = IsInHybmDeviceRange(va) ? MEDIA_HBM : MEDIA_DRAM;
     } else {
-        type = (direct == SMEMB_COPY_G2L ? MEDIA_HBM : MEDIA_DRAM);
+        type = (baseDirect == SMEMB_COPY_G2L ? MEDIA_HBM : MEDIA_DRAM);
     }
 
     if (batchSize != buffers.size() || batchSize != sizes.size()) {
@@ -724,7 +786,7 @@ std::vector<int> MmcacheStore::BatchGetIntoLayers(const std::vector<std::string>
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_GET_LAYERS);
     std::vector<MmcBufferArray> bufferArrays;
     GetBufferArrays(batchSize, type, buffers, sizes, bufferArrays);
-    auto ret = MmcClientDefault::GetInstance()->BatchGet(keys, bufferArrays, 0, results);
+    auto ret = MmcClientDefault::GetInstance()->BatchGet(keys, bufferArrays, flags, results);
     TP_TRACE_END(TP_MMC_PY_BATCH_GET_LAYERS, ret);
     (void)ret;
     return results;

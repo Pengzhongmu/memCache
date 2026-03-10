@@ -128,7 +128,8 @@ Result MmcClientDefault::PrepareAllocOpt(const MmcBufferArray &bufArr, const mmc
     allocOpt.blobSize_ = bufArr.TotalSize();
     allocOpt.numBlobs_ = std::max<uint16_t>(options.replicaNum, 1u);
     allocOpt.mediaType_ = MEDIA_NONE;
-    allocOpt.flags_ = flags;
+    // 只使用低位作为分配策略，高位保留给其他语义（如 MTE copy）
+    allocOpt.flags_ = flags & static_cast<uint32_t>(MMC_ALLOC_MODE_MASK);
 
     std::copy_if(std::begin(options.preferredLocalServiceIDs), std::end(options.preferredLocalServiceIDs),
                  std::back_inserter(allocOpt.preferredRank_), [](const int32_t x) { return x >= 0; });
@@ -140,7 +141,7 @@ Result MmcClientDefault::PrepareAllocOpt(const MmcBufferArray &bufArr, const mmc
     }
 
     if (!allocOpt.preferredRank_.empty()) {
-        allocOpt.flags_ |= ALLOC_FORCE_BY_RANK;
+        allocOpt.flags_ = static_cast<uint32_t>(ALLOC_FORCE_BY_RANK);
     } else {
         allocOpt.preferredRank_.push_back(RankId(options.policy));
     }
@@ -175,7 +176,7 @@ Result MmcClientDefault::Put(const std::string &key, const MmcBufferArray &bufAr
     for (uint8_t i = 0; i < response.numBlobs_; i++) {
         auto blob = response.blobs_[i];
         MMC_LOG_DEBUG("Attempting to put to blob " << static_cast<int>(i) << " key " << key);
-        auto ret = bmProxy_->BatchPut(bufArr, blob);
+        auto ret = bmProxy_->BatchPut(bufArr, blob, flags);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("client " << name_ << " put " << key << " blob rank: " << blob.rank_
                                     << ", media: " << blob.mediaType_ << " failed, ret: " << ret);
@@ -230,7 +231,8 @@ Result MmcClientDefault::BatchPut(const std::vector<std::string> &keys, const st
 
     // alloc blobs
     uint64_t operateId = GenerateOperateId(rankId_);
-    BatchAllocRequest request(keys, {}, flags, operateId);
+    // 仅将低位分配策略传给元数据服务
+    BatchAllocRequest request(keys, {}, (flags & static_cast<uint32_t>(MMC_ALLOC_MODE_MASK)), operateId);
     for (const auto &bufArr : bufArrs) {
         AllocOptions tmpAllocOptions{};
         MMC_VALIDATE_RETURN(PrepareAllocOpt(bufArr, options, flags, tmpAllocOptions) == MMC_OK, "option param error",
@@ -248,7 +250,7 @@ Result MmcClientDefault::BatchPut(const std::vector<std::string> &keys, const st
 
     // put obj
     batchResult.resize(keys.size(), MMC_OK);
-    auto ret = PutData2Blobs(keys, bufArrs, allocResponse, batchResult);
+    auto ret = PutData2Blobs(keys, bufArrs, allocResponse, flags, batchResult);
 
     // update blob state
     BatchUpdateRequest updateRequest{};
@@ -297,7 +299,7 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
         return MMC_ERROR;
     }
     auto &blob = response.blobs_[0];
-    auto ret = bmProxy_->BatchGet(bufArr, blob);
+    auto ret = bmProxy_->BatchGet(bufArr, blob, flags);
 
     BatchUpdateRequest updateRequest{};
     updateRequest.actionResults_.push_back(MMC_READ_FINISH);
@@ -676,7 +678,8 @@ std::future<int32_t> MmcClientDefault::SubmitPutTask(BatchCopyDesc &copyDesc, Me
     if (asyncExec) {
         auto future = writeThreadPool_->Enqueue(
             [&](BatchCopyDesc copyDescL, MediaType localMediaL) -> int32_t {
-                return bmProxy_->BatchDataPut(copyDescL.srcs, copyDescL.dsts, copyDescL.sizes, localMediaL);
+                return bmProxy_->BatchDataPut(copyDescL.srcs, copyDescL.dsts, copyDescL.sizes, localMediaL,
+                                              copyDescL.flags);
             },
             copyDesc, mediaType);
         if (future.valid()) {
@@ -688,7 +691,7 @@ std::future<int32_t> MmcClientDefault::SubmitPutTask(BatchCopyDesc &copyDesc, Me
     std::promise<int32_t> prom{};
     std::future<int32_t> future = prom.get_future();
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_PUT_SYNC);
-    auto ret = bmProxy_->BatchDataPut(copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType);
+    auto ret = bmProxy_->BatchDataPut(copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType, copyDesc.flags);
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_PUT_SYNC, ret);
     prom.set_value(ret);
     return future;
@@ -699,7 +702,8 @@ std::future<int32_t> MmcClientDefault::SubmitGetTask(BatchCopyDesc &copyDesc, Me
     if (asyncExec) {
         auto future = readThreadPool_->Enqueue(
             [&](BatchCopyDesc copyDescL, MediaType localMediaL) -> int32_t {
-                return bmProxy_->BatchDataGet(copyDescL.srcs, copyDescL.dsts, copyDescL.sizes, localMediaL);
+                return bmProxy_->BatchDataGet(copyDescL.srcs, copyDescL.dsts, copyDescL.sizes, localMediaL,
+                                              copyDescL.flags);
             },
             copyDesc, mediaType);
         if (future.valid()) {
@@ -710,18 +714,20 @@ std::future<int32_t> MmcClientDefault::SubmitGetTask(BatchCopyDesc &copyDesc, Me
     std::promise<int32_t> prom{};
     std::future<int32_t> future = prom.get_future();
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_GET_SYNC);
-    auto ret = bmProxy_->BatchDataGet(copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType);
+    auto ret = bmProxy_->BatchDataGet(copyDesc.srcs, copyDesc.dsts, copyDesc.sizes, mediaType, copyDesc.flags);
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_GET_SYNC, ret);
     prom.set_value(ret);
     return future;
 }
 
 Result MmcClientDefault::PutData2Blobs(const std::vector<std::string> &keys, const std::vector<MmcBufferArray> &bufArrs,
-                                       const BatchAllocResponse &allocResponse, std::vector<int> &batchResult)
+                                       const BatchAllocResponse &allocResponse, uint32_t flags,
+                                       std::vector<int> &batchResult)
 {
     MediaType mediaType = MEDIA_NONE;
     std::vector<std::tuple<uint32_t, uint32_t, std::future<int32_t>>> futures;
     BatchCopyDesc copyDesc{};
+    copyDesc.flags = flags;
     size_t startKeyIndex = 0;
     for (size_t i = 0; i < keys.size(); ++i) {
         const std::string &key = keys[i];

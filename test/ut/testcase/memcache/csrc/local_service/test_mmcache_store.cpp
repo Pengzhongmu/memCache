@@ -292,6 +292,18 @@ TEST_F(TestMmcacheStore, PutFromTest)
     EXPECT_NE(ret, 0);
 }
 
+TEST_F(TestMmcacheStore, DirectWithEngineFlagValidation)
+{
+    std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
+
+    // 非法方向 + MTE 引擎标志，仍应被判定为非法参数
+    auto ret = store->GetInto("test", nullptr, 0, 99 | SMEMB_COPY_ENGINE_MTE);
+    EXPECT_NE(ret, 0);
+
+    ret = store->PutFrom("test", nullptr, 0, 99 | SMEMB_COPY_ENGINE_MTE);
+    EXPECT_NE(ret, 0);
+}
+
 TEST_F(TestMmcacheStore, BatchRemoveTest)
 {
     std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();

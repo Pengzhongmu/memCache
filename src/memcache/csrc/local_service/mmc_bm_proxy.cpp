@@ -11,6 +11,7 @@
 */
 #include "mmc_bm_proxy.h"
 #include <algorithm>
+#include <cctype>
 #include <numeric>
 #include "mmc_logger.h"
 #include "mmc_smem_bm_helper.h"
@@ -18,6 +19,34 @@
 
 namespace ock {
 namespace mmc {
+
+namespace {
+constexpr uint32_t COPY_EXTEND_FLAG = 1U << 1; // Use MTE copy engine on supported platforms
+
+std::string ToLower(std::string s)
+{
+    std::transform(s.begin(), s.end(), s.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return s;
+}
+
+bool ShouldEnableMte(uint32_t flags, const mmc_bm_create_config_t &createConfig)
+{
+    if ((flags & static_cast<uint32_t>(MMC_FLAG_TRANSFER_ENGINE_MTE)) == 0) {
+        return false;
+    }
+    // MTE 仅对 device_sdma 有意义，其他协议回退为 SDMA。
+    return ToLower(createConfig.dataOpType) == "device_sdma";
+}
+
+uint32_t ApplyCopyEngineFlags(uint32_t smemFlags, uint32_t reqFlags, const mmc_bm_create_config_t &createConfig)
+{
+    if (ShouldEnableMte(reqFlags, createConfig)) {
+        return smemFlags | COPY_EXTEND_FLAG;
+    }
+    return smemFlags;
+}
+} // namespace
 std::map<std::string, MmcRef<MmcBmProxy>> MmcBmProxyFactory::instances_;
 std::mutex MmcBmProxyFactory::instanceMutex_;
 
@@ -141,7 +170,7 @@ std::string MmcBmProxy::GetDataOpType() const
     return createConfig_.dataOpType;
 }
 
-Result MmcBmProxy::Copy(uint64_t srcBmAddr, uint64_t dstBmAddr, uint64_t size, smem_bm_copy_type type)
+Result MmcBmProxy::Copy(uint64_t srcBmAddr, uint64_t dstBmAddr, uint64_t size, smem_bm_copy_type type, uint32_t flags)
 {
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to put data to smem bm, handle is null");
@@ -149,12 +178,12 @@ Result MmcBmProxy::Copy(uint64_t srcBmAddr, uint64_t dstBmAddr, uint64_t size, s
     }
     TP_TRACE_BEGIN(TP_SMEM_BM_PUT);
     smem_copy_params params = {(const void *)srcBmAddr, (void *)dstBmAddr, size};
-    auto ret = smem_bm_copy(handle_, &params, type, 0);
+    auto ret = smem_bm_copy(handle_, &params, type, ApplyCopyEngineFlags(0, flags, createConfig_));
     TP_TRACE_END(TP_SMEM_BM_PUT, ret);
     return ret;
 }
 
-Result MmcBmProxy::Put(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
+Result MmcBmProxy::Put(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size, uint32_t flags)
 {
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to put data to smem bm, handle is null");
@@ -172,12 +201,13 @@ Result MmcBmProxy::Put(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
     }
     TP_TRACE_BEGIN(TP_SMEM_BM_PUT);
     smem_copy_params params = {(void *)(buf->addr + buf->offset), (void *)bmAddr, buf->len};
-    auto ret = smem_bm_copy(handle_, &params, type, ASYNC_COPY_FLAG);
+    const uint32_t smemFlags = ApplyCopyEngineFlags(ASYNC_COPY_FLAG, flags, createConfig_);
+    auto ret = smem_bm_copy(handle_, &params, type, smemFlags);
     TP_TRACE_END(TP_SMEM_BM_PUT, ret);
     return ret;
 }
 
-Result MmcBmProxy::Get(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
+Result MmcBmProxy::Get(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size, uint32_t flags)
 {
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to get data to smem bm, handle is null");
@@ -194,12 +224,13 @@ Result MmcBmProxy::Get(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
     }
     TP_TRACE_BEGIN(TP_SMEM_BM_GET);
     smem_copy_params params = {(void *)bmAddr, (void *)(buf->addr + buf->offset), buf->len};
-    auto ret = smem_bm_copy(handle_, &params, type, ASYNC_COPY_FLAG);
+    const uint32_t smemFlags = ApplyCopyEngineFlags(ASYNC_COPY_FLAG, flags, createConfig_);
+    auto ret = smem_bm_copy(handle_, &params, type, smemFlags);
     TP_TRACE_END(TP_SMEM_BM_GET, ret);
     return ret;
 }
 
-Result MmcBmProxy::AsyncPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob)
+Result MmcBmProxy::AsyncPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob, uint32_t flags)
 {
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to get data to smem bm, handle is null");
@@ -217,13 +248,13 @@ Result MmcBmProxy::AsyncPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
         auto addr = blob.gva_ + shift;
         MMC_ASSERT_RETURN(addr - shift == blob.gva_, MMC_ERROR);
         MMC_ASSERT_RETURN(blob.size_ >= shift, MMC_ERROR);
-        MMC_RETURN_ERROR(Put(&buffer, addr, blob.size_ - shift), "failed put data to smem bm");
+        MMC_RETURN_ERROR(Put(&buffer, addr, blob.size_ - shift, flags), "failed put data to smem bm");
         shift += MmcBufSize(buffer);
     }
     return MMC_OK;
 }
 
-Result MmcBmProxy::AsyncGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob)
+Result MmcBmProxy::AsyncGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob, uint32_t flags)
 {
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to get data to smem bm, handle is null");
@@ -241,13 +272,13 @@ Result MmcBmProxy::AsyncGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
         auto addr = blob.gva_ + shift;
         MMC_ASSERT_RETURN(addr - shift == blob.gva_, MMC_ERROR);
         MMC_ASSERT_RETURN(blob.size_ >= shift, MMC_ERROR);
-        MMC_RETURN_ERROR(Get(&buffer, addr, blob.size_ - shift), "Failed to get data from smem bm");
+        MMC_RETURN_ERROR(Get(&buffer, addr, blob.size_ - shift, flags), "Failed to get data from smem bm");
         shift += MmcBufSize(buffer);
     }
     return MMC_OK;
 }
 
-Result MmcBmProxy::BatchPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob)
+Result MmcBmProxy::BatchPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob, uint32_t flags)
 {
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to get data to smem bm, handle is null");
@@ -276,10 +307,10 @@ Result MmcBmProxy::BatchPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
         shift += MmcBufSize(*buf);
     }
     smem_batch_copy_params batch_params = {sources.data(), destinations.data(), dataSizes.data(), count};
-    return smem_bm_copy_batch(handle_, &batch_params, type, 0);
+    return smem_bm_copy_batch(handle_, &batch_params, type, ApplyCopyEngineFlags(0, flags, createConfig_));
 }
 
-Result MmcBmProxy::BatchGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob)
+Result MmcBmProxy::BatchGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob, uint32_t flags)
 {
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to get data to smem bm, handle is null");
@@ -308,11 +339,11 @@ Result MmcBmProxy::BatchGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
         shift += MmcBufSize(*buf);
     }
     smem_batch_copy_params batch_params = {sources.data(), destinations.data(), dataSizes.data(), count};
-    return smem_bm_copy_batch(handle_, &batch_params, type, 0);
+    return smem_bm_copy_batch(handle_, &batch_params, type, ApplyCopyEngineFlags(0, flags, createConfig_));
 }
 
 Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *> &destinations,
-                                const std::vector<uint64_t> &sizes, MediaType localMedia)
+                                const std::vector<uint64_t> &sizes, MediaType localMedia, uint32_t flags)
 {
     if (sources.empty() || sources.size() != destinations.size() || sources.size() != sizes.size()) {
         MMC_LOG_ERROR("Failed data copy, sources:" << sources.size() << ", destinations:" << destinations.size()
@@ -334,7 +365,7 @@ Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *
                                            static_cast<uint32_t>(sources.size())};
     uint64_t totalSize = std::accumulate(sizes.begin(), sizes.end(), 0ULL);
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_PUT);
-    auto ret = smem_bm_copy_batch(handle_, &batch_params, type, 0);
+    auto ret = smem_bm_copy_batch(handle_, &batch_params, type, ApplyCopyEngineFlags(0, flags, createConfig_));
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_PUT, ret);
     TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_PUT_SIZE, totalSize * 1000ULL, 0);
     (void)totalSize;
@@ -342,7 +373,7 @@ Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *
 }
 
 Result MmcBmProxy::BatchDataGet(std::vector<void *> &sources, std::vector<void *> &destinations,
-                                const std::vector<uint64_t> &sizes, MediaType localMedia)
+                                const std::vector<uint64_t> &sizes, MediaType localMedia, uint32_t flags)
 {
     if (sources.empty() || sources.size() != destinations.size() || sources.size() != sizes.size()) {
         MMC_LOG_ERROR("Failed data copy, sources:" << sources.size() << ", destinations:" << destinations.size()
@@ -364,7 +395,7 @@ Result MmcBmProxy::BatchDataGet(std::vector<void *> &sources, std::vector<void *
                                            static_cast<uint32_t>(sources.size())};
     uint64_t totalSize = std::accumulate(sizes.begin(), sizes.end(), 0ULL);
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_GET);
-    auto ret = smem_bm_copy_batch(handle_, &batch_params, type, 0);
+    auto ret = smem_bm_copy_batch(handle_, &batch_params, type, ApplyCopyEngineFlags(0, flags, createConfig_));
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_GET, ret);
     TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_GET_SIZE, totalSize * 1000ULL, 0);
     (void)totalSize;

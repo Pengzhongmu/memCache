@@ -47,8 +47,11 @@ typedef enum {
 } smem_bm_data_op_type;
 
 /**
-* @brief Data copy direction
-*/
+ * @brief Data copy direction and extended engine flags
+ *
+ * Low 8 bits: smem_bm_copy_type values (L2G/G2L/G2H/H2G/G2G/AUTO)
+ * High bits:  optional engine flags, e.g. SMEMB_COPY_ENGINE_MTE.
+ */
 typedef enum {
     SMEMB_COPY_L2G = 0, /* copy data from local hbm to global space */
     SMEMB_COPY_G2L = 1, /* copy data from global space to local hbm */
@@ -59,6 +62,11 @@ typedef enum {
     /* add here */
     SMEMB_COPY_BUTT
 } smem_bm_copy_type;
+
+/* Mask for base copy type (low 8 bits) when using extended direct parameter. */
+#define SMEMB_COPY_ENGINE_MASK 0xFFU
+/* High-bit flag in direct parameter: request MTE copy engine (device_sdma only). */
+#define SMEMB_COPY_ENGINE_MTE  (1U << 8)
 
 typedef struct {
     bool tlsEnable;

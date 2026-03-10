@@ -210,10 +210,27 @@ TEST_F(TestBmProxy, PutGet_1DData)
     buf.offset = 0;
     buf.len = 100;
 
+    // 默认 direct（flags=0）下的 Put/Get
     ASSERT_EQ(proxy_->Put(&buf, 0x1000, 200), MMC_OK);
     ASSERT_EQ(proxy_->Get(&buf, 0x1000, 100), MMC_OK);
     ASSERT_NE(proxy_->Put(&buf, 0x1000, 50), MMC_OK);
 
+    delete[] reinterpret_cast<char *>(buf.addr);
+}
+
+TEST_F(TestBmProxy, PutGet_WithMteFlagOnDeviceSdma)
+{
+    // dataOpType = "device_sdma" 时，带 MTE 标志位应当能够正常工作
+    ASSERT_EQ(proxy_->InitBm(initConfig_, createConfig_), MMC_OK);
+
+    mmc_buffer buf = {};
+    buf.addr = reinterpret_cast<uint64_t>(new char[200]);
+    buf.offset = 0;
+    buf.len = 100;
+
+    uint32_t mteFlags = MMC_FLAG_TRANSFER_ENGINE_MTE;
+    ASSERT_EQ(proxy_->Put(&buf, 0x1000, 200, mteFlags), MMC_OK);
+    ASSERT_EQ(proxy_->Get(&buf, 0x1000, 100, mteFlags), MMC_OK);
     delete[] reinterpret_cast<char *>(buf.addr);
 }
 
@@ -245,4 +262,23 @@ TEST_F(TestBmProxy, ConcurrentAccess)
     }
 
     ASSERT_EQ(successCount, 5);
+}
+
+TEST_F(TestBmProxy, PutGet_MteFlagOnNonDeviceSdmaFallsBack)
+{
+    // 非 device_sdma 协议下，即使带 MTE 标志，也应当能够正常完成（退化为 SDMA）。
+    createConfig_.dataOpType = "host_rdma";
+    ASSERT_EQ(proxy_->InitBm(initConfig_, createConfig_), MMC_OK);
+
+    mmc_buffer buf = {};
+    buf.addr = reinterpret_cast<uint64_t>(new char[128]);
+    buf.type = MEDIA_DRAM;
+    buf.offset = 0;
+    buf.len = 128;
+
+    uint32_t mteFlags = MMC_FLAG_TRANSFER_ENGINE_MTE;
+    ASSERT_EQ(proxy_->Put(&buf, 0x1000, 128, mteFlags), MMC_OK);
+    ASSERT_EQ(proxy_->Get(&buf, 0x1000, 128, mteFlags), MMC_OK);
+
+    delete[] reinterpret_cast<char *>(buf.addr);
 }

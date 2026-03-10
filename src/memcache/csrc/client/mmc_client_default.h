@@ -122,7 +122,7 @@ private:
     Result PrepareMultiBlobs(const MmcBufferArray &bufArr, const std::vector<MmcMemBlobDesc> &blobs,
                              MediaType &mediaType, BatchCopyDesc &copyDesc, bool blobIsSrc);
     Result PutData2Blobs(const std::vector<std::string> &keys, const std::vector<MmcBufferArray> &bufArrs,
-                         const BatchAllocResponse &allocResponse, std::vector<int> &batchResult);
+                         const BatchAllocResponse &allocResponse, uint32_t flags, std::vector<int> &batchResult);
     void WaitFeatures(std::vector<std::tuple<uint32_t, uint32_t, std::future<int32_t>>> &futures,
                       std::vector<int> &batchResult);
     void SyncUpdateState(BatchUpdateRequest &updateRequest);
