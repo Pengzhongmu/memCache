@@ -78,7 +78,6 @@ if (("${BUILD_CPP_EXAMPLE}" STREQUAL "") OR ("${BUILD_CPP_EXAMPLE}" STREQUAL "OF
     target_compile_options(memcache_cpp_test PRIVATE -W)
 else ()
     message(STATUS "BUILD_CPP_EXAMPLE is ${BUILD_CPP_EXAMPLE}.")
-    add_subdirectory(multiProcessHostTcpExample)
     set(CMAKE_SKIP_RPATH FALSE)
     # 递归查找所有头文件目录
     file(GLOB_RECURSE ALL_HEADERS
@@ -101,6 +100,7 @@ else ()
     list(LENGTH INCLUDE_DIRS INCLUDE_DIRS_COUNT)
     message(STATUS "Project configured with ${INCLUDE_DIRS_COUNT} include directories")
 
+    add_subdirectory(multiProcessHostTcpExample)
 
     # 创建可执行文件
     add_executable(memcache_cpp_test memcache_cpp_test.cpp)
