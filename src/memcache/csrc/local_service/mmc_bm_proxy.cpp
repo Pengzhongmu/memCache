@@ -21,8 +21,6 @@ namespace ock {
 namespace mmc {
 
 namespace {
-constexpr uint32_t COPY_EXTEND_FLAG = 1U << 1; // Use MTE copy engine on supported platforms
-
 std::string ToLower(std::string s)
 {
     std::transform(s.begin(), s.end(), s.begin(),
@@ -35,7 +33,6 @@ bool ShouldEnableMte(uint32_t flags, const mmc_bm_create_config_t &createConfig)
     if ((flags & static_cast<uint32_t>(MMC_FLAG_TRANSFER_ENGINE_MTE)) == 0) {
         return false;
     }
-    // MTE 仅对 device_sdma 有意义，其他协议回退为 SDMA。
     return ToLower(createConfig.dataOpType) == "device_sdma";
 }
 

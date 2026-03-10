@@ -24,6 +24,7 @@
 #include "mmc.h"
 #include "mmcache_store.h"
 #include "mmc_logger.h"
+#include "smem_bm_def.h"
 
 using namespace testing;
 using namespace std;
