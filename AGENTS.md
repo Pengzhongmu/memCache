@@ -28,7 +28,7 @@ git  branch;
 适用于无加速卡硬件的开发环境，使用 TCP 协议进行数据传输。
 ```bash
 # 1. cmake 配置
-cmake -S . -B build -G Ninja -DXPU_TYPE=NPU  -DCMAKE_BUILD_TYPE=Debug -DBUILD_CPP_EXAMPLE=ON
+cmake -S . -B build -G Ninja -DXPU_TYPE=NONE  -DCMAKE_BUILD_TYPE=Debug -DBUILD_CPP_EXAMPLE=ON
 
 # 2. 编译
 cmake --build build -j
