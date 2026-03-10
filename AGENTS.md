@@ -5,6 +5,7 @@
 
 ## 构建、测试与开发命令
 
+要求运行example 的时候，要严格按下面步骤执行
 ### 更新源码
 
 ```shell
@@ -34,9 +35,11 @@ cp config/mmc-meta.conf /root/config/mmc-meta.conf
 sed -i 's/ock.mmc.local_service.protocol = host_rdma/ock.mmc.local_service.protocol = host_tcp/' /root/config/mmc-local.conf
 
 # 4. 启动 Meta Service 后台服务
+kill -9 $(pidof mmc_meta_service)
 MMC_META_CONFIG_PATH=/root/config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service &
 
 # 5. 启动 memcache_cpp_test client 测试程序
+kill -9 $(pidof memcache_cpp_test)
 MMC_LOCAL_CONFIG_PATH=config/mmc-local.conf build/example/cpp/memcache_cpp_test 1
 ```
 
