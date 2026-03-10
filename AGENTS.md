@@ -44,6 +44,7 @@ cmake --build build -j
 cp config/mmc-local.conf /tmp/config/mmc-local.conf
 cp config/mmc-meta.conf /tmp/config/mmc-meta.conf
 sed -i 's/ock.mmc.local_service.protocol = host_rdma/ock.mmc.local_service.protocol = host_tcp/' /tmp/config/mmc-local.conf
+sed -i 's/ock.mmc.local_service.dram.size = 1GB/ock.mmc.local_service.dram.size = 32MB/' /tmp/config/mmc-local.conf
 
 # 4. 启动 Meta Service 后台服务(后台持续运行的进程)
 kill -9 $(pidof mmc_meta_service)
@@ -54,7 +55,7 @@ kill -9 $(pidof memcache_cpp_test)
 export HCOM_MAX_SLICE_SIZE=$((128*1024))
 export HCOM_RECV_DATA_SIZE=$((128*1024+128))
 export HYBM_RDMA_SWAP_SPACE_SIZE=$((128*1024*1024))
-MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf ./build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4
+MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf ./build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 8
 ```
 
 **注意事项：**
