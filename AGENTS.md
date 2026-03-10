@@ -15,7 +15,7 @@
 
 ```shell
 cd memcache/3rdparty/memfabric_hybrid
-git checkout develop;
+git checkout dev;
 git pull;
 git branch;
 cd memcache;
