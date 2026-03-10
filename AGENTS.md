@@ -1,11 +1,16 @@
 # Repository Guidelines
 
+## 0. 核心原则（最高优先级）
+
+- 运行example，必须按`构建、测试与开发命令`顺序执行
+- 修改代码后，必须跑example验证，除非用户明确不跑
+
 ## 项目结构与模块组织
 核心源码位于 `src/memcache`：`csrc/` 为 C++17 实现，按 `client`、`local_service`、`meta_service`、`net`、`entities` 等子模块拆分；`include/` 与 `include/cpp/` 放公开头文件；`python/` 提供 `memcache_hybrid` 包与 `setup.py`。测试集中在 `test/ut`（GoogleTest/MockCpp 单测）和 `test/python`（Python 场景测试），示例代码在 `example/cpp`、`example/python`、`example/benchmark`。`config/` 存放 `mmc-meta.conf`、`mmc-local.conf` 模板，`script/` 存放构建、打包、UT、模糊测试脚本。`3rdparty/` 为子模块代码，除升级依赖外不要随意修改。
 
 ## 构建、测试与开发命令
 
-要求运行example 的时候，要严格按下面步骤执行
+- 要求运行example 的时候，要严格按下面步骤执行
 ### 更新源码
 
 ```shell
@@ -27,6 +32,12 @@ cmake -S . -B build -G Ninja -DXPU_TYPE=NPU  -DCMAKE_BUILD_TYPE=Debug
 
 # 2. 编译
 cmake --build build -j
+
+```
+
+### 编译
+
+```shell
 
 # 3. 修改配置文件使用 host_tcp 协议（config/mmc-local.conf）
 # 将 ock.mmc.local_service.protocol = host_rdma 改为 host_tcp
