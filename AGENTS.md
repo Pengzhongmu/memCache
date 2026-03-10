@@ -51,7 +51,10 @@ MMC_META_CONFIG_PATH=/tmp/config/mmc-meta.conf build/src/memcache/csrc/daemon/mm
 
 # 5. 启动 memcache_cpp_test client 测试程序
 kill -9 $(pidof memcache_cpp_test)
-MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf build/example/cpp/memcache_cpp_test 1
+export HCOM_MAX_SLICE_SIZE=$((128*1024))
+export HCOM_RECV_DATA_SIZE=$((128*1024+128))
+export HYBM_RDMA_SWAP_SPACE_SIZE=$((128*1024*1024))
+MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf ./build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4
 ```
 
 **注意事项：**
