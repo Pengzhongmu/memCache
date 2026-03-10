@@ -41,17 +41,17 @@ cmake --build build -j
 
 # 3. 修改配置文件使用 host_tcp 协议（config/mmc-local.conf）
 # 将 ock.mmc.local_service.protocol = host_rdma 改为 host_tcp
-cp config/mmc-local.conf /root/config/mmc-local.conf
-cp config/mmc-meta.conf /root/config/mmc-meta.conf
-sed -i 's/ock.mmc.local_service.protocol = host_rdma/ock.mmc.local_service.protocol = host_tcp/' /root/config/mmc-local.conf
+cp config/mmc-local.conf /tmp/config/mmc-local.conf
+cp config/mmc-meta.conf /tmp/config/mmc-meta.conf
+sed -i 's/ock.mmc.local_service.protocol = host_rdma/ock.mmc.local_service.protocol = host_tcp/' /tmp/config/mmc-local.conf
 
 # 4. 启动 Meta Service 后台服务(后台持续运行的进程)
 kill -9 $(pidof mmc_meta_service)
-MMC_META_CONFIG_PATH=/root/config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service &
+MMC_META_CONFIG_PATH=/tmp/config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service &
 
 # 5. 启动 memcache_cpp_test client 测试程序
 kill -9 $(pidof memcache_cpp_test)
-MMC_LOCAL_CONFIG_PATH=config/mmc-local.conf build/example/cpp/memcache_cpp_test 1
+MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf build/example/cpp/memcache_cpp_test 1
 ```
 
 **注意事项：**
