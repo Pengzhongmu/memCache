@@ -45,7 +45,7 @@ cp config/mmc-local.conf /root/config/mmc-local.conf
 cp config/mmc-meta.conf /root/config/mmc-meta.conf
 sed -i 's/ock.mmc.local_service.protocol = host_rdma/ock.mmc.local_service.protocol = host_tcp/' /root/config/mmc-local.conf
 
-# 4. 启动 Meta Service 后台服务
+# 4. 启动 Meta Service 后台服务(后台持续运行的进程)
 kill -9 $(pidof mmc_meta_service)
 MMC_META_CONFIG_PATH=/root/config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service &
 
