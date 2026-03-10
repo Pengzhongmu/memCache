@@ -76,9 +76,9 @@ if (("${BUILD_CPP_EXAMPLE}" STREQUAL "") OR ("${BUILD_CPP_EXAMPLE}" STREQUAL "OF
     message(STATUS "${INCLUDE_DIRS}")
     target_include_directories(memcache_cpp_test PRIVATE ${INCLUDE_DIRS})
     target_compile_options(memcache_cpp_test PRIVATE -W)
-    add_subdirectory(multiProcessHostTcpExample)
 else ()
     message(STATUS "BUILD_CPP_EXAMPLE is ${BUILD_CPP_EXAMPLE}.")
+    add_subdirectory(multiProcessHostTcpExample)
     set(CMAKE_SKIP_RPATH FALSE)
     # 递归查找所有头文件目录
     file(GLOB_RECURSE ALL_HEADERS
@@ -116,7 +116,6 @@ else ()
     target_include_directories(memcache_cpp_test PRIVATE ${INCLUDE_DIRS})
     target_compile_options(memcache_cpp_test PRIVATE -W)
     message(STATUS "BUILD_CPP_EXAMPLE is ON install: ${TARGET_INSTALL_DIR}/memcache/bin")
-    add_subdirectory(multiProcessHostTcpExample)
     install(TARGETS memcache_cpp_test
             RUNTIME DESTINATION ${TARGET_INSTALL_DIR}/memcache/bin
             PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
