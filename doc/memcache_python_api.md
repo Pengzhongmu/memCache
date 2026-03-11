@@ -333,7 +333,7 @@ assert result == 0, f"put_batch failed: {result}"
 #### put_from
 
 ```python
-result = store.put_from(key, buffer_ptr, size, direct=SMEMB_COPY_H2G, replicateConfig=defaultConfig)
+result = store.put_from(key, buffer_ptr, size, direct=SMEMB_COPY_H2G, replicateConfig=defaultConfig, transfer_engine=TransferEngine.SDMA)
 ```
 
 **功能**: 从预分配的缓冲区中写入数据
@@ -347,6 +347,7 @@ result = store.put_from(key, buffer_ptr, size, direct=SMEMB_COPY_H2G, replicateC
     - `SMEMB_COPY_H2G`: 从主机内存到全局内存（默认）
     - `SMEMB_COPY_L2G`: 从卡上内存到全局内存
 - `replicateConfig`: 具体看ReplicateConfig数据结构
+- `transfer_engine`: 传输引擎选择，默认 `TransferEngine.SDMA`，可选 `TransferEngine.SDMA`/`TransferEngine.MTE`；仅 `device_sdma` 场景生效
 
 **返回值**:
 
@@ -356,7 +357,7 @@ result = store.put_from(key, buffer_ptr, size, direct=SMEMB_COPY_H2G, replicateC
 #### batch_put_from
 
 ```python
-result = store.batch_put_from(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, replicateConfig=defaultConfig)
+result = store.batch_put_from(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, replicateConfig=defaultConfig, transfer_engine=TransferEngine.SDMA)
 ```
 
 **功能**: 从预分配的缓冲区中批量写入数据
@@ -370,6 +371,7 @@ result = store.batch_put_from(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, r
     - `SMEMB_COPY_H2G`: 从主机内存到全局内存（默认）
     - `SMEMB_COPY_L2G`: 从卡上内存到全局内存
 - `replicateConfig`: 具体看ReplicateConfig数据结构
+- `transfer_engine`: 传输引擎选择，默认 `TransferEngine.SDMA`，可选 `TransferEngine.SDMA`/`TransferEngine.MTE`；仅 `device_sdma` 场景生效
 
 **返回值**:
 
@@ -380,7 +382,7 @@ result = store.batch_put_from(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, r
 #### put_from_layers
 
 ```python
-result = store.put_from_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, replicateConfig=defaultConfig)
+result = store.put_from_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, replicateConfig=defaultConfig, transfer_engine=TransferEngine.SDMA)
 ```
 
 **功能**: 从多个预分配的缓冲区中写入数据（分层数据）
@@ -394,6 +396,7 @@ result = store.put_from_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, r
     - `SMEMB_COPY_H2G`: 从主机内存到全局内存（默认）
     - `SMEMB_COPY_L2G`: 从卡上内存到全局内存
 - `replicateConfig`: 具体看ReplicateConfig数据结构
+- `transfer_engine`: 传输引擎选择，默认 `TransferEngine.SDMA`，可选 `TransferEngine.SDMA`/`TransferEngine.MTE`；仅 `device_sdma` 场景生效
 
 **返回值**:
 
@@ -404,7 +407,7 @@ result = store.put_from_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, r
 
 ```python
 result = store.batch_put_from_layers(keys, buffer_ptrs_list, sizes_list, direct=SMEMB_COPY_H2G,
-                                     replicateConfig=defaultConfig)
+                                     replicateConfig=defaultConfig, transfer_engine=TransferEngine.SDMA)
 ```
 
 **功能**: 从多个预分配的缓冲区中批量写入分层数据
@@ -418,6 +421,7 @@ result = store.batch_put_from_layers(keys, buffer_ptrs_list, sizes_list, direct=
     - `SMEMB_COPY_H2G`: 从主机内存到全局内存（默认）
     - `SMEMB_COPY_L2G`: 从卡上内存到全局内存
 - `replicateConfig`: 具体看ReplicateConfig数据结构
+- `transfer_engine`: 传输引擎选择，默认 `TransferEngine.SDMA`，可选 `TransferEngine.SDMA`/`TransferEngine.MTE`；仅 `device_sdma` 场景生效
 
 **返回值**:
 
@@ -476,7 +480,7 @@ for key, value in zip(keys, values):
 #### get_into
 
 ```python
-result = store.get_into(key, buffer_ptr, size, direct=SMEMB_COPY_G2H)
+result = store.get_into(key, buffer_ptr, size, direct=SMEMB_COPY_G2H, transfer_engine=TransferEngine.SDMA)
 ```
 
 **功能**: 将数据直接获取到预分配的缓冲区中
@@ -489,6 +493,7 @@ result = store.get_into(key, buffer_ptr, size, direct=SMEMB_COPY_G2H)
 - `direct`: 数据拷贝方向，可选值：
     - `SMEMB_COPY_G2H`: 从全局内存到主机内存（默认）
     - `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+- `transfer_engine`: 传输引擎选择，默认 `TransferEngine.SDMA`，可选 `TransferEngine.SDMA`/`TransferEngine.MTE`；仅 `device_sdma` 场景生效
 
 **返回值**:
 
@@ -498,7 +503,7 @@ result = store.get_into(key, buffer_ptr, size, direct=SMEMB_COPY_G2H)
 #### batch_get_into
 
 ```python
-results = store.batch_get_into(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
+results = store.batch_get_into(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H, transfer_engine=TransferEngine.SDMA)
 ```
 
 **功能**: 批量将数据获取到预分配的缓冲区中
@@ -511,6 +516,7 @@ results = store.batch_get_into(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
 - `direct`: 数据拷贝方向，可选值：
     - `SMEMB_COPY_G2H`: 从全局内存到主机内存（默认）
     - `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+- `transfer_engine`: 传输引擎选择，默认 `TransferEngine.SDMA`，可选 `TransferEngine.SDMA`/`TransferEngine.MTE`；仅 `device_sdma` 场景生效
 
 **返回值**:
 
@@ -521,7 +527,7 @@ results = store.batch_get_into(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
 #### get_into_layers
 
 ```python
-result = store.get_into_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
+result = store.get_into_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H, transfer_engine=TransferEngine.SDMA)
 ```
 
 **功能**: 将数据分层获取到预分配的缓冲区中
@@ -534,6 +540,7 @@ result = store.get_into_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
 - `direct`: 数据拷贝方向，可选值：
     - `SMEMB_COPY_G2H`: 从全局内存到主机内存（默认）
     - `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+- `transfer_engine`: 传输引擎选择，默认 `TransferEngine.SDMA`，可选 `TransferEngine.SDMA`/`TransferEngine.MTE`；仅 `device_sdma` 场景生效
 
 **返回值**:
 
@@ -543,7 +550,7 @@ result = store.get_into_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
 #### batch_get_into_layers
 
 ```python
-results = store.batch_get_into_layers(keys, buffer_ptrs_list, sizes_list, direct=SMEMB_COPY_G2H)
+results = store.batch_get_into_layers(keys, buffer_ptrs_list, sizes_list, direct=SMEMB_COPY_G2H, transfer_engine=TransferEngine.SDMA)
 ```
 
 **功能**: 批量将分层数据获取到预分配的缓冲区中
@@ -556,6 +563,7 @@ results = store.batch_get_into_layers(keys, buffer_ptrs_list, sizes_list, direct
 - `direct`: 数据拷贝方向，可选值：
     - `SMEMB_COPY_G2H`: 从全局内存到主机内存（默认）
     - `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+- `transfer_engine`: 传输引擎选择，默认 `TransferEngine.SDMA`，可选 `TransferEngine.SDMA`/`TransferEngine.MTE`；仅 `device_sdma` 场景生效
 
 **返回值**:
 

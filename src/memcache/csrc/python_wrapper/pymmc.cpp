@@ -54,6 +54,10 @@ PYBIND11_MODULE(_pymmc, m)
 {
     DefineMmcStructModule(m);
     ock::mmc::ReplicateConfig defaultConfig;
+    py::enum_<TransferEngine>(m, "TransferEngine")
+        .value("SDMA", TransferEngine::SDMA)
+        .value("MTE", TransferEngine::MTE)
+        .export_values();
     // Support starting the meta service from python
     py::class_<MmcMetaServiceProcess>(m, "MetaService")
         .def_static(
@@ -95,31 +99,34 @@ PYBIND11_MODULE(_pymmc, m)
             py::arg("buffer_ptr"), py::arg("size"), "UnRegister a memory buffer for direct access operations")
         .def(
             "get_into",
-            [](MmcacheStore &self, const std::string &key, uintptr_t buffer_ptr, size_t size, const int32_t &direct) {
+            [](MmcacheStore &self, const std::string &key, uintptr_t buffer_ptr, size_t size, const int32_t &direct,
+               const TransferEngine transfer_engine) {
                 py::gil_scoped_release release;
-                return self.GetInto(key, reinterpret_cast<void *>(buffer_ptr), size, direct);
+                return self.GetInto(key, reinterpret_cast<void *>(buffer_ptr), size, direct, transfer_engine);
             },
             py::arg("key"), py::arg("buffer_ptr"), py::arg("size"), py::arg("direct") = SMEMB_COPY_G2H,
+            py::arg("transfer_engine") = TransferEngine::SDMA,
             "Get object data directly into a pre-allocated buffer")
         .def(
             "batch_get_into",
             [](MmcacheStore &self, const std::vector<std::string> &keys, const std::vector<uintptr_t> &buffer_ptrs,
-               const std::vector<size_t> &sizes, const int32_t &direct) {
+               const std::vector<size_t> &sizes, const int32_t &direct, const TransferEngine transfer_engine) {
                 std::vector<void *> buffers;
                 buffers.reserve(buffer_ptrs.size());
                 for (uintptr_t ptr : buffer_ptrs) {
                     buffers.push_back(reinterpret_cast<void *>(ptr));
                 }
                 py::gil_scoped_release release;
-                return self.BatchGetInto(keys, buffers, sizes, direct);
+                return self.BatchGetInto(keys, buffers, sizes, direct, transfer_engine);
             },
             py::arg("keys"), py::arg("buffer_ptrs"), py::arg("sizes"), py::arg("direct") = SMEMB_COPY_G2H,
+            py::arg("transfer_engine") = TransferEngine::SDMA,
             "Get object data directly into pre-allocated buffers for multiple "
             "keys")
         .def(
             "get_into_layers",
             [](MmcacheStore &self, const std::string &key, const std::vector<uintptr_t> &buffer_ptrs,
-               const std::vector<size_t> &sizes, const int32_t &direct) {
+               const std::vector<size_t> &sizes, const int32_t &direct, const TransferEngine transfer_engine) {
                 TP_TRACE_BEGIN(TP_MMC_PYBIND_GET_LAYERS);
                 std::vector<void *> buffers;
                 buffers.reserve(buffer_ptrs.size());
@@ -127,16 +134,17 @@ PYBIND11_MODULE(_pymmc, m)
                     buffers.push_back(reinterpret_cast<void *>(ptr));
                 }
                 py::gil_scoped_release release;
-                auto ret = self.GetIntoLayers(key, buffers, sizes, direct);
+                auto ret = self.GetIntoLayers(key, buffers, sizes, direct, transfer_engine);
                 TP_TRACE_END(TP_MMC_PYBIND_GET_LAYERS, 0);
                 return ret;
             },
-            py::arg("key"), py::arg("buffer_ptrs"), py::arg("sizes"), py::arg("direct") = SMEMB_COPY_G2H)
+            py::arg("key"), py::arg("buffer_ptrs"), py::arg("sizes"), py::arg("direct") = SMEMB_COPY_G2H,
+            py::arg("transfer_engine") = TransferEngine::SDMA)
         .def(
             "batch_get_into_layers",
             [](MmcacheStore &self, const std::vector<std::string> &keys,
                const std::vector<std::vector<uintptr_t>> &buffer_ptrs, const std::vector<std::vector<size_t>> &sizes,
-               const int32_t &direct) {
+               const int32_t &direct, const TransferEngine transfer_engine) {
                 TP_TRACE_BEGIN(TP_MMC_PYBIND_BATCH_GET_LAYERS);
                 std::vector<std::vector<void *>> buffers;
                 buffers.reserve(buffer_ptrs.size());
@@ -148,11 +156,12 @@ PYBIND11_MODULE(_pymmc, m)
                     buffers.push_back(tmp);
                 }
                 py::gil_scoped_release release;
-                auto ret = self.BatchGetIntoLayers(keys, buffers, sizes, direct);
+                auto ret = self.BatchGetIntoLayers(keys, buffers, sizes, direct, transfer_engine);
                 TP_TRACE_END(TP_MMC_PYBIND_BATCH_GET_LAYERS, 0);
                 return ret;
             },
-            py::arg("keys"), py::arg("buffer_ptrs"), py::arg("sizes"), py::arg("direct") = SMEMB_COPY_G2H)
+            py::arg("keys"), py::arg("buffer_ptrs"), py::arg("sizes"), py::arg("direct") = SMEMB_COPY_G2H,
+            py::arg("transfer_engine") = TransferEngine::SDMA)
         .def(
             "get_local_service_id",
             [](MmcacheStore &self) {
@@ -165,32 +174,36 @@ PYBIND11_MODULE(_pymmc, m)
         .def(
             "put_from",
             [](MmcacheStore &self, const std::string &key, uintptr_t buffer_ptr, size_t size, const int32_t &direct,
-               const ReplicateConfig &replicateConfig) {
+               const ReplicateConfig &replicateConfig, const TransferEngine transfer_engine) {
                 py::gil_scoped_release release;
-                return self.PutFrom(key, reinterpret_cast<void *>(buffer_ptr), size, direct, replicateConfig);
+                return self.PutFrom(key, reinterpret_cast<void *>(buffer_ptr), size, direct, replicateConfig,
+                                    transfer_engine);
             },
             py::arg("key"), py::arg("buffer_ptr"), py::arg("size"), py::arg("direct") = SMEMB_COPY_H2G,
-            py::arg("replicateConfig") = defaultConfig, "Put object data directly from a pre-allocated buffer")
+            py::arg("replicateConfig") = defaultConfig, py::arg("transfer_engine") = TransferEngine::SDMA,
+            "Put object data directly from a pre-allocated buffer")
         .def(
             "batch_put_from",
             [](MmcacheStore &self, const std::vector<std::string> &keys, const std::vector<uintptr_t> &buffer_ptrs,
-               const std::vector<size_t> &sizes, const int32_t &direct, const ReplicateConfig &replicateConfig) {
+               const std::vector<size_t> &sizes, const int32_t &direct, const ReplicateConfig &replicateConfig,
+               const TransferEngine transfer_engine) {
                 std::vector<void *> buffers;
                 buffers.reserve(buffer_ptrs.size());
                 for (uintptr_t ptr : buffer_ptrs) {
                     buffers.push_back(reinterpret_cast<void *>(ptr));
                 }
                 py::gil_scoped_release release;
-                return self.BatchPutFrom(keys, buffers, sizes, direct, replicateConfig);
+                return self.BatchPutFrom(keys, buffers, sizes, direct, replicateConfig, transfer_engine);
             },
             py::arg("keys"), py::arg("buffer_ptrs"), py::arg("sizes"), py::arg("direct") = SMEMB_COPY_H2G,
-            py::arg("replicateConfig") = defaultConfig,
+            py::arg("replicateConfig") = defaultConfig, py::arg("transfer_engine") = TransferEngine::SDMA,
             "Put object data directly from pre-allocated buffers for multiple "
             "keys")
         .def(
             "put_from_layers",
             [](MmcacheStore &self, const std::string &key, const std::vector<uintptr_t> &buffer_ptrs,
-               const std::vector<size_t> &sizes, const int32_t &direct, const ReplicateConfig &replicateConfig) {
+               const std::vector<size_t> &sizes, const int32_t &direct, const ReplicateConfig &replicateConfig,
+               const TransferEngine transfer_engine) {
                 TP_TRACE_BEGIN(TP_MMC_PYBIND_PUT_LAYERS);
                 std::vector<void *> buffers;
                 buffers.reserve(buffer_ptrs.size());
@@ -198,17 +211,17 @@ PYBIND11_MODULE(_pymmc, m)
                     buffers.push_back(reinterpret_cast<void *>(ptr));
                 }
                 py::gil_scoped_release release;
-                auto ret = self.PutFromLayers(key, buffers, sizes, direct, replicateConfig);
+                auto ret = self.PutFromLayers(key, buffers, sizes, direct, replicateConfig, transfer_engine);
                 TP_TRACE_END(TP_MMC_PYBIND_PUT_LAYERS, 0);
                 return ret;
             },
             py::arg("key"), py::arg("buffer_ptrs"), py::arg("sizes"), py::arg("direct") = SMEMB_COPY_H2G,
-            py::arg("replicateConfig") = defaultConfig)
+            py::arg("replicateConfig") = defaultConfig, py::arg("transfer_engine") = TransferEngine::SDMA)
         .def(
             "batch_put_from_layers",
             [](MmcacheStore &self, const std::vector<std::string> &keys,
                const std::vector<std::vector<uintptr_t>> &buffer_ptrs, const std::vector<std::vector<size_t>> &sizes,
-               const int32_t &direct, const ReplicateConfig &replicateConfig) {
+               const int32_t &direct, const ReplicateConfig &replicateConfig, const TransferEngine transfer_engine) {
                 TP_TRACE_BEGIN(TP_MMC_PYBIND_BATCH_PUT_LAYERS);
                 std::vector<std::vector<void *>> buffers;
                 buffers.reserve(buffer_ptrs.size());
@@ -220,12 +233,12 @@ PYBIND11_MODULE(_pymmc, m)
                     buffers.push_back(tmp);
                 }
                 py::gil_scoped_release release;
-                auto ret = self.BatchPutFromLayers(keys, buffers, sizes, direct, replicateConfig);
+                auto ret = self.BatchPutFromLayers(keys, buffers, sizes, direct, replicateConfig, transfer_engine);
                 TP_TRACE_END(TP_MMC_PYBIND_BATCH_PUT_LAYERS, 0);
                 return ret;
             },
             py::arg("keys"), py::arg("buffer_ptrs"), py::arg("sizes"), py::arg("direct") = SMEMB_COPY_H2G,
-            py::arg("replicateConfig") = defaultConfig)
+            py::arg("replicateConfig") = defaultConfig, py::arg("transfer_engine") = TransferEngine::SDMA)
         .def(
             "put",
             [](MmcacheStore &self, const std::string &key, const py::buffer &buf,

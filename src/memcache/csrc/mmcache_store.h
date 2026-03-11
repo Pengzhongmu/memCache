@@ -73,40 +73,41 @@ public:
     int UnRegisterBuffer(void *buffer, size_t size) override;
 
     int GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct = 2,
-                const std::string &transferEngine = "") override;
+                const TransferEngine transferEngine = TransferEngine::SDMA) override;
 
     std::vector<int> BatchGetInto(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
                                   const std::vector<size_t> &sizes, const int32_t direct = 2,
-                                  const std::string &transferEngine = "") override;
+                                  const TransferEngine transferEngine = TransferEngine::SDMA) override;
 
     int GetIntoLayers(const std::string &key, const std::vector<void *> &buffers, const std::vector<size_t> &sizes,
-                      const int32_t direct = 9, const std::string &transferEngine = "") override;
+                      const int32_t direct = 9, const TransferEngine transferEngine = TransferEngine::SDMA) override;
 
     std::vector<int> BatchGetIntoLayers(const std::vector<std::string> &keys,
                                         const std::vector<std::vector<void *>> &buffers,
                                         const std::vector<std::vector<size_t>> &sizes,
                                         const int32_t direct = 2,
-                                        const std::string &transferEngine = "") override;
+                                        const TransferEngine transferEngine = TransferEngine::SDMA) override;
 
     int PutFrom(const std::string &key, void *buffer, size_t size, const int32_t direct = 3,
-                const ReplicateConfig &replicateConfig = {}, const std::string &transferEngine = "") override;
+                const ReplicateConfig &replicateConfig = {},
+                const TransferEngine transferEngine = TransferEngine::SDMA) override;
 
     int GetLocalServiceId(uint32_t &localServiceId) override;
 
     std::vector<int> BatchPutFrom(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
                                   const std::vector<size_t> &sizes, const int32_t direct = 3,
                                   const ReplicateConfig &replicateConfig = {},
-                                  const std::string &transferEngine = "") override;
+                                  const TransferEngine transferEngine = TransferEngine::SDMA) override;
 
     int PutFromLayers(const std::string &key, const std::vector<void *> &buffers, const std::vector<size_t> &sizes,
                       const int32_t direct = 9, const ReplicateConfig &replicateConfig = {},
-                      const std::string &transferEngine = "") override;
+                      const TransferEngine transferEngine = TransferEngine::SDMA) override;
 
     std::vector<int> BatchPutFromLayers(const std::vector<std::string> &keys,
                                         const std::vector<std::vector<void *>> &buffers,
                                         const std::vector<std::vector<size_t>> &sizes, const int32_t direct = 3,
                                         const ReplicateConfig &replicateConfig = {},
-                                        const std::string &transferEngine = "") override;
+                                        const TransferEngine transferEngine = TransferEngine::SDMA) override;
 
     int Remove(const std::string &key) override;
 

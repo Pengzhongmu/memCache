@@ -72,7 +72,8 @@ virtual int UnRegisterBuffer(void *buffer, size_t size) = 0;
 
 #### GetInto
 ```c++
-virtual int GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct = 2) = 0;
+virtual int GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct = 2,
+                    const TransferEngine transferEngine = TransferEngine::SDMA) = 0;
 ```
 **功能**: 将指定键的数据读入预分配的 buffer 中。
 
@@ -89,7 +90,8 @@ virtual int GetInto(const std::string &key, void *buffer, size_t size, const int
 #### PutFrom
 ```c++
 virtual int PutFrom(const std::string &key, void *buffer, size_t size, const int32_t direct = 3,
-                        const ReplicateConfig &replicateConfig = {}) = 0;
+                    const ReplicateConfig &replicateConfig = {},
+                    const TransferEngine transferEngine = TransferEngine::SDMA) = 0;
 ```
 **功能**: 将 buffer 中的数据写入缓存并关联到 key。
 
@@ -152,7 +154,8 @@ virtual KeyInfo GetKeyInfo(const std::string &key) = 0;
 #### BatchGetInto
 ```c++
 virtual std::vector<int> BatchGetInto(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
-                                          const std::vector<size_t> &sizes, const int32_t direct = 2) = 0;
+                                      const std::vector<size_t> &sizes, const int32_t direct = 2,
+                                      const TransferEngine transferEngine = TransferEngine::SDMA) = 0;
 ```
 **功能**: 批量读取多个键到各自缓冲区。
 
@@ -169,8 +172,9 @@ virtual std::vector<int> BatchGetInto(const std::vector<std::string> &keys, cons
 #### BatchPutFrom
 ```c++
 virtual std::vector<int> BatchPutFrom(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
-                                          const std::vector<size_t> &sizes, const int32_t direct = 3,
-                                          const ReplicateConfig &replicateConfig = {}) = 0;
+                                      const std::vector<size_t> &sizes, const int32_t direct = 3,
+                                      const ReplicateConfig &replicateConfig = {},
+                                      const TransferEngine transferEngine = TransferEngine::SDMA) = 0;
 ```
 **功能**: 批量写入多个键。
 
@@ -234,7 +238,8 @@ virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &key
 ```c++
 virtual int PutFromLayers(const std::string &key, const std::vector<void *> &buffers,
                               const std::vector<size_t> &sizes, const int32_t direct = 3,
-                              const ReplicateConfig &replicateConfig = {}) = 0;
+                              const ReplicateConfig &replicateConfig = {},
+                              const TransferEngine transferEngine = TransferEngine::SDMA) = 0;
 
 ```
 **功能**: 将多个内存块（layers）拼接后作为一个逻辑对象写入缓存，并关联到指定键。
@@ -253,7 +258,8 @@ virtual int PutFromLayers(const std::string &key, const std::vector<void *> &buf
 #### GetIntoLayers
 ```c++
 virtual int GetIntoLayers(const std::string &key, const std::vector<void *> &buffers,
-                              const std::vector<size_t> &sizes, const int32_t direct = 2) = 0;
+                              const std::vector<size_t> &sizes, const int32_t direct = 2,
+                              const TransferEngine transferEngine = TransferEngine::SDMA) = 0;
 ```
 **功能**: 从缓存中读取指定键的逻辑对象，并按预定义大小分发到多个目标缓冲区。
 
@@ -272,7 +278,8 @@ virtual int GetIntoLayers(const std::string &key, const std::vector<void *> &buf
 virtual std::vector<int> BatchPutFromLayers(const std::vector<std::string> &keys,
                                                 const std::vector<std::vector<void *>> &buffers,
                                                 const std::vector<std::vector<size_t>> &sizes, const int32_t direct = 3,
-                                                const ReplicateConfig &replicateConfig = {}) = 0;
+                                                const ReplicateConfig &replicateConfig = {},
+                                                const TransferEngine transferEngine = TransferEngine::SDMA) = 0;
 ```
 **功能**: 批量将多个逻辑对象（每个由多层内存块组成）写入缓存。
 
@@ -293,7 +300,8 @@ virtual std::vector<int> BatchPutFromLayers(const std::vector<std::string> &keys
 virtual std::vector<int> BatchGetIntoLayers(const std::vector<std::string> &keys,
                                                 const std::vector<std::vector<void *>> &buffers,
                                                 const std::vector<std::vector<size_t>> &sizes,
-                                                const int32_t direct = 2) = 0;
+                                                const int32_t direct = 2,
+                                                const TransferEngine transferEngine = TransferEngine::SDMA) = 0;
 ```
 **功能**: 批量从缓存中读取多个逻辑对象，并分别分发到各自的多层缓冲区。
 

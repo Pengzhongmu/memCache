@@ -12,7 +12,6 @@
 
 #include <iostream>
 #include <algorithm>
-#include <cctype>
 
 #include "mmc_client.h"
 #include "mmc_client_default.h"
@@ -34,24 +33,17 @@ constexpr uint64_t MMC_DEVICE_VA_START = 0x100000000000UL;      // NPU上的地�
 constexpr uint64_t MMC_DEVICE_VA_SIZE = 0x80000000000UL;        // NPU上的地址空间范围: 8T
 
 namespace {
-int ParseTransferEngineToFlags(const std::string &engine, uint32_t &flags)
+uint32_t TransferEngineToFlags(const TransferEngine engine)
 {
-    flags = 0;
-    if (engine.empty()) {
-        return MMC_OK;
+    switch (engine) {
+        case TransferEngine::SDMA:
+            return 0;
+        case TransferEngine::MTE:
+            return MMC_FLAG_TRANSFER_ENGINE_MTE;
+        default:
+            MMC_LOG_ERROR("Invalid transfer engine enum value: " << static_cast<int>(engine));
+            return 0;
     }
-    std::string e = engine;
-    std::transform(e.begin(), e.end(), e.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (e == "sdma") {
-        return MMC_OK;
-    }
-    if (e == "mte") {
-        flags |= MMC_FLAG_TRANSFER_ENGINE_MTE;
-        return MMC_OK;
-    }
-    MMC_LOG_ERROR("Invalid transferEngine=\"" << engine << "\", expected \"sdma\" or \"mte\"");
-    return MMC_INVALID_PARAM;
 }
 } // namespace
 
@@ -196,10 +188,9 @@ int MmcacheStore::UnRegisterBuffer(void *buffer, size_t size)
 }
 
 int MmcacheStore::GetInto(const std::string &key, void *buffer, size_t size, const int32_t direct,
-                          const std::string &transferEngine)
+                          const TransferEngine transferEngine)
 {
-    uint32_t flags = 0;
-    MMC_RETURN_ERROR(ParseTransferEngineToFlags(transferEngine, flags), "parse transferEngine failed");
+    const uint32_t flags = TransferEngineToFlags(transferEngine);
 
     uint32_t type = 0;
     switch (direct) {
@@ -229,10 +220,9 @@ int MmcacheStore::GetLocalServiceId(uint32_t &localServiceId)
 }
 
 int MmcacheStore::PutFrom(const std::string &key, void *buffer, size_t size, const int32_t direct,
-                          const ReplicateConfig &replicateConfig, const std::string &transferEngine)
+                          const ReplicateConfig &replicateConfig, const TransferEngine transferEngine)
 {
-    uint32_t flags = 0;
-    MMC_RETURN_ERROR(ParseTransferEngineToFlags(transferEngine, flags), "parse transferEngine failed");
+    const uint32_t flags = TransferEngineToFlags(transferEngine);
 
     uint32_t type = 0;
     switch (direct) {
@@ -439,11 +429,9 @@ std::vector<KeyInfo> MmcacheStore::BatchGetKeyInfo(const std::vector<std::string
 std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
                                             const std::vector<size_t> &sizes, const int32_t direct,
                                             const ReplicateConfig &replicateConfig,
-                                            const std::string &transferEngine)
+                                            const TransferEngine transferEngine)
 {
-    uint32_t engineFlags = 0;
-    MMC_VALIDATE_RETURN(ParseTransferEngineToFlags(transferEngine, engineFlags) == MMC_OK,
-                        "parse transferEngine failed", {MMC_INVALID_PARAM});
+    const uint32_t engineFlags = TransferEngineToFlags(transferEngine);
     const size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", {});
     MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
@@ -493,11 +481,9 @@ std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys
 
 std::vector<int> MmcacheStore::BatchGetInto(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
                                             const std::vector<size_t> &sizes, const int32_t direct,
-                                            const std::string &transferEngine)
+                                            const TransferEngine transferEngine)
 {
-    uint32_t flags = 0;
-    MMC_VALIDATE_RETURN(ParseTransferEngineToFlags(transferEngine, flags) == MMC_OK,
-                        "parse transferEngine failed", {MMC_INVALID_PARAM});
+    const uint32_t flags = TransferEngineToFlags(transferEngine);
     size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", {});
     MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
@@ -546,10 +532,9 @@ bool MmcacheStore::IsInHybmDeviceRange(uint64_t va)
 int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *> &buffers,
                                 const std::vector<size_t> &sizes, const int32_t direct,
                                 const ReplicateConfig &replicateConfig,
-                                const std::string &transferEngine)
+                                const TransferEngine transferEngine)
 {
-    uint32_t flags = 0;
-    MMC_RETURN_ERROR(ParseTransferEngineToFlags(transferEngine, flags), "parse transferEngine failed");
+    const uint32_t flags = TransferEngineToFlags(transferEngine);
     MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, MMC_INVALID_PARAM);
     if (direct != SMEMB_COPY_L2G && direct != SMEMB_COPY_H2G && direct != SMEMB_COPY_AUTO) {
         MMC_LOG_ERROR("Invalid direct(" << direct << "), only" \
@@ -605,11 +590,9 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
                                                   const std::vector<std::vector<void *>> &buffers,
                                                   const std::vector<std::vector<size_t>> &sizes, const int32_t direct,
                                                   const ReplicateConfig &replicateConfig,
-                                                  const std::string &transferEngine)
+                                                  const TransferEngine transferEngine)
 {
-    uint32_t engineFlags = 0;
-    MMC_VALIDATE_RETURN(ParseTransferEngineToFlags(transferEngine, engineFlags) == MMC_OK,
-                        "parse transferEngine failed", {MMC_INVALID_PARAM});
+    const uint32_t engineFlags = TransferEngineToFlags(transferEngine);
     MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, {});
     const size_t batchSize = keys.size();
     MMC_VALIDATE_RETURN(batchSize > 0, "key vector is empty", {});
@@ -674,10 +657,9 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
 
 int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *> &buffers,
                                 const std::vector<size_t> &sizes, const int32_t direct,
-                                const std::string &transferEngine)
+                                const TransferEngine transferEngine)
 {
-    uint32_t flags = 0;
-    MMC_RETURN_ERROR(ParseTransferEngineToFlags(transferEngine, flags), "parse transferEngine failed");
+    const uint32_t flags = TransferEngineToFlags(transferEngine);
     if (direct != SMEMB_COPY_G2L && direct != SMEMB_COPY_G2H && direct != SMEMB_COPY_AUTO) {
         MMC_LOG_ERROR("Invalid direct(" << direct << "), only" \
                      "1 (SMEMB_COPY_G2L) , 2 (SMEMB_COPY_G2H) and 9 (SMEMB_COPY_AUTO) is supported");
@@ -729,11 +711,9 @@ int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *
 std::vector<int> MmcacheStore::BatchGetIntoLayers(const std::vector<std::string> &keys,
                                                   const std::vector<std::vector<void *>> &buffers,
                                                   const std::vector<std::vector<size_t>> &sizes, const int32_t direct,
-                                                  const std::string &transferEngine)
+                                                  const TransferEngine transferEngine)
 {
-    uint32_t flags = 0;
-    MMC_VALIDATE_RETURN(ParseTransferEngineToFlags(transferEngine, flags) == MMC_OK,
-                        "parse transferEngine failed", {MMC_INVALID_PARAM});
+    const uint32_t flags = TransferEngineToFlags(transferEngine);
     MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, {});
     const size_t batchSize = keys.size();
     MMC_VALIDATE_RETURN(batchSize > 0, "key vector is empty", {});
