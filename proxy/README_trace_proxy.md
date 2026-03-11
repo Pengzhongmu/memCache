@@ -114,15 +114,15 @@ cat trace_records_20250310_103000.jsonl
 文件格式：JSONL（每行一个 JSON 对象）
 
 ```json
-{"timestamp": "2025-03-10T10:30:00.123456", "input": "Hello, world!", "output": "Hello! How can I help you today?", "session_id": "e6b6d1a9-fe8a-4cae-8dff-ad24a59d4337"}
-{"timestamp": "2025-03-10T10:30:05.789012", "input": "[user]: Hello!", "output": "Hi there! What can I do for you?", "session_id": "f7c7e2b0-ge9b-5dbf-9egg-be35b60e5448"}
+{"timestamp": 1764900079870, "input": "Hello, world!", "output": "Hello! How can I help you today?", "session_id": "e6b6d1a9-fe8a-4cae-8dff-ad24a59d4337"}
+{"timestamp": 1764900085123, "input": "[user]: Hello!", "output": "Hi there! What can I do for you?", "session_id": "f7c7e2b0-ge9b-5dbf-9egg-be35b60e5448"}
 ```
 
 ### 字段说明
 
 | 字段 | 类型 | 说明 |
 |------|------|------|
-| `timestamp` | string | ISO 格式时间戳 |
+| `timestamp` | integer | 毫秒级时间戳 |
 | `input` | string | 输入文本（从请求中提取） |
 | `output` | string | 输出文本（从响应中提取） |
 | `session_id` | string | 请求唯一标识符（UUID 格式） |

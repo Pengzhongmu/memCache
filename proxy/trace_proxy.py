@@ -122,7 +122,7 @@ async def record_trace(request_data: dict, response_data: dict, session_id: str)
         input_text = extract_input_text(request_data)
         output_text = extract_output_text(response_data)
         record = {
-            "timestamp": datetime.now().isoformat(),
+            "timestamp": int(datetime.now().timestamp() * 1000),
             "input": input_text,
             "output": output_text,
             "session_id": session_id,
