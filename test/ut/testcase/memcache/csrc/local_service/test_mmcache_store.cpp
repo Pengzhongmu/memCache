@@ -292,6 +292,18 @@ TEST_F(TestMmcacheStore, PutFromTest)
     EXPECT_NE(ret, 0);
 }
 
+TEST_F(TestMmcacheStore, TransferEngineInvalidShouldFail)
+{
+    std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
+
+    uint8_t dummy = 0;
+    void *buffer = &dummy;
+    size_t size = sizeof(dummy);
+
+    auto ret = store->PutFrom("k_invalid_engine", buffer, size, 3, {}, static_cast<TransferEngine>(255));
+    EXPECT_EQ(ret, MMC_INVALID_PARAM);
+}
+
 TEST_F(TestMmcacheStore, BatchRemoveTest)
 {
     std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
