@@ -27,6 +27,9 @@
 #include "mmc_logger.h"
 #include "mmc_types.h"
 #include "mmc_ref.h"
+#include "mmc_config_const.h"
+#include "mmc_configuration.h"
+#include "common/mmc_functions.h"
 
 namespace ock {
 namespace mmc {
@@ -85,14 +88,22 @@ public:
         setpriority(PRIO_PROCESS, 0, MIN_NICE);
     }
 
-    int32_t Start()
+    int32_t Start(bool bindCpu = false)
     {
         if (numThreads == 0 || numThreads > MMC_THREAD_POOL_MAX_THREADS) {
             MMC_LOG_ERROR("Number of threads must be greater than 0 and less than " << MMC_THREAD_POOL_MAX_THREADS);
             return MMC_ERROR;
         }
+
+        if (bindCpu) {
+            MMC_LOG_INFO("Threads in mmc thread pool configured to bind to cpu");
+        }
+
         for (size_t i = 0; i < numThreads; ++i) {
-            workers.emplace_back([this] {
+            workers.emplace_back([this, bindCpu] {
+                if (bindCpu) {
+                    TrySetThreadAffinityAndPriority();
+                }
                 while (true) {
                     std::function<void()> task;
                     {
