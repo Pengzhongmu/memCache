@@ -294,7 +294,7 @@ extern "C" int32_t DfcBatchFreeAddress(void **bufs, uint32_t keys_count)
 }
 
 extern "C" int32_t DfcBatchGetWithHBM(const char **keys, uint32_t keys_count, void ***bufs, size_t **lengths,
-                                     uint32_t lengthsRows, uint32_t lengthsCols, int *results, uint32_t flags)
+                                      uint32_t lengthsRows, uint32_t lengthsCols, int *results, uint32_t flags)
 {
     (void)flags;
     if (keys == nullptr || bufs == nullptr || lengths == nullptr || results == nullptr) {

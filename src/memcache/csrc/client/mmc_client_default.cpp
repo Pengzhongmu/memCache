@@ -822,7 +822,8 @@ void MmcClientDefault::ProcessUbsIoBatchGetWithHBM(UbsIoBatchGetData &data)
         for (size_t i = 0; i < data.ubsIoKeys.size(); ++i) {
             size_t originIndex = ubsIoIndices[i];
             if (ubsIoResults[i] != 0) {
-                MMC_LOG_ERROR("ubsIo batch get failed for key " << data.ubsIoKeys[i] << ", result: " << ubsIoResults[i]);
+                MMC_LOG_ERROR("ubsIo batch get failed for key " << data.ubsIoKeys[i]
+                              << ", result: " << ubsIoResults[i]);
                 data.batchResult[originIndex] = MMC_ERROR;
             } else {
                 data.batchResult[originIndex] = MMC_OK;

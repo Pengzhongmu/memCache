@@ -173,8 +173,10 @@ Result MmcUbsIoProxy::BatchGet(const std::vector<std::string> &keys, void **bufs
     return ret;
 }
 
-Result MmcUbsIoProxy::BatchGetWithHBM(const std::vector<std::string> &keys, std::vector<std::vector<void*>>& npuBufAddrs,
-        std::vector<std::vector<size_t>>& npuBufLengths, std::vector<int> &results)
+Result MmcUbsIoProxy::BatchGetWithHBM(const std::vector<std::string> &keys,
+                                      std::vector<std::vector<void*>>& npuBufAddrs,
+                                      std::vector<std::vector<size_t>>& npuBufLengths,
+                                      std::vector<int> &results)
 {
     MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
     MMC_ASSERT_RETURN(!keys.empty(), MMC_INVALID_PARAM);
@@ -209,7 +211,7 @@ Result MmcUbsIoProxy::BatchGetWithHBM(const std::vector<std::string> &keys, std:
     uint32_t flags = 0;
     TP_TRACE_BEGIN(TP_MMC_UBS_IO_BATCH_GET);
     int32_t ret = DlDfcApi::DfcBatchGetWithHBM(keyPtrs.data(), keysCount, bufs, lengths, lengthsRows,
-                                                lengthsCols, results.data(), flags);
+                                               lengthsCols, results.data(), flags);
     TP_TRACE_END(TP_MMC_UBS_IO_BATCH_GET, ret);
     delete[] bufs;
     delete[] lengths;
