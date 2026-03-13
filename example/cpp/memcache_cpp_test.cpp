@@ -127,8 +127,8 @@ public:
 
 class StoreOperator {
 public:
-    StoreOperator(std::shared_ptr<ObjectStore> store, const size_t buffer_size)
-        : store_(std::move(store)), buffer_size_(buffer_size), put_buffer_(buffer_size), get_buffer_(buffer_size),
+    StoreOperator(std::shared_ptr<ObjectStore> store, const size_t buffer_size,uint32_t deviceId)
+        : store_(std::move(store)), buffer_size_(buffer_size),deviceId_(deviceId), put_buffer_(buffer_size), get_buffer_(buffer_size),
           put_hash_value_(FNVHashCalculator::calculate(put_buffer_))
     {
         std::cout << "Initialized with put hash value: " << put_hash_value_ << std::endl;
@@ -154,6 +154,10 @@ public:
             handleGet(key);
         } else if (operation == "remove") {
             handleRemove(key);
+        }  else if (operation == "uninit") {
+            store_->TearDown();
+        }  else if (operation == "init") {
+            store_->Init(deviceId_);
         } else if (operation == "put") {
             handlePut(key);
         } else {
@@ -253,6 +257,7 @@ private:
 
     std::shared_ptr<ObjectStore> store_;
     size_t buffer_size_;
+    uint32_t deviceId_;
     MemoryManager put_buffer_;
     MemoryManager get_buffer_;
     uint64_t put_hash_value_;
@@ -343,7 +348,7 @@ int main(int argc, char *argv[])
             std::cerr << "Error: Failed to initialize MMC Store" << std::endl;
             return -1;
         }
-        StoreOperator operator_(store, BUFFER_SIZE);
+        StoreOperator operator_(store, BUFFER_SIZE,device_id);
         operator_.initializeDefaultData();
 
         std::cout << "Store operations ready. Type 'exit' to quit.\n";
