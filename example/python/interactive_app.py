@@ -14,7 +14,8 @@
    Interactive calling of memcache_hybrid
    Available commands: put, get, remove, quit
 """
-
+import os
+os.environ["MMC_LOCAL_CONFIG_PATH"] = "/home/j00808874/config/mmc-local.conf"
 import faulthandler
 
 from memcache_hybrid import DistributedObjectStore
@@ -29,11 +30,12 @@ ret = acl.rt.set_device(count - 1)
 print("set_device returned: {}".format(ret))
 
 STORE = DistributedObjectStore()
-DEFAULT_REPLICA_NUMBER = 2
+DEFAULT_REPLICA_NUMBER = 1
 AVAILABLE_COMMANDS = "'put <key> <value>', 'get <key>', 'remove <key>' or 'quit'/'exit'"
 
 
 def set_up():
+    print("MMC_LOCAL_CONFIG_PATH =", os.environ.get("MMC_LOCAL_CONFIG_PATH"))
     res = STORE.init(count - 1)
     if res != 0:
         raise ValueError(f"init failed, res={res}")
@@ -94,6 +96,10 @@ def main():
                     print("Usage: get <key>")
                 else:
                     get(parts[1])
+            elif command == 'close':
+                STORE.close()
+            elif command == 'init':
+                STORE.init(count - 1)
             elif command == 'remove':
                 if len(parts) != 2:
                     print("Usage: remove <key>")
