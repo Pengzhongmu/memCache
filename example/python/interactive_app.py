@@ -94,6 +94,10 @@ def main():
                     print("Usage: get <key>")
                 else:
                     get(parts[1])
+            elif command == 'close':
+                STORE.close()
+            elif command == 'init':
+                STORE.init(count - 1)
             elif command == 'remove':
                 if len(parts) != 2:
                     print("Usage: remove <key>")
