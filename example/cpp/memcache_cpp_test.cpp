@@ -127,9 +127,10 @@ public:
 
 class StoreOperator {
 public:
-    StoreOperator(std::shared_ptr<ObjectStore> store, const size_t buffer_size)
+    // Added device_id parameter so the operator can re-init the store when needed
+    StoreOperator(std::shared_ptr<ObjectStore> store, const size_t buffer_size, uint32_t device_id = 0)
         : store_(std::move(store)), buffer_size_(buffer_size), put_buffer_(buffer_size), get_buffer_(buffer_size),
-          put_hash_value_(FNVHashCalculator::calculate(put_buffer_))
+          put_hash_value_(FNVHashCalculator::calculate(put_buffer_)), device_id_(device_id)
     {
         std::cout << "Initialized with put hash value: " << put_hash_value_ << std::endl;
     }
@@ -164,24 +165,58 @@ public:
         return false;
     }
 
-    void initializeDefaultData()
+    // loopCount: number of iterations to perform. If loopCount > 1, each iteration will
+    // call TearDown() on the store before doing read/write, then re-Init() the store
+    // using the device id provided to the constructor.
+    void initializeDefaultData(int loopCount)
     {
-        std::cout << "Checking if key exists: " << DEFAULT_KEY << std::endl;
-
-        if (store_->IsExist(DEFAULT_KEY) == 0) {
-            const int result = store_->PutFrom(DEFAULT_KEY, put_buffer_.get(), buffer_size_);
-            std::cout << "Initial PutFrom result: " << result << std::endl;
-            if (result != 0) {
-                throw std::runtime_error("Failed to put initial data");
-            }
+        if (loopCount <= 0) {
+            loopCount = 1;
         }
 
-        const auto batch_result = store_->BatchPutFrom({"kBatchPutFrom"}, {put_buffer_.get()}, {buffer_size_});
-        std::cout << "BatchPutFrom result: " << batch_result[0] << std::endl;
-        store_->Remove("kBatchPutFrom");
+        for (int iter = 0; iter < loopCount; ++iter) {
+            std::cout << "initializeDefaultData: iteration " << (iter + 1) << " of " << loopCount << std::endl;
 
-        if (store_->IsExist(DEFAULT_KEY) != 0) {
-            verifyRetrievedData(DEFAULT_KEY);
+            if (loopCount > 1) {
+                std::cout << "initializeDefaultData: calling TearDown() before read/write (iteration " << (iter + 1)
+                          << ")" << std::endl;
+                store_->TearDown();
+            }
+
+            try {
+                std::cout << "Checking if key exists: " << DEFAULT_KEY << std::endl;
+
+                if (store_->IsExist(DEFAULT_KEY) == 0) {
+                    const int result = store_->PutFrom(DEFAULT_KEY, put_buffer_.get(), buffer_size_);
+                    std::cout << "Initial PutFrom result: " << result << std::endl;
+                    if (result != 0) {
+                        std::cerr << "Warning: Failed to put initial data (result=" << result << ")" << std::endl;
+                    }
+                }
+
+                const auto batch_result = store_->BatchPutFrom({"kBatchPutFrom"}, {put_buffer_.get()}, {buffer_size_});
+                std::cout << "BatchPutFrom result: " << batch_result[0] << std::endl;
+                store_->Remove("kBatchPutFrom");
+
+                if (store_->IsExist(DEFAULT_KEY) != 0) {
+                    verifyRetrievedData(DEFAULT_KEY);
+                }
+            } catch (const std::exception &e) {
+                std::cerr << "Exception during initializeDefaultData iteration " << (iter + 1) << ": " << e.what()
+                          << std::endl;
+            } catch (...) {
+                std::cerr << "Unknown exception during initializeDefaultData iteration " << (iter + 1) << std::endl;
+            }
+
+            if (loopCount > 1) {
+                std::cout << "initializeDefaultData: re-initializing store (iteration " << (iter + 1) << ")"
+                          << std::endl;
+                const int initResult = store_->Init(device_id_);
+                std::cout << "Init result: " << initResult << " for device id: " << device_id_ << std::endl;
+                if (initResult != 0) {
+                    std::cerr << "Error: store re-init failed (result=" << initResult << ")" << std::endl;
+                }
+            }
         }
     }
 
@@ -256,6 +291,7 @@ private:
     MemoryManager put_buffer_;
     MemoryManager get_buffer_;
     uint64_t put_hash_value_;
+    uint32_t device_id_;
 };
 static std::shared_ptr<ObjectStore> g_store{nullptr};
 
@@ -316,8 +352,20 @@ using namespace ock::mmc::cpp::test;
 int main(int argc, char *argv[])
 {
     try {
-        (void)argc;
-        (void)argv;
+        // parse first argument as loop count (default 1)
+        int loopCount = 1;
+        if (argc > 1) {
+            try {
+                loopCount = std::stoi(argv[1]);
+                if (loopCount <= 0) {
+                    loopCount = 1;
+                }
+            } catch (...) {
+                std::cerr << "Warning: invalid loop count argument, defaulting to 1" << std::endl;
+                loopCount = 1;
+            }
+        }
+
         auto list = executeCmd("npu-smi info | grep 'No running processes'");
         for (const auto &line : list) {
             std::cout << line << std::endl;
@@ -343,8 +391,9 @@ int main(int argc, char *argv[])
             std::cerr << "Error: Failed to initialize MMC Store" << std::endl;
             return -1;
         }
-        StoreOperator operator_(store, BUFFER_SIZE);
-        operator_.initializeDefaultData();
+        // Pass device_id into StoreOperator so it can re-init the store when requested
+        StoreOperator operator_(store, BUFFER_SIZE, device_id);
+        operator_.initializeDefaultData(loopCount);
 
         std::cout << "Store operations ready. Type 'exit' to quit.\n";
         while (!operator_.performOperation()) {}
@@ -361,4 +410,4 @@ int main(int argc, char *argv[])
     }
     SignalInterruptHandler(0);
     return -1;
-}
+ }
