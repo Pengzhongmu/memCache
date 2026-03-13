@@ -100,6 +100,7 @@ else ()
     list(LENGTH INCLUDE_DIRS INCLUDE_DIRS_COUNT)
     message(STATUS "Project configured with ${INCLUDE_DIRS_COUNT} include directories")
 
+
     # 创建可执行文件
     add_executable(memcache_cpp_test memcache_cpp_test.cpp)
     target_link_libraries(memcache_cpp_test PUBLIC mmc_shared)
@@ -117,5 +118,4 @@ else ()
     install(TARGETS memcache_cpp_test
             RUNTIME DESTINATION ${TARGET_INSTALL_DIR}/memcache/bin
             PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE)
-    add_subdirectory(multiProcessHostTcpExample)
 endif ()
