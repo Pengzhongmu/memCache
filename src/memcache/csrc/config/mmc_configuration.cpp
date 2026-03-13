@@ -13,6 +13,7 @@
 #include "mmc_configuration.h"
 
 #include <iostream>
+#include <limits>
 #include <mmc_functions.h>
 
 #include "smem.h"
@@ -557,27 +558,57 @@ uint64_t Configuration::ParseMemSize(const std::string &memStr)
         return UINT64_MAX;
     }
 
+    // negative value is invalid
+    if (num < 0) {
+        return UINT64_MAX;
+    }
+
     // 提取单位部分
     std::string unitStr = (i < memStr.size()) ? memStr.substr(i) : "b";
     OckTrimString(unitStr);
     MemUnit unit = ParseMemUnit(unitStr);
 
-    // 转换为字节数
+    // 转换为字节数，防止 num * factor 超过 uint64_t 上限
+    auto willOverflow = [](double value, uint64_t factor) -> bool {
+        if (value <= 0) {
+            return false;
+        }
+        long double maxVal = static_cast<long double>(std::numeric_limits<uint64_t>::max());
+        long double f = static_cast<long double>(factor);
+        long double v = static_cast<long double>(value);
+        return v > maxVal / f;
+    };
+
     uint64_t bytes;
     switch (unit) {
         case MemUnit::B:
+            if (willOverflow(num, 1U)) {
+                return UINT64_MAX;
+            }
             bytes = static_cast<uint64_t>(num);
             break;
         case MemUnit::KB:
+            if (willOverflow(num, KB_MEM_BYTES)) {
+                return UINT64_MAX;
+            }
             bytes = static_cast<uint64_t>(num * KB_MEM_BYTES);
             break;
         case MemUnit::MB:
+            if (willOverflow(num, MB_MEM_BYTES)) {
+                return UINT64_MAX;
+            }
             bytes = static_cast<uint64_t>(num * MB_MEM_BYTES);
             break;
         case MemUnit::GB:
+            if (willOverflow(num, GB_MEM_BYTES)) {
+                return UINT64_MAX;
+            }
             bytes = static_cast<uint64_t>(num * GB_MEM_BYTES);
             break;
         case MemUnit::TB:
+            if (willOverflow(num, TB_MEM_BYTES)) {
+                return UINT64_MAX;
+            }
             bytes = static_cast<uint64_t>(num * TB_MEM_BYTES);
             break;
         default:
