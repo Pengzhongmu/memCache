@@ -283,14 +283,20 @@ int MmcMetaServiceProcess::ExtractIpPortFromUrl(const std::string &url, std::str
         MMC_LOG_INFO("http URL: protol not found, use http.");
     }
 
-    /* verify ip and port */
-    ock::mf::Ipv4PortValidator httpValidator("HttpServiceUrl");
-    httpValidator.Initialize();
-    if (!(httpValidator.Validate(hostPortStr))) {
-        MMC_LOG_ERROR("Invalid http URL, " << httpValidator.ErrorMessage());
+    /* verify ip and port using SocketAddressParser to support both IPv4 and IPv6 */
+    auto parser = ock::mf::SocketAddressParserMgr::getInstance().CreateParser(hostPortStr);
+    if (parser == nullptr) {
+        MMC_LOG_ERROR("Invalid http URL, failed to create socket address parser");
         return MMC_INVALID_PARAM;
     }
-    httpValidator.GetIpPort(ip, port);
+    
+    if (!parser->IsInitialized()) {
+        MMC_LOG_ERROR("Invalid http URL, socket address parser initialization failed");
+        return MMC_INVALID_PARAM;
+    }
+    
+    ip = parser->GetIp();
+    port = parser->GetPort();
     return MMC_OK;
 }
 
