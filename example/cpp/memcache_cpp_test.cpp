@@ -212,6 +212,13 @@ public:
                 TLOG_INFO("Error: Failed to initialize MMC Store");
                 return false;
             }
+            if (g_store->IsExist(DEFAULT_KEY) == 0) {
+                const int result = g_store->PutFrom(DEFAULT_KEY, put_buffer_.get(), buffer_size_);
+                TLOG_INFO("Initial PutFrom result: " << result);
+                if (result != 0) {
+                    throw std::runtime_error("Failed to put initial data");
+                }
+            }
         } else if (operation == "uninit") {
             if (g_store->TearDown() != 0) {
                 TLOG_INFO("Error: Failed to uninitialize MMC Store");
