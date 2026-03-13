@@ -35,6 +35,7 @@ AVAILABLE_COMMANDS = "'put <key> <value>', 'get <key>', 'remove <key>' or 'quit'
 
 
 def set_up():
+    print("MMC_LOCAL_CONFIG_PATH =", os.environ.get("MMC_LOCAL_CONFIG_PATH"))
     res = STORE.init(count - 1)
     if res != 0:
         raise ValueError(f"init failed, res={res}")
