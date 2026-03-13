@@ -15,7 +15,7 @@
    Available commands: put, get, remove, quit
 """
 import os
-os.environ.setdefault("MMC_LOCAL_CONFIG_PATH", "/home/j00808874/config/mmc-local.conf")
+os.environ["MMC_LOCAL_CONFIG_PATH"] = "/home/j00808874/config/mmc-local.conf"
 import faulthandler
 
 from memcache_hybrid import DistributedObjectStore
