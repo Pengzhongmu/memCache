@@ -537,6 +537,18 @@ int Configuration::ValidateLogPathConfig(const std::string &logPath)
     return MMC_OK;
 }
 
+// 判断 value * factor 是否超过 uint64_t 上限，用于 ParseMemSize 溢出检查
+static bool WillMemSizeOverflow(double value, uint64_t factor)
+{
+    if (value <= 0) {
+        return false;
+    }
+    long double maxVal = static_cast<long double>(std::numeric_limits<uint64_t>::max());
+    long double f = static_cast<long double>(factor);
+    long double v = static_cast<long double>(value);
+    return v > maxVal / f;
+}
+
 uint64_t Configuration::ParseMemSize(const std::string &memStr)
 {
     if (memStr.empty()) {
@@ -569,44 +581,34 @@ uint64_t Configuration::ParseMemSize(const std::string &memStr)
     MemUnit unit = ParseMemUnit(unitStr);
 
     // 转换为字节数，防止 num * factor 超过 uint64_t 上限
-    auto willOverflow = [](double value, uint64_t factor) -> bool {
-        if (value <= 0) {
-            return false;
-        }
-        long double maxVal = static_cast<long double>(std::numeric_limits<uint64_t>::max());
-        long double f = static_cast<long double>(factor);
-        long double v = static_cast<long double>(value);
-        return v > maxVal / f;
-    };
-
     uint64_t bytes;
     switch (unit) {
         case MemUnit::B:
-            if (willOverflow(num, 1U)) {
+            if (WillMemSizeOverflow(num, 1U)) {
                 return UINT64_MAX;
             }
             bytes = static_cast<uint64_t>(num);
             break;
         case MemUnit::KB:
-            if (willOverflow(num, KB_MEM_BYTES)) {
+            if (WillMemSizeOverflow(num, KB_MEM_BYTES)) {
                 return UINT64_MAX;
             }
             bytes = static_cast<uint64_t>(num * KB_MEM_BYTES);
             break;
         case MemUnit::MB:
-            if (willOverflow(num, MB_MEM_BYTES)) {
+            if (WillMemSizeOverflow(num, MB_MEM_BYTES)) {
                 return UINT64_MAX;
             }
             bytes = static_cast<uint64_t>(num * MB_MEM_BYTES);
             break;
         case MemUnit::GB:
-            if (willOverflow(num, GB_MEM_BYTES)) {
+            if (WillMemSizeOverflow(num, GB_MEM_BYTES)) {
                 return UINT64_MAX;
             }
             bytes = static_cast<uint64_t>(num * GB_MEM_BYTES);
             break;
         case MemUnit::TB:
-            if (willOverflow(num, TB_MEM_BYTES)) {
+            if (WillMemSizeOverflow(num, TB_MEM_BYTES)) {
                 return UINT64_MAX;
             }
             bytes = static_cast<uint64_t>(num * TB_MEM_BYTES);
