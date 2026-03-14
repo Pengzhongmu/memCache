@@ -549,19 +549,34 @@ static bool WillMemSizeOverflow(double value, uint64_t factor)
     return v > maxVal / f;
 }
 
+// 单位对应的字节因子
+static uint64_t GetMemUnitFactor(MemUnit unit)
+{
+    switch (unit) {
+        case MemUnit::B:
+            return 1U;
+        case MemUnit::KB:
+            return KB_MEM_BYTES;
+        case MemUnit::MB:
+            return MB_MEM_BYTES;
+        case MemUnit::GB:
+            return GB_MEM_BYTES;
+        case MemUnit::TB:
+            return TB_MEM_BYTES;
+        default:
+            return 0;
+    }
+}
+
 uint64_t Configuration::ParseMemSize(const std::string &memStr)
 {
     if (memStr.empty()) {
-        // UINT64_MAX代表无效值
         return UINT64_MAX;
     }
-    // 查找第一个非数字字符，区分数值和单位
     size_t i = 0;
     while (i < memStr.size() && (isdigit(memStr[i]) || memStr[i] == '.')) {
         i++;
     }
-
-    // 提取数值部分
     std::string numStr = memStr.substr(0, i);
     double num;
     try {
@@ -570,54 +585,16 @@ uint64_t Configuration::ParseMemSize(const std::string &memStr)
         return UINT64_MAX;
     }
 
-    // negative value is invalid
-    if (num < 0) {
-        return UINT64_MAX;
-    }
-
-    // 提取单位部分
     std::string unitStr = (i < memStr.size()) ? memStr.substr(i) : "b";
     OckTrimString(unitStr);
-    MemUnit unit = ParseMemUnit(unitStr);
-
-    // 转换为字节数，防止 num * factor 超过 uint64_t 上限
-    uint64_t bytes;
-    switch (unit) {
-        case MemUnit::B:
-            if (WillMemSizeOverflow(num, 1U)) {
-                return UINT64_MAX;
-            }
-            bytes = static_cast<uint64_t>(num);
-            break;
-        case MemUnit::KB:
-            if (WillMemSizeOverflow(num, KB_MEM_BYTES)) {
-                return UINT64_MAX;
-            }
-            bytes = static_cast<uint64_t>(num * KB_MEM_BYTES);
-            break;
-        case MemUnit::MB:
-            if (WillMemSizeOverflow(num, MB_MEM_BYTES)) {
-                return UINT64_MAX;
-            }
-            bytes = static_cast<uint64_t>(num * MB_MEM_BYTES);
-            break;
-        case MemUnit::GB:
-            if (WillMemSizeOverflow(num, GB_MEM_BYTES)) {
-                return UINT64_MAX;
-            }
-            bytes = static_cast<uint64_t>(num * GB_MEM_BYTES);
-            break;
-        case MemUnit::TB:
-            if (WillMemSizeOverflow(num, TB_MEM_BYTES)) {
-                return UINT64_MAX;
-            }
-            bytes = static_cast<uint64_t>(num * TB_MEM_BYTES);
-            break;
-        default:
-            bytes = UINT64_MAX;
+    uint64_t factor = GetMemUnitFactor(ParseMemUnit(unitStr));
+    if (factor == 0) {
+        return UINT64_MAX;
     }
-
-    return bytes;
+    if (WillMemSizeOverflow(num, factor)) {
+        return UINT64_MAX;
+    }
+    return static_cast<uint64_t>(num * factor);
 }
 
 // 转换字符串单位到枚举
