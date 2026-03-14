@@ -1,7 +1,6 @@
 # Repository Guidelines
 
 ## 0. 核心原则（最高优先级）
-- 1
 - 运行example，必须按`构建、测试与开发命令`顺序执行
 - 修改代码后，必须跑example验证，除非用户明确不跑
 
