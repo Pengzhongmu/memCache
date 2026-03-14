@@ -571,12 +571,15 @@ static uint64_t GetMemUnitFactor(MemUnit unit)
 uint64_t Configuration::ParseMemSize(const std::string &memStr)
 {
     if (memStr.empty()) {
+        // UINT64_MAX代表无效值
         return UINT64_MAX;
     }
+    // 查找第一个非数字字符，区分数值和单位
     size_t i = 0;
     while (i < memStr.size() && (isdigit(memStr[i]) || memStr[i] == '.')) {
         i++;
     }
+    // 提取数值部分
     std::string numStr = memStr.substr(0, i);
     double num;
     try {
@@ -585,6 +588,7 @@ uint64_t Configuration::ParseMemSize(const std::string &memStr)
         return UINT64_MAX;
     }
 
+    // 提取单位部分
     std::string unitStr = (i < memStr.size()) ? memStr.substr(i) : "b";
     OckTrimString(unitStr);
     uint64_t factor = GetMemUnitFactor(ParseMemUnit(unitStr));
