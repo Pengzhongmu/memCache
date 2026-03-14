@@ -1,0 +1,6 @@
+curl -X POST -s http://80.48.37.211:30050/v1/completions -H "Content-Type: application/json" -d '{
+    "model": "deepseek",
+    "prompt": "The sun dipped below the horizon painting the sky in hues of orange and purple as a gentle breeze rustled the leaves of the old oak tree standing tall in the center of the park. A few children laughed as they chased each other around the benches their voices echoing softly in the quiet evening air while their parents sat nearby sharing stories and sipping on cold drinks. A dog trotted past its tail wagging happily as it sniffed at the flowers lining the path stopping occasionally to greet a passerby with a friendly nudge. Nearby an elderly couple walked hand in hand their steps slow and deliberate as they pointed out the changing colors of the sky and recalled memories of similar evenings from years gone by. The distant sound of a guitar drifted through the air played by a street musician whose melody blended with the rustling leaves and the chatter of the people around him creating a peaceful harmony that felt both familiar and comforting. A young woman sat on a blanket spread out on the grass lost in a book her fingers turning pages slowly as she occasionally glanced up to smile at the scene around her.",
+    "max_tokens": 200,
+    "temperature": 0
+}'
