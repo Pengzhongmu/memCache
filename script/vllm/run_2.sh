@@ -7,11 +7,11 @@ source /usr/local/memcache_hybrid/set_env.sh
 echo 200000 > /proc/sys/vm/nr_hugepages
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
 source /usr/local/Ascend/nnal/atb/set_env.sh
-export MMC_LOCAL_CONFIG_PATH=/home/h30028424/mmc-local.conf
+export MMC_LOCAL_CONFIG_PATH=/home/j00808874/config/mmc-local.conf
 export TRANSPORT_MANAGER=INDIRECT
 
-nic_name="enp189s0f0"
-local_ip="80.48.37.212"
+nic_name="enp48s3u1u1"
+local_ip="141.61.39.145"
 export HCCL_IF_IP=$local_ip
 export GLOO_SOCKET_IFNAME=$nic_name
 export TP_SOCKET_IFNAME=$nic_name
@@ -28,7 +28,7 @@ export VLLM_USE_V1=1
 # export VLLM_TORCH_PROFILER_WITH_STACK=0
 
 rm -rf ./connector.log
-vllm serve /home/weight/DeepSeek-R1_w8a8 \
+vllm serve /mnt/share/weight/GLM-5-w4a8 \
   --host 0.0.0.0 \
   --port 30050 \
   --enforce-eager \
@@ -36,11 +36,11 @@ vllm serve /home/weight/DeepSeek-R1_w8a8 \
   --data-parallel-size-local 1 \
   --headless  \
   --data-parallel-start-rank 1 \
-  --data-parallel-address 80.48.37.211 \
+  --data-parallel-address 141.61.39.173 \
   --data-parallel-rpc-port 13348  \
   --tensor-parallel-size 8 \
   --seed 1024 \
-  --served-model-name deepseek \
+  --served-model-name glm-5 \
   --max-model-len 30000 \
   --max-num-batched-tokens 16384 \
   --trust-remote-code \

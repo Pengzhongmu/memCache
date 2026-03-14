@@ -1,1 +1,13 @@
-pkill -9 python; pkill -9 python3; pkill -9 mindie; pkill -9 deamon; pkill -9 benchmark; pkill -9 ray; pkill -9 worker; pkill -9 text; pkill -9 triton; pkill -9 back; pkill -9 test;pkill -9 VLLM;pkill -9 mmc
+pkill -9 python;
+  pkill -9 python3;
+  pkill -9 mindie;
+  pkill -9 deamon;
+  pkill -9 benchmark;
+  pkill -9 ray;
+   pkill -9 worker;
+   pkill -9 text;
+   pkill -9 triton;
+   pkill -9 back;
+   pkill -9 test;
+   pkill -9 VLLM;
+   pkill -9 mmc
