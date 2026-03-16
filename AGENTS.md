@@ -22,6 +22,8 @@ cd ../../
 git checkout develop
 git pull
 git branch
+git config submodule."3rdparty/memfabric_hybrid".ignore all
+git config submodule."test/3rdparty/mockcpp".ignore all
 ```
 
 ### 编译
