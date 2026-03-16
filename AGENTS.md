@@ -53,6 +53,9 @@ pkill -9 -x memcache_cpp_test 2>/dev/null || true
 pkill -9 -x memcache_host_tcp_multi_process_test 2>/dev/null || true
 MMC_META_CONFIG_PATH=/tmp/config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service &
 
+# 4.1 确认 Meta Service 已监听端口
+ss -ltnp | grep -E '127.0.0.1:(5000|6000|8000)'
+
 # 5. 启动 memcache_host_tcp_multi_process_test client 测试程序
 export HCOM_MAX_SLICE_SIZE=32768
 export HCOM_RECV_DATA_SIZE=32768
@@ -63,6 +66,9 @@ MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf ./build/example/cpp/multiProces
 **注意事项：**
 - `XPU_TYPE=NONE` 模式下必须使用 `host_tcp` 协议，`host_rdma` 需要 RDMA 硬件支持
 - Meta Service 必须先于 `memcache_host_tcp_multi_process_test` 启动
+- `memcache_host_tcp_multi_process_test` 必须设置 `MMC_LOCAL_CONFIG_PATH`，否则程序会直接失败退出
+- 运行成功以 example 自己的 `[INFO]/[ERROR]` 结果和退出码为准，不要用底层日志中是否出现 `WARN` / `ERROR` 字样作为成功判定条件
+- 成功日志应至少包含 `Finished test: parallel_init`、`Finished test: serial_init_uninit` 和 `HOST_TCP multi process example finished successfully.`
 
 ## 编码风格与命名规范
 遵循根目录 `.clang-format`：4 空格缩进、禁用 Tab、列宽 120、`PointerAlignment: Right`、`SortIncludes: Never`。C++ 标准为 C++17，优先保持头文件与实现文件同名。类型/类名使用 `PascalCase`，函数与变量使用现有风格，通常为 `camelCase` 或 `mmc_*` 前缀；测试文件统一使用 `test_*.cpp`、Python 用例多为 `test_*.py` 或 `test-*.py`。

@@ -109,8 +109,8 @@ bool ValidateHostTcpConfig()
 {
     const char *configPath = std::getenv("MMC_LOCAL_CONFIG_PATH");
     if (configPath == nullptr || std::strlen(configPath) == 0U) {
-        HTE_LOG_INFO("MMC_LOCAL_CONFIG_PATH is not set, skip protocol validation and assume host_tcp.");
-        return true;
+        HTE_LOG_ERROR("MMC_LOCAL_CONFIG_PATH is not set. This example requires a host_tcp local config file.");
+        return false;
     }
 
     std::ifstream input(configPath);
