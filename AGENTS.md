@@ -74,7 +74,7 @@ MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf ./build/example/cpp/multiProces
 遵循根目录 `.clang-format`：4 空格缩进、禁用 Tab、列宽 120、`PointerAlignment: Right`、`SortIncludes: Never`。C++ 标准为 C++17，优先保持头文件与实现文件同名。类型/类名使用 `PascalCase`，函数与变量使用现有风格，通常为 `camelCase` 或 `mmc_*` 前缀；测试文件统一使用 `test_*.cpp`、Python 用例多为 `test_*.py` 或 `test-*.py`。
 
 ## 测试要求
-C++ 单测由 `test/ut/CMakeLists.txt` 聚合，输出二进制在 `output/bin/ut/test_mmc_test`；Python 测试和 mock server 位于 `test/python/memcache`。修改业务代码后，默认先跑 `bash script/run_ut.sh`，必要时可用 `bash script/run_ut.sh meta_service` 按 gtest 名称模式过滤。
+C++ 单测由 `test/ut/CMakeLists.txt` 聚合，输出二进制在 `output/bin/ut/test_mmc_test`；Python 测试和 mock server 位于 `test/python/memcache`。修改业务代码后，默认先跑 `bash script/run_ut.sh`，ut忽视覆盖率错误。必要时可用 `bash script/run_ut.sh meta_service` 按 gtest 名称模式过滤。
 
 ## 提交与合并请求规范
 历史提交多采用简短动作式主题，例如 `bugfix: ...`、`update local service configuration: ...`。建议使用“小写前缀 + 简述”格式，首行聚焦单一变更，不混入无关重构。合并请求需说明修改模块、依赖环境（如 CANN、Python 3.11、Ninja）、验证命令和结果；改动配置或部署流程时，附上涉及的 `config/` 或 `doc/` 路径。界面截图仅在文档图片或可视化输出变更时提供。
