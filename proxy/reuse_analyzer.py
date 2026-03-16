@@ -88,11 +88,11 @@ class TokenReuseAnalyzer:
                 match_id, match_len, reuse_rate = self.find_longest_prefix_match(tokens)
                 
                 result = {
-                    "id": idx,
+                    "id": idx + 1,
                     "timestamp": timestamp,
                     "elapsed_seconds": round(elapsed_seconds, 2),
                     "token_count": token_count,
-                    "reused_from": f"#{match_id}" if match_id >= 0 else "N/A",
+                    "reused_from": f"#{match_id + 1}" if match_id >= 0 else "N/A",
                     "reuse_rate": f"{reuse_rate * 100:.2f}%",
                     "reused_token_count": match_len
                 }
@@ -103,7 +103,7 @@ class TokenReuseAnalyzer:
             except json.JSONDecodeError as e:
                 print(f"Warning: Failed to parse line {idx}: {e}")
                 results.append({
-                    "id": idx,
+                    "id": idx + 1,
                     "timestamp": "ERROR",
                     "elapsed_seconds": 0.0,
                     "token_count": 0,
@@ -116,13 +116,15 @@ class TokenReuseAnalyzer:
     
     def print_results(self, results: List[dict]):
         print("\n" + "=" * 120)
-        print(f"{'编号':<8} {'时间':<30} {'经过时间(s)':<12} {'Token数':<10} {'复用来源':<12} {'复用率(%)':<10} {'复用Token数':<12}")
+        header = f"{'编号':<6} {'时间':<32} {'经过时间(s)':<14} {'Token数':<10} {'复用来源':<12} {'复用率(%)':<10} {'复用Token数':<12}"
+        print(header)
         print("=" * 120)
         
         for result in results:
-            print(f"#{result['id']:<7} {result['timestamp']:<30} {result['elapsed_seconds']:<12.2f} "
-                  f"{result['token_count']:<10} {result['reused_from']:<12} {result['reuse_rate']:<10} "
-                  f"{result['reused_token_count']:<12}")
+            row = f"#{result['id']:<5} {result['timestamp']:<32} {result['elapsed_seconds']:<14.2f} " \
+                  f"{result['token_count']:<10} {result['reused_from']:<12} {result['reuse_rate']:<10} " \
+                  f"{result['reused_token_count']:<12}"
+            print(row)
         
         print("=" * 120)
     
