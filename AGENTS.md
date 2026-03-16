@@ -10,17 +10,18 @@
 ## 测试流程
 
 - 要求运行example 的时候，要严格按下面步骤执行
-### 更新源码
+### 可选：同步源码
 
 ```shell
+# 仅在你明确需要同步最新 develop，且当前工作区没有未提交修改时执行
 cd memcache/3rdparty/memfabric_hybrid
-git checkout develop;
-git pull;
-git branch;
-cd memcache;
-git checkout develop;
-git pull;
-git  branch;
+git checkout develop
+git pull
+git branch
+cd ../../
+git checkout develop
+git pull
+git branch
 ```
 
 ### 编译
@@ -34,24 +35,25 @@ cmake --build build -j
 
 ```
 
-### 编译
+### 运行准备
 
 ```shell
 
 # 3. 修改配置文件使用 host_tcp 协议（config/mmc-local.conf）
 # 将 ock.mmc.local_service.protocol = host_rdma 改为 host_tcp
+mkdir -p /tmp/config
 cp config/mmc-local.conf /tmp/config/mmc-local.conf
 cp config/mmc-meta.conf /tmp/config/mmc-meta.conf
 sed -i 's/ock.mmc.local_service.protocol = host_rdma/ock.mmc.local_service.protocol = host_tcp/' /tmp/config/mmc-local.conf
 sed -i 's/ock.mmc.local_service.dram.size = 1GB/ock.mmc.local_service.dram.size = 32MB/' /tmp/config/mmc-local.conf
 
 # 4. 启动 Meta Service 后台服务(后台持续运行的进程)
-kill -9 $(pidof mmc_meta_service)
-kill -9 $(pidof memcache_cpp_test)
-kill -9 $(pidof memcache_host_tcp_multi_process_test)
+pkill -9 -x mmc_meta_service 2>/dev/null || true
+pkill -9 -x memcache_cpp_test 2>/dev/null || true
+pkill -9 -x memcache_host_tcp_multi_process_test 2>/dev/null || true
 MMC_META_CONFIG_PATH=/tmp/config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service &
 
-# 5. 启动 memcache_cpp_test client 测试程序
+# 5. 启动 memcache_host_tcp_multi_process_test client 测试程序
 export HCOM_MAX_SLICE_SIZE=32768
 export HCOM_RECV_DATA_SIZE=32768
 export HYBM_RDMA_SWAP_SPACE_SIZE=32768
@@ -60,13 +62,13 @@ MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf ./build/example/cpp/multiProces
 
 **注意事项：**
 - `XPU_TYPE=NONE` 模式下必须使用 `host_tcp` 协议，`host_rdma` 需要 RDMA 硬件支持
-- Meta Service 必须先于 memcache_cpp_test 启动
+- Meta Service 必须先于 `memcache_host_tcp_multi_process_test` 启动
 
 ## 编码风格与命名规范
 遵循根目录 `.clang-format`：4 空格缩进、禁用 Tab、列宽 120、`PointerAlignment: Right`、`SortIncludes: Never`。C++ 标准为 C++17，优先保持头文件与实现文件同名。类型/类名使用 `PascalCase`，函数与变量使用现有风格，通常为 `camelCase` 或 `mmc_*` 前缀；测试文件统一使用 `test_*.cpp`、Python 用例多为 `test_*.py` 或 `test-*.py`。
 
 ## 测试要求
-C++ 单测由 `test/ut/CMakeLists.txt` 聚合，输出二进制在 `output/bin/ut/test_mmc_test`；Python 测试和 mock server 位于 `test/python/memcache`。修改业务代码后，默认先跑 `bash script/run_ut.sh`，必要时可用 `bash script/run_ut.sh meta_service` 按模块过滤。
+C++ 单测由 `test/ut/CMakeLists.txt` 聚合，输出二进制在 `output/bin/ut/test_mmc_test`；Python 测试和 mock server 位于 `test/python/memcache`。修改业务代码后，默认先跑 `bash script/run_ut.sh`，必要时可用 `bash script/run_ut.sh meta_service` 按 gtest 名称模式过滤。
 
 ## 提交与合并请求规范
 历史提交多采用简短动作式主题，例如 `bugfix: ...`、`update local service configuration: ...`。建议使用“小写前缀 + 简述”格式，首行聚焦单一变更，不混入无关重构。合并请求需说明修改模块、依赖环境（如 CANN、Python 3.11、Ninja）、验证命令和结果；改动配置或部署流程时，附上涉及的 `config/` 或 `doc/` 路径。界面截图仅在文档图片或可视化输出变更时提供。

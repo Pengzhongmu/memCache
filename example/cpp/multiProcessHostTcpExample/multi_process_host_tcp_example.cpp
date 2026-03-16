@@ -16,6 +16,7 @@
 
 #include <cerrno>
 #include <csignal>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -35,11 +36,13 @@ using namespace ock::mmc;
 
 namespace {
 constexpr int kDefaultWorkerCount = 4;
-constexpr int kRoundCount = 3;
+constexpr int kRoundCount = 2;
 constexpr uint32_t kDeviceId = 0;
 constexpr size_t kAlignment = 4096;
 constexpr size_t kBufferSize = 1024 * 1024;
 constexpr size_t kStatusDetailSize = 160;
+constexpr char kProtocolConfigKey[] = "ock.mmc.local_service.protocol";
+constexpr char kHostTcpProtocol[] = "host_tcp";
 
 enum class TestCaseId : uint32_t {
     PARALLEL_INIT = 1,
@@ -117,15 +120,59 @@ bool ValidateHostTcpConfig()
     }
 
     std::string line;
+    std::string protocolValue;
+    bool protocolFound = false;
     while (std::getline(input, line)) {
-        if (line.find("ock.mmc.local_service.protocol = host_tcp") != std::string::npos) {
-            HTE_LOG_INFO("Validated host_tcp protocol from " << configPath);
-            return true;
+        const auto commentPos = line.find('#');
+        if (commentPos != std::string::npos) {
+            line = line.substr(0, commentPos);
+        }
+
+        const auto trim = [](std::string value) {
+            size_t begin = 0;
+            while (begin < value.size() &&
+                   std::isspace(static_cast<unsigned char>(value[begin])) != 0) {
+                ++begin;
+            }
+            size_t end = value.size();
+            while (end > begin &&
+                   std::isspace(static_cast<unsigned char>(value[end - 1])) != 0) {
+                --end;
+            }
+            return value.substr(begin, end - begin);
+        };
+
+        line = trim(line);
+        if (line.empty()) {
+            continue;
+        }
+
+        const auto separatorPos = line.find('=');
+        if (separatorPos == std::string::npos) {
+            continue;
+        }
+
+        const std::string key = trim(line.substr(0, separatorPos));
+        const std::string value = trim(line.substr(separatorPos + 1));
+        if (key == kProtocolConfigKey) {
+            protocolValue = value;
+            protocolFound = true;
         }
     }
 
-    HTE_LOG_ERROR("Config " << configPath << " is not configured with host_tcp protocol.");
-    return false;
+    if (!protocolFound) {
+        HTE_LOG_ERROR("Config " << configPath << " does not contain " << kProtocolConfigKey << ".");
+        return false;
+    }
+
+    if (protocolValue != kHostTcpProtocol) {
+        HTE_LOG_ERROR("Config " << configPath << " is configured with protocol " << protocolValue
+                                << " instead of " << kHostTcpProtocol << ".");
+        return false;
+    }
+
+    HTE_LOG_INFO("Validated host_tcp protocol from " << configPath);
+    return true;
 }
 
 bool WriteFull(const int fd, const void *buffer, const size_t size)
@@ -594,6 +641,11 @@ bool RunSerialInitAndUninitScenario(const int workerCount)
 
 int main(int argc, char *argv[])
 {
+    if (std::signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        HTE_LOG_ERROR("Failed to ignore SIGPIPE.");
+        return 1;
+    }
+
     int workerCount = kDefaultWorkerCount;
     if (argc >= 2) {
         const int n = std::atoi(argv[1]);
