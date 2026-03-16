@@ -73,7 +73,7 @@ cd "$OUTPUT_PATH/bin/ut" && ./test_mmc_test --gtest_break_on_failure --gtest_out
 mkdir -p "$COVERAGE_PATH"
 cd "$OUTPUT_PATH"
 LCOV_CAPTURE_IGNORE_ARGS=()
-if geninfo --ignore-errors mismatch --help >/dev/null 2>&1; then
+if lcov --ignore-errors mismatch --help >/dev/null 2>&1 && geninfo --ignore-errors mismatch --help >/dev/null 2>&1; then
     LCOV_CAPTURE_IGNORE_ARGS=(--ignore-errors mismatch,mismatch)
 fi
 
