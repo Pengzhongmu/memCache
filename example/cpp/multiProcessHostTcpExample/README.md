@@ -2,7 +2,7 @@
 
 ## 功能说明
 
-这个样例只验证 `HOST_TCP` 协议下的多进程基本流程，支持通过参数 N 指定子进程数量（默认 N=8），使用 `Init(0)`，并且默认顺序执行 2 个大测试函数：
+这个样例只验证 `HOST_TCP` 协议下的多进程基本流程，支持通过参数 N 指定子进程数量（默认 N=4），使用 `Init(0)`，并且默认顺序执行 2 个大测试函数：
 
 1. 并行 `init` 测试
 2. 串行 `init/uninit` 测试
@@ -52,12 +52,12 @@
 执行命令（N 为可选参数，指定子进程数量，默认为 8）：
 
 ```bash
-# 使用默认 N=8
-HYBM_RDMA_SWAP_SPACE_SIZE=134217728 MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
+# 使用默认 N=4
+HYBM_RDMA_SWAP_SPACE_SIZE=32768 MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
   build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test
 
 # 指定 N=4
-HYBM_RDMA_SWAP_SPACE_SIZE=134217728 MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
+HYBM_RDMA_SWAP_SPACE_SIZE=32768 MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
   build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4
 ```
 
@@ -66,7 +66,7 @@ HYBM_RDMA_SWAP_SPACE_SIZE=134217728 MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.
 ### 关于 `HYBM_RDMA_SWAP_SPACE_SIZE`
 
 多进程场景下，每个子进程各自独立申请 RDMA swap 缓冲区（默认 4GB），加上 DRAM 分配，N 个进程同时运行会迅速耗尽系统的 hugepage 池（通常只有 8GB）。  
-`HYBM_RDMA_SWAP_SPACE_SIZE=134217728` 将每个进程的 swap 缓冲区缩小至 128MB，保证 N=8 时总 hugepage 占用远低于系统上限。该值也适用于 `/tmp/config/mmc-local.conf` 中 `ock.mmc.local_service.dram.size` 设为 `128MB`（即仓库标准测试配置）的场景。
+`HYBM_RDMA_SWAP_SPACE_SIZE=32768` 将每个进程的 swap 缓冲区缩小至 128MB，保证 N=8 时总 hugepage 占用远低于系统上限。该值也适用于 `/tmp/config/mmc-local.conf` 中 `ock.mmc.local_service.dram.size` 设为 `128MB`（即仓库标准测试配置）的场景。
 
 ## 说明
 

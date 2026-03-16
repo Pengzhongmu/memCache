@@ -34,7 +34,7 @@ using namespace ock::mmc;
 #define HTE_LOG_ERROR(message) std::cerr << "[ERROR] " << message << std::endl
 
 namespace {
-constexpr int kDefaultWorkerCount = 8;
+constexpr int kDefaultWorkerCount = 4;
 constexpr int kRoundCount = 3;
 constexpr uint32_t kDeviceId = 0;
 constexpr size_t kAlignment = 4096;
