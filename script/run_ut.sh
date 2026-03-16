@@ -72,7 +72,12 @@ cd "$OUTPUT_PATH/bin/ut" && ./test_mmc_test --gtest_break_on_failure --gtest_out
 
 mkdir -p "$COVERAGE_PATH"
 cd "$OUTPUT_PATH"
-lcov -d "$BUILD_PATH" --c --include "*/src/memcache/*" --ignore-errors mismatch,mismatch --output-file "$COVERAGE_PATH"/coverage.info -rc lcov_branch_coverage=1 --rc lcov_excl_br_line="LCOV_EXCL_BR_LINE|SM_LOG*|SM_ASSERT*|BM_LOG*|BM_ASSERT*|SM_VALIDATE_*|ASSERT*|LOG_*|MMC_LOG*|MMC_RETURN*|MMC_ASSERT*|MMC_VALIDATE*"
+LCOV_CAPTURE_IGNORE_ARGS=()
+if geninfo --ignore-errors mismatch --help >/dev/null 2>&1; then
+    LCOV_CAPTURE_IGNORE_ARGS=(--ignore-errors mismatch,mismatch)
+fi
+
+lcov -d "$BUILD_PATH" --c --include "*/src/memcache/*" "${LCOV_CAPTURE_IGNORE_ARGS[@]}" --output-file "$COVERAGE_PATH"/coverage.info -rc lcov_branch_coverage=1 --rc lcov_excl_br_line="LCOV_EXCL_BR_LINE|SM_LOG*|SM_ASSERT*|BM_LOG*|BM_ASSERT*|SM_VALIDATE_*|ASSERT*|LOG_*|MMC_LOG*|MMC_RETURN*|MMC_ASSERT*|MMC_VALIDATE*"
 lcov -e "$COVERAGE_PATH"/coverage.info "*/src/memcache/*" -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1
 genhtml -o "$COVERAGE_PATH"/result "$COVERAGE_PATH"/coverage.info --show-details --legend --rc lcov_branch_coverage=1
 
