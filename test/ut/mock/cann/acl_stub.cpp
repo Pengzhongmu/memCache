@@ -96,7 +96,7 @@ int32_t aclrtMemcpyAsync(void *dst, size_t destMax, const void *src, size_t coun
     return RETURN_OK;
 }
 
-int32_t AclrtMemcpyBatch(void **dsts, size_t *destMax,
+int32_t aclrtMemcpyBatch(void **dsts, size_t *destMax,
                          void **srcs, size_t *sizes, size_t numBatches,
                          aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
                          size_t numAttrs, size_t *failIndex)
