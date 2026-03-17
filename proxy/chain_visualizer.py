@@ -248,7 +248,7 @@ def save_tree_node(f, node: dict, prefix: str, is_last: bool):
     
     connector = "└── " if is_last else "├── "
     
-    f.write(f"{prefix}{connector}#{data['id']} | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用Token数:{data['reused_token_count']} | 复用来源:{data['reused_from']}\n")
+    f.write(f"{prefix}{connector}#{data['id']} | 时间:{data['timestamp']} | 经过时间:{data['elapsed_seconds']:.2f}s | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用Token数:{data['reused_token_count']} | 复用来源:{data['reused_from']}\n")
     
     new_prefix = prefix + ("    " if is_last else "│   ")
     
