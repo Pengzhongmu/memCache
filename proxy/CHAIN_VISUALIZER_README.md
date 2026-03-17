@@ -6,6 +6,7 @@
 
 - 自动构建和识别复用链
 - 支持过滤低 Token 数的复用关系
+- **树形结构展示分支情况**
 - 生成复用链结构可视化图
 - 生成请求时间线与复用率分析图
 - 输出详细的文本报告
@@ -39,7 +40,11 @@ python chain_visualizer.py -i results.jsonl --min-reuse-tokens 50
 ### 保存到文本文件
 
 ```bash
+# 保存线性链
 python chain_visualizer.py -i results.jsonl -o chains.txt
+
+# 保存树形结构（展示分支）
+python chain_visualizer.py -i results.jsonl --tree trees.txt
 ```
 
 ### 生成可视化图表
@@ -48,11 +53,17 @@ python chain_visualizer.py -i results.jsonl -o chains.txt
 # 生成链结构图
 python chain_visualizer.py -i results.jsonl --plot chains.png
 
+# 生成树形结构图（展示分支）
+python chain_visualizer.py -i results.jsonl --tree-plot trees.png
+
 # 生成时间线图
 python chain_visualizer.py -i results.jsonl --timeline timeline.png
 
+# 生成分布图
+python chain_visualizer.py -i results.jsonl --distribution distribution.png
+
 # 同时生成所有输出
-python chain_visualizer.py -i results.jsonl -o chains.txt --plot chains.png --timeline timeline.png
+python chain_visualizer.py -i results.jsonl -o chains.txt --tree trees.txt --plot chains.png --tree-plot trees.png --timeline timeline.png --distribution distribution.png
 ```
 
 ## 命令行参数
@@ -60,9 +71,12 @@ python chain_visualizer.py -i results.jsonl -o chains.txt --plot chains.png --ti
 | 参数 | 简写 | 必需 | 默认值 | 说明 |
 |------|------|------|--------|------|
 | `--input` | `-i` | 是 | - | 输入 JSONL 文件路径（来自 reuse_analyzer.py） |
-| `--output` | `-o` | 否 | - | 输出文本文件路径 |
+| `--output` | `-o` | 否 | - | 输出线性链文本文件路径 |
+| `--tree` | - | 否 | - | 输出树形结构文本文件路径（展示分支） |
 | `--plot` | - | 否 | - | 链结构可视化图输出路径（PNG） |
+| `--tree-plot` | - | 否 | - | 树形结构可视化图输出路径（PNG） |
 | `--timeline` | - | 否 | - | 时间线可视化图输出路径（PNG） |
+| `--distribution` | - | 否 | - | 分布可视化图输出路径（PNG） |
 | `--min-reuse-tokens` | - | 否 | 0 | 最小复用 Token 数阈值，低于此值的复用不计入链分析 |
 
 ## 输入格式
@@ -76,31 +90,42 @@ python chain_visualizer.py -i results.jsonl -o chains.txt --plot chains.png --ti
 
 ## 输出格式
 
-### 控制台/文本文件输出
+### 线性链输出 (`-o`)
 
 ```
 ========================================================================================================================
 复用链分析结果
+共 5 条链
 ========================================================================================================================
 
 【链 1】共 3 个节点
-----------------------------------------------------------------------------------------------------
-节点     时间                              经过时间     Token数     复用来源     复用率(%)   复用Token数  
-----------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------------------------------------------------
+节点     时间                              经过时间(s)     Token数     复用来源     复用率(%)   复用Token数  
+------------------------------------------------------------------------------------------------------------------------
 #1       2025-03-10T10:30:00.123456       0.00           15          N/A         0.00%      0          
 #2       2025-03-10T10:30:05.456789       5.33           20          #1          75.00%     15         
 #3       2025-03-10T10:30:12.789012       12.67          25          #2          60.00%     15         
-----------------------------------------------------------------------------------------------------
+------------------------------------------------------------------------------------------------------------------------
 链统计: 总Token数=60, 总复用Token数=30, 平均复用率=50.00%
+```
 
+### 树形结构输出 (`--tree`)
+
+树形结构完整展示所有分支，分支分列显示：
+
+```
+========================================================================================================================
+复用链树形结构
+共 3 棵树
 ========================================================================================================================
 
-总体统计:
-  总请求数: 10
-  总链数: 3
-  总Token数: 500
-  总复用Token数: 250
-  总体复用率: 50.00%
+【树 1】
+------------------------------------------------------------------------------------------------------------------------
+└── #1 | Token数:100 | 复用率:0.00% | 复用来源:N/A
+    ├── #2 | Token数:150 | 复用率:50.00% | 复用来源:#1
+    │   └── #4 | Token数:200 | 复用率:60.00% | 复用来源:#2
+    └── #3 | Token数:120 | 复用率:40.00% | 复用来源:#1
+        └── #5 | Token数:180 | 复用率:55.00% | 复用来源:#3
 ```
 
 ### 可视化图表
@@ -114,8 +139,15 @@ python chain_visualizer.py -i results.jsonl -o chains.txt --plot chains.png --ti
 
 右侧展示链统计柱状图：
 - 节点数
-- Token 数（除以 10 显示）
+- Token 数（除以 100 显示）
 - 平均复用率
+
+#### 树形结构图 (`--tree-plot`)
+
+完整展示分支情况：
+- 分支分列显示，清晰展示复用关系
+- 每棵树使用不同颜色区分
+- 自动计算布局，避免重叠
 
 #### 时间线图 (`--timeline`)
 
@@ -124,11 +156,33 @@ python chain_visualizer.py -i results.jsonl -o chains.txt --plot chains.png --ti
 - 左 Y 轴：经过时间、Token 数
 - 右 Y 轴：复用率（%）
 
-## 复用链构建原理
+#### 分布图 (`--distribution`)
 
-1. **链起点**：没有复用来源（`reused_from = "N/A"`）的请求作为链的起点
-2. **链连接**：根据 `reused_from` 字段连接后续请求
-3. **分支处理**：当一个请求被多个后续请求复用时，会生成多条链
+展示 4 个子图：
+- 复用率分布直方图
+- Token 数分布直方图
+- Token 数与复用率散点图
+- 复用 Token 数分布直方图
+
+## 链构建规则
+
+### 链起点判断
+
+| 条件 | 链起点判断 |
+|------|-----------|
+| 未设置 `--min-reuse-tokens` | `reused_from == "N/A"` 或 `reused_token_count == 0` |
+| 设置了 `--min-reuse-tokens` | `reused_token_count < min_reuse_tokens` |
+
+### 节点重复规则
+
+- 每个满足链起点条件的节点都会生成一条独立的链
+- 同一个节点可以作为多个链的起点
+- 树形结构中，同一个节点可以在多个分支中出现
+
+### 分支处理
+
+- **线性链** (`-o`)：每个链只显示第一个子节点，其他分支不显示
+- **树形结构** (`--tree`)：完整展示所有分支，分支分列显示
 
 ## 最小复用 Token 数过滤
 
@@ -153,8 +207,17 @@ python chain_visualizer.py -i results.jsonl -o chains.txt --plot chains.png --ti
 python chain_visualizer.py -i results.jsonl --min-reuse-tokens 100
 
 # 分析有显著复用的链，但保留每个节点的详细复用信息
-python chain_visualizer.py -i results.jsonl --min-reuse-tokens 50 -o significant_chains.txt
+python chain_visualizer.py -i results.jsonl --min-reuse-tokens 50 -o chains.txt --tree trees.txt
 ```
+
+## 线性链 vs 树形结构
+
+| 特性 | 线性链 (`-o`) | 树形结构 (`--tree`) |
+|------|--------------|-------------------|
+| 分支显示 | 只显示第一个子节点 | 完整显示所有分支 |
+| 节点重复 | 不重复 | 可重复出现 |
+| 适用场景 | 快速查看主要链 | 详细分析分支情况 |
+| 输出格式 | 表格形式 | 树形缩进形式 |
 
 ## 应用场景
 
@@ -162,13 +225,15 @@ python chain_visualizer.py -i results.jsonl --min-reuse-tokens 50 -o significant
 - **上下文重用模式**：理解 Agent 的上下文复用行为
 - **性能优化**：找出可以受益于 KV Cache 的请求序列
 - **数据清洗**：过滤低复用数据，聚焦关键复用链
+- **分支分析**：分析一个请求被多个后续请求复用的情况
 
 ## 注意事项
 
 1. 输入文件必须是 `reuse_analyzer.py` 生成的 JSONL 格式
 2. 过滤参数不会修改原始文件，仅在分析时生效
 3. 可视化图表需要 matplotlib 库支持
-4. 大量数据时建议使用 `-o` 参数保存结果
+4. 大量数据时建议使用 `-o` 和 `--tree` 参数保存结果
+5. 树形结构图适合展示分支情况，线性链图适合快速查看主要链
 
 ## 许可证
 

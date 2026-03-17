@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 
-from typing import List, Dict, Set
+from typing import List, Dict, Set, Tuple
 import argparse
 import json
 
@@ -23,111 +23,117 @@ def load_results(jsonl_path: str) -> List[dict]:
     return results
 
 
+def is_chain_start(r: dict, min_reuse_tokens: int) -> bool:
+    reused_from = r.get("reused_from", "N/A")
+    reused_token_count = r.get("reused_token_count", 0)
+    
+    if min_reuse_tokens > 0:
+        return reused_token_count < min_reuse_tokens
+    else:
+        return reused_from == "N/A" or reused_token_count == 0
+
+
+def is_valid_reuse(r: dict, min_reuse_tokens: int) -> bool:
+    reused_from = r.get("reused_from", "N/A")
+    reused_token_count = r.get("reused_token_count", 0)
+    
+    if reused_from == "N/A" or not reused_from.startswith("#"):
+        return False
+    
+    if min_reuse_tokens > 0 and reused_token_count < min_reuse_tokens:
+        return False
+    
+    return True
+
+
 def build_reuse_chains(results: List[dict], min_reuse_tokens: int = 0) -> List[List[dict]]:
     if min_reuse_tokens > 0:
         print(f"Building chains with min reuse token threshold: {min_reuse_tokens}")
     
     id_to_result = {r["id"]: r for r in results}
     
-    valid_reuse: Dict[int, int] = {}
-    for r in results:
-        reused_from = r.get("reused_from", "N/A")
-        reused_token_count = r.get("reused_token_count", 0)
-        
-        if reused_from != "N/A" and reused_from.startswith("#"):
-            if min_reuse_tokens > 0 and reused_token_count < min_reuse_tokens:
-                continue
-            source_id = int(reused_from[1:])
-            valid_reuse[r["id"]] = source_id
-    
     reused_by: Dict[int, List[int]] = {}
-    for node_id, source_id in valid_reuse.items():
-        if source_id not in reused_by:
-            reused_by[source_id] = []
-        reused_by[source_id].append(node_id)
+    for r in results:
+        if is_valid_reuse(r, min_reuse_tokens):
+            source_id = int(r["reused_from"][1:])
+            if source_id not in reused_by:
+                reused_by[source_id] = []
+            reused_by[source_id].append(r["id"])
+    
+    chain_starts = [r for r in results if is_chain_start(r, min_reuse_tokens)]
+    print(f"Found {len(chain_starts)} chain start nodes")
     
     chains = []
-    visited: Set[int] = set()
     
-    sorted_results = sorted(results, key=lambda x: x["id"])
+    for start_node in chain_starts:
+        chain = build_single_chain(start_node["id"], id_to_result, reused_by, min_reuse_tokens)
+        chains.append(chain)
     
-    for r in sorted_results:
-        node_id = r["id"]
-        
-        if node_id in visited:
-            continue
-        
-        if node_id not in valid_reuse:
-            chain = []
-            current_id = node_id
-            
-            while current_id is not None:
-                if current_id in visited:
-                    break
-                
-                chain.append(id_to_result[current_id])
-                visited.add(current_id)
-                
-                if current_id in reused_by:
-                    next_ids = [nid for nid in reused_by[current_id] if nid not in visited]
-                    if len(next_ids) == 1:
-                        current_id = next_ids[0]
-                    elif len(next_ids) > 1:
-                        for next_id in sorted(next_ids):
-                            sub_chain = build_chain_from(next_id, id_to_result, valid_reuse, reused_by, visited)
-                            if sub_chain:
-                                chains.append(sub_chain)
-                        break
-                    else:
-                        break
-                else:
-                    break
-            
-            if chain:
-                chains.append(chain)
-    
-    total_nodes = sum(len(chain) for chain in chains)
-    print(f"Total nodes in chains: {total_nodes} / {len(results)}")
-    
-    if total_nodes < len(results):
-        print("Warning: Some nodes are not in any chain. Adding them as single-node chains...")
-        for r in sorted_results:
-            if r["id"] not in visited:
-                chains.append([r])
-                visited.add(r["id"])
-    
+    print(f"Built {len(chains)} chains")
     return chains
 
 
-def build_chain_from(start_id: int, id_to_result: Dict[int, dict], 
-                     valid_reuse: Dict[int, int], reused_by: Dict[int, List[int]], 
-                     visited: Set[int]) -> List[dict]:
-    chain = []
-    current_id = start_id
+def build_single_chain(start_id: int, id_to_result: Dict[int, dict], 
+                       reused_by: Dict[int, List[int]], min_reuse_tokens: int) -> List[dict]:
+    chain = [id_to_result[start_id]]
     
-    while current_id is not None:
-        if current_id in visited:
-            break
+    current_id = start_id
+    while current_id in reused_by:
+        next_ids = reused_by[current_id]
         
-        chain.append(id_to_result[current_id])
-        visited.add(current_id)
-        
-        if current_id in reused_by:
-            next_ids = [nid for nid in reused_by[current_id] if nid not in visited]
-            if len(next_ids) == 1:
-                current_id = next_ids[0]
-            elif len(next_ids) > 1:
-                for next_id in sorted(next_ids):
-                    sub_chain = build_chain_from(next_id, id_to_result, valid_reuse, reused_by, visited)
-                    if sub_chain:
-                        chain.extend(sub_chain)
-                break
-            else:
+        if len(next_ids) >= 1:
+            next_id = next_ids[0]
+            chain.append(id_to_result[next_id])
+            current_id = next_id
+            
+            if len(next_ids) > 1:
                 break
         else:
             break
     
     return chain
+
+
+def build_chain_tree(results: List[dict], min_reuse_tokens: int = 0) -> List[dict]:
+    if min_reuse_tokens > 0:
+        print(f"Building chain trees with min reuse token threshold: {min_reuse_tokens}")
+    
+    id_to_result = {r["id"]: r for r in results}
+    
+    reused_by: Dict[int, List[int]] = {}
+    for r in results:
+        if is_valid_reuse(r, min_reuse_tokens):
+            source_id = int(r["reused_from"][1:])
+            if source_id not in reused_by:
+                reused_by[source_id] = []
+            reused_by[source_id].append(r["id"])
+    
+    chain_starts = [r for r in results if is_chain_start(r, min_reuse_tokens)]
+    print(f"Found {len(chain_starts)} chain start nodes")
+    
+    trees = []
+    for start_node in chain_starts:
+        tree = build_tree_node(start_node["id"], id_to_result, reused_by)
+        trees.append(tree)
+    
+    print(f"Built {len(trees)} chain trees")
+    return trees
+
+
+def build_tree_node(node_id: int, id_to_result: Dict[int, dict], 
+                    reused_by: Dict[int, List[int]]) -> dict:
+    node_data = id_to_result[node_id]
+    
+    children = []
+    if node_id in reused_by:
+        for child_id in reused_by[node_id]:
+            child_tree = build_tree_node(child_id, id_to_result, reused_by)
+            children.append(child_tree)
+    
+    return {
+        "data": node_data,
+        "children": children
+    }
 
 
 def print_chains(chains: List[List[dict]], max_display: int = 10):
@@ -160,6 +166,38 @@ def print_chains(chains: List[List[dict]], max_display: int = 10):
     print("\n" + "=" * 120)
 
 
+def print_chain_trees(trees: List[dict], max_display: int = 10):
+    print("\n" + "=" * 120)
+    print("复用链树形结构")
+    print("=" * 120)
+    
+    display_trees = trees[:max_display]
+    if len(trees) > max_display:
+        print(f"\n显示前 {max_display} 棵树（共 {len(trees)} 棵）")
+    
+    for i, tree in enumerate(display_trees, 1):
+        print(f"\n【树 {i}】")
+        print("-" * 120)
+        print_tree_node(tree, prefix="", is_last=True)
+    
+    print("\n" + "=" * 120)
+
+
+def print_tree_node(node: dict, prefix: str, is_last: bool):
+    data = node["data"]
+    children = node["children"]
+    
+    connector = "└── " if is_last else "├── "
+    
+    print(f"{prefix}{connector}#{data['id']} | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用来源:{data['reused_from']}")
+    
+    new_prefix = prefix + ("    " if is_last else "│   ")
+    
+    for idx, child in enumerate(children):
+        is_last_child = (idx == len(children) - 1)
+        print_tree_node(child, new_prefix, is_last_child)
+
+
 def save_chains_to_file(chains: List[List[dict]], output_path: str):
     print(f"\nSaving chains to: {output_path}")
     with open(output_path, "w", encoding="utf-8") as f:
@@ -190,10 +228,43 @@ def save_chains_to_file(chains: List[List[dict]], output_path: str):
     print(f"Saved {len(chains)} chains to {output_path}")
 
 
+def save_chain_trees_to_file(trees: List[dict], output_path: str):
+    print(f"\nSaving chain trees to: {output_path}")
+    with open(output_path, "w", encoding="utf-8") as f:
+        f.write("=" * 120 + "\n")
+        f.write("复用链树形结构\n")
+        f.write(f"共 {len(trees)} 棵树\n")
+        f.write("=" * 120 + "\n")
+        
+        for i, tree in enumerate(trees, 1):
+            f.write(f"\n【树 {i}】\n")
+            f.write("-" * 120 + "\n")
+            save_tree_node(f, tree, prefix="", is_last=True)
+        
+        f.write("\n" + "=" * 120 + "\n")
+    print(f"Saved {len(trees)} trees to {output_path}")
+
+
+def save_tree_node(f, node: dict, prefix: str, is_last: bool):
+    data = node["data"]
+    children = node["children"]
+    
+    connector = "└── " if is_last else "├── "
+    
+    f.write(f"{prefix}{connector}#{data['id']} | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用来源:{data['reused_from']}\n")
+    
+    new_prefix = prefix + ("    " if is_last else "│   ")
+    
+    for idx, child in enumerate(children):
+        is_last_child = (idx == len(children) - 1)
+        save_tree_node(f, child, new_prefix, is_last_child)
+
+
 def plot_chains(chains: List[List[dict]], output_path: str, max_chains: int = 20):
     print(f"\nGenerating visualization: {output_path}")
     
-    display_chains = sorted(chains, key=lambda x: len(x), reverse=True)[:max_chains]
+    sorted_chains = sorted(chains, key=lambda x: len(x), reverse=True)
+    display_chains = sorted_chains[:max_chains]
     
     if len(chains) > max_chains:
         print(f"Showing top {max_chains} longest chains (total: {len(chains)})")
@@ -276,6 +347,83 @@ def plot_chains(chains: List[List[dict]], output_path: str, max_chains: int = 20
     plt.savefig(output_path, dpi=200, bbox_inches="tight", facecolor='white', edgecolor='none')
     plt.close()
     print(f"Saved visualization to {output_path}")
+
+
+def plot_chain_trees(trees: List[dict], output_path: str, max_trees: int = 10):
+    print(f"\nGenerating tree visualization: {output_path}")
+    
+    sorted_trees = sorted(trees, key=lambda t: count_tree_nodes(t), reverse=True)
+    display_trees = sorted_trees[:max_trees]
+    
+    if len(trees) > max_trees:
+        print(f"Showing top {max_trees} largest trees (total: {len(trees)})")
+    
+    fig, ax = plt.subplots(figsize=(20, max(12, len(display_trees) * 3)))
+    ax.set_title("复用链树形结构图", fontsize=14, fontweight="bold")
+    ax.axis("off")
+    
+    y_offset = 0
+    
+    colors = plt.cm.tab20(range(len(display_trees)))
+    
+    for tree_idx, tree in enumerate(display_trees):
+        tree_color = colors[tree_idx]
+        draw_tree_node(ax, tree, x=0, y=-y_offset, x_offset=0, tree_color=tree_color)
+        
+        node_count = count_tree_nodes(tree)
+        ax.text(-3, -y_offset, f"Tree {tree_idx + 1}\n({node_count} nodes)", 
+               ha="right", va="center", fontsize=10, fontweight="bold", color=tree_color)
+        
+        tree_height = get_tree_height(tree)
+        y_offset += tree_height * 2.5 + 4
+    
+    ax.set_xlim(-5, 50)
+    ax.set_ylim(-y_offset + 2, 2)
+    
+    plt.tight_layout()
+    plt.savefig(output_path, dpi=200, bbox_inches="tight", facecolor='white', edgecolor='none')
+    plt.close()
+    print(f"Saved tree visualization to {output_path}")
+
+
+def draw_tree_node(ax, node: dict, x: float, y: float, x_offset: float, tree_color) -> float:
+    data = node["data"]
+    children = node["children"]
+    
+    bbox = dict(boxstyle="round,pad=0.3", facecolor=tree_color, alpha=0.8, edgecolor="black", linewidth=1)
+    label = f"#{data['id']}\n{data['token_count']}t\n{data['reuse_rate']}"
+    ax.text(x, y, label, ha="center", va="center", fontsize=7, bbox=bbox, fontweight="bold")
+    
+    if not children:
+        return x
+    
+    child_x_start = x - (len(children) - 1) * 2
+    current_x = child_x_start
+    
+    for child in children:
+        child_x = current_x
+        child_y = y - 2.5
+        
+        ax.annotate("", xy=(child_x, child_y + 0.8), xytext=(x, y - 0.8),
+                   arrowprops=dict(arrowstyle="->", color="black", lw=1.5))
+        
+        draw_tree_node(ax, child, child_x, child_y, current_x, tree_color)
+        current_x += 4
+    
+    return max(current_x, x)
+
+
+def count_tree_nodes(node: dict) -> int:
+    count = 1
+    for child in node["children"]:
+        count += count_tree_nodes(child)
+    return count
+
+
+def get_tree_height(node: dict) -> int:
+    if not node["children"]:
+        return 1
+    return 1 + max(get_tree_height(child) for child in node["children"])
 
 
 def plot_reuse_timeline(results: List[dict], output_path: str):
@@ -367,8 +515,8 @@ Examples:
   %(prog)s -i results.jsonl
   %(prog)s -i results.jsonl -o chains.txt
   %(prog)s -i results.jsonl --plot chains.png
-  %(prog)s -i results.jsonl --timeline timeline.png
-  %(prog)s -i results.jsonl --distribution distribution.png
+  %(prog)s -i results.jsonl --tree trees.txt
+  %(prog)s -i results.jsonl --tree-plot trees.png
   %(prog)s -i results.jsonl --min-reuse-tokens 10
         """
     )
@@ -390,10 +538,24 @@ Examples:
     )
     
     parser.add_argument(
+        "--tree",
+        type=str,
+        default=None,
+        help="Path to output text file for tree structure (optional)"
+    )
+    
+    parser.add_argument(
         "--plot",
         type=str,
         default=None,
         help="Path to output PNG file for chain visualization (optional)"
+    )
+    
+    parser.add_argument(
+        "--tree-plot",
+        type=str,
+        default=None,
+        help="Path to output PNG file for tree visualization (optional)"
     )
     
     parser.add_argument(
@@ -427,7 +589,9 @@ def main():
     print("Configuration:")
     print(f"  Input: {args.input}")
     print(f"  Output: {args.output}")
+    print(f"  Tree: {args.tree}")
     print(f"  Plot: {args.plot}")
+    print(f"  Tree Plot: {args.tree_plot}")
     print(f"  Timeline: {args.timeline}")
     print(f"  Distribution: {args.distribution}")
     print(f"  Min reuse tokens: {args.min_reuse_tokens}\n")
@@ -447,6 +611,16 @@ def main():
     if args.output:
         save_chains_to_file(chains, args.output)
     
+    if args.tree or args.tree_plot:
+        trees = build_chain_trees(results, args.min_reuse_tokens)
+        
+        if args.tree:
+            print_chain_trees(trees)
+            save_chain_trees_to_file(trees, args.tree)
+        
+        if args.tree_plot:
+            plot_chain_trees(trees, args.tree_plot)
+    
     if args.plot:
         plot_chains(chains, args.plot)
     
@@ -460,12 +634,9 @@ def main():
     total_reused = sum(r['reused_token_count'] for r in results)
     overall_reuse_rate = total_reused / total_tokens * 100 if total_tokens > 0 else 0
     
-    total_nodes_in_chains = sum(len(chain) for chain in chains)
-    
     print(f"\n总体统计:")
     print(f"  总请求数: {len(results)}")
     print(f"  总链数: {len(chains)}")
-    print(f"  链中节点总数: {total_nodes_in_chains}")
     print(f"  总Token数: {total_tokens}")
     print(f"  总复用Token数: {total_reused}")
     print(f"  总体复用率: {overall_reuse_rate:.2f}%")
