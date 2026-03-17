@@ -22,8 +22,6 @@ using namespace testing;
 using namespace std;
 using namespace ock::mmc;
 
-extern "C" void MockDfcClearStorage();
-
 static const uint32_t UT_READ_POOL_NUM = 32U;
 static const uint32_t UT_WRITE_POOL_NUM = 4U;
 
@@ -43,13 +41,11 @@ TestUbsIoEnabled::TestUbsIoEnabled() {}
 
 void TestUbsIoEnabled::SetUp()
 {
-    MockDfcClearStorage();
     cout << "TestUbsIoEnabled SetUp" << endl;
 }
 
 void TestUbsIoEnabled::TearDown()
 {
-    MockDfcClearStorage();
     cout << "TestUbsIoEnabled TearDown" << endl;
 }
 

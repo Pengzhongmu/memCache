@@ -28,13 +28,6 @@ enum class kv_worker_mode {
 std::map<std::string, std::string> gDfcStorage;
 std::mutex gDfcMutex;
 
-// 清理函数，用于测试之间清理状态
-extern "C" void MockDfcClearStorage()
-{
-    std::lock_guard<std::mutex> lock(gDfcMutex);
-    gDfcStorage.clear();
-}
-
 // 初始化函数
 extern "C" int32_t DfcClientInit(kv_worker_mode mode, int32_t deviceId)
 {
