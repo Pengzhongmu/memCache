@@ -262,10 +262,15 @@ def save_tree_node(f, node: dict, prefix: str, is_last: bool, path: List[dict] =
         end_time = current_path[-1]['elapsed_seconds']
         total_elapsed = end_time - start_time
         
-        reused_tokens = [n['reused_token_count'] for n in current_path]
-        max_reused = max(reused_tokens)
-        min_reused = min(reused_tokens)
-        avg_reused = sum(reused_tokens) / len(reused_tokens)
+        reused_tokens_from_second = [n['reused_token_count'] for n in current_path[1:]]
+        if reused_tokens_from_second:
+            max_reused = max(reused_tokens_from_second)
+            min_reused = min(reused_tokens_from_second)
+            avg_reused = sum(reused_tokens_from_second) / len(reused_tokens_from_second)
+        else:
+            max_reused = 0
+            min_reused = 0
+            avg_reused = 0.0
         
         f.write(f"{new_prefix}┌─ [子链统计] 总经过时间:{total_elapsed:.2f}s | 复用Token数 最大:{max_reused} 最小:{min_reused} 平均:{avg_reused:.2f}\n")
     
