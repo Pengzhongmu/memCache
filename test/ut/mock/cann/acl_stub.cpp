@@ -17,6 +17,24 @@ constexpr int32_t RETURN_OK = 0;
 constexpr int32_t RETURN_ERROR = -1;
 constexpr uint64_t START_ADDR = 0x100000000000ULL;
 
+enum class aclrtMemLocationType {
+    ACL_MEM_LOCATION_TYPE_HOST = 0,   // Host内存
+    ACL_MEM_LOCATION_TYPE_DEVICE,     // Device内存
+};
+
+using aclrtMemLocation = struct aclrtMemLocation;
+struct aclrtMemLocation {
+    uint32_t id;
+    aclrtMemLocationType type;    // 内存所在位置
+};
+
+using aclrtMemcpyBatchAttr = struct aclrtMemcpyBatchAttr;
+struct aclrtMemcpyBatchAttr {
+    aclrtMemLocation dstLoc;
+    aclrtMemLocation srcLoc;
+    uint8_t rsv[16];
+};
+
 extern "C" {
 int32_t aclrtSetDevice(int32_t deviceId)
 {
@@ -75,6 +93,14 @@ int32_t aclrtMemcpyAsync(void *dst, size_t destMax, const void *src, size_t coun
     if (stream != nullptr) {
         *reinterpret_cast<uint64_t *>(stream) += 1;
     }
+    return RETURN_OK;
+}
+
+int32_t AclrtMemcpyBatch(void **dsts, size_t *destMax,
+                         void **srcs, size_t *sizes, size_t numBatches,
+                         aclrtMemcpyBatchAttr *attrs, size_t *attrsIndexes,
+                         size_t numAttrs, size_t *failIndex)
+{
     return RETURN_OK;
 }
 
