@@ -242,9 +242,14 @@ def save_chain_trees_to_file(trees: List[dict], output_path: str):
     print(f"Saved {len(trees)} trees to {output_path}")
 
 
-def save_tree_node(f, node: dict, prefix: str, is_last: bool):
+def save_tree_node(f, node: dict, prefix: str, is_last: bool, path: List[dict] = None):
     data = node["data"]
     children = node["children"]
+    
+    if path is None:
+        path = []
+    
+    current_path = path + [data]
     
     connector = "└── " if is_last else "├── "
     
@@ -252,9 +257,21 @@ def save_tree_node(f, node: dict, prefix: str, is_last: bool):
     
     new_prefix = prefix + ("    " if is_last else "│   ")
     
+    if not children:
+        start_time = current_path[0]['elapsed_seconds']
+        end_time = current_path[-1]['elapsed_seconds']
+        total_elapsed = end_time - start_time
+        
+        reused_tokens = [n['reused_token_count'] for n in current_path]
+        max_reused = max(reused_tokens)
+        min_reused = min(reused_tokens)
+        avg_reused = sum(reused_tokens) / len(reused_tokens)
+        
+        f.write(f"{new_prefix}┌─ [子链统计] 总经过时间:{total_elapsed:.2f}s | 复用Token数 最大:{max_reused} 最小:{min_reused} 平均:{avg_reused:.2f}\n")
+    
     for idx, child in enumerate(children):
         is_last_child = (idx == len(children) - 1)
-        save_tree_node(f, child, new_prefix, is_last_child)
+        save_tree_node(f, child, new_prefix, is_last_child, current_path)
 
 
 def plot_chains(chains: List[List[dict]], output_path: str, max_chains: int = 20):
