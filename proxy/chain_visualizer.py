@@ -612,7 +612,7 @@ def main():
         save_chains_to_file(chains, args.output)
     
     if args.tree or args.tree_plot:
-        trees = build_chain_trees(results, args.min_reuse_tokens)
+        trees = build_chain_tree(results, args.min_reuse_tokens)
         
         if args.tree:
             print_chain_trees(trees)
