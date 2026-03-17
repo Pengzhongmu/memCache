@@ -66,32 +66,29 @@ def build_reuse_chains(results: List[dict], min_reuse_tokens: int = 0) -> List[L
     chains = []
     
     for start_node in chain_starts:
-        chain = build_single_chain(start_node["id"], id_to_result, reused_by, min_reuse_tokens)
-        chains.append(chain)
+        node_chains = build_all_chains_from_start(start_node["id"], id_to_result, reused_by)
+        chains.extend(node_chains)
     
     print(f"Built {len(chains)} chains")
     return chains
 
 
-def build_single_chain(start_id: int, id_to_result: Dict[int, dict], 
-                       reused_by: Dict[int, List[int]], min_reuse_tokens: int) -> List[dict]:
-    chain = [id_to_result[start_id]]
+def build_all_chains_from_start(start_id: int, id_to_result: Dict[int, dict], 
+                                 reused_by: Dict[int, List[int]]) -> List[List[dict]]:
+    all_chains = []
     
-    current_id = start_id
-    while current_id in reused_by:
-        next_ids = reused_by[current_id]
+    def dfs(current_id: int, current_chain: List[int]):
+        current_chain.append(current_id)
         
-        if len(next_ids) >= 1:
-            next_id = next_ids[0]
-            chain.append(id_to_result[next_id])
-            current_id = next_id
-            
-            if len(next_ids) > 1:
-                break
-        else:
-            break
+        if current_id not in reused_by or not reused_by[current_id]:
+            all_chains.append([id_to_result[nid] for nid in current_chain])
+            return
+        
+        for child_id in reused_by[current_id]:
+            dfs(child_id, current_chain.copy())
     
-    return chain
+    dfs(start_id, [])
+    return all_chains
 
 
 def build_chain_tree(results: List[dict], min_reuse_tokens: int = 0) -> List[dict]:
@@ -189,7 +186,7 @@ def print_tree_node(node: dict, prefix: str, is_last: bool):
     
     connector = "└── " if is_last else "├── "
     
-    print(f"{prefix}{connector}#{data['id']} | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用来源:{data['reused_from']}")
+    print(f"{prefix}{connector}#{data['id']} | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用Token数:{data['reused_token_count']} | 复用来源:{data['reused_from']}")
     
     new_prefix = prefix + ("    " if is_last else "│   ")
     
@@ -251,7 +248,7 @@ def save_tree_node(f, node: dict, prefix: str, is_last: bool):
     
     connector = "└── " if is_last else "├── "
     
-    f.write(f"{prefix}{connector}#{data['id']} | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用来源:{data['reused_from']}\n")
+    f.write(f"{prefix}{connector}#{data['id']} | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用Token数:{data['reused_token_count']} | 复用来源:{data['reused_from']}\n")
     
     new_prefix = prefix + ("    " if is_last else "│   ")
     
