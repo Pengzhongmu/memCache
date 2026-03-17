@@ -233,21 +233,41 @@ def save_chain_trees_to_file(trees: List[dict], output_path: str):
         f.write(f"共 {len(trees)} 棵树\n")
         f.write("=" * 120 + "\n")
         
+        all_subchains = []
+        
         for i, tree in enumerate(trees, 1):
             f.write(f"\n【树 {i}】\n")
             f.write("-" * 120 + "\n")
-            save_tree_node(f, tree, prefix="", is_last=True)
+            save_tree_node(f, tree, prefix="", is_last=True, subchains=all_subchains)
+        
+        f.write("\n" + "=" * 120 + "\n")
+        
+        if all_subchains:
+            f.write("\n【所有子链总结】\n")
+            f.write("-" * 120 + "\n")
+            f.write(f"{'序号':<6} {'头节点':<10} {'尾节点':<10} {'经过时间(s)':<14} {'复用Token最大':<14} {'复用Token最小':<14} {'复用Token平均':<14}\n")
+            f.write("-" * 120 + "\n")
+            
+            for idx, chain_info in enumerate(all_subchains, 1):
+                f.write(f"{idx:<6} #{chain_info['head_id']:<9} #{chain_info['tail_id']:<9} "
+                       f"{chain_info['total_elapsed']:<14.2f} {chain_info['max_reused']:<14} "
+                       f"{chain_info['min_reused']:<14} {chain_info['avg_reused']:<14.2f}\n")
+            
+            f.write("-" * 120 + "\n")
+            f.write(f"共 {len(all_subchains)} 条子链\n")
         
         f.write("\n" + "=" * 120 + "\n")
     print(f"Saved {len(trees)} trees to {output_path}")
 
 
-def save_tree_node(f, node: dict, prefix: str, is_last: bool, path: List[dict] = None):
+def save_tree_node(f, node: dict, prefix: str, is_last: bool, path: List[dict] = None, subchains: List[dict] = None):
     data = node["data"]
     children = node["children"]
     
     if path is None:
         path = []
+    if subchains is None:
+        subchains = []
     
     current_path = path + [data]
     
@@ -273,10 +293,19 @@ def save_tree_node(f, node: dict, prefix: str, is_last: bool, path: List[dict] =
             avg_reused = 0.0
         
         f.write(f"{new_prefix}┌─ [子链统计] 总经过时间:{total_elapsed:.2f}s | 复用Token数 最大:{max_reused} 最小:{min_reused} 平均:{avg_reused:.2f}\n")
+        
+        subchains.append({
+            'head_id': current_path[0]['id'],
+            'tail_id': current_path[-1]['id'],
+            'total_elapsed': total_elapsed,
+            'max_reused': max_reused,
+            'min_reused': min_reused,
+            'avg_reused': avg_reused
+        })
     
     for idx, child in enumerate(children):
         is_last_child = (idx == len(children) - 1)
-        save_tree_node(f, child, new_prefix, is_last_child, current_path)
+        save_tree_node(f, child, new_prefix, is_last_child, current_path, subchains)
 
 
 def plot_chains(chains: List[List[dict]], output_path: str, max_chains: int = 20):
