@@ -29,7 +29,8 @@ k_sizes = [k_size for _ in range(layers_num)]
 v_sizes = [v_size for _ in range(layers_num)]
 layers_block_size = [item for pair in zip(k_sizes, v_sizes) for item in pair]
 key_prefix: str = "key_"
-print_data_sum = True
+PRINT_DATA_SUM = True
+
 
 def set_device(device_id):
     import acl
@@ -201,7 +202,7 @@ def write_worker(*args):
     for i in range(process_count):
         status_manager[i].wait_until_ready(timeout=5 * 60)
     
-    if print_data_sum:
+    if PRINT_DATA_SUM:
         print(f"write data sum for check data ==> {device_id=} {k_sum=}, {v_sum}, {one_dim_sum}")
     sleep(1)
     print(f"===== npu:{device_id} write finish, wait read testing ......")
@@ -313,6 +314,6 @@ def read_worker(*args):
           f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m")
     
     sleep(1)
-    if print_data_sum:
+    if PRINT_DATA_SUM:
         print(f"read data sum for check data ==> {device_id=} {k_sum=}, {v_sum}, {one_dim_sum}")
     sleep(10)
