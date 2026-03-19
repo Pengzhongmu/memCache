@@ -119,7 +119,7 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
   MMC_EXAMPLE_FAIL_POINT=alloc_local_memory \
   MMC_EXAMPLE_FAIL_DEVICE_ID=1 \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 1
+  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3
 ```
 
 ### Fail `hybm_mmap`
@@ -129,5 +129,5 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
   MMC_EXAMPLE_FAIL_POINT=mmap \
   MMC_EXAMPLE_FAIL_DEVICE_ID=1 \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 1
+  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3
 ```
