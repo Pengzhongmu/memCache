@@ -39,6 +39,7 @@ namespace {
 
 constexpr int INIT_TIMEOUT_SEC = 60;
 constexpr int SUCCESS_HOLD_SEC = 10;
+constexpr int CHILD_MAX_HOLD_SEC = 120;
 constexpr int SIGTERM_WAIT_SEC = 1;
 constexpr char PROTOCOL_CONFIG_KEY[] = "ock.mmc.local_service.protocol";
 constexpr char HOST_TCP_PROTOCOL[] = "host_tcp";
@@ -217,9 +218,11 @@ void RunChild(const uint32_t deviceId, const int writeFd)
     write(writeFd, &result, sizeof(result));
     close(writeFd);
 
-    while (true) {
-        pause();
-    }
+    HTE_LOG_INFO("Child PID=" << getpid() << " will stay alive for up to " << CHILD_MAX_HOLD_SEC
+                              << " seconds unless terminated earlier by parent");
+    sleep(CHILD_MAX_HOLD_SEC);
+    HTE_LOG_INFO("Child PID=" << getpid() << " reached max hold time and will exit");
+    _exit(0);
 }
 
 bool RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint32_t processCount,
