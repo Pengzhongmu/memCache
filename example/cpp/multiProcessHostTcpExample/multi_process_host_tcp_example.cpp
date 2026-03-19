@@ -10,6 +10,9 @@
  * See the Mulan PSL v2 for more details.
 */
 
+#if defined(__linux__)
+#include <sys/prctl.h>
+#endif
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <poll.h>
@@ -41,8 +44,12 @@ constexpr int INIT_TIMEOUT_SEC = 60;
 constexpr int SUCCESS_HOLD_SEC = 10;
 constexpr int CHILD_MAX_HOLD_SEC = 120;
 constexpr int SIGTERM_WAIT_SEC = 1;
+constexpr int CHILD_SETUP_ERROR = -4;
 constexpr char PROTOCOL_CONFIG_KEY[] = "ock.mmc.local_service.protocol";
 constexpr char HOST_TCP_PROTOCOL[] = "host_tcp";
+
+volatile std::sig_atomic_t g_parentExitSignal = 0;
+pid_t g_parentPid = -1;
 
 struct InitResult {
     int32_t success;
@@ -56,6 +63,76 @@ struct ChildProcess {
     bool resultReceived;
     InitResult result;
 };
+
+enum class RoundResult : uint8_t {
+    SUCCESS = 0,
+    FAILED = 1,
+    INTERRUPTED = 2,
+};
+
+void ParentSignalHandler(const int signalNumber)
+{
+    if (g_parentExitSignal == 0) {
+        g_parentExitSignal = signalNumber;
+    }
+}
+
+bool ParentExitRequested()
+{
+    return g_parentExitSignal != 0;
+}
+
+bool UpdateSignalHandler(const int signalNumber, void (*handler)(int))
+{
+    struct sigaction action {};
+    action.sa_handler = handler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = 0;
+    return sigaction(signalNumber, &action, nullptr) == 0;
+}
+
+bool RestoreDefaultSignalHandler(const int signalNumber)
+{
+    return UpdateSignalHandler(signalNumber, SIG_DFL);
+}
+
+bool RegisterParentSignalHandlers()
+{
+    g_parentPid = getpid();
+    return UpdateSignalHandler(SIGINT, ParentSignalHandler) && UpdateSignalHandler(SIGTERM, ParentSignalHandler) &&
+           UpdateSignalHandler(SIGHUP, ParentSignalHandler);
+}
+
+void RestoreChildSignalHandlers()
+{
+    (void)RestoreDefaultSignalHandler(SIGINT);
+    (void)RestoreDefaultSignalHandler(SIGTERM);
+    (void)RestoreDefaultSignalHandler(SIGHUP);
+}
+
+bool SleepWithParentExitCheck(unsigned int sleepSec)
+{
+    unsigned int remaining = sleepSec;
+    while (remaining > 0U) {
+        remaining = sleep(remaining);
+        if (ParentExitRequested()) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void ReRaiseParentExitSignal()
+{
+    if (!ParentExitRequested()) {
+        return;
+    }
+
+    const int signalNumber = g_parentExitSignal;
+    g_parentExitSignal = 0;
+    (void)RestoreDefaultSignalHandler(signalNumber);
+    raise(signalNumber);
+}
 
 void PrintUsage(const char *programName)
 {
@@ -172,19 +249,47 @@ void TerminateChildren(std::vector<ChildProcess> &children)
         }
     }
 
-    sleep(SIGTERM_WAIT_SEC);
+    (void)sleep(SIGTERM_WAIT_SEC);
 
     for (auto &child : children) {
         if (child.pid > 0) {
             int status = 0;
-            const pid_t ret = waitpid(child.pid, &status, WNOHANG);
+            pid_t ret = -1;
+            do {
+                ret = waitpid(child.pid, &status, WNOHANG);
+            } while (ret < 0 && errno == EINTR);
             if (ret == 0) {
-                kill(child.pid, SIGKILL);
-                waitpid(child.pid, &status, 0);
+                (void)kill(child.pid, SIGKILL);
+                do {
+                    ret = waitpid(child.pid, &status, 0);
+                } while (ret < 0 && errno == EINTR);
             }
             child.pid = -1;
         }
     }
+}
+
+bool PrepareChildProcess(InitResult &result, const int writeFd)
+{
+    RestoreChildSignalHandlers();
+
+#if defined(__linux__)
+    if (prctl(PR_SET_PDEATHSIG, SIGTERM) != 0) {
+        HTE_LOG_ERROR("Child PID=" << getpid() << " failed to set parent-death signal: " << strerror(errno));
+        result.errorCode = CHILD_SETUP_ERROR;
+        write(writeFd, &result, sizeof(result));
+        close(writeFd);
+        return false;
+    }
+
+    if (getppid() != g_parentPid) {
+        HTE_LOG_ERROR("Child PID=" << getpid() << " detected parent already exited before init");
+        close(writeFd);
+        return false;
+    }
+#endif
+
+    return true;
 }
 
 void RunChild(const uint32_t deviceId, const int writeFd)
@@ -192,6 +297,10 @@ void RunChild(const uint32_t deviceId, const int writeFd)
     InitResult result{};
     result.success = 0;
     result.errorCode = -1;
+
+    if (!PrepareChildProcess(result, writeFd)) {
+        _exit(1);
+    }
 
     auto store = ObjectStore::CreateObjectStore();
     if (store == nullptr) {
@@ -220,22 +329,35 @@ void RunChild(const uint32_t deviceId, const int writeFd)
 
     HTE_LOG_INFO("Child PID=" << getpid() << " will stay alive for up to " << CHILD_MAX_HOLD_SEC
                               << " seconds unless terminated earlier by parent");
-    sleep(CHILD_MAX_HOLD_SEC);
+    (void)sleep(CHILD_MAX_HOLD_SEC);
     HTE_LOG_INFO("Child PID=" << getpid() << " reached max hold time and will exit");
     _exit(0);
 }
 
-bool RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint32_t processCount,
-              const uint32_t deviceIdStart)
+RoundResult RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint32_t processCount,
+                     const uint32_t deviceIdStart)
 {
+    if (ParentExitRequested()) {
+        HTE_LOG_ERROR("Round " << (roundIndex + 1) << "/" << totalRounds
+                               << " skipped because parent termination was requested");
+        return RoundResult::INTERRUPTED;
+    }
+
     HTE_LOG_INFO("========== Round " << (roundIndex + 1) << "/" << totalRounds << " started ==========");
     HTE_LOG_INFO("Forking " << processCount << " child processes (deviceId: " << deviceIdStart << " to "
                             << (deviceIdStart + processCount - 1) << ")");
 
     std::vector<ChildProcess> children(processCount);
     bool forkFailed = false;
+    bool interruptedByParent = false;
 
     for (uint32_t i = 0; i < processCount; ++i) {
+        if (ParentExitRequested()) {
+            interruptedByParent = true;
+            forkFailed = true;
+            break;
+        }
+
         int pipeFds[2];
         if (pipe(pipeFds) < 0) {
             HTE_LOG_ERROR("Failed to create pipe for child " << i << ": " << strerror(errno));
@@ -270,9 +392,14 @@ bool RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint3
 
     if (forkFailed) {
         TerminateChildren(children);
-        HTE_LOG_ERROR("Round " << (roundIndex + 1) << "/" << totalRounds << ": FAILED (fork error)");
+        if (interruptedByParent || ParentExitRequested()) {
+            HTE_LOG_ERROR("Round " << (roundIndex + 1) << "/" << totalRounds
+                                   << ": interrupted before all child processes were forked");
+        } else {
+            HTE_LOG_ERROR("Round " << (roundIndex + 1) << "/" << totalRounds << ": FAILED (fork error)");
+        }
         HTE_LOG_INFO("========== Round " << (roundIndex + 1) << "/" << totalRounds << " finished ==========");
-        return false;
+        return interruptedByParent || ParentExitRequested() ? RoundResult::INTERRUPTED : RoundResult::FAILED;
     }
 
     std::vector<struct pollfd> pollFds(processCount);
@@ -292,6 +419,10 @@ bool RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint3
 
         if (ret < 0) {
             if (errno == EINTR) {
+                if (ParentExitRequested()) {
+                    HTE_LOG_ERROR("Parent termination signal received while waiting for child init results");
+                    break;
+                }
                 continue;
             }
             HTE_LOG_ERROR("poll() failed: " << strerror(errno));
@@ -341,6 +472,11 @@ bool RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint3
 
             pollFds[i].fd = children[i].resultReceived ? -1 : children[i].pipeFd;
         }
+
+        if (ParentExitRequested()) {
+            HTE_LOG_ERROR("Parent termination signal received during child init processing");
+            break;
+        }
     }
 
     const uint32_t unreported = processCount - resultsReceived;
@@ -353,10 +489,19 @@ bool RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint3
     if (roundSuccess) {
         HTE_LOG_INFO("All child processes initialized successfully. Holding for " << SUCCESS_HOLD_SEC
                                                                                   << " seconds before termination.");
-        sleep(SUCCESS_HOLD_SEC);
+        if (!SleepWithParentExitCheck(SUCCESS_HOLD_SEC)) {
+            HTE_LOG_ERROR("Parent termination signal received during success hold window");
+        }
     }
 
     TerminateChildren(children);
+
+    if (ParentExitRequested()) {
+        HTE_LOG_ERROR("Round " << (roundIndex + 1) << "/" << totalRounds
+                               << ": interrupted by parent termination signal");
+        HTE_LOG_INFO("========== Round " << (roundIndex + 1) << "/" << totalRounds << " finished ==========");
+        return RoundResult::INTERRUPTED;
+    }
 
     if (roundSuccess) {
         HTE_LOG_INFO("Round " << (roundIndex + 1) << "/" << totalRounds << ": SUCCESS (" << processCount << "/"
@@ -367,7 +512,7 @@ bool RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint3
     }
     HTE_LOG_INFO("========== Round " << (roundIndex + 1) << "/" << totalRounds << " finished ==========");
 
-    return roundSuccess;
+    return roundSuccess ? RoundResult::SUCCESS : RoundResult::FAILED;
 }
 
 } // namespace
@@ -404,24 +549,49 @@ int main(int argc, char *argv[])
     HTE_LOG_INFO("Configuration: processCount=" << processCount << ", deviceIdStart=" << deviceIdStart
                                                 << ", loopCount=" << loopCount);
 
+    if (!RegisterParentSignalHandlers()) {
+        HTE_LOG_ERROR("Failed to register parent signal handlers");
+        return 1;
+    }
+
     if (!ValidateHostTcpConfig()) {
         return 1;
     }
 
     uint32_t successRounds = 0;
     uint32_t failedRounds = 0;
+    bool interrupted = false;
 
     for (uint32_t round = 0; round < loopCount; ++round) {
-        if (RunRound(round, loopCount, processCount, deviceIdStart)) {
+        const RoundResult roundResult = RunRound(round, loopCount, processCount, deviceIdStart);
+        if (roundResult == RoundResult::SUCCESS) {
             successRounds++;
-        } else {
+        } else if (roundResult == RoundResult::FAILED) {
             failedRounds++;
+        } else {
+            interrupted = true;
+            break;
+        }
+
+        if (ParentExitRequested()) {
+            interrupted = true;
+            break;
         }
     }
 
+    interrupted = interrupted || ParentExitRequested();
     HTE_LOG_INFO("==========================================");
-    HTE_LOG_INFO("Summary: " << successRounds << " success / " << failedRounds << " failed out of " << loopCount
+    HTE_LOG_INFO("Summary: " << successRounds << " success / " << failedRounds << " failed / "
+                             << (interrupted ? "interrupted" : "not interrupted") << " out of " << loopCount
                              << " rounds");
+
+    if (ParentExitRequested()) {
+        const int signalNumber = g_parentExitSignal;
+        HTE_LOG_ERROR("Parent received termination signal " << signalNumber
+                                                            << ", children were terminated before exit");
+        ReRaiseParentExitSignal();
+        return 128 + signalNumber;
+    }
 
     if (failedRounds > 0) {
         HTE_LOG_ERROR("Exit code: 1 (some rounds failed)");
