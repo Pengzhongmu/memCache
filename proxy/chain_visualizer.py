@@ -294,14 +294,15 @@ def save_tree_node(f, node: dict, prefix: str, is_last: bool, path: List[dict] =
         
         f.write(f"{new_prefix}┌─ [子链统计] 总经过时间:{total_elapsed:.2f}s | 复用Token数 最大:{max_reused} 最小:{min_reused} 平均:{avg_reused:.2f}\n")
         
-        subchains.append({
-            'head_id': current_path[0]['id'],
-            'tail_id': current_path[-1]['id'],
-            'total_elapsed': total_elapsed,
-            'max_reused': max_reused,
-            'min_reused': min_reused,
-            'avg_reused': avg_reused
-        })
+        if len(current_path) > 1:
+            subchains.append({
+                'head_id': current_path[0]['id'],
+                'tail_id': current_path[-1]['id'],
+                'total_elapsed': total_elapsed,
+                'max_reused': max_reused,
+                'min_reused': min_reused,
+                'avg_reused': avg_reused
+            })
     
     for idx, child in enumerate(children):
         is_last_child = (idx == len(children) - 1)
