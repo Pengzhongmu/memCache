@@ -12,6 +12,7 @@
 
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <poll.h>
 #include <unistd.h>
 
 #include <cerrno>
@@ -35,74 +36,56 @@ using namespace ock::mmc;
 #define HTE_LOG_ERROR(message) std::cerr << "[ERROR] " << message << std::endl
 
 namespace {
-constexpr int kDefaultWorkerCount = 4;
-constexpr int kRoundCount = 2;
-constexpr uint32_t kDeviceId = 0;
-constexpr size_t kAlignment = 4096;
-constexpr size_t kBufferSize = 1024 * 1024;
-constexpr size_t kStatusDetailSize = 160;
-constexpr char kProtocolConfigKey[] = "ock.mmc.local_service.protocol";
-constexpr char kHostTcpProtocol[] = "host_tcp";
 
-enum class TestCaseId : uint32_t {
-    PARALLEL_INIT = 1,
-    SERIAL_INIT_AND_UNINIT = 2,
+constexpr int INIT_TIMEOUT_SEC = 60;
+constexpr int SIGTERM_WAIT_SEC = 1;
+constexpr char PROTOCOL_CONFIG_KEY[] = "ock.mmc.local_service.protocol";
+constexpr char HOST_TCP_PROTOCOL[] = "host_tcp";
+
+struct InitResult {
+    int32_t success;
+    int32_t errorCode;
 };
 
-enum class CommandType : uint32_t {
-    INIT = 1,
-    PUT = 2,
-    GET = 3,
-    UNINIT = 4,
-    EXIT = 5,
+struct ChildProcess {
+    pid_t pid;
+    int pipeFd;
+    uint32_t deviceId;
+    bool resultReceived;
+    InitResult result;
 };
 
-struct CommandMessage {
-    uint32_t command;
-    uint32_t testCaseId;
-    uint32_t round;
-    uint32_t workerIndex;
-};
-
-struct StatusMessage {
-    int32_t result;
-    uint32_t command;
-    uint32_t workerIndex;
-    char detail[kStatusDetailSize];
-};
-
-struct WorkerProcess {
-    int index{-1};
-    pid_t pid{-1};
-    int commandFd{-1};
-    int statusFd{-1};
-    bool active{false};
-};
-
-std::string GetTestCaseName(const TestCaseId testCaseId)
+void PrintUsage(const char *programName)
 {
-    if (testCaseId == TestCaseId::PARALLEL_INIT) {
-        return "parallel_init";
-    }
-    return "serial_init_uninit";
+    std::cerr << "Usage: " << programName << " <processCount> <deviceIdStart> <loopCount>\n"
+              << "  processCount  : positive integer, number of child processes per round\n"
+              << "  deviceIdStart : non-negative integer, starting device ID\n"
+              << "  loopCount     : positive integer, number of rounds to execute\n"
+              << std::endl;
 }
 
-std::string GetCommandName(const CommandType commandType)
+bool ParseUint32(const char *str, uint32_t &value, bool allowZero)
 {
-    switch (commandType) {
-        case CommandType::INIT:
-            return "init";
-        case CommandType::PUT:
-            return "put";
-        case CommandType::GET:
-            return "get";
-        case CommandType::UNINIT:
-            return "uninit";
-        case CommandType::EXIT:
-            return "exit";
-        default:
-            return "unknown";
+    if (str == nullptr || *str == '\0') {
+        return false;
     }
+
+    char *endPtr = nullptr;
+    errno = 0;
+    const unsigned long parsed = std::strtoul(str, &endPtr, 10);
+
+    if (errno != 0 || endPtr == str || *endPtr != '\0') {
+        return false;
+    }
+    if (parsed > UINT32_MAX) {
+        return false;
+    }
+    if (!allowZero && parsed == 0) {
+        return false;
+    }
+
+    value = static_cast<uint32_t>(parsed);
+    return true;
 }
 
 bool ValidateHostTcpConfig()
@@ -153,21 +136,21 @@ bool ValidateHostTcpConfig()
         }
 
         const std::string key = trim(line.substr(0, separatorPos));
-        const std::string value = trim(line.substr(separatorPos + 1));
-        if (key == kProtocolConfigKey) {
-            protocolValue = value;
+        const std::string valStr = trim(line.substr(separatorPos + 1));
+        if (key == PROTOCOL_CONFIG_KEY) {
+            protocolValue = valStr;
             protocolFound = true;
         }
     }
 
     if (!protocolFound) {
-        HTE_LOG_ERROR("Config " << configPath << " does not contain " << kProtocolConfigKey << ".");
+        HTE_LOG_ERROR("Config " << configPath << " does not contain " << PROTOCOL_CONFIG_KEY << ".");
         return false;
     }
 
-    if (protocolValue != kHostTcpProtocol) {
-        HTE_LOG_ERROR("Config " << configPath << " is configured with protocol " << protocolValue
-                                << " instead of " << kHostTcpProtocol << ".");
+    if (protocolValue != HOST_TCP_PROTOCOL) {
+        HTE_LOG_ERROR("Config " << configPath << " is configured with protocol " << protocolValue << " instead of "
+                                << HOST_TCP_PROTOCOL << ".");
         return false;
     }
 
@@ -175,499 +158,266 @@ bool ValidateHostTcpConfig()
     return true;
 }
 
-bool WriteFull(const int fd, const void *buffer, const size_t size)
+void TerminateChildren(std::vector<ChildProcess> &children)
 {
-    const auto *data = static_cast<const uint8_t *>(buffer);
-    size_t written = 0;
-    while (written < size) {
-        const ssize_t ret = write(fd, data + written, size - written);
-        if (ret < 0) {
-            if (errno == EINTR) {
-                continue;
+    for (auto &child : children) {
+        if (child.pid > 0) {
+            kill(child.pid, SIGTERM);
+        }
+        if (child.pipeFd >= 0) {
+            close(child.pipeFd);
+            child.pipeFd = -1;
+        }
+    }
+
+    sleep(SIGTERM_WAIT_SEC);
+
+    for (auto &child : children) {
+        if (child.pid > 0) {
+            int status = 0;
+            const pid_t ret = waitpid(child.pid, &status, WNOHANG);
+            if (ret == 0) {
+                kill(child.pid, SIGKILL);
+                waitpid(child.pid, &status, 0);
             }
-            return false;
+            child.pid = -1;
         }
-        written += static_cast<size_t>(ret);
-    }
-    return true;
-}
-
-bool ReadFull(const int fd, void *buffer, const size_t size)
-{
-    auto *data = static_cast<uint8_t *>(buffer);
-    size_t readSize = 0;
-    while (readSize < size) {
-        const ssize_t ret = read(fd, data + readSize, size - readSize);
-        if (ret == 0) {
-            return false;
-        }
-        if (ret < 0) {
-            if (errno == EINTR) {
-                continue;
-            }
-            return false;
-        }
-        readSize += static_cast<size_t>(ret);
-    }
-    return true;
-}
-
-void CloseFd(const int fd)
-{
-    if (fd >= 0) {
-        (void)close(fd);
     }
 }
 
-std::string BuildWorkerKey(const TestCaseId testCaseId, const uint32_t round, const uint32_t workerIndex)
+void RunChild(const uint32_t deviceId, const int writeFd)
 {
-    return "host_tcp_" + GetTestCaseName(testCaseId) + "_round_" + std::to_string(round) + "_worker_" +
-           std::to_string(workerIndex);
-}
+    InitResult result{};
+    result.success = 0;
+    result.errorCode = -1;
 
-class WorkerSession {
-public:
-    explicit WorkerSession(const int workerIndex) : workerIndex_(workerIndex)
-    {
+    auto store = ObjectStore::CreateObjectStore();
+    if (store == nullptr) {
+        HTE_LOG_ERROR("Child PID=" << getpid() << " failed to create ObjectStore (deviceId=" << deviceId << ")");
+        result.errorCode = -2;
+        write(writeFd, &result, sizeof(result));
+        close(writeFd);
+        _exit(1);
     }
 
-    ~WorkerSession()
-    {
-        Shutdown();
-        FreeBuffers();
+    const int initRet = store->Init(deviceId);
+    if (initRet != 0) {
+        HTE_LOG_ERROR("Child PID=" << getpid() << " Init failed (deviceId=" << deviceId << ", error=" << initRet
+                                   << ")");
+        result.errorCode = initRet;
+        write(writeFd, &result, sizeof(result));
+        close(writeFd);
+        _exit(1);
     }
 
-    StatusMessage Execute(const CommandMessage &command)
-    {
-        StatusMessage status{};
-        status.result = 0;
-        status.command = command.command;
-        status.workerIndex = static_cast<uint32_t>(workerIndex_);
-        std::snprintf(status.detail, sizeof(status.detail), "ok");
+    HTE_LOG_INFO("Child PID=" << getpid() << " Init success (deviceId=" << deviceId << ")");
+    result.success = 1;
+    result.errorCode = 0;
+    write(writeFd, &result, sizeof(result));
+    close(writeFd);
 
-        switch (static_cast<CommandType>(command.command)) {
-            case CommandType::INIT:
-                HandleInit(command, status);
-                break;
-            case CommandType::PUT:
-                HandlePut(status);
-                break;
-            case CommandType::GET:
-                HandleGet(status);
-                break;
-            case CommandType::UNINIT:
-                HandleUninit(status);
-                break;
-            case CommandType::EXIT:
-                Shutdown();
-                break;
-            default:
-                SetError(status, "unknown command");
-                break;
-        }
-        return status;
-    }
-
-private:
-    void HandleInit(const CommandMessage &command, StatusMessage &status)
-    {
-        FreeBuffers();
-        store_ = ObjectStore::CreateObjectStore();
-        if (!store_) {
-            SetError(status, "CreateObjectStore failed");
-            return;
-        }
-        const int ret = store_->Init(kDeviceId);
-        if (ret != 0) {
-            SetError(status, "Init failed, ret=" + std::to_string(ret));
-            store_.reset();
-            return;
-        }
-        if (!AllocateBuffers()) {
-            SetError(status, "buffer allocation failed");
-            Shutdown();
-            return;
-        }
-        key_ = BuildWorkerKey(static_cast<TestCaseId>(command.testCaseId), command.round, command.workerIndex);
-        FillPutBuffer(command.round, command.workerIndex);
-        initialized_ = true;
-    }
-
-    void HandlePut(StatusMessage &status)
-    {
-        if (!initialized_ || !store_ || putBuffer_ == nullptr) {
-            SetError(status, "put before init");
-            return;
-        }
-        const int ret = store_->PutFrom(key_, putBuffer_, kBufferSize);
-        if (ret != 0) {
-            SetError(status, "PutFrom failed, ret=" + std::to_string(ret));
-        }
-    }
-
-    void HandleGet(StatusMessage &status)
-    {
-        if (!initialized_ || !store_ || getBuffer_ == nullptr) {
-            SetError(status, "get before init");
-            return;
-        }
-
-        std::memset(getBuffer_, 0, kBufferSize);
-        const int ret = store_->GetInto(key_, getBuffer_, kBufferSize);
-        if (ret != 0) {
-            SetError(status, "GetInto failed, ret=" + std::to_string(ret));
-            return;
-        }
-        if (std::memcmp(putBuffer_, getBuffer_, kBufferSize) != 0) {
-            SetError(status, "GetInto data mismatch");
-        }
-    }
-
-    void HandleUninit(StatusMessage &status)
-    {
-        if (!initialized_) {
-            SetError(status, "uninit before init");
-            return;
-        }
-        HandleUninitInternal(status);
-    }
-
-    void HandleUninitInternal(StatusMessage &status)
-    {
-        if (store_) {
-            const int ret = store_->TearDown();
-            if (ret != 0) {
-                SetError(status, "TearDown failed, ret=" + std::to_string(ret));
-                return;
-            }
-            store_.reset();
-        }
-        initialized_ = false;
-        FreeBuffers();
-    }
-
-    bool AllocateBuffers()
-    {
-        putBuffer_ = std::aligned_alloc(kAlignment, kBufferSize);
-        getBuffer_ = std::aligned_alloc(kAlignment, kBufferSize);
-        return putBuffer_ != nullptr && getBuffer_ != nullptr;
-    }
-
-    void FillPutBuffer(const uint32_t round, const uint32_t workerIndex)
-    {
-        auto *data = static_cast<uint8_t *>(putBuffer_);
-        const uint8_t seed = static_cast<uint8_t>((round * 17U + workerIndex * 13U + workerIndex_) % 251U);
-        for (size_t i = 0; i < kBufferSize; ++i) {
-            data[i] = static_cast<uint8_t>((seed + i) % 251U);
-        }
-    }
-
-    void FreeBuffers()
-    {
-        if (putBuffer_ != nullptr) {
-            std::free(putBuffer_);
-            putBuffer_ = nullptr;
-        }
-        if (getBuffer_ != nullptr) {
-            std::free(getBuffer_);
-            getBuffer_ = nullptr;
-        }
-    }
-
-    void Shutdown()
-    {
-        if (!initialized_) {
-            store_.reset();
-            return;
-        }
-
-        StatusMessage status{};
-        status.result = 0;
-        HandleUninitInternal(status);
-    }
-
-    void SetError(StatusMessage &status, const std::string &detail) const
-    {
-        status.result = -1;
-        std::snprintf(status.detail, sizeof(status.detail), "%s", detail.c_str());
-    }
-
-    int workerIndex_{0};
-    std::shared_ptr<ObjectStore> store_{nullptr};
-    void *putBuffer_{nullptr};
-    void *getBuffer_{nullptr};
-    std::string key_{};
-    bool initialized_{false};
-};
-
-int WorkerLoop(const int commandReadFd, const int statusWriteFd, const int workerIndex)
-{
-    WorkerSession session(workerIndex);
     while (true) {
-        CommandMessage command{};
-        if (!ReadFull(commandReadFd, &command, sizeof(command))) {
-            return 1;
+        pause();
+    }
+}
+
+bool RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint32_t processCount,
+              const uint32_t deviceIdStart)
+{
+    HTE_LOG_INFO("========== Round " << (roundIndex + 1) << "/" << totalRounds << " started ==========");
+    HTE_LOG_INFO("Forking " << processCount << " child processes (deviceId: " << deviceIdStart << " to "
+                            << (deviceIdStart + processCount - 1) << ")");
+
+    std::vector<ChildProcess> children(processCount);
+    bool forkFailed = false;
+
+    for (uint32_t i = 0; i < processCount; ++i) {
+        int pipeFds[2];
+        if (pipe(pipeFds) < 0) {
+            HTE_LOG_ERROR("Failed to create pipe for child " << i << ": " << strerror(errno));
+            forkFailed = true;
+            break;
         }
 
-        const auto commandType = static_cast<CommandType>(command.command);
-        StatusMessage status = session.Execute(command);
-        if (!WriteFull(statusWriteFd, &status, sizeof(status))) {
-            return 1;
+        const uint32_t deviceId = deviceIdStart + i;
+        const pid_t pid = fork();
+
+        if (pid < 0) {
+            HTE_LOG_ERROR("Failed to fork child " << i << ": " << strerror(errno));
+            close(pipeFds[0]);
+            close(pipeFds[1]);
+            forkFailed = true;
+            break;
         }
-        if (commandType == CommandType::EXIT) {
-            return 0;
+
+        if (pid == 0) {
+            close(pipeFds[0]);
+            RunChild(deviceId, pipeFds[1]);
+            _exit(1);
         }
-    }
-}
 
-WorkerProcess SpawnWorker(const int workerIndex)
-{
-    int commandPipe[2] = {-1, -1};
-    int statusPipe[2] = {-1, -1};
-    if (pipe(commandPipe) != 0 || pipe(statusPipe) != 0) {
-        HTE_LOG_ERROR("pipe creation failed for worker " << workerIndex << ", errno=" << errno);
-        std::exit(1);
+        close(pipeFds[1]);
+        children[i].pid = pid;
+        children[i].pipeFd = pipeFds[0];
+        children[i].deviceId = deviceId;
+        children[i].resultReceived = false;
+        HTE_LOG_INFO("Child PID=" << pid << " assigned deviceId=" << deviceId);
     }
 
-    const pid_t pid = fork();
-    if (pid < 0) {
-        HTE_LOG_ERROR("fork failed for worker " << workerIndex << ", errno=" << errno);
-        std::exit(1);
-    }
-
-    if (pid == 0) {
-        CloseFd(commandPipe[1]);
-        CloseFd(statusPipe[0]);
-        const int ret = WorkerLoop(commandPipe[0], statusPipe[1], workerIndex);
-        CloseFd(commandPipe[0]);
-        CloseFd(statusPipe[1]);
-        _exit(ret);
-    }
-
-    CloseFd(commandPipe[0]);
-    CloseFd(statusPipe[1]);
-    WorkerProcess worker{};
-    worker.index = workerIndex;
-    worker.pid = pid;
-    worker.commandFd = commandPipe[1];
-    worker.statusFd = statusPipe[0];
-    worker.active = true;
-    return worker;
-}
-
-bool SendCommand(const WorkerProcess &worker, const CommandType commandType, const TestCaseId testCaseId,
-                 const uint32_t round)
-{
-    const CommandMessage command{static_cast<uint32_t>(commandType), static_cast<uint32_t>(testCaseId), round,
-                                 static_cast<uint32_t>(worker.index)};
-    if (!WriteFull(worker.commandFd, &command, sizeof(command))) {
-        HTE_LOG_ERROR("Failed to send " << GetCommandName(commandType) << " to worker " << worker.index);
-        return false;
-    }
-    return true;
-}
-
-bool ReceiveStatus(const WorkerProcess &worker, StatusMessage &status)
-{
-    if (!ReadFull(worker.statusFd, &status, sizeof(status))) {
-        HTE_LOG_ERROR("Failed to receive status from worker " << worker.index);
-        return false;
-    }
-    return true;
-}
-
-bool ExecuteWorkerCommand(const WorkerProcess &worker, const CommandType commandType, const TestCaseId testCaseId,
-                          const uint32_t round)
-{
-    if (!SendCommand(worker, commandType, testCaseId, round)) {
+    if (forkFailed) {
+        TerminateChildren(children);
+        HTE_LOG_ERROR("Round " << (roundIndex + 1) << "/" << totalRounds << ": FAILED (fork error)");
+        HTE_LOG_INFO("========== Round " << (roundIndex + 1) << "/" << totalRounds << " finished ==========");
         return false;
     }
 
-    StatusMessage status{};
-    if (!ReceiveStatus(worker, status)) {
-        return false;
+    std::vector<struct pollfd> pollFds(processCount);
+    for (uint32_t i = 0; i < processCount; ++i) {
+        pollFds[i].fd = children[i].pipeFd;
+        pollFds[i].events = POLLIN;
+        pollFds[i].revents = 0;
     }
 
-    if (status.result != 0) {
-        HTE_LOG_ERROR("Worker " << worker.index << " failed in " << GetCommandName(commandType) << ", round " << round
-                                << ", test " << GetTestCaseName(testCaseId) << ": " << status.detail);
-        return false;
-    }
+    uint32_t resultsReceived = 0;
+    uint32_t successCount = 0;
+    uint32_t failCount = 0;
+    const int timeoutMs = INIT_TIMEOUT_SEC * 1000;
 
-    HTE_LOG_INFO("Worker " << worker.index << " passed " << GetCommandName(commandType) << ", round " << round
-                           << ", test " << GetTestCaseName(testCaseId));
-    return true;
-}
+    while (resultsReceived < processCount) {
+        const int ret = poll(pollFds.data(), pollFds.size(), timeoutMs);
 
-bool ExecuteParallelStage(const std::vector<WorkerProcess> &workers, const CommandType commandType,
-                          const TestCaseId testCaseId, const uint32_t round)
-{
-    for (const auto &worker : workers) {
-        if (!SendCommand(worker, commandType, testCaseId, round)) {
-            return false;
-        }
-    }
-
-    for (const auto &worker : workers) {
-        StatusMessage status{};
-        if (!ReceiveStatus(worker, status)) {
-            return false;
-        }
-        if (status.result != 0) {
-            HTE_LOG_ERROR("Worker " << worker.index << " failed in " << GetCommandName(commandType) << ", round "
-                                    << round << ", test " << GetTestCaseName(testCaseId) << ": " << status.detail);
-            return false;
-        }
-    }
-
-    HTE_LOG_INFO("Stage " << GetCommandName(commandType) << " passed for all workers in round " << round
-                          << ", test " << GetTestCaseName(testCaseId));
-    return true;
-}
-
-void CloseWorkerPipes(WorkerProcess &worker)
-{
-    CloseFd(worker.commandFd);
-    CloseFd(worker.statusFd);
-    worker.commandFd = -1;
-    worker.statusFd = -1;
-}
-
-void ForceKillWorker(const WorkerProcess &worker)
-{
-    if (worker.pid > 0) {
-        (void)kill(worker.pid, SIGKILL);
-    }
-}
-
-void ShutdownWorkers(std::vector<WorkerProcess> &workers)
-{
-    for (auto &worker : workers) {
-        if (!worker.active) {
-            CloseWorkerPipes(worker);
-            continue;
-        }
-        const bool sent = SendCommand(worker, CommandType::EXIT, TestCaseId::PARALLEL_INIT, 0);
-        if (!sent) {
-            ForceKillWorker(worker);
-        } else {
-            StatusMessage status{};
-            if (!ReceiveStatus(worker, status)) {
-                ForceKillWorker(worker);
+        if (ret < 0) {
+            if (errno == EINTR) {
+                continue;
             }
-        }
-        int childStatus = 0;
-        (void)waitpid(worker.pid, &childStatus, 0);
-        CloseWorkerPipes(worker);
-        worker.active = false;
-    }
-}
-
-bool RunParallelInitScenario(const int workerCount)
-{
-    const TestCaseId testCaseId = TestCaseId::PARALLEL_INIT;
-    HTE_LOG_INFO("Start test: " << GetTestCaseName(testCaseId) << " (N=" << workerCount << ")");
-    for (uint32_t round = 1; round <= static_cast<uint32_t>(kRoundCount); ++round) {
-        HTE_LOG_INFO("Round " << round << " begin for " << GetTestCaseName(testCaseId));
-        std::vector<WorkerProcess> workers;
-        workers.reserve(workerCount);
-        for (int workerIndex = 0; workerIndex < workerCount; ++workerIndex) {
-            workers.emplace_back(SpawnWorker(workerIndex));
+            HTE_LOG_ERROR("poll() failed: " << strerror(errno));
+            break;
         }
 
-        const bool success = ExecuteParallelStage(workers, CommandType::INIT, testCaseId, round) &&
-                             ExecuteParallelStage(workers, CommandType::PUT, testCaseId, round) &&
-                             ExecuteParallelStage(workers, CommandType::GET, testCaseId, round) &&
-                             ExecuteParallelStage(workers, CommandType::UNINIT, testCaseId, round);
-        ShutdownWorkers(workers);
-        if (!success) {
-            HTE_LOG_ERROR("Round " << round << " failed for " << GetTestCaseName(testCaseId));
-            return false;
+        if (ret == 0) {
+            HTE_LOG_ERROR("Timeout waiting for child processes");
+            break;
         }
-        HTE_LOG_INFO("Round " << round << " passed for " << GetTestCaseName(testCaseId));
-    }
-    HTE_LOG_INFO("Finished test: " << GetTestCaseName(testCaseId));
-    return true;
-}
 
-bool RunSerialInitAndUninitScenario(const int workerCount)
-{
-    const TestCaseId testCaseId = TestCaseId::SERIAL_INIT_AND_UNINIT;
-    HTE_LOG_INFO("Start test: " << GetTestCaseName(testCaseId) << " (N=" << workerCount << ")");
-    for (uint32_t round = 1; round <= static_cast<uint32_t>(kRoundCount); ++round) {
-        HTE_LOG_INFO("Round " << round << " begin for " << GetTestCaseName(testCaseId));
-        std::vector<WorkerProcess> workers;
-        workers.reserve(workerCount);
-        bool success = true;
-
-        for (int workerIndex = 0; workerIndex < workerCount; ++workerIndex) {
-            workers.emplace_back(SpawnWorker(workerIndex));
-            if (!ExecuteWorkerCommand(workers.back(), CommandType::INIT, testCaseId, round)) {
-                success = false;
-                break;
+        for (uint32_t i = 0; i < processCount; ++i) {
+            if (children[i].resultReceived) {
+                continue;
             }
-        }
 
-        if (success) {
-            for (const auto &worker : workers) {
-                if (!ExecuteWorkerCommand(worker, CommandType::PUT, testCaseId, round) ||
-                    !ExecuteWorkerCommand(worker, CommandType::GET, testCaseId, round)) {
-                    success = false;
-                    break;
+            if ((pollFds[i].revents & POLLIN) != 0) {
+                InitResult result{};
+                const ssize_t bytesRead = read(children[i].pipeFd, &result, sizeof(result));
+
+                if (bytesRead == sizeof(result)) {
+                    children[i].result = result;
+                    children[i].resultReceived = true;
+                    resultsReceived++;
+
+                    if (result.success != 0) {
+                        successCount++;
+                    } else {
+                        failCount++;
+                    }
+                } else if (bytesRead == 0 || (pollFds[i].revents & (POLLHUP | POLLERR)) != 0) {
+                    children[i].result.success = 0;
+                    children[i].result.errorCode = -3;
+                    children[i].resultReceived = true;
+                    resultsReceived++;
+                    failCount++;
+                    HTE_LOG_ERROR("Child PID=" << children[i].pid << " pipe closed unexpectedly");
                 }
+            } else if ((pollFds[i].revents & (POLLHUP | POLLERR)) != 0) {
+                children[i].result.success = 0;
+                children[i].result.errorCode = -3;
+                children[i].resultReceived = true;
+                resultsReceived++;
+                failCount++;
+                HTE_LOG_ERROR("Child PID=" << children[i].pid << " pipe error");
             }
-        }
 
-        if (success) {
-            for (const auto &worker : workers) {
-                if (!ExecuteWorkerCommand(worker, CommandType::UNINIT, testCaseId, round)) {
-                    success = false;
-                    break;
-                }
-            }
+            pollFds[i].fd = children[i].resultReceived ? -1 : children[i].pipeFd;
         }
-
-        ShutdownWorkers(workers);
-        if (!success) {
-            HTE_LOG_ERROR("Round " << round << " failed for " << GetTestCaseName(testCaseId));
-            return false;
-        }
-        HTE_LOG_INFO("Round " << round << " passed for " << GetTestCaseName(testCaseId));
     }
-    HTE_LOG_INFO("Finished test: " << GetTestCaseName(testCaseId));
-    return true;
+
+    const uint32_t unreported = processCount - resultsReceived;
+    if (unreported > 0) {
+        failCount += unreported;
+        HTE_LOG_ERROR(unreported << " child process(es) did not report results (timeout or error)");
+    }
+
+    TerminateChildren(children);
+
+    const bool roundSuccess = (failCount == 0);
+    if (roundSuccess) {
+        HTE_LOG_INFO("Round " << (roundIndex + 1) << "/" << totalRounds << ": SUCCESS (" << processCount << "/"
+                              << processCount << " processes initialized)");
+    } else {
+        HTE_LOG_ERROR("Round " << (roundIndex + 1) << "/" << totalRounds << ": FAILED (" << failCount << "/"
+                               << processCount << " processes failed)");
+    }
+    HTE_LOG_INFO("========== Round " << (roundIndex + 1) << "/" << totalRounds << " finished ==========");
+
+    return roundSuccess;
 }
+
 } // namespace
 
 int main(int argc, char *argv[])
 {
-    if (std::signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
-        HTE_LOG_ERROR("Failed to ignore SIGPIPE.");
+    if (argc != 4) {
+        PrintUsage(argv[0]);
         return 1;
     }
 
-    int workerCount = kDefaultWorkerCount;
-    if (argc >= 2) {
-        const int n = std::atoi(argv[1]);
-        if (n <= 0) {
-            HTE_LOG_ERROR("Invalid N=" << argv[1] << ". N must be a positive integer.");
-            return 1;
-        }
-        workerCount = n;
+    uint32_t processCount = 0;
+    uint32_t deviceIdStart = 0;
+    uint32_t loopCount = 0;
+
+    if (!ParseUint32(argv[1], processCount, false)) {
+        HTE_LOG_ERROR("Invalid processCount: " << argv[1] << " (must be a positive integer)");
+        PrintUsage(argv[0]);
+        return 1;
     }
-    HTE_LOG_INFO("Worker count N=" << workerCount);
+
+    if (!ParseUint32(argv[2], deviceIdStart, true)) {
+        HTE_LOG_ERROR("Invalid deviceIdStart: " << argv[2] << " (must be a non-negative integer)");
+        PrintUsage(argv[0]);
+        return 1;
+    }
+
+    if (!ParseUint32(argv[3], loopCount, false)) {
+        HTE_LOG_ERROR("Invalid loopCount: " << argv[3] << " (must be a positive integer)");
+        PrintUsage(argv[0]);
+        return 1;
+    }
+
+    HTE_LOG_INFO("Configuration: processCount=" << processCount << ", deviceIdStart=" << deviceIdStart
+                                                << ", loopCount=" << loopCount);
 
     if (!ValidateHostTcpConfig()) {
         return 1;
     }
 
-    const bool parallelSuccess = RunParallelInitScenario(workerCount);
-    const bool serialSuccess = parallelSuccess && RunSerialInitAndUninitScenario(workerCount);
-    if (!parallelSuccess || !serialSuccess) {
-        HTE_LOG_ERROR("HOST_TCP multi process example failed.");
+    uint32_t successRounds = 0;
+    uint32_t failedRounds = 0;
+
+    for (uint32_t round = 0; round < loopCount; ++round) {
+        if (RunRound(round, loopCount, processCount, deviceIdStart)) {
+            successRounds++;
+        } else {
+            failedRounds++;
+        }
+    }
+
+    HTE_LOG_INFO("==========================================");
+    HTE_LOG_INFO("Summary: " << successRounds << " success / " << failedRounds << " failed out of " << loopCount
+                             << " rounds");
+
+    if (failedRounds > 0) {
+        HTE_LOG_ERROR("Exit code: 1 (some rounds failed)");
         return 1;
     }
 
-    HTE_LOG_INFO("HOST_TCP multi process example finished successfully.");
+    HTE_LOG_INFO("Exit code: 0 (all rounds passed)");
     return 0;
 }

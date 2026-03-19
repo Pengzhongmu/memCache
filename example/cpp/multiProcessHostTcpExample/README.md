@@ -2,86 +2,124 @@
 
 ## 功能说明
 
-这个样例只验证 `HOST_TCP` 协议下的多进程基本流程，支持通过参数 N 指定子进程数量（默认 N=4），使用 `Init(0)`，并且默认顺序执行 2 个大测试函数：
+这个样例用于验证 `HOST_TCP` 协议下多进程场景的 `Init` 行为。
 
-1. 并行 `init` 测试
-2. 串行 `init/uninit` 测试
+父进程按轮次执行：每轮启动 N 个子进程，每个子进程只执行 `Init(deviceId)`，然后通过 pipe 向父进程报告结果。父进程收集所有子进程的初始化结果后，终止所有子进程并进入下一轮。
 
-每个大测试函数都会完整循环 2 轮。任意一个子进程在任意阶段失败，程序都会直接返回非 0。
+## 命令格式
 
-## 测试流程
+```
+memcache_host_tcp_multi_process_test <processCount> <deviceIdStart> <loopCount>
+```
 
-### 测试 1：并行 init
+### 参数说明
 
-每一轮都按下面顺序执行：
+| 参数 | 类型 | 说明 |
+|------|------|------|
+| `processCount` | 正整数 | 每轮启动的子进程数量 |
+| `deviceIdStart` | 非负整数 | 设备 ID 起始值。第 i 个子进程使用 `deviceIdStart + i` |
+| `loopCount` | 正整数 | 执行轮数 |
 
-1. 父进程一次性拉起 N 个子进程。
-2. N 个子进程并行执行 `init`。
-3. 只有 N 个子进程全部 `init` 成功后，才进入下一阶段。
-4. N 个子进程并行执行 `put`。
-5. 只有 N 个子进程全部 `put` 成功后，才进入下一阶段。
-6. N 个子进程并行执行 `get`，并逐个校验读回数据与写入数据一致。
-7. 只有 N 个子进程全部 `get` 成功后，才进入下一阶段。
-8. N 个子进程并行执行 `uninit`。
-9. 当前轮全部成功后，进入下一轮；总共执行 2 轮。
+### 参数校验
 
-### 测试 2：串行 init + 串行 uninit
+- 参数数量必须为 3 个
+- `processCount` 必须为正整数
+- `deviceIdStart` 必须为非负整数
+- `loopCount` 必须为正整数
+- 参数缺失或非法时打印用法并返回非 0
 
-每一轮都按下面顺序执行：
+### deviceId 分配规则
 
-1. 父进程先启动第 1 个子进程。
-2. 第 1 个子进程 `init` 成功后，父进程才启动第 2 个子进程。
-3. 按同样方式串行拉起到第 N 个子进程，直到 N 个子进程全部 `init` 成功。
-4. 然后按子进程序号顺序，串行执行每个子进程的 `put` 和 `get`。
-5. 所有子进程都完成 `put/get` 后，再按子进程序号顺序串行执行 `uninit`。
-6. 当前轮全部成功后，进入下一轮；总共执行 2 轮。
+每轮中第 i 个子进程（i 从 0 开始）使用 `deviceIdStart + i` 作为 deviceId。每一轮都从同一个 deviceIdStart 重新开始，不跨轮递增。
+
+## 执行流程
+
+### 父进程
+
+1. 解析并校验命令行参数
+2. 校验 `MMC_LOCAL_CONFIG_PATH` 配置文件中的 `host_tcp` 协议
+3. 对于每一轮：
+   - 创建 N 个 pipe
+   - fork N 个子进程
+   - 使用 poll 等待所有子进程回报结果（超时 60 秒）
+   - 收集结果，记录成功/失败
+   - 向所有子进程发送 SIGTERM，等待 1 秒后对未退出进程补发 SIGKILL
+   - 回收所有子进程
+4. 打印汇总日志
+5. 如果有任一轮失败，返回非 0；否则返回 0
+
+### 子进程
+
+1. 创建 ObjectStore
+2. 调用 `Init(deviceId)`
+3. 通过 pipe 向父进程报告结果
+4. 如果失败，立即退出（exit 非 0）
+5. 如果成功，保持存活等待父进程终止
+
+**注意**：子进程不主动调用 TearDown，由父进程通过 SIGTERM/SIGKILL 进行进程级回收。
+
+## 退出码规则
+
+| 情况 | 退出码 |
+|------|--------|
+| 所有轮次全部成功 | 0 |
+| 任意一轮出现失败 | 1 |
+| 参数缺失或非法 | 1 |
+| 配置校验失败 | 1 |
+
+## 运行前提
+
+1. 必须设置环境变量 `MMC_LOCAL_CONFIG_PATH`
+2. 配置文件中 `ock.mmc.local_service.protocol` 必须为 `host_tcp`
+3. `mmc_meta_service` 必须先启动，并监听 `127.0.0.1:5000`、`127.0.0.1:6000`、`127.0.0.1:8000`
+
+## 使用示例
+
+```bash
+# 启动 Meta Service (先手动终止旧进程)
+MMC_META_CONFIG_PATH=/tmp/config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service &
+sleep 2
+
+# 运行样例：4 个子进程，deviceId 从 0 开始，执行 2 轮
+HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
+  MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
+  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 2
+
+# 运行样例：1 个子进程，deviceId 从 0 开始，执行 1 轮
+HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
+  MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
+  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 1 0 1
+```
+
+## 日志示例
+
+```
+[INFO] Configuration: processCount=2, deviceIdStart=0, loopCount=1
+[INFO] Validated host_tcp protocol from /tmp/config/mmc-local.conf
+[INFO] ========== Round 1/1 started ==========
+[INFO] Forking 2 child processes (deviceId: 0 to 1)
+[INFO] Child PID=12345 assigned deviceId=0
+[INFO] Child PID=12346 assigned deviceId=1
+[INFO] Child PID=12345 Init success (deviceId=0)
+[INFO] Child PID=12346 Init success (deviceId=1)
+[INFO] Round 1/1: SUCCESS (2/2 processes initialized)
+[INFO] ========== Round 1/1 finished ==========
+[INFO] ==========================================
+[INFO] Summary: 1 success / 0 failed out of 1 rounds
+[INFO] Exit code: 0 (all rounds passed)
+```
 
 ## 成功判定
 
 - 程序退出码为 `0`
-- 日志中出现 `Finished test: parallel_init`
-- 日志中出现 `Finished test: serial_init_uninit`
-- 日志中出现 `HOST_TCP multi process example finished successfully.`
+- 日志中出现 `Exit code: 0 (all rounds passed)`
 
-注意：
+**注意**：底层 HCOM / SMEM / MMC 组件可能输出 `WARN` 或 `ERROR`，应以本 example 自己的 `[INFO]` / `[ERROR]` 结果和进程退出码为准。
 
-- 不要用“日志中是否出现 `WARN` / `ERROR` 字样”作为成功判定条件
-- 在成功路径下，底层 HCOM / SMEM / MMC 组件仍可能输出 `WARN` 或 `ERROR`，应以本 example 自己的 `[INFO]` / `[ERROR]` 结果和进程退出码为准
+## 关于环境变量
 
-## 使用方法
-
-运行前需要保证：
-
-- 必须设置 `MMC_LOCAL_CONFIG_PATH`
-- `MMC_LOCAL_CONFIG_PATH` 指向的配置文件中，`ock.mmc.local_service.protocol` 必须为 `host_tcp`
-- `mmc_meta_service` 已经先启动，并实际监听 `127.0.0.1:5000`、`127.0.0.1:6000`、`127.0.0.1:8000`
-
-执行命令（N 为可选参数，指定子进程数量，默认为 4）：
-
-```bash
-# 使用默认 N=4
-HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
-  MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test
-
-# 指定 N=4
-HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
-  MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4
-```
-
-如果你是按仓库根目录的标准流程构建，二进制默认就在上面的路径。
-
-### 关于 `HYBM_RDMA_SWAP_SPACE_SIZE`
-
-多进程场景下，每个子进程各自独立申请 RDMA swap 缓冲区（默认 4GB），加上 DRAM 分配，N 个进程同时运行会迅速耗尽系统的 hugepage 池（通常只有 8GB）。  
-`HYBM_RDMA_SWAP_SPACE_SIZE=32768` 将每个进程的 swap 缓冲区缩小至 128MB，保证 N=8 时总 hugepage 占用远低于系统上限。该值也适用于 `/tmp/config/mmc-local.conf` 中 `ock.mmc.local_service.dram.size` 设为 `32MB` 或 `128MB` 的场景。
-
-`HCOM_MAX_SLICE_SIZE=32768` 和 `HCOM_RECV_DATA_SIZE=32768` 用于约束 host_tcp 路径下的 HCOM 收发切片大小，建议与标准测试流程保持一致。
-
-## 说明
-
-- 这个样例不支持交互输入，也不切换协议。
-- key 会自动带上测试编号、轮次编号、子进程序号，避免 2 轮测试之间互相覆盖。
-- 如果设置了 `MMC_LOCAL_CONFIG_PATH`，程序会解析 `ock.mmc.local_service.protocol` 配置项，要求其值为 `host_tcp`，否则直接失败退出。
-- 如果没有设置 `MMC_LOCAL_CONFIG_PATH`，程序会直接失败退出。
+| 环境变量 | 说明 |
+|----------|------|
+| `HYBM_RDMA_SWAP_SPACE_SIZE=32768` | 缩小每个进程的 swap 缓冲区，避免多进程场景下耗尽 hugepage |
+| `HCOM_MAX_SLICE_SIZE=32768` | 约束 host_tcp 路径下的 HCOM 收发切片大小 |
+| `HCOM_RECV_DATA_SIZE=32768` | 约束 host_tcp 路径下的 HCOM 接收数据大小 |
