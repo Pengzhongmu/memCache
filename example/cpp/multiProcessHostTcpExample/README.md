@@ -91,31 +91,6 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
   build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 1 0 1
 ```
 
-## 日志示例
-
-```
-[INFO] Configuration: processCount=2, deviceIdStart=0, loopCount=1
-[INFO] Validated host_tcp protocol from /tmp/config/mmc-local.conf
-[INFO] ========== Round 1/1 started ==========
-[INFO] Forking 2 child processes (deviceId: 0 to 1)
-[INFO] Child PID=12345 assigned deviceId=0
-[INFO] Child PID=12346 assigned deviceId=1
-[INFO] Child PID=12345 Init success (deviceId=0)
-[INFO] Child PID=12346 Init success (deviceId=1)
-[INFO] Round 1/1: SUCCESS (2/2 processes initialized)
-[INFO] ========== Round 1/1 finished ==========
-[INFO] ==========================================
-[INFO] Summary: 1 success / 0 failed out of 1 rounds
-[INFO] Exit code: 0 (all rounds passed)
-```
-
-## 成功判定
-
-- 程序退出码为 `0`
-- 日志中出现 `Exit code: 0 (all rounds passed)`
-
-**注意**：底层 HCOM / SMEM / MMC 组件可能输出 `WARN` 或 `ERROR`，应以本 example 自己的 `[INFO]` / `[ERROR]` 结果和进程退出码为准。
-
 ## 关于环境变量
 
 | 环境变量 | 说明 |
