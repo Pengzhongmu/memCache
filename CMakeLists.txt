@@ -91,7 +91,7 @@ endif ()
 
 if (BUILD_TESTS STREQUAL "ON")
     add_definitions(-DUT_ENABLED)
-    add_compile_options(-fprofile-arcs -ftest-coverage -fprofile-update=atomic)
+    add_compile_options(-fprofile-arcs -ftest-coverage)
     add_link_options(-lgcov --coverage)
     set(BUILD_OPEN_ABI "ON")
 endif ()
@@ -228,6 +228,7 @@ add_subdirectory(src)
 
 if (BUILD_CPP_EXAMPLE)
     add_subdirectory(example/cpp)
+    add_subdirectory(example/cpp/multiProcessHostTcpExample)
 endif ()
 
 if (BUILD_TESTS STREQUAL "ON")
