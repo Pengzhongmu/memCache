@@ -38,6 +38,7 @@ using namespace ock::mmc;
 namespace {
 
 constexpr int INIT_TIMEOUT_SEC = 60;
+constexpr int SUCCESS_HOLD_SEC = 10;
 constexpr int SIGTERM_WAIT_SEC = 1;
 constexpr char PROTOCOL_CONFIG_KEY[] = "ock.mmc.local_service.protocol";
 constexpr char HOST_TCP_PROTOCOL[] = "host_tcp";
@@ -345,9 +346,15 @@ bool RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint3
         HTE_LOG_ERROR(unreported << " child process(es) did not report results (timeout or error)");
     }
 
+    const bool roundSuccess = (failCount == 0);
+    if (roundSuccess) {
+        HTE_LOG_INFO("All child processes initialized successfully. Holding for " << SUCCESS_HOLD_SEC
+                                                                                  << " seconds before termination.");
+        sleep(SUCCESS_HOLD_SEC);
+    }
+
     TerminateChildren(children);
 
-    const bool roundSuccess = (failCount == 0);
     if (roundSuccess) {
         HTE_LOG_INFO("Round " << (roundIndex + 1) << "/" << totalRounds << ": SUCCESS (" << processCount << "/"
                               << processCount << " processes initialized)");
