@@ -290,8 +290,9 @@
 ### 仓库事实
 
 - 项目类型：CMake 驱动的 **C++14 / Python** 混合项目
-- 高频目录：`src/`、`test/ut/`、`example/`、`script/`
+- 高频目录：`src/`、`test/ut/`、`example/`、`script/`、`3rdparty/memfabric_hybrid/src`
 - 高频脚本：`script/run_ut.sh`
+- 高频脚本：`3rdparty/memfabric_hybrid/src` 为内部子项目，可以修改
 
 ### 本地无卡推荐配置
 
