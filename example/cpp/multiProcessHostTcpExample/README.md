@@ -2,16 +2,18 @@
 
 ## 功能说明
 
-这个样例用于验证 `HOST_TCP` 协议下多进程场景的 `Init` 行为。
+这个样例用于验证 `HOST_TCP` 协议下多进程场景的 `Init`/`TearDown` 行为，测试动态集群加入退出的系统稳定性。
 
-父进程按轮次执行：每轮启动 N 个子进程，每个子进程只执行 `Init(deviceId)`，然后通过 pipe 向父进程报告结果。父进程收集所有子进程的初始化结果后，如果该轮全部成功则额外保持 10 秒，再终止所有子进程并进入下一轮。
+父进程按轮次执行，支持两种重启模式：
+- **full 模式**：每轮启动 N 个子进程执行 `Init(deviceId)`，成功后等待指定时间，然后终止所有子进程并进入下一轮
+- **reinit 模式**：一次性启动 N 个子进程，每轮在同一批进程中执行 `Init → sleep → TearDown` 循环，所有轮次完成后退出
 
-如果任一子进程失败或超时，立即进入清理流程，不等待这 10 秒,向所有子进程发送 SIGTERM，等待 1 秒后对未退出进程补发 SIGKILL
+程序结束时输出 Init/TearDown 耗时统计（avg/max/min/total）。
 
 ## 命令格式
 
 ```
-memcache_host_tcp_multi_process_test <processCount> <deviceIdStart> <loopCount>
+memcache_host_tcp_multi_process_test <processCount> <deviceIdStart> <loopCount> <sleepSec> <restartMode>
 ```
 
 ### 参数说明
@@ -21,46 +23,73 @@ memcache_host_tcp_multi_process_test <processCount> <deviceIdStart> <loopCount>
 | `processCount` | 正整数 | 每轮启动的子进程数量 |
 | `deviceIdStart` | 非负整数 | 设备 ID 起始值。第 i 个子进程使用 `deviceIdStart + i` |
 | `loopCount` | 正整数 | 执行轮数 |
+| `sleepSec` | 非负整数 | 每轮成功后的等待时间（秒） |
+| `restartMode` | `full` 或 `reinit` | 子进程重启策略 |
 
 ### 参数校验
 
-- 参数数量必须为 3 个
+- 参数数量必须为 5 个
 - `processCount` 必须为正整数
 - `deviceIdStart` 必须为非负整数
 - `loopCount` 必须为正整数
+- `sleepSec` 必须为非负整数
+- `restartMode` 必须为 `full` 或 `reinit`
 - 参数缺失或非法时打印用法并返回非 0
 
 ### deviceId 分配规则
 
 每轮中第 i 个子进程（i 从 0 开始）使用 `deviceIdStart + i` 作为 deviceId。每一轮都从同一个 deviceIdStart 重新开始，不跨轮递增。
 
-## 执行流程
+## 两种模式详解
 
-### 父进程
+### full 模式（kill 后重新 fork）
 
-1. 解析并校验命令行参数
-2. 校验 `MMC_LOCAL_CONFIG_PATH` 配置文件中的 `host_tcp` 协议
-3. 对于每一轮：
-   - 创建 N 个 pipe
-   - fork N 个子进程
-   - 使用 poll 等待所有子进程回报结果（超时 60 秒）
-   - 收集结果，记录成功/失败
-   - 如果该轮全部成功，额外等待 10 秒
-   - 如果任一子进程失败或超时，立即进入清理流程，不等待这 10 秒
-   - 向所有子进程发送 SIGTERM，等待 1 秒后对未退出进程补发 SIGKILL
-   - 回收所有子进程
-4. 打印汇总日志
-5. 如果有任一轮失败，返回非 0；否则返回 0
+每轮流程：
+1. fork N 个子进程
+2. 每个子进程执行 `Init(deviceId)` 并通过 pipe 报告结果
+3. 父进程收集所有结果
+4. 如果该轮全部成功，等待 `sleepSec` 秒
+5. 向所有子进程发送 SIGTERM，等待 1 秒后对未退出进程补发 SIGKILL
+6. 回收所有子进程，进入下一轮
 
-### 子进程
+子进程特点：
+- 不执行 TearDown，由父进程通过信号终止
+- 如果失败或超时，立即进入清理流程，不等待 `sleepSec`
 
-1. 创建 ObjectStore
-2. 调用 `Init(deviceId)`
-3. 通过 pipe 向父进程报告结果
-4. 如果失败，立即退出（exit 非 0）
-5. 如果成功，最多额外保持存活 120 秒；父进程在该轮全部成功时通常会先等待 10 秒后终止子进程
+### reinit 模式（子进程内 TearDown → Init 循环）
 
-**注意**：子进程不主动调用 TearDown，优先由父进程通过 SIGTERM/SIGKILL 进行进程级回收。只有该轮全部成功时父进程才会额外等待 10 秒；一旦有任一子进程失败，父进程会立即杀掉全部子进程并结束该轮。若父进程异常退出，子进程最多再存活 120 秒后会自行退出。
+整体流程：
+1. 一次性 fork N 个子进程
+2. 每轮：
+   - 父进程发送 INIT 命令给所有子进程
+   - 子进程执行 `Init(deviceId)` 并报告结果
+   - 如果全部成功，等待 `sleepSec` 秒
+   - 父进程发送 TEARDOWN 命令给所有子进程
+   - 子进程执行 `TearDown()` 并报告结果
+   - 如果 INIT 阶段有任意子进程失败、超时或 pipe 异常，父进程立即终止整批子进程并重新 fork，再进入下一轮
+   - 如果 TEARDOWN 阶段超时，父进程也会终止整批子进程并重新 fork，再进入下一轮
+3. 所有轮次完成后，父进程发送 EXIT 命令，子进程退出
+
+子进程特点：
+- 成功轮次复用同一批进程
+- 进入下一轮前如果上一轮失败，会销毁并重建整批进程
+- 每轮在进程内执行 Init/TearDown 循环
+- 适合测试 Init/TearDown 的重复调用稳定性
+
+## 耗时统计
+
+程序结束时输出统计信息：
+
+```
+========== Timing Statistics ==========
+Init: count=10, avg=150.5ms, min=120.3ms, max=200.1ms, total=1505.0ms
+TearDown: count=10, avg=50.2ms, min=40.1ms, max=80.5ms, total=502.0ms
+========================================
+```
+
+- **Init 耗时**：两种模式都统计
+- **TearDown 耗时**：仅 reinit 模式统计（full 模式子进程被 kill，不执行 TearDown）
+- **数据来源**：父进程外部时间戳估算，包含 fork/pipe 通信开销
 
 ## 退出码规则
 
@@ -84,15 +113,20 @@ memcache_host_tcp_multi_process_test <processCount> <deviceIdStart> <loopCount>
 MMC_META_CONFIG_PATH=/tmp/config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service &
 sleep 2
 
-# 运行样例：4 个子进程，deviceId 从 0 开始，执行 2 轮
+# full 模式：4 个子进程，deviceId 从 0 开始，执行 3 轮，每轮成功后等待 10 秒
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 2
+  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3 10 full
 
-# 运行样例：1 个子进程，deviceId 从 0 开始，执行 1 轮
+# reinit 模式：4 个子进程，deviceId 从 0 开始，执行 5 轮 Init/TearDown 循环，每轮成功后等待 5 秒
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 1 0 1
+  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 5 5 reinit
+
+# 快速测试：1 个子进程，1 轮，0 秒等待
+HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
+  MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
+  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 1 0 1 0 full
 ```
 
 ## 关于环境变量
@@ -109,7 +143,7 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
 
 | 环境变量 | 说明 |
 |----------|------|
-| `MF_FAILPOINTS` | `MMAP@3=fail(count=2);MMAP@7=fail(count=2);ALLOC_LOCAL_MEMORY@*=sleep(ms=50,count=3); |
+| `MF_FAILPOINTS` | `MMAP@3=fail(count=2);MMAP@7=fail(count=2);ALLOC_LOCAL_MEMORY@*=sleep(ms=50,count=3);` |
 
 ### Fail `AllocLocalMemory`
 
@@ -117,7 +151,7 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
   MMC_FAIL_POINT='MMAP@3=fail(count=2)' \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3
+  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3 10 full
 ```
 
 ### Fail `hybm_mmap`
@@ -126,5 +160,5 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
   MMC_FAIL_POINT='MMAP@3=fail(count=2)' \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3
+  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3 10 full
 ```

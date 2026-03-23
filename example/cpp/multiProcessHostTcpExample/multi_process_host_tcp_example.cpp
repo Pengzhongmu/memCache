@@ -24,8 +24,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -69,6 +71,64 @@ enum class RoundResult : uint8_t {
     FAILED = 1,
     INTERRUPTED = 2,
 };
+
+enum class RestartMode : uint8_t {
+    FULL = 0,
+    REINIT = 1,
+};
+
+struct TimingStats {
+    uint32_t count = 0;
+    double sumMs = 0.0;
+    double minMs = std::numeric_limits<double>::max();
+    double maxMs = 0.0;
+};
+
+struct GlobalStats {
+    TimingStats initStats;
+    TimingStats teardownStats;
+};
+
+GlobalStats g_stats;
+
+void UpdateStats(TimingStats &stats, double elapsedMs)
+{
+    stats.count++;
+    stats.sumMs += elapsedMs;
+    if (elapsedMs < stats.minMs) {
+        stats.minMs = elapsedMs;
+    }
+    if (elapsedMs > stats.maxMs) {
+        stats.maxMs = elapsedMs;
+    }
+}
+
+void PrintStats(RestartMode mode)
+{
+    HTE_LOG_INFO("========== Timing Statistics ==========");
+
+    if (g_stats.initStats.count > 0) {
+        const double avgMs = g_stats.initStats.sumMs / g_stats.initStats.count;
+        HTE_LOG_INFO("Init: count=" << g_stats.initStats.count << ", avg=" << avgMs
+                                    << "ms, min=" << g_stats.initStats.minMs << "ms, max=" << g_stats.initStats.maxMs
+                                    << "ms, total=" << g_stats.initStats.sumMs << "ms");
+    } else {
+        HTE_LOG_INFO("Init: no data collected");
+    }
+
+    if (mode == RestartMode::REINIT) {
+        if (g_stats.teardownStats.count > 0) {
+            const double avgMs = g_stats.teardownStats.sumMs / g_stats.teardownStats.count;
+            HTE_LOG_INFO("TearDown: count=" << g_stats.teardownStats.count << ", avg=" << avgMs << "ms, min="
+                                            << g_stats.teardownStats.minMs << "ms, max=" << g_stats.teardownStats.maxMs
+                                            << "ms, total=" << g_stats.teardownStats.sumMs << "ms");
+        } else {
+            HTE_LOG_INFO("TearDown: no data collected");
+        }
+    }
+
+    HTE_LOG_INFO("========================================");
+}
 
 void ParentSignalHandler(const int signalNumber)
 {
@@ -136,11 +196,29 @@ void ReRaiseParentExitSignal()
 
 void PrintUsage(const char *programName)
 {
-    std::cerr << "Usage: " << programName << " <processCount> <deviceIdStart> <loopCount>\n"
+    std::cerr << "Usage: " << programName << " <processCount> <deviceIdStart> <loopCount> <sleepSec> <restartMode>\n"
               << "  processCount  : positive integer, number of child processes per round\n"
               << "  deviceIdStart : non-negative integer, starting device ID\n"
               << "  loopCount     : positive integer, number of rounds to execute\n"
+              << "  sleepSec      : non-negative integer, seconds to sleep after successful round\n"
+              << "  restartMode   : 'full' (kill and re-fork) or 'reinit' (TearDown and re-Init)\n"
               << std::endl;
+}
+
+bool ParseRestartMode(const char *str, RestartMode &mode)
+{
+    if (str == nullptr) {
+        return false;
+    }
+    if (std::strcmp(str, "full") == 0) {
+        mode = RestartMode::FULL;
+        return true;
+    }
+    if (std::strcmp(str, "reinit") == 0) {
+        mode = RestartMode::REINIT;
+        return true;
+    }
+    return false;
 }
 
 bool ParseUint32(const char *str, uint32_t &value, bool allowZero)
@@ -334,8 +412,15 @@ void RunChild(const uint32_t deviceId, const int writeFd)
     _exit(0);
 }
 
+double GetCurrentTimeMs()
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<double>(ts.tv_sec) * 1000.0 + static_cast<double>(ts.tv_nsec) / 1000000.0;
+}
+
 RoundResult RunRound(const uint32_t roundIndex, const uint32_t totalRounds, const uint32_t processCount,
-                     const uint32_t deviceIdStart)
+                     const uint32_t deviceIdStart, const uint32_t sleepSec)
 {
     if (ParentExitRequested()) {
         HTE_LOG_ERROR("Round " << (roundIndex + 1) << "/" << totalRounds
@@ -347,6 +432,7 @@ RoundResult RunRound(const uint32_t roundIndex, const uint32_t totalRounds, cons
     HTE_LOG_INFO("Forking " << processCount << " child processes (deviceId: " << deviceIdStart << " to "
                             << (deviceIdStart + processCount - 1) << ")");
 
+    const double initStartMs = GetCurrentTimeMs();
     std::vector<ChildProcess> children(processCount);
     bool forkFailed = false;
     bool interruptedByParent = false;
@@ -485,11 +571,15 @@ RoundResult RunRound(const uint32_t roundIndex, const uint32_t totalRounds, cons
         HTE_LOG_ERROR(unreported << " child process(es) did not report results (timeout or error)");
     }
 
+    const double initEndMs = GetCurrentTimeMs();
+    const double initElapsedMs = initEndMs - initStartMs;
+
     const bool roundSuccess = (failCount == 0);
     if (roundSuccess) {
-        HTE_LOG_INFO("All child processes initialized successfully. Holding for " << SUCCESS_HOLD_SEC
+        UpdateStats(g_stats.initStats, initElapsedMs);
+        HTE_LOG_INFO("All child processes initialized successfully. Holding for " << sleepSec
                                                                                   << " seconds before termination.");
-        if (!SleepWithParentExitCheck(SUCCESS_HOLD_SEC)) {
+        if (!SleepWithParentExitCheck(sleepSec)) {
             HTE_LOG_ERROR("Parent termination signal received during success hold window");
         }
     }
@@ -515,11 +605,415 @@ RoundResult RunRound(const uint32_t roundIndex, const uint32_t totalRounds, cons
     return roundSuccess ? RoundResult::SUCCESS : RoundResult::FAILED;
 }
 
+enum class ChildCommand : uint8_t {
+    INIT = 0,
+    TEARDOWN = 1,
+    EXIT = 2,
+};
+
+struct ChildCommandResult {
+    int32_t success;
+    int32_t errorCode;
+};
+
+struct ReinitChildProcess {
+    pid_t pid = -1;
+    int readFd = -1;
+    int writeFd = -1;
+    uint32_t deviceId = 0;
+};
+
+void RunReinitChild(const uint32_t deviceId, const int readFd, const int writeFd)
+{
+    RestoreChildSignalHandlers();
+
+#if defined(__linux__)
+    if (prctl(PR_SET_PDEATHSIG, SIGTERM) != 0) {
+        HTE_LOG_ERROR("Child PID=" << getpid() << " failed to set parent-death signal: " << strerror(errno));
+        ChildCommandResult result{0, CHILD_SETUP_ERROR};
+        write(writeFd, &result, sizeof(result));
+        close(readFd);
+        close(writeFd);
+        _exit(1);
+    }
+
+    if (getppid() != g_parentPid) {
+        HTE_LOG_ERROR("Child PID=" << getpid() << " detected parent already exited before init");
+        close(readFd);
+        close(writeFd);
+        _exit(1);
+    }
+#endif
+
+    std::shared_ptr<ObjectStore> store = nullptr;
+    bool initialized = false;
+
+    while (true) {
+        ChildCommand cmd;
+        const ssize_t bytesRead = read(readFd, &cmd, sizeof(cmd));
+        if (bytesRead != sizeof(cmd)) {
+            HTE_LOG_ERROR("Child PID=" << getpid() << " failed to read command from parent");
+            break;
+        }
+
+        ChildCommandResult result{0, 0};
+
+        if (cmd == ChildCommand::EXIT) {
+            HTE_LOG_INFO("Child PID=" << getpid() << " received EXIT command");
+            break;
+        } else if (cmd == ChildCommand::INIT) {
+            if (store == nullptr) {
+                store = ObjectStore::CreateObjectStore();
+                if (store == nullptr) {
+                    HTE_LOG_ERROR("Child PID=" << getpid() << " failed to create ObjectStore");
+                    result.errorCode = -2;
+                    write(writeFd, &result, sizeof(result));
+                    continue;
+                }
+            }
+
+            const int initRet = store->Init(deviceId);
+            if (initRet != 0) {
+                HTE_LOG_ERROR("Child PID=" << getpid() << " Init failed (deviceId=" << deviceId << ", error=" << initRet
+                                           << ")");
+                result.errorCode = initRet;
+            } else {
+                HTE_LOG_INFO("Child PID=" << getpid() << " Init success (deviceId=" << deviceId << ")");
+                result.success = 1;
+                initialized = true;
+            }
+            write(writeFd, &result, sizeof(result));
+        } else if (cmd == ChildCommand::TEARDOWN) {
+            if (initialized && store != nullptr) {
+                store->TearDown();
+                HTE_LOG_INFO("Child PID=" << getpid() << " TearDown complete (deviceId=" << deviceId << ")");
+                initialized = false;
+            }
+            result.success = 1;
+            write(writeFd, &result, sizeof(result));
+        }
+    }
+
+    if (initialized && store != nullptr) {
+        store->TearDown();
+    }
+
+    close(readFd);
+    close(writeFd);
+    _exit(0);
+}
+
+void TerminateReinitChildren(std::vector<ReinitChildProcess> &children)
+{
+    for (auto &child : children) {
+        if (child.pid > 0) {
+            ChildCommand cmd = ChildCommand::EXIT;
+            write(child.writeFd, &cmd, sizeof(cmd));
+        }
+    }
+
+    (void)sleep(SIGTERM_WAIT_SEC);
+
+    for (auto &child : children) {
+        if (child.readFd >= 0) {
+            close(child.readFd);
+            child.readFd = -1;
+        }
+        if (child.writeFd >= 0) {
+            close(child.writeFd);
+            child.writeFd = -1;
+        }
+        if (child.pid > 0) {
+            int status = 0;
+            pid_t ret = -1;
+            do {
+                ret = waitpid(child.pid, &status, WNOHANG);
+            } while (ret < 0 && errno == EINTR);
+            if (ret == 0) {
+                (void)kill(child.pid, SIGTERM);
+                (void)sleep(SIGTERM_WAIT_SEC);
+                do {
+                    ret = waitpid(child.pid, &status, WNOHANG);
+                } while (ret < 0 && errno == EINTR);
+                if (ret == 0) {
+                    (void)kill(child.pid, SIGKILL);
+                    do {
+                        ret = waitpid(child.pid, &status, 0);
+                    } while (ret < 0 && errno == EINTR);
+                }
+            }
+            child.pid = -1;
+        }
+    }
+}
+
+bool StartReinitChildren(std::vector<ReinitChildProcess> &children, const uint32_t processCount,
+                         const uint32_t deviceIdStart)
+{
+    children.assign(processCount, ReinitChildProcess{});
+    for (uint32_t i = 0; i < processCount; ++i) {
+        if (ParentExitRequested()) {
+            return false;
+        }
+
+        int toChildPipe[2];
+        int toParentPipe[2];
+        if (pipe(toChildPipe) < 0 || pipe(toParentPipe) < 0) {
+            HTE_LOG_ERROR("Failed to create pipes for child " << i << ": " << strerror(errno));
+            return false;
+        }
+
+        const uint32_t deviceId = deviceIdStart + i;
+        const pid_t pid = fork();
+
+        if (pid < 0) {
+            HTE_LOG_ERROR("Failed to fork child " << i << ": " << strerror(errno));
+            close(toChildPipe[0]);
+            close(toChildPipe[1]);
+            close(toParentPipe[0]);
+            close(toParentPipe[1]);
+            return false;
+        }
+
+        if (pid == 0) {
+            close(toChildPipe[1]);
+            close(toParentPipe[0]);
+            RunReinitChild(deviceId, toChildPipe[0], toParentPipe[1]);
+            _exit(1);
+        }
+
+        close(toChildPipe[0]);
+        close(toParentPipe[1]);
+        children[i].pid = pid;
+        children[i].readFd = toParentPipe[0];
+        children[i].writeFd = toChildPipe[1];
+        children[i].deviceId = deviceId;
+        HTE_LOG_INFO("Child PID=" << pid << " assigned deviceId=" << deviceId);
+    }
+
+    return true;
+}
+
+bool RestartReinitChildren(std::vector<ReinitChildProcess> &children, const uint32_t processCount,
+                           const uint32_t deviceIdStart, const char *reason)
+{
+    TerminateReinitChildren(children);
+    if (ParentExitRequested()) {
+        return false;
+    }
+
+    HTE_LOG_INFO("Restarting all child processes after " << reason);
+    if (!StartReinitChildren(children, processCount, deviceIdStart)) {
+        TerminateReinitChildren(children);
+        HTE_LOG_ERROR("Failed to re-fork all children after " << reason);
+        return false;
+    }
+
+    return true;
+}
+
+bool SendCommandToAll(std::vector<ReinitChildProcess> &children, ChildCommand cmd)
+{
+    bool allSuccess = true;
+    for (auto &child : children) {
+        if (child.pid > 0 && child.writeFd >= 0) {
+            if (write(child.writeFd, &cmd, sizeof(cmd)) != sizeof(cmd)) {
+                HTE_LOG_ERROR("Failed to send command to child PID=" << child.pid);
+                allSuccess = false;
+            }
+        }
+    }
+    return allSuccess;
+}
+
+bool WaitForAllResults(std::vector<ReinitChildProcess> &children, uint32_t &successCount, uint32_t &failCount)
+{
+    std::vector<struct pollfd> pollFds(children.size());
+    for (size_t i = 0; i < children.size(); ++i) {
+        pollFds[i].fd = children[i].readFd;
+        pollFds[i].events = POLLIN;
+        pollFds[i].revents = 0;
+    }
+
+    std::vector<bool> received(children.size(), false);
+    uint32_t resultsReceived = 0;
+    const uint32_t totalChildren = static_cast<uint32_t>(children.size());
+    const int timeoutMs = INIT_TIMEOUT_SEC * 1000;
+
+    while (resultsReceived < totalChildren) {
+        const int ret = poll(pollFds.data(), pollFds.size(), timeoutMs);
+
+        if (ret < 0) {
+            if (errno == EINTR) {
+                if (ParentExitRequested()) {
+                    return false;
+                }
+                continue;
+            }
+            HTE_LOG_ERROR("poll() failed: " << strerror(errno));
+            return false;
+        }
+
+        if (ret == 0) {
+            HTE_LOG_ERROR("Timeout waiting for child results");
+            failCount += (totalChildren - resultsReceived);
+            return false;
+        }
+
+        for (size_t i = 0; i < children.size(); ++i) {
+            if (received[i]) {
+                continue;
+            }
+
+            if ((pollFds[i].revents & POLLIN) != 0) {
+                ChildCommandResult result{};
+                const ssize_t bytesRead = read(children[i].readFd, &result, sizeof(result));
+
+                if (bytesRead == sizeof(result)) {
+                    received[i] = true;
+                    resultsReceived++;
+                    if (result.success != 0) {
+                        successCount++;
+                    } else {
+                        failCount++;
+                    }
+                } else {
+                    received[i] = true;
+                    resultsReceived++;
+                    failCount++;
+                    HTE_LOG_ERROR("Child PID=" << children[i].pid << " pipe read error");
+                }
+            } else if ((pollFds[i].revents & (POLLHUP | POLLERR)) != 0) {
+                received[i] = true;
+                resultsReceived++;
+                failCount++;
+                HTE_LOG_ERROR("Child PID=" << children[i].pid << " pipe closed unexpectedly");
+            }
+
+            pollFds[i].fd = received[i] ? -1 : children[i].readFd;
+        }
+
+        if (ParentExitRequested()) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+RoundResult RunReinitMode(const uint32_t loopCount, const uint32_t processCount, const uint32_t deviceIdStart,
+                          const uint32_t sleepSec, uint32_t &successRounds, uint32_t &failedRounds)
+{
+    HTE_LOG_INFO("========== Starting REINIT mode with " << loopCount << " rounds ==========");
+    HTE_LOG_INFO("Forking " << processCount << " child processes (deviceId: " << deviceIdStart << " to "
+                            << (deviceIdStart + processCount - 1) << ")");
+
+    std::vector<ReinitChildProcess> children;
+    if (!StartReinitChildren(children, processCount, deviceIdStart)) {
+        TerminateReinitChildren(children);
+        HTE_LOG_ERROR("Failed to fork all children in REINIT mode");
+        return ParentExitRequested() ? RoundResult::INTERRUPTED : RoundResult::FAILED;
+    }
+
+    for (uint32_t round = 0; round < loopCount; ++round) {
+        if (ParentExitRequested()) {
+            TerminateReinitChildren(children);
+            HTE_LOG_ERROR("REINIT mode interrupted by parent termination signal");
+            return RoundResult::INTERRUPTED;
+        }
+
+        HTE_LOG_INFO("========== Round " << (round + 1) << "/" << loopCount << " started ==========");
+
+        const double initStartMs = GetCurrentTimeMs();
+        if (!SendCommandToAll(children, ChildCommand::INIT)) {
+            TerminateReinitChildren(children);
+            failedRounds++;
+            return RoundResult::FAILED;
+        }
+
+        uint32_t successCount = 0;
+        uint32_t failCount = 0;
+        if (!WaitForAllResults(children, successCount, failCount)) {
+            TerminateReinitChildren(children);
+            if (ParentExitRequested()) {
+                return RoundResult::INTERRUPTED;
+            }
+            failedRounds++;
+            HTE_LOG_ERROR("Round " << (round + 1) << "/" << loopCount << ": FAILED");
+            if (!RestartReinitChildren(children, processCount, deviceIdStart, "Init-stage failure")) {
+                HTE_LOG_INFO("========== Round " << (round + 1) << "/" << loopCount << " finished ==========");
+                return ParentExitRequested() ? RoundResult::INTERRUPTED : RoundResult::FAILED;
+            }
+            HTE_LOG_INFO("========== Round " << (round + 1) << "/" << loopCount << " finished ==========");
+            continue;
+        }
+
+        const double initEndMs = GetCurrentTimeMs();
+        const double initElapsedMs = initEndMs - initStartMs;
+
+        const bool roundSuccess = (failCount == 0);
+        if (roundSuccess) {
+            UpdateStats(g_stats.initStats, initElapsedMs);
+            HTE_LOG_INFO("All child processes initialized successfully. Holding for " << sleepSec << " seconds.");
+            if (!SleepWithParentExitCheck(sleepSec)) {
+                TerminateReinitChildren(children);
+                HTE_LOG_ERROR("Parent termination signal received during success hold window");
+                return RoundResult::INTERRUPTED;
+            }
+
+            const double teardownStartMs = GetCurrentTimeMs();
+            if (!SendCommandToAll(children, ChildCommand::TEARDOWN)) {
+                TerminateReinitChildren(children);
+                failedRounds++;
+                return RoundResult::FAILED;
+            }
+
+            uint32_t teardownSuccess = 0;
+            uint32_t teardownFail = 0;
+            if (!WaitForAllResults(children, teardownSuccess, teardownFail)) {
+                TerminateReinitChildren(children);
+                if (ParentExitRequested()) {
+                    return RoundResult::INTERRUPTED;
+                }
+                failedRounds++;
+                HTE_LOG_ERROR("Round " << (round + 1) << "/" << loopCount << ": FAILED (TearDown timeout)");
+                if (!RestartReinitChildren(children, processCount, deviceIdStart, "TearDown-stage failure")) {
+                    HTE_LOG_INFO("========== Round " << (round + 1) << "/" << loopCount << " finished ==========");
+                    return ParentExitRequested() ? RoundResult::INTERRUPTED : RoundResult::FAILED;
+                }
+                HTE_LOG_INFO("========== Round " << (round + 1) << "/" << loopCount << " finished ==========");
+                continue;
+            }
+
+            const double teardownEndMs = GetCurrentTimeMs();
+            const double teardownElapsedMs = teardownEndMs - teardownStartMs;
+            UpdateStats(g_stats.teardownStats, teardownElapsedMs);
+
+            successRounds++;
+            HTE_LOG_INFO("Round " << (round + 1) << "/" << loopCount << ": SUCCESS (" << processCount << "/"
+                                  << processCount << " processes completed Init/TearDown)");
+        } else {
+            failedRounds++;
+            HTE_LOG_ERROR("Round " << (round + 1) << "/" << loopCount << ": FAILED (" << failCount << "/"
+                                   << processCount << " processes failed Init)");
+            if (!RestartReinitChildren(children, processCount, deviceIdStart, "Init failure")) {
+                HTE_LOG_INFO("========== Round " << (round + 1) << "/" << loopCount << " finished ==========");
+                return ParentExitRequested() ? RoundResult::INTERRUPTED : RoundResult::FAILED;
+            }
+        }
+        HTE_LOG_INFO("========== Round " << (round + 1) << "/" << loopCount << " finished ==========");
+    }
+
+    TerminateReinitChildren(children);
+    HTE_LOG_INFO("========== REINIT mode completed ==========");
+    return (failedRounds == 0) ? RoundResult::SUCCESS : RoundResult::FAILED;
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
 {
-    if (argc != 4) {
+    if (argc != 6) {
         PrintUsage(argv[0]);
         return 1;
     }
@@ -527,6 +1021,8 @@ int main(int argc, char *argv[])
     uint32_t processCount = 0;
     uint32_t deviceIdStart = 0;
     uint32_t loopCount = 0;
+    uint32_t sleepSec = 0;
+    RestartMode restartMode = RestartMode::FULL;
 
     if (!ParseUint32(argv[1], processCount, false)) {
         HTE_LOG_ERROR("Invalid processCount: " << argv[1] << " (must be a positive integer)");
@@ -546,8 +1042,22 @@ int main(int argc, char *argv[])
         return 1;
     }
 
+    if (!ParseUint32(argv[4], sleepSec, true)) {
+        HTE_LOG_ERROR("Invalid sleepSec: " << argv[4] << " (must be a non-negative integer)");
+        PrintUsage(argv[0]);
+        return 1;
+    }
+
+    if (!ParseRestartMode(argv[5], restartMode)) {
+        HTE_LOG_ERROR("Invalid restartMode: " << argv[5] << " (must be 'full' or 'reinit')");
+        PrintUsage(argv[0]);
+        return 1;
+    }
+
+    const char *modeStr = (restartMode == RestartMode::FULL) ? "full" : "reinit";
     HTE_LOG_INFO("Configuration: processCount=" << processCount << ", deviceIdStart=" << deviceIdStart
-                                                << ", loopCount=" << loopCount);
+                                                << ", loopCount=" << loopCount << ", sleepSec=" << sleepSec
+                                                << ", restartMode=" << modeStr);
 
     if (!RegisterParentSignalHandlers()) {
         HTE_LOG_ERROR("Failed to register parent signal handlers");
@@ -562,20 +1072,28 @@ int main(int argc, char *argv[])
     uint32_t failedRounds = 0;
     bool interrupted = false;
 
-    for (uint32_t round = 0; round < loopCount; ++round) {
-        const RoundResult roundResult = RunRound(round, loopCount, processCount, deviceIdStart);
-        if (roundResult == RoundResult::SUCCESS) {
-            successRounds++;
-        } else if (roundResult == RoundResult::FAILED) {
-            failedRounds++;
-        } else {
-            interrupted = true;
-            break;
-        }
+    if (restartMode == RestartMode::FULL) {
+        for (uint32_t round = 0; round < loopCount; ++round) {
+            const RoundResult roundResult = RunRound(round, loopCount, processCount, deviceIdStart, sleepSec);
+            if (roundResult == RoundResult::SUCCESS) {
+                successRounds++;
+            } else if (roundResult == RoundResult::FAILED) {
+                failedRounds++;
+            } else {
+                interrupted = true;
+                break;
+            }
 
-        if (ParentExitRequested()) {
+            if (ParentExitRequested()) {
+                interrupted = true;
+                break;
+            }
+        }
+    } else {
+        const RoundResult overallResult =
+            RunReinitMode(loopCount, processCount, deviceIdStart, sleepSec, successRounds, failedRounds);
+        if (overallResult == RoundResult::INTERRUPTED) {
             interrupted = true;
-            break;
         }
     }
 
@@ -584,6 +1102,8 @@ int main(int argc, char *argv[])
     HTE_LOG_INFO("Summary: " << successRounds << " success / " << failedRounds << " failed / "
                              << (interrupted ? "interrupted" : "not interrupted") << " out of " << loopCount
                              << " rounds");
+
+    PrintStats(restartMode);
 
     if (ParentExitRequested()) {
         const int signalNumber = g_parentExitSignal;
