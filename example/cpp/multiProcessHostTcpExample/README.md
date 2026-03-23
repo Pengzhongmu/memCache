@@ -109,16 +109,14 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
 
 | 环境变量 | 说明 |
 |----------|------|
-| `MMC_FAIL_POINT` | `alloc_local_memory` 或 `mmap` |
-| `MMC_FAIL_DEVICE_ID` | 需要注入失败的子进程 `deviceId` |
+| `MF_FAILPOINTS` | `MMAP@3=fail(count=2);MMAP@7=fail(count=2);ALLOC_LOCAL_MEMORY@*=sleep(ms=50,count=3); |
 
 ### Fail `AllocLocalMemory`
 
 ```bash
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  MMC_FAIL_POINT=alloc_local_memory \
-  MMC_FAIL_DEVICE_ID=1 \
+  MMC_FAIL_POINT='MMAP@3=fail(count=2)' \
   build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3
 ```
 
@@ -127,7 +125,6 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
 ```bash
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  MMC_FAIL_POINT=mmap \
-  MMC_FAIL_DEVICE_ID=1 \
+  MMC_FAIL_POINT='MMAP@3=fail(count=2)' \
   build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3
 ```
