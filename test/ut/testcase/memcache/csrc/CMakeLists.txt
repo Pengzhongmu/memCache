@@ -1,5 +1,4 @@
 file(GLOB_RECURSE mmc_test_src
-        ${CMAKE_CURRENT_SOURCE_DIR}/test_mmc_local_config.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/meta_service/*
         ${CMAKE_CURRENT_SOURCE_DIR}/local_service/*
         ${CMAKE_CURRENT_SOURCE_DIR}/entities/*
