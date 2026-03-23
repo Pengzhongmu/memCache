@@ -24,7 +24,7 @@ using namespace ock::mmc;
 static mmc_local_service_t g_localService;
 
 static std::mutex gMmcMutex;
-static bool mmcSetup = false;
+static bool g_mmcSetup = false;
 static bool mmcInit = false;
 static ClientConfig g_clientConfig{};
 static mmc_local_service_config_t g_localServiceConfig{};
@@ -35,7 +35,7 @@ local_config create_default_local_config()
     SafeCopy("tcp://127.0.0.1:5000", cfg.meta_service_url, sizeof(cfg.meta_service_url));
     SafeCopy("tcp://127.0.0.1:6000", cfg.config_store_url, sizeof(cfg.config_store_url));
     SafeCopy("info", cfg.log_level, sizeof(cfg.log_level));
-    cfg.world_size = 256;
+    cfg.world_size = 256UL;
     SafeCopy("host_rdma", cfg.protocol, sizeof(cfg.protocol));
     SafeCopy("tcp://127.0.0.1:7000", cfg.hcom_url, sizeof(cfg.hcom_url));
     SafeCopy("1GB", cfg.dram_size, sizeof(cfg.dram_size));
@@ -43,11 +43,11 @@ local_config create_default_local_config()
     SafeCopy("64GB", cfg.max_dram_size, sizeof(cfg.max_dram_size));
     SafeCopy("0", cfg.max_hbm_size, sizeof(cfg.max_hbm_size));
     cfg.client_retry_milliseconds = 0;
-    cfg.client_timeout_seconds = 60;
-    cfg.read_thread_pool_size = 32;
-    cfg.write_thread_pool_size = 4;
+    cfg.client_timeout_seconds = 60UL;
+    cfg.read_thread_pool_size = 32UL;
+    cfg.write_thread_pool_size = 4UL;
     cfg.aggregate_io = true;
-    cfg.aggregate_num = 122;
+    cfg.aggregate_num = 122UL;
     cfg.ubs_io_enable = false;
     SafeCopy("standard", cfg.memory_pool_mode, sizeof(cfg.memory_pool_mode));
     cfg.tls_enable = false;
@@ -141,7 +141,7 @@ MMC_API int32_t mmc_setup(const local_config *config)
 {
     MMC_VALIDATE_RETURN(config != nullptr, "local config is null", MMC_INVALID_PARAM);
     std::lock_guard<std::mutex> lock(gMmcMutex);
-    if (mmcSetup) {
+    if (g_mmcSetup) {
         MMC_LOG_INFO("mmc is already setup");
         return MMC_OK;
     }
@@ -151,7 +151,7 @@ MMC_API int32_t mmc_setup(const local_config *config)
         return ret;
     }
 
-    mmcSetup = true;
+    g_mmcSetup = true;
     MMC_LOG_INFO("mmc setup success");
     return MMC_OK;
 }
@@ -170,7 +170,7 @@ MMC_API int32_t mmc_init(const mmc_init_config *config)
     }
 
     // 1. load g_clientConfig and g_localServiceConfig config
-    if (!mmcSetup) {
+    if (!g_mmcSetup) {
         std::string configPath = MMC_LOCAL_CONF_PATH;
         MMC_VALIDATE_RETURN(!configPath.empty(), "MMC_LOCAL_CONFIG_PATH is not set", MMC_INVALID_PARAM);
 

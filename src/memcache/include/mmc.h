@@ -12,7 +12,6 @@
 #ifndef __MEMFABRIC_MMC_H__
 #define __MEMFABRIC_MMC_H__
 
-#include "stdint.h"
 #include <cstdint>
 #ifdef __cplusplus
 #include <string>
@@ -46,18 +45,25 @@ typedef struct {
     // Log level: debug, info, warn, error
     char log_level[64];
 
-    // The maximum supported rank count; once ranks are connected, no further modifications are allowed — a meta restart is required
+    // The maximum supported rank count; once ranks are connected,
+    // no further modifications are allowed, and a meta restart is required
     uint32_t world_size;
 
-    // Data transfer protocol, 'host_rdma': rdma over host;'host_urma': rdma over host_ub; 'host_tcp': tcp over host; 'device_rdma': rdma over device; 'device_sdma': sdma over device
+    // Data transfer protocol:
+    // 'host_rdma': rdma over host; 'host_urma': rdma over host_ub;
+    // 'host_tcp': tcp over host; 'device_rdma': rdma over device;
+    // 'device_sdma': sdma over device
     // host_rdma, host_urma and host_tcp need hcom
     char protocol[PROTOCOL_SIZE];
 
     // If the protocol is host_rdma, the ip needs to be set as RDMA network card ip. Use 'show_gids' command to query it
     char hcom_url[DISCOVERY_URL_SIZE];
 
-    // HBM/DRAM space usage, configuration type supports 134217728, 2048KB/2048K, 200MB/200mb/200m, 2.5GB or 1TB, case-insensitive, the maximum value is 1TB
-    // The system automatically calculates and aligns upwards to 2MB (host_rdma or host_tcp) or 1GB (device_sdma or device_rdma)
+    // HBM/DRAM space usage, configuration type supports 134217728,
+    // 2048KB/2048K, 200MB/200mb/200m, 2.5GB or 1TB, case-insensitive;
+    // the maximum value is 1TB
+    // The system automatically calculates and aligns upwards to 2MB
+    // (host_rdma or host_tcp) or 1GB (device_sdma or device_rdma)
     // In A3 environment all protocol should be aligned to 1GB, otherwise mmc init will fail
     // After alignment, the HBM size and DRAM size cannot both be 0 at the same time
     char dram_size[64];
@@ -69,7 +75,8 @@ typedef struct {
     // The MAX size of `ock.mmc.local_service.hbm.size` in all local processes
     char max_hbm_size[64];
 
-    // The total retry duration (retry interval is 200ms) when client requests meta service and the connection does not exist
+    // The total retry duration (retry interval is 200ms) when client
+    // requests meta service and the connection does not exist
     // Default value is 0, means no-retry and return immediately, value range [0, 600000]
     uint32_t client_retry_milliseconds;
 

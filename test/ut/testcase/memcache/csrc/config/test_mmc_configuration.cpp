@@ -303,19 +303,19 @@ TEST_F(TestMmcConfiguration, SetupWithFullConfigTest)
     SafeCopy("tcp://127.0.0.1:5001", config.meta_service_url, sizeof(config.meta_service_url));
     SafeCopy("tcp://127.0.0.1:6001", config.config_store_url, sizeof(config.config_store_url));
     SafeCopy("debug", config.log_level, sizeof(config.log_level));
-    config.world_size = 128;
+    config.world_size = 128UL;
     SafeCopy("device_rdma", config.protocol, sizeof(config.protocol));
     SafeCopy("tcp://127.0.0.1:7001", config.hcom_url, sizeof(config.hcom_url));
     SafeCopy("2GB", config.dram_size, sizeof(config.dram_size));
     SafeCopy("4GB", config.hbm_size, sizeof(config.hbm_size));
     SafeCopy("128GB", config.max_dram_size, sizeof(config.max_dram_size));
     SafeCopy("64GB", config.max_hbm_size, sizeof(config.max_hbm_size));
-    config.client_retry_milliseconds = 5000;
-    config.client_timeout_seconds = 120;
-    config.read_thread_pool_size = 16;
-    config.write_thread_pool_size = 8;
+    config.client_retry_milliseconds = 5000UL;
+    config.client_timeout_seconds = 120UL;
+    config.read_thread_pool_size = 16UL;
+    config.write_thread_pool_size = 8UL;
     config.aggregate_io = true;
-    config.aggregate_num = 256;
+    config.aggregate_num = 256UL;
     config.ubs_io_enable = true;
     SafeCopy("expanded", config.memory_pool_mode, sizeof(config.memory_pool_mode));
 
@@ -334,19 +334,19 @@ TEST_F(TestMmcConfiguration, SetupWithFullConfigTest)
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OCK_MMC_META_SERVICE_URL), "tcp://127.0.0.1:5001");
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OCK_MMC_META_SERVICE_CONFIG_STORE_URL), "tcp://127.0.0.1:6001");
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OCK_MMC_LOG_LEVEL), "debug");
-    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OKC_MMC_LOCAL_SERVICE_WORLD_SIZE), 128);
+    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OKC_MMC_LOCAL_SERVICE_WORLD_SIZE), 128UL);
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL), "device_rdma");
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL), "tcp://127.0.0.1:7001");
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_DRAM_SIZE), "2GB");
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE), "4GB");
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE), "128GB");
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE), "64GB");
-    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OKC_MMC_CLIENT_RETRY_MILLISECONDS), 5000);
-    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_TIMEOUT_SECONDS), 120);
-    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_READ_THREAD_POOL_SIZE), 16);
-    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE), 8);
+    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OKC_MMC_CLIENT_RETRY_MILLISECONDS), 5000UL);
+    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_TIMEOUT_SECONDS), 120UL);
+    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_READ_THREAD_POOL_SIZE), 16UL);
+    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE), 8UL);
     ASSERT_EQ(clientConfig.GetBool(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_IO), true);
-    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_NUM), 256);
+    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_NUM), 256UL);
     ASSERT_EQ(clientConfig.GetBool(ConfConstant::OCK_MMC_UBS_IO_ENABLE), true);
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_MEMORY_POOL_MODE), "expanded");
 
@@ -369,7 +369,7 @@ TEST_F(TestMmcConfiguration, SetupWithBoundaryValuesTest)
     config.client_timeout_seconds = MIN_TIMEOUT_SEC;
     config.read_thread_pool_size = MIN_THREAD_POOL_SIZE;
     config.write_thread_pool_size = MIN_THREAD_POOL_SIZE;
-    config.aggregate_num = 1;
+    config.aggregate_num = 1UL;
 
     auto ret = clientConfig.Setup(&config);
     ASSERT_TRUE(ret);
@@ -378,7 +378,7 @@ TEST_F(TestMmcConfiguration, SetupWithBoundaryValuesTest)
     ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_TIMEOUT_SECONDS), MIN_TIMEOUT_SEC);
     ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_READ_THREAD_POOL_SIZE), MIN_THREAD_POOL_SIZE);
     ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE), MIN_THREAD_POOL_SIZE);
-    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_NUM), 1);
+    ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_NUM), 1UL);
 
     ClientConfig clientConfigMax;
     config.client_retry_milliseconds = MAX_RETRY_MS;
