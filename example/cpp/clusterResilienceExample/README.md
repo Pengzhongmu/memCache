@@ -146,7 +146,7 @@ failpoint 通过环境变量 `MMC_FAIL_POINT` 设置，格式为 `NAME@DEVICE_ID
 - `DEVICE_ID`：设备 ID 或 `*` 表示所有设备
 - `action`：`fail(count=N)` 表示前 N 次调用失败，`sleep(ms=M,count=N)` 表示前 N 次调用睡眠 M 毫秒
 
-**示例格式**：`MMAP@3=fail(count=2);ALLOC_LOCAL_MEMORY@*=sleep(ms=50,count=3);`
+**示例格式**：`ALLOC_LOCAL_MEMORY@*=sleep(ms=5000,count=100);MMAP@0=fail(count=100);MMAP@6=fail(count=2);`
 
 ### Fail `hybm_mmap`
 
