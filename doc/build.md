@@ -49,28 +49,6 @@ bash script/build_and_pack_run.sh --build_mode RELEASE
 bash script/run_ut.sh
 ```
 
-5.快速拉起元数据服务服务
-
-```shell
-cmake -DCMAKE_BUILD_TYPE=Debug -G Ninja -DBUILD_COMPILER=gcc -DBUILD_CPP_EXAMPLE=ON -DENABLE_PTRACER=ON -S . -B ./cmake-build-debug
-
-cmake --build ./cmake-build-debug -j
-ldd cmake-build-debug/src/memcache/csrc/daemon/mmc_meta_service
-MMC_META_CONFIG_PATH=config/mmc-meta.conf cmake-build-debug/src/memcache/csrc/daemon/mmc_meta_service
-```
-
-6. 快速拉起本地服务
-
-```shell
-cmake -DCMAKE_BUILD_TYPE=Debug -G Ninja -DBUILD_COMPILER=gcc -DBUILD_CPP_EXAMPLE=ON -DENABLE_PTRACER=ON -S . -B ./cmake-build-debug
-
-cmake --build ./cmake-build-debug -j
-ldd cmake-build-debug/example/cpp/memcache_cpp_test
-MMC_LOCAL_CONFIG_PATH=config/mmc-local.conf cmake-build-debug/example/cpp/memcache_cpp_test 1
-
-```
-
-```shell
 ## 安装使用
 
 MemCache将所有特性集成到run包中供用户使用，run包格式为 ```memcache_hybrid-${version}_${os}_${arch}.run```
