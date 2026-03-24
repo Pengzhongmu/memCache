@@ -686,6 +686,7 @@ void RunReinitChild(const uint32_t deviceId, const int readFd, const int writeFd
         } else if (cmd == ChildCommand::TEARDOWN) {
             if (initialized && store != nullptr) {
                 (void)store->TearDown();
+                store.reset();
                 HTE_LOG_INFO("Child PID=" << getpid() << " TearDown complete (deviceId=" << deviceId << ")");
                 initialized = false;
             }
@@ -696,6 +697,7 @@ void RunReinitChild(const uint32_t deviceId, const int readFd, const int writeFd
 
     if (initialized && store != nullptr) {
         (void)store->TearDown();
+        store.reset();
     }
 
     close(readFd);
