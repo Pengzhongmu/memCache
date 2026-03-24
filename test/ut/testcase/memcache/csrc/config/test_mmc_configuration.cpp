@@ -42,7 +42,7 @@ static local_config CreateLocalConfigWithCurrentDefaults()
     SafeCopy("tcp://127.0.0.1:5000", config.meta_service_url, sizeof(config.meta_service_url));
     SafeCopy("tcp://127.0.0.1:6000", config.config_store_url, sizeof(config.config_store_url));
     SafeCopy("info", config.log_level, sizeof(config.log_level));
-    config.world_size = 256;
+    config.world_size = 256UL;
     SafeCopy("host_rdma", config.protocol, sizeof(config.protocol));
     SafeCopy("tcp://127.0.0.1:7000", config.hcom_url, sizeof(config.hcom_url));
     SafeCopy("1GB", config.dram_size, sizeof(config.dram_size));
@@ -50,11 +50,11 @@ static local_config CreateLocalConfigWithCurrentDefaults()
     SafeCopy("64GB", config.max_dram_size, sizeof(config.max_dram_size));
     SafeCopy("0", config.max_hbm_size, sizeof(config.max_hbm_size));
     config.client_retry_milliseconds = 0;
-    config.client_timeout_seconds = 60;
-    config.read_thread_pool_size = 32;
-    config.write_thread_pool_size = 4;
+    config.client_timeout_seconds = 60UL;
+    config.read_thread_pool_size = 32UL;
+    config.write_thread_pool_size = 4UL;
     config.aggregate_io = true;
-    config.aggregate_num = 122;
+    config.aggregate_num = 122UL;
     config.ubs_io_enable = false;
     SafeCopy("standard", config.memory_pool_mode, sizeof(config.memory_pool_mode));
     config.tls_enable = false;
