@@ -139,13 +139,16 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
 
 ## Example Failpoint
 
-这个 example 支持两个运行时 failpoint，只对指定 `deviceId` 的子进程生效：
+这个 example 支持运行时 failpoint，只对指定 `deviceId` 的子进程生效。
 
-| 环境变量 | 说明 |
-|----------|------|
-| `MF_FAILPOINTS` | `MMAP@3=fail(count=2);MMAP@7=fail(count=2);ALLOC_LOCAL_MEMORY@*=sleep(ms=50,count=3);` |
+failpoint 通过环境变量 `MMC_FAIL_POINT` 设置，格式为 `NAME@DEVICE_ID=action(params)`：
+- `NAME`：failpoint 名称（如 `MMAP`、`ALLOC_LOCAL_MEMORY`）
+- `DEVICE_ID`：设备 ID 或 `*` 表示所有设备
+- `action`：`fail(count=N)` 表示前 N 次调用失败，`sleep(ms=M,count=N)` 表示前 N 次调用睡眠 M 毫秒
 
-### Fail `AllocLocalMemory`
+**示例格式**：`MMAP@3=fail(count=2);ALLOC_LOCAL_MEMORY@*=sleep(ms=50,count=3);`
+
+### Fail `hybm_mmap`
 
 ```bash
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
@@ -154,11 +157,11 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
   build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3 10 full
 ```
 
-### Fail `hybm_mmap`
+### Fail `AllocLocalMemory`
 
 ```bash
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  MMC_FAIL_POINT='MMAP@3=fail(count=2)' \
+  MMC_FAIL_POINT='ALLOC_LOCAL_MEMORY@3=fail(count=2)' \
   build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3 10 full
 ```

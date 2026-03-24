@@ -46,9 +46,13 @@ constexpr int INIT_TIMEOUT_SEC = 60;
 constexpr int SUCCESS_HOLD_SEC = 10;
 constexpr int CHILD_MAX_HOLD_SEC = 120;
 constexpr int SIGTERM_WAIT_SEC = 1;
-constexpr int CHILD_SETUP_ERROR = -4;
 constexpr char PROTOCOL_CONFIG_KEY[] = "ock.mmc.local_service.protocol";
 constexpr char HOST_TCP_PROTOCOL[] = "host_tcp";
+
+// Error codes for child process failures
+constexpr int32_t ERR_CHILD_SETUP = -4;
+constexpr int32_t ERR_CREATE_OBJECT_STORE = -2;
+constexpr int32_t ERR_PIPE_CLOSED = -3;
 
 volatile std::sig_atomic_t g_parentExitSignal = 0;
 pid_t g_parentPid = -1;
@@ -90,6 +94,19 @@ struct GlobalStats {
 };
 
 GlobalStats g_stats;
+
+std::string TrimString(const std::string &value)
+{
+    size_t begin = 0;
+    while (begin < value.size() && std::isspace(static_cast<unsigned char>(value[begin])) != 0) {
+        ++begin;
+    }
+    size_t end = value.size();
+    while (end > begin && std::isspace(static_cast<unsigned char>(value[end - 1])) != 0) {
+        --end;
+    }
+    return value.substr(begin, end - begin);
+}
 
 void UpdateStats(TimingStats &stats, double elapsedMs)
 {
@@ -268,21 +285,7 @@ bool ValidateHostTcpConfig()
             line = line.substr(0, commentPos);
         }
 
-        const auto trim = [](std::string value) {
-            size_t begin = 0;
-            while (begin < value.size() &&
-                   std::isspace(static_cast<unsigned char>(value[begin])) != 0) {
-                ++begin;
-            }
-            size_t end = value.size();
-            while (end > begin &&
-                   std::isspace(static_cast<unsigned char>(value[end - 1])) != 0) {
-                --end;
-            }
-            return value.substr(begin, end - begin);
-        };
-
-        line = trim(line);
+        line = TrimString(line);
         if (line.empty()) {
             continue;
         }
@@ -292,8 +295,8 @@ bool ValidateHostTcpConfig()
             continue;
         }
 
-        const std::string key = trim(line.substr(0, separatorPos));
-        const std::string valStr = trim(line.substr(separatorPos + 1));
+        const std::string key = TrimString(line.substr(0, separatorPos));
+        const std::string valStr = TrimString(line.substr(separatorPos + 1));
         if (key == PROTOCOL_CONFIG_KEY) {
             protocolValue = valStr;
             protocolFound = true;
@@ -354,8 +357,8 @@ bool PrepareChildProcess(InitResult &result, const int writeFd)
 #if defined(__linux__)
     if (prctl(PR_SET_PDEATHSIG, SIGTERM) != 0) {
         HTE_LOG_ERROR("Child PID=" << getpid() << " failed to set parent-death signal: " << strerror(errno));
-        result.errorCode = CHILD_SETUP_ERROR;
-        write(writeFd, &result, sizeof(result));
+        result.errorCode = ERR_CHILD_SETUP;
+        (void)write(writeFd, &result, sizeof(result));
         close(writeFd);
         return false;
     }
@@ -383,8 +386,8 @@ void RunChild(const uint32_t deviceId, const int writeFd)
     auto store = ObjectStore::CreateObjectStore();
     if (store == nullptr) {
         HTE_LOG_ERROR("Child PID=" << getpid() << " failed to create ObjectStore (deviceId=" << deviceId << ")");
-        result.errorCode = -2;
-        write(writeFd, &result, sizeof(result));
+        result.errorCode = ERR_CREATE_OBJECT_STORE;
+        (void)write(writeFd, &result, sizeof(result));
         close(writeFd);
         _exit(1);
     }
@@ -394,7 +397,7 @@ void RunChild(const uint32_t deviceId, const int writeFd)
         HTE_LOG_ERROR("Child PID=" << getpid() << " Init failed (deviceId=" << deviceId << ", error=" << initRet
                                    << ")");
         result.errorCode = initRet;
-        write(writeFd, &result, sizeof(result));
+        (void)write(writeFd, &result, sizeof(result));
         close(writeFd);
         _exit(1);
     }
@@ -402,7 +405,7 @@ void RunChild(const uint32_t deviceId, const int writeFd)
     HTE_LOG_INFO("Child PID=" << getpid() << " Init success (deviceId=" << deviceId << ")");
     result.success = 1;
     result.errorCode = 0;
-    write(writeFd, &result, sizeof(result));
+    (void)write(writeFd, &result, sizeof(result));
     close(writeFd);
 
     HTE_LOG_INFO("Child PID=" << getpid() << " will stay alive for up to " << CHILD_MAX_HOLD_SEC
@@ -414,8 +417,11 @@ void RunChild(const uint32_t deviceId, const int writeFd)
 
 double GetCurrentTimeMs()
 {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
+    struct timespec ts {};
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
+        HTE_LOG_ERROR("clock_gettime failed: " << strerror(errno));
+        return 0.0;
+    }
     return static_cast<double>(ts.tv_sec) * 1000.0 + static_cast<double>(ts.tv_nsec) / 1000000.0;
 }
 
@@ -541,7 +547,7 @@ RoundResult RunRound(const uint32_t roundIndex, const uint32_t totalRounds, cons
                     }
                 } else if (bytesRead == 0 || (pollFds[i].revents & (POLLHUP | POLLERR)) != 0) {
                     children[i].result.success = 0;
-                    children[i].result.errorCode = -3;
+                    children[i].result.errorCode = ERR_PIPE_CLOSED;
                     children[i].resultReceived = true;
                     resultsReceived++;
                     failCount++;
@@ -549,7 +555,7 @@ RoundResult RunRound(const uint32_t roundIndex, const uint32_t totalRounds, cons
                 }
             } else if ((pollFds[i].revents & (POLLHUP | POLLERR)) != 0) {
                 children[i].result.success = 0;
-                children[i].result.errorCode = -3;
+                children[i].result.errorCode = ERR_PIPE_CLOSED;
                 children[i].resultReceived = true;
                 resultsReceived++;
                 failCount++;
@@ -630,8 +636,8 @@ void RunReinitChild(const uint32_t deviceId, const int readFd, const int writeFd
 #if defined(__linux__)
     if (prctl(PR_SET_PDEATHSIG, SIGTERM) != 0) {
         HTE_LOG_ERROR("Child PID=" << getpid() << " failed to set parent-death signal: " << strerror(errno));
-        ChildCommandResult result{0, CHILD_SETUP_ERROR};
-        write(writeFd, &result, sizeof(result));
+        ChildCommandResult result{0, ERR_CHILD_SETUP};
+        (void)write(writeFd, &result, sizeof(result));
         close(readFd);
         close(writeFd);
         _exit(1);
@@ -666,8 +672,8 @@ void RunReinitChild(const uint32_t deviceId, const int readFd, const int writeFd
                 store = ObjectStore::CreateObjectStore();
                 if (store == nullptr) {
                     HTE_LOG_ERROR("Child PID=" << getpid() << " failed to create ObjectStore");
-                    result.errorCode = -2;
-                    write(writeFd, &result, sizeof(result));
+                    result.errorCode = ERR_CREATE_OBJECT_STORE;
+                    (void)write(writeFd, &result, sizeof(result));
                     continue;
                 }
             }
@@ -682,20 +688,20 @@ void RunReinitChild(const uint32_t deviceId, const int readFd, const int writeFd
                 result.success = 1;
                 initialized = true;
             }
-            write(writeFd, &result, sizeof(result));
+            (void)write(writeFd, &result, sizeof(result));
         } else if (cmd == ChildCommand::TEARDOWN) {
             if (initialized && store != nullptr) {
-                store->TearDown();
+                (void)store->TearDown();
                 HTE_LOG_INFO("Child PID=" << getpid() << " TearDown complete (deviceId=" << deviceId << ")");
                 initialized = false;
             }
             result.success = 1;
-            write(writeFd, &result, sizeof(result));
+            (void)write(writeFd, &result, sizeof(result));
         }
     }
 
     if (initialized && store != nullptr) {
-        store->TearDown();
+        (void)store->TearDown();
     }
 
     close(readFd);
@@ -708,7 +714,7 @@ void TerminateReinitChildren(std::vector<ReinitChildProcess> &children)
     for (auto &child : children) {
         if (child.pid > 0) {
             ChildCommand cmd = ChildCommand::EXIT;
-            write(child.writeFd, &cmd, sizeof(cmd));
+            (void)write(child.writeFd, &cmd, sizeof(cmd));
         }
     }
 
@@ -756,10 +762,16 @@ bool StartReinitChildren(std::vector<ReinitChildProcess> &children, const uint32
             return false;
         }
 
-        int toChildPipe[2];
-        int toParentPipe[2];
-        if (pipe(toChildPipe) < 0 || pipe(toParentPipe) < 0) {
-            HTE_LOG_ERROR("Failed to create pipes for child " << i << ": " << strerror(errno));
+        int toChildPipe[2] = {-1, -1};
+        int toParentPipe[2] = {-1, -1};
+        if (pipe(toChildPipe) < 0) {
+            HTE_LOG_ERROR("Failed to create toChildPipe for child " << i << ": " << strerror(errno));
+            return false;
+        }
+        if (pipe(toParentPipe) < 0) {
+            HTE_LOG_ERROR("Failed to create toParentPipe for child " << i << ": " << strerror(errno));
+            close(toChildPipe[0]);
+            close(toChildPipe[1]);
             return false;
         }
 
