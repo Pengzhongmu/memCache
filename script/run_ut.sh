@@ -21,7 +21,7 @@ readonly COVERAGE_PATH="$OUTPUT_PATH/coverage"
 readonly TEST_REPORT_PATH="$OUTPUT_PATH/bin/gcover_report"
 readonly MOCKCPP_PATH="$PROJECT_FULL_PATH/test/3rdparty/mockcpp"
 readonly TEST_3RD_PATCH_PATH="$PROJECT_FULL_PATH/test/3rdparty/patch"
-readonly MOCK_CANN_PATH="$HYBM_LIB_PATH/cann"
+readonly MOCK_CANN_PATH="$MEMCACHE_LIB_PATH/cann"
 readonly MOCK_MMC_CANN_PATH="$BUILD_PATH/test/ut/mock/cann"
 readonly MOCK_MMC_DFC_PATH="$BUILD_PATH/test/ut/mock/dfc"
 
@@ -77,10 +77,11 @@ genhtml -o "$COVERAGE_PATH"/result "$COVERAGE_PATH"/coverage.info --show-details
 lines_rate=`lcov -r "$COVERAGE_PATH"/coverage.info -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 | grep lines | grep -Eo "[0-9\.]+%" | tr -d '%'`
 branches_rate=`lcov -r "$COVERAGE_PATH"/coverage.info -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 | grep branches | grep -Eo "[0-9\.]+%" | tr -d '%'`
 echo "lines    coverage rate: ${lines_rate}%"
-echo "branches coverate rate: ${branches_rate}%"
+echo "branches coverage rate: ${branches_rate}%"
 
 if [[ $(awk "BEGIN {print (${lines_rate} < 70 || ${branches_rate} < 40) ? 1 : 0}") -eq 1 ]]; then
-    exit 0
+   echo "failed: lines coverage < 70% or branches coverage < 40%"
+   exit -1
 else
     exit 0
 fi
