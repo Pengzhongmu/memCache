@@ -74,7 +74,7 @@ void NetEngineAcc::Stop()
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
-        MMC_LOG_WARN("NetEngineAcc has not been started");
+        MMC_LOG_DEBUG("NetEngineAcc has not been started");
         return;
     }
     if (threadPool_ == nullptr) {
