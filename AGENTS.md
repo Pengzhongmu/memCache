@@ -377,25 +377,25 @@ sed -i 's/ock.mmc.local_service.dram.size = 1GB/ock.mmc.local_service.dram.size 
 # 4. 启动 Meta Service 后台服务(后台持续运行的进程)
 pkill -9 -x mmc_meta_service 2>/dev/null || true
 pkill -9 -x memcache_cpp_test 2>/dev/null || true
-pkill -9 -x memcache_host_tcp_multi_process_test 2>/dev/null || true
+pkill -9 -x memcache_cluster_resilience_test 2>/dev/null || true
 MMC_META_CONFIG_PATH=/tmp/config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service &
 
 # 4.1 确认 Meta Service 已监听端口
 ss -ltnp | grep -E '127.0.0.1:(5000|6000|8000)'
 
-# 5. 启动 memcache_host_tcp_multi_process_test client 测试程序
+# 5. 启动 memcache_cluster_resilience_test client 测试程序
 export HCOM_MAX_SLICE_SIZE=32768
 export HCOM_RECV_DATA_SIZE=32768
 export HYBM_RDMA_SWAP_SPACE_SIZE=32768
-MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf ./build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4
+MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf ./build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 4
 ```
 
 **注意事项：**
 - `XPU_TYPE=NONE` 模式下必须使用 `host_tcp` 协议，`host_rdma` 需要 RDMA 硬件支持
-- Meta Service 必须先于 `memcache_host_tcp_multi_process_test` 启动
-- `memcache_host_tcp_multi_process_test` 必须设置 `MMC_LOCAL_CONFIG_PATH`，否则程序会直接失败退出
+- Meta Service 必须先于 `memcache_cluster_resilience_test` 启动
+- `memcache_cluster_resilience_test` 必须设置 `MMC_LOCAL_CONFIG_PATH`，否则程序会直接失败退出
 - 运行成功以 example 自己的 `[INFO]/[ERROR]` 结果和退出码为准，不要用底层日志中是否出现 `WARN` / `ERROR` 字样作为成功判定条件
-- 成功日志应至少包含 `Finished test: parallel_init`、`Finished test: serial_init_uninit` 和 `HOST_TCP multi process example finished successfully.`
+- 成功日志应至少包含 `Summary:` 和 `Exit code: 0 (all rounds passed)`
 
 
 ## B.3 编码与命名规范

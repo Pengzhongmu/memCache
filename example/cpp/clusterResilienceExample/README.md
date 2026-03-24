@@ -1,8 +1,8 @@
-# multiProcessHostTcpExample
+# clusterResilienceExample
 
 ## 功能说明
 
-这个样例用于验证 `HOST_TCP` 协议下多进程场景的 `Init`/`TearDown` 行为，测试动态集群加入退出的系统稳定性。
+这个样例用于验证多进程场景的 `Init`/`TearDown` 行为，测试动态集群加入、退出以及故障注入场景下的系统稳定性。
 
 父进程按轮次执行，支持两种重启模式：
 - **full 模式**：每轮启动 N 个子进程执行 `Init(deviceId)`，成功后等待指定时间，然后终止所有子进程并进入下一轮
@@ -12,8 +12,8 @@
 
 ## 命令格式
 
-```
-memcache_host_tcp_multi_process_test <processCount> <deviceIdStart> <loopCount> <sleepSec> <restartMode>
+```text
+memcache_cluster_resilience_test <processCount> <deviceIdStart> <loopCount> <sleepSec> <restartMode>
 ```
 
 ### 参数说明
@@ -103,8 +103,8 @@ TearDown: count=10, avg=50.2ms, min=40.1ms, max=80.5ms, total=502.0ms
 ## 运行前提
 
 1. 必须设置环境变量 `MMC_LOCAL_CONFIG_PATH`
-2. 配置文件中 `ock.mmc.local_service.protocol` 必须为 `host_tcp`
-3. `mmc_meta_service` 必须先启动，并监听 `127.0.0.1:5000`、`127.0.0.1:6000`、`127.0.0.1:8000`
+2. `mmc_meta_service` 必须先启动，并监听 `127.0.0.1:5000`、`127.0.0.1:6000`、`127.0.0.1:8000`
+3. `MMC_LOCAL_CONFIG_PATH` 指向的本地配置文件应与当前测试协议匹配
 
 ## 使用示例
 
@@ -116,17 +116,17 @@ sleep 2
 # full 模式：4 个子进程，deviceId 从 0 开始，执行 3 轮，每轮成功后等待 10 秒
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3 10 full
+  build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 4 0 3 10 full
 
 # reinit 模式：4 个子进程，deviceId 从 0 开始，执行 5 轮 Init/TearDown 循环，每轮成功后等待 5 秒
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 5 5 reinit
+  build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 4 0 5 5 reinit
 
 # 快速测试：1 个子进程，1 轮，0 秒等待
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 1 0 1 0 full
+  build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 1 0 1 0 full
 ```
 
 ## 关于环境变量
@@ -134,8 +134,8 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
 | 环境变量 | 说明 |
 |----------|------|
 | `HYBM_RDMA_SWAP_SPACE_SIZE=32768` | 缩小每个进程的 swap 缓冲区，避免多进程场景下耗尽 hugepage |
-| `HCOM_MAX_SLICE_SIZE=32768` | 约束 host_tcp 路径下的 HCOM 收发切片大小 |
-| `HCOM_RECV_DATA_SIZE=32768` | 约束 host_tcp 路径下的 HCOM 接收数据大小 |
+| `HCOM_MAX_SLICE_SIZE=32768` | 可用于约束当前协议路径下的 HCOM 收发切片大小 |
+| `HCOM_RECV_DATA_SIZE=32768` | 可用于约束当前协议路径下的 HCOM 接收数据大小 |
 
 ## Example Failpoint
 
@@ -154,7 +154,7 @@ failpoint 通过环境变量 `MMC_FAIL_POINT` 设置，格式为 `NAME@DEVICE_ID
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
   MMC_FAIL_POINT='MMAP@3=fail(count=2)' \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3 10 full
+  build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 4 0 3 10 full
 ```
 
 ### Fail `AllocLocalMemory`
@@ -163,5 +163,5 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
   MMC_FAIL_POINT='ALLOC_LOCAL_MEMORY@3=fail(count=2)' \
-  build/example/cpp/multiProcessHostTcpExample/memcache_host_tcp_multi_process_test 4 0 3 10 full
+  build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 4 0 3 10 full
 ```

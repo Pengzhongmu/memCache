@@ -1,5 +1,5 @@
 /*
-* Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
  * MemCache_Hybrid is licensed under Mulan PSL v2.
  * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
@@ -47,7 +47,6 @@ constexpr int SUCCESS_HOLD_SEC = 10;
 constexpr int CHILD_MAX_HOLD_SEC = 120;
 constexpr int SIGTERM_WAIT_SEC = 1;
 constexpr char PROTOCOL_CONFIG_KEY[] = "ock.mmc.local_service.protocol";
-constexpr char HOST_TCP_PROTOCOL[] = "host_tcp";
 
 // Error codes for child process failures
 constexpr int32_t ERR_CHILD_SETUP = -4;
@@ -262,11 +261,11 @@ bool ParseUint32(const char *str, uint32_t &value, bool allowZero)
     return true;
 }
 
-bool ValidateHostTcpConfig()
+bool ValidateLocalConfig()
 {
     const char *configPath = std::getenv("MMC_LOCAL_CONFIG_PATH");
     if (configPath == nullptr || std::strlen(configPath) == 0U) {
-        HTE_LOG_ERROR("MMC_LOCAL_CONFIG_PATH is not set. This example requires a host_tcp local config file.");
+        HTE_LOG_ERROR("MMC_LOCAL_CONFIG_PATH is not set.");
         return false;
     }
 
@@ -304,17 +303,12 @@ bool ValidateHostTcpConfig()
     }
 
     if (!protocolFound) {
-        HTE_LOG_ERROR("Config " << configPath << " does not contain " << PROTOCOL_CONFIG_KEY << ".");
-        return false;
+        HTE_LOG_INFO("Config " << configPath << " does not contain " << PROTOCOL_CONFIG_KEY
+                               << "; continue with the configured defaults.");
+        return true;
     }
 
-    if (protocolValue != HOST_TCP_PROTOCOL) {
-        HTE_LOG_ERROR("Config " << configPath << " is configured with protocol " << protocolValue << " instead of "
-                                << HOST_TCP_PROTOCOL << ".");
-        return false;
-    }
-
-    HTE_LOG_INFO("Validated host_tcp protocol from " << configPath);
+    HTE_LOG_INFO("Detected local protocol '" << protocolValue << "' from " << configPath);
     return true;
 }
 
@@ -1076,7 +1070,7 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    if (!ValidateHostTcpConfig()) {
+    if (!ValidateLocalConfig()) {
         return 1;
     }
 
