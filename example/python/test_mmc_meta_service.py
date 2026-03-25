@@ -9,8 +9,7 @@
 # EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
 # MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 # See the Mulan PSL v2 for more details.
-import os
-os.environ["MMC_META_CONFIG_PATH"] = "/home/j00808874/config/mmc-meta.conf"
+
 from memcache_hybrid import MetaService
-print("MMC_META_CONFIG_PATH =", os.environ.get("MMC_META_CONFIG_PATH"))
+
 MetaService.main()
