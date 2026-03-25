@@ -47,6 +47,7 @@ constexpr int SUCCESS_HOLD_SEC = 10;
 constexpr int CHILD_MAX_HOLD_SEC = 120;
 constexpr int SIGTERM_WAIT_SEC = 1;
 constexpr char PROTOCOL_CONFIG_KEY[] = "ock.mmc.local_service.protocol";
+constexpr char TRACE_POINT_CONFIG_PREFIX[] = "/tmp/mf_failpoints_";
 
 // Error codes for child process failures
 constexpr int32_t ERR_CHILD_SETUP = -4;
@@ -93,6 +94,9 @@ struct GlobalStats {
 };
 
 GlobalStats g_stats;
+std::string g_tracePointConfigSourcePath;
+std::string g_tracePointConfigContent;
+bool g_tracePointConfigEnabled = false;
 
 std::string TrimString(const std::string &value)
 {
@@ -105,6 +109,83 @@ std::string TrimString(const std::string &value)
         --end;
     }
     return value.substr(begin, end - begin);
+}
+
+std::string GetTracePointConfigPath(const pid_t pid)
+{
+    return std::string(TRACE_POINT_CONFIG_PREFIX) + std::to_string(pid) + ".conf";
+}
+
+void RemoveTracePointConfigFile(const pid_t pid)
+{
+    if (pid <= 0) {
+        return;
+    }
+    (void)std::remove(GetTracePointConfigPath(pid).c_str());
+}
+
+bool InitializeTracePointConfig(const char *configPath, std::string &error)
+{
+    g_tracePointConfigSourcePath.clear();
+    g_tracePointConfigContent.clear();
+    g_tracePointConfigEnabled = false;
+
+    if (configPath == nullptr) {
+        return true;
+    }
+
+    const std::string trimmedPath = TrimString(configPath);
+    if (trimmedPath.empty()) {
+        return true;
+    }
+
+    std::ifstream input(trimmedPath, std::ios::in);
+    if (!input.is_open()) {
+        error = "Failed to open trace point config file: " + trimmedPath;
+        return false;
+    }
+
+    std::ostringstream buffer;
+    buffer << input.rdbuf();
+    if (!input.good() && !input.eof()) {
+        error = "Failed to read trace point config file: " + trimmedPath;
+        return false;
+    }
+
+    g_tracePointConfigSourcePath = trimmedPath;
+    g_tracePointConfigContent = buffer.str();
+    g_tracePointConfigEnabled = true;
+    return true;
+}
+
+bool PrepareTracePointConfigForCurrentProcess()
+{
+    if (!g_tracePointConfigEnabled) {
+        return true;
+    }
+
+    const std::string configPath = GetTracePointConfigPath(getpid());
+    if (g_tracePointConfigContent.empty()) {
+        (void)std::remove(configPath.c_str());
+        return true;
+    }
+
+    std::ofstream output(configPath, std::ios::out | std::ios::trunc);
+    if (!output.is_open()) {
+        HTE_LOG_ERROR("Child PID=" << getpid() << " failed to open trace point config " << configPath);
+        return false;
+    }
+
+    output << g_tracePointConfigContent;
+    output.flush();
+    if (!output.good()) {
+        HTE_LOG_ERROR("Child PID=" << getpid() << " failed to write trace point config " << configPath);
+        return false;
+    }
+
+    HTE_LOG_INFO("Child PID=" << getpid() << " copied trace point config from " << g_tracePointConfigSourcePath
+                              << " to " << configPath);
+    return true;
 }
 
 void UpdateStats(TimingStats &stats, double elapsedMs)
@@ -212,12 +293,14 @@ void ReRaiseParentExitSignal()
 
 void PrintUsage(const char *programName)
 {
-    std::cerr << "Usage: " << programName << " <processCount> <deviceIdStart> <loopCount> <sleepSec> <restartMode>\n"
+    std::cerr << "Usage: " << programName
+              << " <processCount> <deviceIdStart> <loopCount> <sleepSec> <restartMode> [tracePointConfigPath]\n"
               << "  processCount  : positive integer, number of child processes per round\n"
               << "  deviceIdStart : non-negative integer, starting device ID\n"
               << "  loopCount     : positive integer, number of rounds to execute\n"
               << "  sleepSec      : non-negative integer, seconds to sleep after successful round\n"
               << "  restartMode   : 'full' (kill and re-fork) or 'reinit' (TearDown and re-Init)\n"
+              << "  tracePointConfigPath : optional TracePoint config file copied before child Init\n"
               << std::endl;
 }
 
@@ -339,6 +422,7 @@ void TerminateChildren(std::vector<ChildProcess> &children)
                     ret = waitpid(child.pid, &status, 0);
                 } while (ret < 0 && errno == EINTR);
             }
+            RemoveTracePointConfigFile(child.pid);
             child.pid = -1;
         }
     }
@@ -381,6 +465,13 @@ void RunChild(const uint32_t deviceId, const int writeFd)
     if (store == nullptr) {
         HTE_LOG_ERROR("Child PID=" << getpid() << " failed to create ObjectStore (deviceId=" << deviceId << ")");
         result.errorCode = ERR_CREATE_OBJECT_STORE;
+        (void)write(writeFd, &result, sizeof(result));
+        close(writeFd);
+        _exit(1);
+    }
+
+    if (!PrepareTracePointConfigForCurrentProcess()) {
+        result.errorCode = ERR_CHILD_SETUP;
         (void)write(writeFd, &result, sizeof(result));
         close(writeFd);
         _exit(1);
@@ -647,7 +738,6 @@ void RunReinitChild(const uint32_t deviceId, const int readFd, const int writeFd
 
     std::shared_ptr<ObjectStore> store = nullptr;
     bool initialized = false;
-
     while (true) {
         ChildCommand cmd;
         const ssize_t bytesRead = read(readFd, &cmd, sizeof(cmd));
@@ -670,6 +760,12 @@ void RunReinitChild(const uint32_t deviceId, const int readFd, const int writeFd
                     (void)write(writeFd, &result, sizeof(result));
                     continue;
                 }
+            }
+
+            if (!PrepareTracePointConfigForCurrentProcess()) {
+                result.errorCode = ERR_CHILD_SETUP;
+                (void)write(writeFd, &result, sizeof(result));
+                continue;
             }
 
             const int initRet = store->Init(deviceId);
@@ -744,6 +840,7 @@ void TerminateReinitChildren(std::vector<ReinitChildProcess> &children)
                     } while (ret < 0 && errno == EINTR);
                 }
             }
+            RemoveTracePointConfigFile(child.pid);
             child.pid = -1;
         }
     }
@@ -1021,7 +1118,7 @@ RoundResult RunReinitMode(const uint32_t loopCount, const uint32_t processCount,
 
 int main(int argc, char *argv[])
 {
-    if (argc != 6) {
+    if (argc != 6 && argc != 7) {
         PrintUsage(argv[0]);
         return 1;
     }
@@ -1031,6 +1128,7 @@ int main(int argc, char *argv[])
     uint32_t loopCount = 0;
     uint32_t sleepSec = 0;
     RestartMode restartMode = RestartMode::FULL;
+    const char *tracePointConfigPath = argc == 7 ? argv[6] : nullptr;
 
     if (!ParseUint32(argv[1], processCount, false)) {
         HTE_LOG_ERROR("Invalid processCount: " << argv[1] << " (must be a positive integer)");
@@ -1063,9 +1161,10 @@ int main(int argc, char *argv[])
     }
 
     const char *modeStr = (restartMode == RestartMode::FULL) ? "full" : "reinit";
-    HTE_LOG_INFO("Configuration: processCount=" << processCount << ", deviceIdStart=" << deviceIdStart
-                                                << ", loopCount=" << loopCount << ", sleepSec=" << sleepSec
-                                                << ", restartMode=" << modeStr);
+    HTE_LOG_INFO("Configuration: processCount="
+                 << processCount << ", deviceIdStart=" << deviceIdStart << ", loopCount=" << loopCount
+                 << ", sleepSec=" << sleepSec << ", restartMode=" << modeStr
+                 << ", tracePointConfigPath=" << (tracePointConfigPath == nullptr ? "<empty>" : tracePointConfigPath));
 
     if (!RegisterParentSignalHandlers()) {
         HTE_LOG_ERROR("Failed to register parent signal handlers");
@@ -1074,6 +1173,15 @@ int main(int argc, char *argv[])
 
     if (!ValidateLocalConfig()) {
         return 1;
+    }
+
+    std::string tracePointError;
+    if (!InitializeTracePointConfig(tracePointConfigPath, tracePointError)) {
+        HTE_LOG_ERROR(tracePointError);
+        return 1;
+    }
+    if (g_tracePointConfigEnabled) {
+        HTE_LOG_INFO("Loaded shared trace point config from " << g_tracePointConfigSourcePath);
     }
 
     uint32_t successRounds = 0;

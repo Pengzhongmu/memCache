@@ -13,7 +13,7 @@
 ## 命令格式
 
 ```text
-memcache_cluster_resilience_test <processCount> <deviceIdStart> <loopCount> <sleepSec> <restartMode>
+memcache_cluster_resilience_test <processCount> <deviceIdStart> <loopCount> <sleepSec> <restartMode> [tracePointConfigPath]
 ```
 
 ### 参数说明
@@ -25,15 +25,17 @@ memcache_cluster_resilience_test <processCount> <deviceIdStart> <loopCount> <sle
 | `loopCount` | 正整数 | 执行轮数 |
 | `sleepSec` | 非负整数 | 每轮成功后的等待时间（秒） |
 | `restartMode` | `full` 或 `reinit` | 子进程重启策略 |
+| `tracePointConfigPath` | 可选 | 新 TracePoint 配置文件路径。若传入，则同一份配置会在子进程 `Init(deviceId)` 前复制到 `/tmp/mf_failpoints_<pid>.conf` |
 
 ### 参数校验
 
-- 参数数量必须为 5 个
+- 参数数量必须为 5 个或 6 个
 - `processCount` 必须为正整数
 - `deviceIdStart` 必须为非负整数
 - `loopCount` 必须为正整数
 - `sleepSec` 必须为非负整数
 - `restartMode` 必须为 `full` 或 `reinit`
+- `tracePointConfigPath` 若传入，必须是可读取的文件
 - 参数缺失或非法时打印用法并返回非 0
 
 ### deviceId 分配规则
@@ -139,29 +141,74 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
 
 ## Example Failpoint
 
-这个 example 支持运行时 failpoint，只对指定 `deviceId` 的子进程生效。
+这个 example 现在只使用新的 TracePoint 故障注入方式，不再支持旧环境变量。
 
-failpoint 通过环境变量 `MMC_FAIL_POINT` 设置，格式为 `NAME@DEVICE_ID=action(params)`：
-- `NAME`：failpoint 名称（如 `MMAP`、`ALLOC_LOCAL_MEMORY`）
-- `DEVICE_ID`：设备 ID 或 `*` 表示所有设备
-- `action`：`fail(count=N)` 表示前 N 次调用失败，`sleep(ms=M,count=N)` 表示前 N 次调用睡眠 M 毫秒
+如果传入 `tracePointConfigPath`，程序会：
+1. 父进程启动前先读取这份配置文件
+2. 每个子进程在 `Init(deviceId)` 前，把同一份内容复制到自己的 `/tmp/mf_failpoints_<pid>.conf`
+3. `smem_bm_init()` 前部会调用 `TracePointRegistrar::Register()`；内置故障点注册完成后，如果该 pid 文件已存在，会立刻 `Reload()` 并激活
+4. 之后只要该 pid 文件内容或存在状态发生变化，memfabric 会在后续进入 TracePoint 路径时自动 reload
 
-**示例格式**：`ALLOC_LOCAL_MEMORY@*=sleep(ms=5000,count=100);MMAP@0=fail(count=100);MMAP@6=fail(count=2);`
+因此，这个参数是“整次运行统一生效”的配置入口，同一份故障注入规则会作用到每个子进程。
+
+### 配置格式
+
+`tracePointConfigPath` 指向的文件内容必须是新的 TracePoint 配置格式：
+
+```text
+<trace_point_name> <type> <time_alive> [user_param]
+```
+
+- `trace_point_name`：TracePoint 名称，例如 `MMAP`、`ALLOC_LOCAL_MEMORY`
+- `type`：`callback` / `pause` / `reset` / `abort`
+- `time_alive`：还能触发多少次
+- `user_param`：可选，按底层 TracePoint 语义解释；例如 `pause` 常用毫秒值
+
+### 使用注意
+
+- 故障注入依赖 `MF_ENABLE_TRACEPOINT`；请使用支持 TracePoint 的 debug/asan 构建做验证
+- 第一轮激活依赖 `smem_bm_init()` 前部的 `TracePointRegistrar::Register()`；pid 配置文件必须在 `Init(deviceId)` 前准备好
+- `full` 模式下每轮都会重新 fork 子进程，所以每轮的新子进程都会在本轮 `Init` 前重新复制配置
+- `reinit` 模式下每次 `Init(deviceId)` 前都会重新覆盖同一个 `/tmp/mf_failpoints_<pid>.conf`，避免前一轮 `TearDown()` 后配置状态丢失
+- 当前实现已经不再使用 `SIGUSR1`；首次激活和后续更新都只依赖配置文件
+- 运行日志会打印子进程 PID 和复制后的 `/tmp/mf_failpoints_<pid>.conf` 路径，便于排查
+- 这个命令行参数会让所有子进程都使用同一份配置；如果要做更细粒度控制，需要在运行后手动修改对应进程的配置文件
+
+### 配置文件示例
+
+```bash
+cat > /tmp/mmc_failpoints.conf <<'EOF'
+MMAP callback 100
+# ALLOC_LOCAL_MEMORY callback 100
+EOF
+```
 
 ### Fail `hybm_mmap`
 
 ```bash
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  MMC_FAIL_POINT='MMAP@3=fail(count=2)' \
-  build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 4 0 3 10 full
+  build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 4 0 3 10 full /tmp/mmc_failpoints.conf
 ```
 
-### Fail `AllocLocalMemory`
+### Pause `AllocLocalMemory`
 
 ```bash
 HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
   MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
-  MMC_FAIL_POINT='ALLOC_LOCAL_MEMORY@3=fail(count=2)' \
-  build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 4 0 3 10 full
+  build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 4 0 3 10 full /tmp/mmc_failpoints.conf
+```
+
+### Abort `MMAP`
+
+```bash
+cat > /tmp/mmc_abort.conf <<'EOF'
+MMAP abort 1
+EOF
+```
+
+```bash
+HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32768 \
+  MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf \
+  build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 1 0 1 0 full /tmp/mmc_abort.conf
 ```
