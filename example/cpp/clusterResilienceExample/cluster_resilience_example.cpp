@@ -160,11 +160,11 @@ bool InitializeTracePointConfig(const char *configPath, std::string &error)
 
 bool PrepareTracePointConfigForCurrentProcess()
 {
+    const std::string configPath = GetTracePointConfigPath(getpid());
     if (!g_tracePointConfigEnabled) {
         return true;
     }
 
-    const std::string configPath = GetTracePointConfigPath(getpid());
     if (g_tracePointConfigContent.empty()) {
         (void)std::remove(configPath.c_str());
         return true;
@@ -186,6 +186,15 @@ bool PrepareTracePointConfigForCurrentProcess()
     HTE_LOG_INFO("Child PID=" << getpid() << " copied trace point config from " << g_tracePointConfigSourcePath
                               << " to " << configPath);
     return true;
+}
+
+bool PrepareTracePointConfigForCurrentProcess(const bool enableFaultInjection)
+{
+    if (!enableFaultInjection) {
+        RemoveTracePointConfigFile(getpid());
+        return true;
+    }
+    return PrepareTracePointConfigForCurrentProcess();
 }
 
 void UpdateStats(TimingStats &stats, double elapsedMs)
@@ -451,7 +460,7 @@ bool PrepareChildProcess(InitResult &result, const int writeFd)
     return true;
 }
 
-void RunChild(const uint32_t deviceId, const int writeFd)
+void RunChild(const uint32_t deviceId, const bool enableFaultInjection, const int writeFd)
 {
     InitResult result{};
     result.success = 0;
@@ -470,7 +479,7 @@ void RunChild(const uint32_t deviceId, const int writeFd)
         _exit(1);
     }
 
-    if (!PrepareTracePointConfigForCurrentProcess()) {
+    if (!PrepareTracePointConfigForCurrentProcess(enableFaultInjection)) {
         result.errorCode = ERR_CHILD_SETUP;
         (void)write(writeFd, &result, sizeof(result));
         close(writeFd);
@@ -555,7 +564,7 @@ RoundResult RunRound(const uint32_t roundIndex, const uint32_t totalRounds, cons
 
         if (pid == 0) {
             close(pipeFds[0]);
-            RunChild(deviceId, pipeFds[1]);
+            RunChild(deviceId, i == 0, pipeFds[1]);
             _exit(1);
         }
 
@@ -714,7 +723,7 @@ struct ReinitChildProcess {
     uint32_t deviceId = 0;
 };
 
-void RunReinitChild(const uint32_t deviceId, const int readFd, const int writeFd)
+void RunReinitChild(const uint32_t deviceId, const bool enableFaultInjection, const int readFd, const int writeFd)
 {
     RestoreChildSignalHandlers();
 
@@ -762,7 +771,7 @@ void RunReinitChild(const uint32_t deviceId, const int readFd, const int writeFd
                 }
             }
 
-            if (!PrepareTracePointConfigForCurrentProcess()) {
+            if (!PrepareTracePointConfigForCurrentProcess(enableFaultInjection)) {
                 result.errorCode = ERR_CHILD_SETUP;
                 (void)write(writeFd, &result, sizeof(result));
                 continue;
@@ -883,7 +892,7 @@ bool StartReinitChildren(std::vector<ReinitChildProcess> &children, const uint32
         if (pid == 0) {
             close(toChildPipe[1]);
             close(toParentPipe[0]);
-            RunReinitChild(deviceId, toChildPipe[0], toParentPipe[1]);
+            RunReinitChild(deviceId, i == 0, toChildPipe[0], toParentPipe[1]);
             _exit(1);
         }
 

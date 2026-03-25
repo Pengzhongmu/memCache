@@ -25,7 +25,7 @@ memcache_cluster_resilience_test <processCount> <deviceIdStart> <loopCount> <sle
 | `loopCount` | 正整数 | 执行轮数 |
 | `sleepSec` | 非负整数 | 每轮成功后的等待时间（秒） |
 | `restartMode` | `full` 或 `reinit` | 子进程重启策略 |
-| `tracePointConfigPath` | 可选 | 新 TracePoint 配置文件路径。若传入，则同一份配置会在子进程 `Init(deviceId)` 前复制到 `/tmp/mf_failpoints_<pid>.conf` |
+| `tracePointConfigPath` | 可选 | 新 TracePoint 配置文件路径。若传入，则每轮只有第 0 个子进程会在 `Init(deviceId)` 前复制该配置到 `/tmp/mf_failpoints_<pid>.conf` |
 
 ### 参数校验
 
@@ -168,11 +168,12 @@ HCOM_MAX_SLICE_SIZE=32768 HCOM_RECV_DATA_SIZE=32768 HYBM_RDMA_SWAP_SPACE_SIZE=32
 
 - 故障注入依赖 `MF_ENABLE_TRACEPOINT`；请使用支持 TracePoint 的 debug/asan 构建做验证
 - 第一轮激活依赖 `smem_bm_init()` 前部的 `TracePointRegistrar::Register()`；pid 配置文件必须在 `Init(deviceId)` 前准备好
-- `full` 模式下每轮都会重新 fork 子进程，所以每轮的新子进程都会在本轮 `Init` 前重新复制配置
-- `reinit` 模式下每次 `Init(deviceId)` 前都会重新覆盖同一个 `/tmp/mf_failpoints_<pid>.conf`，避免前一轮 `TearDown()` 后配置状态丢失
+- “第一个子进程”按子进程索引定义，即每轮的第 0 个子进程（对应 `deviceIdStart + 0`），不是按 PID 排序
+- `full` 模式下每轮都会重新 fork 子进程，所以每轮都只有新的第 0 个子进程会在本轮 `Init` 前复制配置
+- `reinit` 模式下每次 `Init(deviceId)` 前都会重新覆盖同一个 `/tmp/mf_failpoints_<pid>.conf`，但仍然只有第 0 个子进程会复制配置，其他子进程不会注入
 - 当前实现已经不再使用 `SIGUSR1`；首次激活和后续更新都只依赖配置文件
 - 运行日志会打印子进程 PID 和复制后的 `/tmp/mf_failpoints_<pid>.conf` 路径，便于排查
-- 这个命令行参数会让所有子进程都使用同一份配置；如果要做更细粒度控制，需要在运行后手动修改对应进程的配置文件
+- 这个命令行参数默认只会让每轮的第 0 个子进程使用配置；其他子进程会显式不注入故障
 
 ### 配置文件示例
 
