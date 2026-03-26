@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="/root/memcache"
 BUILD_DIR="${ROOT_DIR}/cmake-build-debug"
-PYTHON_SCRIPT="${ROOT_DIR}/example/python/clusterResilienceExample.py"
+PYTHON_SCRIPT="${ROOT_DIR}/example/python/clusterResilienceExample/clusterResilienceExample.py"
 BUILD_CMD=(/usr/bin/cmake --build "${BUILD_DIR}" --target all -j 18)
 PROCESS_COUNT="${PROCESS_COUNT:-4}"
 DEVICE_ID_START="${DEVICE_ID_START:-0}"
