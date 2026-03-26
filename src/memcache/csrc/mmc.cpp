@@ -235,5 +235,6 @@ MMC_API void mmc_uninit()
         g_localService = nullptr;
     }
     mmcc_uninit();
+    g_mmcSetup = false;
     mmcInit = false;
 }

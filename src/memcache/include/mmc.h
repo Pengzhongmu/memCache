@@ -12,7 +12,7 @@
 #ifndef __MEMFABRIC_MMC_H__
 #define __MEMFABRIC_MMC_H__
 
-#include <cstdint>
+#include <stdint.h>
 #ifdef __cplusplus
 #include <string>
 #endif
