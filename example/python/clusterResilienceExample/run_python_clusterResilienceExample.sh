@@ -11,7 +11,7 @@ LOOP_COUNT="${LOOP_COUNT:-3}"
 SLEEP_SEC="${SLEEP_SEC:-2}"
 RESTART_MODE="${RESTART_MODE:-full}"
 cat > /tmp/mmc_failpoints.conf <<'EOF'
-MMAP callback 100
+# MMAP callback 100
 # ALLOC_LOCAL_MEMORY callback 100
 EOF
 TRACE_POINT_CONFIG_PATH="/tmp/mmc_failpoints.conf"
