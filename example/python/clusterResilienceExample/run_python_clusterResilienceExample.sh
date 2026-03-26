@@ -95,6 +95,7 @@ prepare_links() {
 prepare_configs() {
     mkdir -p "${WORK_CONFIG_DIR}"
     cp "${ROOT_DIR}/config/mmc-local.conf" "${LOCAL_CONFIG_PATH}"
+    sed -i 's/^ock\.mmc\.log_level *= *.*/ock.mmc.log_level = warn/' "${LOCAL_CONFIG_PATH}"
     sed -i 's/ock.mmc.local_service.protocol = host_rdma/ock.mmc.local_service.protocol = host_tcp/' "${LOCAL_CONFIG_PATH}"
     sed -i 's/ock.mmc.local_service.dram.size = 1GB/ock.mmc.local_service.dram.size = 32MB/' "${LOCAL_CONFIG_PATH}"
 }
