@@ -4,6 +4,13 @@
 
 这个目录提供 Python 版集群韧性样例，用于验证多进程场景下 `DistributedObjectStore.init()` 的稳定性，以及动态集群加入、退出和故障注入场景下的行为。
 
+当前样例不再只验证 `init()` 是否成功，还会校验基础读写能力：
+
+- 每个子进程在 `init(deviceId)` 成功后立即执行一次 `remove(ignore error) -> put -> get`
+- 后续在存活窗口内每隔 `5` 秒继续执行一次 `remove(ignore error) -> put -> get`
+- 每次 `put` 使用包含子进程 `pid` 和 `deviceId` 的 key
+- 任一子进程任一次 `init`、首次 `put/get`、周期性 `put/get` 或 `TearDown` 失败，都会导致当前 round 失败
+
 当前推荐入口以脚本为准：
 
 - 脚本：`example/python/clusterResilienceExample/run_python_clusterResilienceExample.sh`
@@ -146,16 +153,43 @@ bash example/python/clusterResilienceExample/run_python_clusterResilienceExample
 
 - 每轮 fork 一批新子进程
 - 每个子进程执行一次 `init(deviceId)`
-- 本轮成功后等待 `sleepSec` 秒
+- `init` 成功后立即执行一次 `remove(ignore error) -> put -> get`
+- 在本轮等待 `sleepSec` 秒期间，每隔 `5` 秒继续执行一次 `remove(ignore error) -> put -> get`
 - 父进程随后终止所有子进程，再进入下一轮
 - 该模式不会执行 `TearDown`
 
 ### reinit 模式
 
 - 先创建一批子进程并长期保活
-- 每轮对同一批子进程执行 `Init -> sleep -> TearDown`
+- 每轮对同一批子进程执行 `Init -> immediate remove/put/get -> periodic remove/put/get during sleep -> TearDown`
 - 如果某轮失败，父进程会销毁并重建整批子进程
 - 该模式会统计 `Init` 和 `TearDown` 两类耗时
+
+## example 执行流程
+
+### full 模式流程
+
+1. 父进程 fork `processCount` 个子进程。
+2. 每个子进程创建 `DistributedObjectStore` 并执行 `init(deviceId)`。
+3. `init` 成功后，子进程立即执行一次首次 `remove(ignore error) -> put -> get` 校验。
+4. 首次校验成功后，子进程继续驻留；驻留期间每隔 `5` 秒执行一次周期性 `remove(ignore error) -> put -> get`。
+5. 父进程等待 `sleepSec` 秒；若期间发现任一子进程提前退出或探活失败，则当前 round 失败。
+6. 父进程终止全部子进程，结束本轮并进入下一轮。
+
+### reinit 模式流程
+
+1. 父进程先创建一批长期保活的子进程。
+2. 每轮开始时，父进程向所有子进程发送 `CMD_INIT`。
+3. 子进程 `init` 成功后，立即执行一次首次 `remove(ignore error) -> put -> get`，成功后再向父进程回报本轮 `Init` 阶段成功。
+4. 父进程在 `sleepSec` 窗口内每隔 `5` 秒向所有子进程发送一次 `CMD_PROBE`，驱动周期性 `remove(ignore error) -> put -> get`。
+5. 如果窗口内所有周期性探活都成功，父进程再发送 `CMD_TEARDOWN`。
+6. 若任一阶段失败，父进程销毁并重建整批子进程，再进入下一轮。
+
+## 成功判定
+
+- `full` 模式：所有子进程都必须成功完成 `Init + initial put/get`，并在 `sleepSec` 窗口内不出现周期性 `put/get` 失败或提前退出。
+- `reinit` 模式：所有子进程都必须成功完成 `Init + initial put/get + periodic put/get + TearDown`。
+- 样例最终以 Python 程序自己的 `Summary:` 和退出码为准。
 
 ## deviceId 规则
 
@@ -207,3 +241,4 @@ ALLOC_LOCAL_MEMORY pause 1 5000
 - `XPU_TYPE=NONE` 环境下应使用 `host_tcp`，脚本已经自动修改配置
 - 脚本不会自动启动 Meta Service，必须先手动启动
 - 样例日志中的成功与失败以 Python 程序自身输出和退出码为准
+- 成功日志会包含 `Init success`、`Initial put/get success`，以及在窗口足够长时的 `Periodic put/get success`

@@ -27,6 +27,8 @@ from typing import List, Optional, Tuple
 INIT_TIMEOUT_SEC = 60
 CHILD_MAX_HOLD_SEC = 120
 SIGTERM_WAIT_SEC = 1
+PUT_GET_INTERVAL_SEC = 5
+PROBE_KEY_PREFIX = "cluster_resilience_probe"
 PROTOCOL_CONFIG_KEY = "ock.mmc.local_service.protocol"
 TRACE_POINT_CONFIG_PREFIX = "/tmp/mf_failpoints_"
 
@@ -42,6 +44,7 @@ RESTART_MODE_FULL = "full"
 RESTART_MODE_REINIT = "reinit"
 
 CMD_INIT = "init"
+CMD_PROBE = "probe"
 CMD_TEARDOWN = "teardown"
 CMD_EXIT = "exit"
 
@@ -74,6 +77,7 @@ class FullChildProcess:
     device_id: int
     result_received: bool = False
     result: Tuple[int, int] = (0, ERR_PIPE_CLOSED)
+    exit_reported: bool = False
 
 
 @dataclass
@@ -238,7 +242,7 @@ def restore_child_signal_handlers() -> None:
         signal.signal(signal_number, signal.SIG_DFL)
 
 
-def sleep_with_parent_exit_check(sleep_sec: int) -> bool:
+def sleep_with_parent_exit_check(sleep_sec: float) -> bool:
     deadline = time.monotonic() + sleep_sec
     while time.monotonic() < deadline:
         if parent_exit_requested():
@@ -392,16 +396,74 @@ def init_store(store, device_id: int) -> int:
         return -1
 
 
+def build_probe_key(device_id: int) -> str:
+    return f"{PROBE_KEY_PREFIX}_{os.getpid()}_{device_id}"
+
+
+def build_probe_payload(device_id: int, probe_index: int) -> bytes:
+    return f"pid={os.getpid()},deviceId={device_id},probeIndex={probe_index}".encode("utf-8")
+
+
+def run_put_get_probe(store, device_id: int, probe_index: int, phase: str) -> int:
+    key = build_probe_key(device_id)
+    payload = build_probe_payload(device_id, probe_index)
+
+    try:
+        store.remove(key)
+    except Exception:
+        pass
+
+    try:
+        put_ret = store.put(key, payload)
+    except Exception as exc:
+        log_error(
+            f"Child PID={os.getpid()} {phase} put raised exception "
+            f"(deviceId={device_id}, key={key}): {exc}"
+        )
+        return -1
+
+    if put_ret != 0:
+        log_error(
+            f"Child PID={os.getpid()} {phase} put failed "
+            f"(deviceId={device_id}, key={key}, error={put_ret})"
+        )
+        return put_ret
+
+    try:
+        get_data = store.get(key)
+    except Exception as exc:
+        log_error(
+            f"Child PID={os.getpid()} {phase} get raised exception "
+            f"(deviceId={device_id}, key={key}): {exc}"
+        )
+        return -1
+
+    if get_data != payload:
+        log_error(
+            f"Child PID={os.getpid()} {phase} get data mismatch "
+            f"(deviceId={device_id}, key={key}, expectedLen={len(payload)}, actualLen={len(get_data)})"
+        )
+        return -1
+
+    log_info(
+        f"Child PID={os.getpid()} {phase} put/get success "
+        f"(deviceId={device_id}, key={key}, size={len(payload)})"
+    )
+    return 0
+
+
 def full_child_main(
     device_id: int,
     enable_fault_injection: bool,
     write_conn: object,
+    requested_hold_sec: int,
     parent_pid: int,
     trace_source_path: str,
     trace_content: str,
     trace_enabled: bool,
 ) -> None:
     restore_child_signal_handlers()
+    store = None
 
     try:
         if not set_parent_death_signal(parent_pid):
@@ -426,6 +488,10 @@ def full_child_main(
             return
 
         log_info(f"Child PID={os.getpid()} Init success (deviceId={device_id})")
+        initial_probe_ret = run_put_get_probe(store, device_id, 0, "Initial")
+        if initial_probe_ret != 0:
+            send_result(write_conn, 0, initial_probe_ret)
+            return
         send_result(write_conn, 1, 0)
     finally:
         try:
@@ -433,11 +499,38 @@ def full_child_main(
         except OSError:
             pass
 
-    log_info(f"Child PID={os.getpid()} will stay alive for up to {CHILD_MAX_HOLD_SEC} seconds unless terminated earlier by parent")
-    deadline = time.monotonic() + CHILD_MAX_HOLD_SEC
-    while time.monotonic() < deadline:
-        time.sleep(max(0.0, min(1.0, deadline - time.monotonic())))
-    log_info(f"Child PID={os.getpid()} reached max hold time and will exit")
+    try:
+        max_hold_sec = max(CHILD_MAX_HOLD_SEC, requested_hold_sec + PUT_GET_INTERVAL_SEC + SIGTERM_WAIT_SEC)
+        log_info(
+            f"Child PID={os.getpid()} will stay alive for up to {max_hold_sec} seconds unless terminated earlier by parent"
+        )
+        start_time = time.monotonic()
+        deadline = start_time + max_hold_sec
+        next_probe_time = start_time + PUT_GET_INTERVAL_SEC
+        probe_index = 1
+        while time.monotonic() < deadline:
+            now = time.monotonic()
+            sleep_deadline = min(deadline, next_probe_time)
+            time.sleep(max(0.0, min(1.0, sleep_deadline - now)))
+            if time.monotonic() < next_probe_time:
+                continue
+
+            probe_ret = run_put_get_probe(store, device_id, probe_index, "Periodic")
+            if probe_ret != 0:
+                log_error(
+                    f"Child PID={os.getpid()} periodic put/get probe failed "
+                    f"(deviceId={device_id}, error={probe_ret}); exiting child"
+                )
+                raise SystemExit(1)
+            probe_index += 1
+            next_probe_time += PUT_GET_INTERVAL_SEC
+        log_info(f"Child PID={os.getpid()} reached max hold time and will exit")
+    finally:
+        if store is not None:
+            try:
+                store.close()
+            except Exception:
+                pass
 
 
 def close_connection(conn: object) -> None:
@@ -465,6 +558,34 @@ def terminate_children(children: List[FullChildProcess]) -> None:
             child.process.close()
         except ValueError:
             pass
+
+
+def monitor_full_children_during_hold(children: List[FullChildProcess], sleep_sec: int) -> Tuple[bool, int]:
+    deadline = time.monotonic() + sleep_sec
+    failed_count = 0
+
+    while time.monotonic() < deadline:
+        if parent_exit_requested():
+            return False, failed_count
+
+        for child in children:
+            child.process.join(timeout=0.0)
+            if child.process.is_alive() or child.exit_reported:
+                continue
+
+            child.exit_reported = True
+            failed_count += 1
+            log_error(
+                f"Child PID={child.process.pid} exited before the hold window ended "
+                f"(deviceId={child.device_id}, exitcode={child.process.exitcode})"
+            )
+
+        if failed_count > 0:
+            return True, failed_count
+
+        time.sleep(max(0.0, min(1.0, deadline - time.monotonic())))
+
+    return True, 0
 
 
 def run_round(
@@ -504,6 +625,7 @@ def run_round(
                 device_id,
                 index == 0,
                 write_conn,
+                sleep_sec,
                 PARENT_PID,
                 TRACE_POINT_CONFIG_SOURCE_PATH,
                 TRACE_POINT_CONFIG_CONTENT,
@@ -579,6 +701,7 @@ def run_round(
                     success_count += 1
                 else:
                     fail_count += 1
+                    log_error(f"Child PID={child.process.pid} reported error={result[1]}")
             child.result_received = True
             results_received += 1
             close_connection(conn)
@@ -592,9 +715,16 @@ def run_round(
     round_success = fail_count == 0
     if round_success:
         update_stats(G_STATS.init_stats, init_elapsed_ms)
-        log_info(f"All child processes initialized successfully. Holding for {sleep_sec} seconds before termination.")
-        if not sleep_with_parent_exit_check(sleep_sec):
+        log_info(
+            f"All child processes initialized successfully and passed initial put/get. "
+            f"Holding for {sleep_sec} seconds before termination."
+        )
+        hold_completed, hold_fail_count = monitor_full_children_during_hold(children, sleep_sec)
+        if not hold_completed:
             log_error("Parent termination signal received during success hold window")
+        elif hold_fail_count > 0:
+            round_success = False
+            fail_count += hold_fail_count
 
     terminate_children(children)
 
@@ -605,7 +735,8 @@ def run_round(
 
     if round_success:
         log_info(
-            f"Round {round_index + 1}/{total_rounds}: SUCCESS ({process_count}/{process_count} processes initialized)"
+            f"Round {round_index + 1}/{total_rounds}: SUCCESS "
+            f"({process_count}/{process_count} processes completed Init and put/get checks)"
         )
     else:
         log_error(f"Round {round_index + 1}/{total_rounds}: FAILED ({fail_count}/{process_count} processes failed)")
@@ -628,6 +759,7 @@ def reinit_child_main(
 
     initialized = False
     store = None
+    probe_index = 0
 
     try:
         if not set_parent_death_signal(parent_pid):
@@ -666,6 +798,33 @@ def reinit_child_main(
 
                 log_info(f"Child PID={os.getpid()} Init success (deviceId={device_id})")
                 initialized = True
+                probe_index = 0
+                initial_probe_ret = run_put_get_probe(store, device_id, probe_index, "Initial")
+                if initial_probe_ret != 0:
+                    try:
+                        store.close()
+                    except Exception:
+                        pass
+                    store = None
+                    initialized = False
+                    send_result(write_conn, 0, initial_probe_ret)
+                    continue
+                probe_index += 1
+                send_result(write_conn, 1, 0)
+                continue
+
+            if cmd == CMD_PROBE:
+                if not initialized or store is None:
+                    log_error(f"Child PID={os.getpid()} received PROBE before Init success")
+                    send_result(write_conn, 0, ERR_CHILD_SETUP)
+                    continue
+
+                probe_ret = run_put_get_probe(store, device_id, probe_index, "Periodic")
+                if probe_ret != 0:
+                    send_result(write_conn, 0, probe_ret)
+                    continue
+
+                probe_index += 1
                 send_result(write_conn, 1, 0)
                 continue
 
@@ -677,6 +836,7 @@ def reinit_child_main(
                         log_error(f"Child PID={os.getpid()} TearDown raised exception (deviceId={device_id}): {exc}")
                     store = None
                     initialized = False
+                    probe_index = 0
                     log_info(f"Child PID={os.getpid()} TearDown complete (deviceId={device_id})")
                 send_result(write_conn, 1, 0)
     finally:
@@ -842,8 +1002,49 @@ def wait_for_all_results(children: List[ReinitChildProcess]) -> Tuple[bool, int,
                     success_count += 1
                 else:
                     fail_count += 1
+                    log_error(f"Child PID={child.process.pid} reported error={result[1]}")
 
     return True, success_count, fail_count
+
+
+def run_reinit_periodic_probes(children: List[ReinitChildProcess], sleep_sec: int) -> str:
+    if sleep_sec <= 0:
+        return ROUND_SUCCESS
+
+    start_time = time.monotonic()
+    deadline = start_time + sleep_sec
+    next_probe_time = start_time + PUT_GET_INTERVAL_SEC
+    probe_round = 0
+
+    while next_probe_time <= deadline:
+        if not sleep_with_parent_exit_check(max(0.0, next_probe_time - time.monotonic())):
+            return ROUND_INTERRUPTED
+
+        probe_round += 1
+        log_info(f"Starting periodic put/get probe {probe_round} during hold window")
+        if not send_command_to_all(children, CMD_PROBE):
+            return ROUND_FAILED
+
+        wait_ok, success_count, fail_count = wait_for_all_results(children)
+        if not wait_ok:
+            return ROUND_INTERRUPTED if parent_exit_requested() else ROUND_FAILED
+        if fail_count > 0:
+            log_error(
+                f"Periodic put/get probe {probe_round} FAILED "
+                f"({fail_count}/{len(children)} processes failed)"
+            )
+            return ROUND_FAILED
+
+        log_info(
+            f"Periodic put/get probe {probe_round} SUCCESS "
+            f"({success_count}/{len(children)} processes passed)"
+        )
+        next_probe_time += PUT_GET_INTERVAL_SEC
+
+    if not sleep_with_parent_exit_check(max(0.0, deadline - time.monotonic())):
+        return ROUND_INTERRUPTED
+
+    return ROUND_SUCCESS
 
 
 def run_reinit_mode(
@@ -899,11 +1100,26 @@ def run_reinit_mode(
         round_success = fail_count == 0
         if round_success:
             update_stats(G_STATS.init_stats, init_elapsed_ms)
-            log_info(f"All child processes initialized successfully. Holding for {sleep_sec} seconds.")
-            if not sleep_with_parent_exit_check(sleep_sec):
+            log_info(
+                f"All child processes initialized successfully and passed initial put/get. "
+                f"Holding for {sleep_sec} seconds."
+            )
+            hold_result = run_reinit_periodic_probes(children, sleep_sec)
+            if hold_result == ROUND_INTERRUPTED:
                 terminate_reinit_children(children)
                 log_error("Parent termination signal received during success hold window")
                 return ROUND_INTERRUPTED, success_rounds, failed_rounds
+            if hold_result == ROUND_FAILED:
+                failed_rounds += 1
+                log_error(f"Round {round_index + 1}/{loop_count}: FAILED (periodic put/get failure)")
+                restarted = restart_reinit_children(
+                    ctx, children, process_count, device_id_start, "Periodic put/get failure"
+                )
+                log_info(f"========== Round {round_index + 1}/{loop_count} finished ==========")
+                if restarted is None:
+                    return ROUND_INTERRUPTED if parent_exit_requested() else ROUND_FAILED, success_rounds, failed_rounds
+                children = restarted
+                continue
 
             teardown_start_ms = get_current_time_ms()
             if not send_command_to_all(children, CMD_TEARDOWN):
@@ -930,12 +1146,17 @@ def run_reinit_mode(
             success_rounds += 1
             log_info(
                 f"Round {round_index + 1}/{loop_count}: SUCCESS "
-                f"({process_count}/{process_count} processes completed Init/TearDown)"
+                f"({process_count}/{process_count} processes completed Init, put/get probes, and TearDown)"
             )
         else:
             failed_rounds += 1
-            log_error(f"Round {round_index + 1}/{loop_count}: FAILED ({fail_count}/{process_count} processes failed Init)")
-            restarted = restart_reinit_children(ctx, children, process_count, device_id_start, "Init failure")
+            log_error(
+                f"Round {round_index + 1}/{loop_count}: FAILED "
+                f"({fail_count}/{process_count} processes failed Init or initial put/get)"
+            )
+            restarted = restart_reinit_children(
+                ctx, children, process_count, device_id_start, "Init or initial put/get failure"
+            )
             log_info(f"========== Round {round_index + 1}/{loop_count} finished ==========")
             if restarted is None:
                 return ROUND_INTERRUPTED if parent_exit_requested() else ROUND_FAILED, success_rounds, failed_rounds
