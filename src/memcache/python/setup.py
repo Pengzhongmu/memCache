@@ -12,15 +12,14 @@
 
 """python api for memcache_hybrid."""
 
-import os
-import sys
-import platform
 import glob
+import os
+import platform
 import subprocess
-from setuptools import setup
-from setuptools import find_namespace_packages
-from setuptools.dist import Distribution
+
+from setuptools import find_namespace_packages, setup
 from setuptools.command.build_ext import build_ext
+from setuptools.dist import Distribution
 from wheel.bdist_wheel import bdist_wheel
 
 
@@ -121,8 +120,13 @@ setup(
     url="https://gitcode.com/Ascend/memcache",
     license="Mulan PSL v2",
     python_requires=">=3.7",
+    install_requires=[
+        "memfabric_hybrid>=1.1.0,<1.2.0",
+    ],
     zip_safe=False,
-    package_data={"memcache_hybrid": ["_pymmc.cpython*.so", "lib/**", "config/**", "VERSION"]},
+    package_data={
+        "memcache_hybrid": ["_pymmc.cpython*.so", "lib/**", "config/**", "VERSION"]
+    },
     cmdclass={
         "build_ext": CMakeBuildExt,
         "bdist_wheel": BuildWheel,
