@@ -10,7 +10,7 @@
 # MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 # See the Mulan PSL v2 for more details.
 
-"""python api for memcache_hybrid."""
+"""Python bindings for memcache_hybrid implemented with pybind11"""
 
 import glob
 import os
@@ -110,16 +110,21 @@ class CMakeBuildExt(build_ext):
         super().build_extension(ext)
 
 
+with open("../../../README.md", "r", encoding="utf-8") as f:
+    long_description = f.read()
+
 setup(
     name="memcache_hybrid",
     version=current_version,
     author="",
     author_email="",
-    description="python api for memcache_hybrid",
+    description="Python bindings for memcache_hybrid implemented with pybind11",
+    long_description=long_description,
+    long_description_content_type="text/markdown",
     packages=find_namespace_packages(exclude=("tests*",)),
     url="https://gitcode.com/Ascend/memcache",
     license="Mulan PSL v2",
-    python_requires=">=3.7",
+    python_requires=">=3.10,<3.14",
     install_requires=[
         "memfabric_hybrid>=1.1.0,<1.2.0",
     ],
