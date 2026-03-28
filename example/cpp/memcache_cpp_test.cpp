@@ -343,6 +343,13 @@ int main(int argc, char *argv[])
             std::cerr << "Error: Failed to initialize MMC Store" << std::endl;
             return -1;
         }
+        store->Remove("kBatchPutFrom");
+        store->TearDown();
+        if (store->Init(device_id) != 0) {
+            std::cerr << "Error: Failed to initialize MMC Store" << std::endl;
+            return -1;
+        }
+        store->Remove("kBatchPutFrom");
         StoreOperator operator_(store, BUFFER_SIZE);
         operator_.initializeDefaultData();
 
