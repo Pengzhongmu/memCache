@@ -329,7 +329,7 @@ int main(int argc, char *argv[])
             uint32_t tmp = std::stoul(std::string(1, *it));
             if (tmp > 0) {
                 std::cout << "change device id to " << tmp << std::endl;
-                device_id = tmp;
+                device_id = tmp*2+1;
                 break;
             }
         }
