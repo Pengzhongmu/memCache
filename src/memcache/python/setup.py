@@ -126,7 +126,7 @@ setup(
     license="Mulan PSL v2",
     python_requires=">=3.10,<3.14",
     install_requires=[
-        "memfabric_hybrid>=1.1.0,<1.2.0",
+        "memfabric_hybrid>=1.1.0",
     ],
     zip_safe=False,
     package_data={
