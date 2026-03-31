@@ -42,7 +42,7 @@ PROJ_DIR=$(pwd)
 
 rm -rf ./build ./output
 mkdir -p "${PROJ_DIR}/output"
-mkdir build/
+mkdir -p "${PROJ_DIR}/build"
 
 if [ "${BUILD_PYTHON}" != "ON" ]; then
     echo "========= [warning] cannot skip build python for meta HA ============"

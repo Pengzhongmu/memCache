@@ -124,7 +124,7 @@ setup(
     packages=find_namespace_packages(exclude=("tests*",)),
     url="https://gitcode.com/Ascend/memcache",
     license="Mulan PSL v2",
-    python_requires=">=3.10,<3.14",
+    python_requires=">=3.8",
     install_requires=[
         "memfabric_hybrid>=1.1.0",
     ],
