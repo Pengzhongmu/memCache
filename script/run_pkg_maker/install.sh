@@ -258,15 +258,10 @@ function install_wheel_package() {
         return
     fi
 
-    pip3 install "${wheel_package}" --force-reinstall --no-deps
-
-    check_output=$(pip3 check)
-    echo "${check_output}" | grep -i "memcache.hybrid.*memfabric" > /dev/null 2>&1
-    if [ $? -eq 0 ]; then
-        pip3 check | grep -i "memcache.hybrid.*memfabric"
-        pip3 uninstall ${wheel_name} -y > /dev/null 2>&1
-        print "ERROR" "${wheel_name} wheel package already uninstalled because memfabric-hybrid version not compatible"
-        return
+    pip3 uninstall ${wheel_name} -y > /dev/null 2>&1
+    pip3 install "${wheel_package}" # auto check requirements
+    if [ $? -ne 0 ]; then
+        print "ERROR" "${wheel_name} install failed"
     fi
 }
 
