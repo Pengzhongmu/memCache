@@ -9,8 +9,27 @@
 # See the Mulan PSL v2 for more details.
 
 if (BUILD_PYTHON STREQUAL "ON")
-    find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
     find_package(pybind11 REQUIRED)
+
+    # manylinux 兼容：伪造 Python3::Python 目标
+    # if(NOT TARGET Python3::Python)
+    #     message(STATUS "manylinux env: creating dummy Python3::Python target")
+
+    #     # 从 pybind11 找到的 Python 可执行文件动态获取 include 路径
+    #     execute_process(
+    #         COMMAND ${PYTHON_EXECUTABLE} -c "import sysconfig; print(sysconfig.get_path('include'))"
+    #         OUTPUT_VARIABLE PYTHON_INCLUDE_DIR
+    #         OUTPUT_STRIP_TRAILING_WHITESPACE
+    #     )
+    #     message(STATUS "Python include dir: ${PYTHON_INCLUDE_DIR}")
+
+    #     add_library(Python3::Python INTERFACE IMPORTED GLOBAL)
+    #     target_include_directories(Python3::Python INTERFACE ${PYTHON_INCLUDE_DIR})
+    #     if (DEFINED PYTHON_LIBRARY AND NOT "${PYTHON_LIBRARY}" MATCHES "NOTFOUND")
+    #         target_link_libraries(Python3::Python INTERFACE ${PYTHON_LIBRARY})
+    #     endif ()
+    # endif()
+
 endif ()
 include_directories(
         ${PROJECT_MMC_SRC_BASE}/include/
@@ -111,7 +130,7 @@ target_link_libraries(mmc_static PUBLIC pthread acc_tcp_net_static)
 target_link_directories(mmc_static PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib)
 target_link_directories(mmc_static PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib64)
 if (BUILD_PYTHON STREQUAL "ON")
-    target_link_libraries(mmc_static PRIVATE pybind11::module Python3::Python)
+    target_link_libraries(mmc_static PRIVATE pybind11::headers)
 endif ()
 if (x${CMAKE_BUILD_TYPE} STREQUAL "xDEBUG")
     target_link_libraries(mmc_static PUBLIC pthread libspdlogd.a)
