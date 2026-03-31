@@ -12,7 +12,7 @@
 #ifndef __MEMFABRIC_MMC_H__
 #define __MEMFABRIC_MMC_H__
 
-#include <stdint.h>
+#include "stdint.h"
 #ifdef __cplusplus
 #include <string>
 #endif
@@ -43,7 +43,7 @@ typedef struct {
     char config_store_url[DISCOVERY_URL_SIZE];
 
     // Log level: debug, info, warn, error
-    char log_level[64];
+    char log_level[6];
 
     // The maximum supported rank count; once ranks are connected,
     // no further modifications are allowed, and a meta restart is required
