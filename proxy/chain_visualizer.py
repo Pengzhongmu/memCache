@@ -81,7 +81,17 @@ def build_all_chains_from_start(start_id: int, id_to_result: Dict[int, dict],
         current_chain.append(current_id)
         
         if current_id not in reused_by or not reused_by[current_id]:
-            all_chains.append([id_to_result[nid] for nid in current_chain])
+            chain_nodes = []
+            for i, nid in enumerate(current_chain):
+                node = id_to_result[nid].copy()
+                if i > 0:
+                    prev_id = current_chain[i-1]
+                    prev_node = id_to_result[prev_id]
+                    node['reuse_interval'] = node['elapsed_seconds'] - prev_node['elapsed_seconds']
+                else:
+                    node['reuse_interval'] = 0.0
+                chain_nodes.append(node)
+            all_chains.append(chain_nodes)
             return
         
         for child_id in reused_by[current_id]:
@@ -118,13 +128,19 @@ def build_chain_tree(results: List[dict], min_reuse_tokens: int = 0) -> List[dic
 
 
 def build_tree_node(node_id: int, id_to_result: Dict[int, dict], 
-                    reused_by: Dict[int, List[int]]) -> dict:
-    node_data = id_to_result[node_id]
+                    reused_by: Dict[int, List[int]], parent_id: int = None) -> dict:
+    node_data = id_to_result[node_id].copy()
+    
+    if parent_id:
+        parent_data = id_to_result[parent_id]
+        node_data['reuse_interval'] = node_data['elapsed_seconds'] - parent_data['elapsed_seconds']
+    else:
+        node_data['reuse_interval'] = 0.0
     
     children = []
     if node_id in reused_by:
         for child_id in reused_by[node_id]:
-            child_tree = build_tree_node(child_id, id_to_result, reused_by)
+            child_tree = build_tree_node(child_id, id_to_result, reused_by, node_id)
             children.append(child_tree)
     
     return {
@@ -134,9 +150,9 @@ def build_tree_node(node_id: int, id_to_result: Dict[int, dict],
 
 
 def print_chains(chains: List[List[dict]], max_display: int = 10):
-    print("\n" + "=" * 120)
+    print("\n" + "=" * 140)
     print("复用链分析结果")
-    print("=" * 120)
+    print("=" * 140)
     
     display_chains = chains[:max_display]
     if len(chains) > max_display:
@@ -144,23 +160,23 @@ def print_chains(chains: List[List[dict]], max_display: int = 10):
     
     for i, chain in enumerate(display_chains, 1):
         print(f"\n【链 {i}】共 {len(chain)} 个节点")
-        print("-" * 120)
-        print(f"{'节点':<8} {'时间':<32} {'经过时间(s)':<14} {'Token数':<10} {'复用来源':<12} {'复用率(%)':<10} {'复用Token数':<12}")
-        print("-" * 120)
+        print("-" * 140)
+        print(f"{'节点':<8} {'时间':<32} {'经过时间(s)':<14} {'复用间隔(s)':<14} {'Token数':<10} {'复用来源':<12} {'复用率(%)':<10} {'复用Token数':<12}")
+        print("-" * 140)
         
         for node in chain:
             print(f"#{node['id']:<7} {node['timestamp']:<32} {node['elapsed_seconds']:<14.2f} "
-                  f"{node['token_count']:<10} {node['reused_from']:<12} {node['reuse_rate']:<10} "
+                  f"{node['reuse_interval']:<14.2f} {node['token_count']:<10} {node['reused_from']:<12} {node['reuse_rate']:<10} "
                   f"{node['reused_token_count']:<12}")
         
         total_tokens = sum(n['token_count'] for n in chain)
         total_reused = sum(n['reused_token_count'] for n in chain)
         avg_reuse_rate = total_reused / total_tokens * 100 if total_tokens > 0 else 0
         
-        print("-" * 120)
+        print("-" * 140)
         print(f"链统计: 总Token数={total_tokens}, 总复用Token数={total_reused}, 平均复用率={avg_reuse_rate:.2f}%")
     
-    print("\n" + "=" * 120)
+    print("\n" + "=" * 140)
 
 
 def print_chain_trees(trees: List[dict], max_display: int = 10):
