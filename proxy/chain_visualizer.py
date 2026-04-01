@@ -202,7 +202,7 @@ def print_tree_node(node: dict, prefix: str, is_last: bool):
     
     connector = "└── " if is_last else "├── "
     
-    print(f"{prefix}{connector}#{data['id']} | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用Token数:{data['reused_token_count']} | 复用来源:{data['reused_from']}")
+    print(f"{prefix}{connector}#{data['id']} | 时间:{data['timestamp']} | 经过时间:{data['elapsed_seconds']:.2f}s | 复用间隔:{data['reuse_interval']:.2f}s | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用Token数:{data['reused_token_count']} | 复用来源:{data['reused_from']}")
     
     new_prefix = prefix + ("    " if is_last else "│   ")
     
@@ -260,16 +260,16 @@ def save_chain_trees_to_file(trees: List[dict], output_path: str):
         
         if all_subchains:
             f.write("\n【所有子链总结】\n")
-            f.write("-" * 120 + "\n")
-            f.write(f"{'序号':<6} {'头节点':<10} {'尾节点':<10} {'经过时间(s)':<14} {'复用Token最大':<14} {'复用Token最小':<14} {'复用Token平均':<14}\n")
-            f.write("-" * 120 + "\n")
+            f.write("-" * 140 + "\n")
+            f.write(f"{'序号':<6} {'头节点':<10} {'尾节点':<10} {'经过时间(s)':<14} {'平均复用时间(s)':<14} {'复用Token最大':<14} {'复用Token最小':<14} {'复用Token平均':<14}\n")
+            f.write("-" * 140 + "\n")
             
             for idx, chain_info in enumerate(all_subchains, 1):
                 f.write(f"{idx:<6} #{chain_info['head_id']:<9} #{chain_info['tail_id']:<9} "
-                       f"{chain_info['total_elapsed']:<14.2f} {chain_info['max_reused']:<14} "
-                       f"{chain_info['min_reused']:<14} {chain_info['avg_reused']:<14.2f}\n")
+                       f"{chain_info['total_elapsed']:<14.2f} {chain_info['avg_reuse_interval']:<14.2f} "
+                       f"{chain_info['max_reused']:<14} {chain_info['min_reused']:<14} {chain_info['avg_reused']:<14.2f}\n")
             
-            f.write("-" * 120 + "\n")
+            f.write("-" * 140 + "\n")
             f.write(f"共 {len(all_subchains)} 条子链\n")
         
         f.write("\n" + "=" * 120 + "\n")
@@ -289,7 +289,7 @@ def save_tree_node(f, node: dict, prefix: str, is_last: bool, path: List[dict] =
     
     connector = "└── " if is_last else "├── "
     
-    f.write(f"{prefix}{connector}#{data['id']} | 时间:{data['timestamp']} | 经过时间:{data['elapsed_seconds']:.2f}s | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用Token数:{data['reused_token_count']} | 复用来源:{data['reused_from']}\n")
+    f.write(f"{prefix}{connector}#{data['id']} | 时间:{data['timestamp']} | 经过时间:{data['elapsed_seconds']:.2f}s | 复用间隔:{data['reuse_interval']:.2f}s | Token数:{data['token_count']} | 复用率:{data['reuse_rate']} | 复用Token数:{data['reused_token_count']} | 复用来源:{data['reused_from']}\n")
     
     new_prefix = prefix + ("    " if is_last else "│   ")
     
@@ -308,13 +308,20 @@ def save_tree_node(f, node: dict, prefix: str, is_last: bool, path: List[dict] =
             min_reused = 0
             avg_reused = 0.0
         
-        f.write(f"{new_prefix}┌─ [子链统计] 总经过时间:{total_elapsed:.2f}s | 复用Token数 最大:{max_reused} 最小:{min_reused} 平均:{avg_reused:.2f}\n")
+        reuse_intervals = [n['reuse_interval'] for n in current_path[1:]]
+        if reuse_intervals:
+            avg_reuse_interval = sum(reuse_intervals) / len(reuse_intervals)
+        else:
+            avg_reuse_interval = 0.0
+        
+        f.write(f"{new_prefix}┌─ [子链统计] 总经过时间:{total_elapsed:.2f}s | 平均复用时间:{avg_reuse_interval:.2f}s | 复用Token数 最大:{max_reused} 最小:{min_reused} 平均:{avg_reused:.2f}\n")
         
         if len(current_path) > 1:
             subchains.append({
                 'head_id': current_path[0]['id'],
                 'tail_id': current_path[-1]['id'],
                 'total_elapsed': total_elapsed,
+                'avg_reuse_interval': avg_reuse_interval,
                 'max_reused': max_reused,
                 'min_reused': min_reused,
                 'avg_reused': avg_reused
