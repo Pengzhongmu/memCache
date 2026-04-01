@@ -77,6 +77,7 @@ typedef struct {
     bool startConfigStoreServer;      /* whether to start config store, default true */
     bool startConfigStoreOnly;        /* only start the config store */
     bool dynamicWorldSize;            /* member cannot join dynamically */
+    bool enableHostShm;               /* enable same-node host shared memory mode */
     bool unifiedAddressSpace;         /* unified address with SVM */
     bool autoRanking;                 /* automatically allocate rank IDs, default is false. */
     uint16_t rankId;                  /* user specified rank ID, valid for autoRanking is False */
