@@ -18,7 +18,7 @@
 #include "mmc_logger.h"
 #include "mmc_types.h"
 #include "mmc_ptracer.h"
-#include "mmc_meta_service_process.h"
+#include "mmc_locality_strategy.h"
 #include "smem_bm_def.h"
 #include "mmcache_store.h"
 
@@ -586,7 +586,7 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
     } else {
         type = (direct == SMEMB_COPY_L2G ? MEDIA_HBM : MEDIA_DRAM);
     }
-    
+
     if (batchSize != buffers.size() || batchSize != sizes.size()) {
         MMC_LOG_ERROR("Input vector sizes mismatch: keys=" << keys.size() << ", buffers=" << buffers.size()
                                                            << ", sizes=" << sizes.size());
