@@ -10,26 +10,6 @@
 
 if (BUILD_PYTHON STREQUAL "ON")
     find_package(pybind11 REQUIRED)
-
-    # manylinux 兼容：伪造 Python3::Python 目标
-    # if(NOT TARGET Python3::Python)
-    #     message(STATUS "manylinux env: creating dummy Python3::Python target")
-
-    #     # 从 pybind11 找到的 Python 可执行文件动态获取 include 路径
-    #     execute_process(
-    #         COMMAND ${PYTHON_EXECUTABLE} -c "import sysconfig; print(sysconfig.get_path('include'))"
-    #         OUTPUT_VARIABLE PYTHON_INCLUDE_DIR
-    #         OUTPUT_STRIP_TRAILING_WHITESPACE
-    #     )
-    #     message(STATUS "Python include dir: ${PYTHON_INCLUDE_DIR}")
-
-    #     add_library(Python3::Python INTERFACE IMPORTED GLOBAL)
-    #     target_include_directories(Python3::Python INTERFACE ${PYTHON_INCLUDE_DIR})
-    #     if (DEFINED PYTHON_LIBRARY AND NOT "${PYTHON_LIBRARY}" MATCHES "NOTFOUND")
-    #         target_link_libraries(Python3::Python INTERFACE ${PYTHON_LIBRARY})
-    #     endif ()
-    # endif()
-
 endif ()
 include_directories(
         ${PROJECT_MMC_SRC_BASE}/include/
