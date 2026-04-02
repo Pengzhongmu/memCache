@@ -93,7 +93,7 @@ TEST_F(TestLocalConfigUtils, LocalConfigToStringReturnsExpectedFormat)
     SafeCopy("256GB", config.max_hbm_size, sizeof(config.max_hbm_size));
     config.client_retry_milliseconds = 1234UL;
     config.client_timeout_seconds = 56UL;
-    config.read_thread_pool_size = 12;
+    config.read_thread_pool_size = 12UL;
     config.write_thread_pool_size = 34UL;
     config.aggregate_io = false;
     config.aggregate_num = 78UL;
