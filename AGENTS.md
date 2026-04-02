@@ -391,7 +391,7 @@ MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf ./build/example/cpp/clusterResi
 ```
 
 **注意事项：**
-- `XPU_TYPE=NONE` 模式下必须使用 `host_tcp` 协议，`host_rdma` 需要 RDMA 硬件支持
+- `XPU_TYPE=NONE` 模式下必须使用 `host_tcp` 或 `host_shm` 协议，`host_rdma` 需要 RDMA 硬件支持。`host_shm` 为同节点共享内存协议，无需网络传输，要求 DRAM > 0 且 HBM = 0
 - Meta Service 必须先于 `memcache_cluster_resilience_test` 启动
 - `memcache_cluster_resilience_test` 必须设置 `MMC_LOCAL_CONFIG_PATH`，否则程序会直接失败退出
 - 运行成功以 example 自己的 `[INFO]/[ERROR]` 结果和退出码为准，不要用底层日志中是否出现 `WARN` / `ERROR` 字样作为成功判定条件
