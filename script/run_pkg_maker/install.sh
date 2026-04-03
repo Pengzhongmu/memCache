@@ -258,8 +258,14 @@ function install_wheel_package() {
         return
     fi
 
-    pip3 uninstall ${wheel_name} -y > /dev/null 2>&1
-    pip3 install "${wheel_package}" # auto check requirements
+    # Use pip official resolver for precheck without touching current environment.
+    pip3 install --dry-run --no-index --find-links "${wheel_dir}" "${wheel_package}"
+    if [ $? -ne 0 ]; then
+        print "ERROR" "${wheel_name} precheck install failed, keep current ${wheel_name}"
+        return
+    fi
+
+    pip3 install --no-index --find-links "${wheel_dir}" "${wheel_package}"
     if [ $? -ne 0 ]; then
         print "ERROR" "${wheel_name} install failed"
     fi
