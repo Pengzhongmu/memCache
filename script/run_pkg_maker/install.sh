@@ -265,7 +265,7 @@ function install_wheel_package() {
         return
     fi
 
-    pip3 install --no-index --find-links "${wheel_dir}" "${wheel_package}"
+    pip3 install --no-deps --find-links "${wheel_dir}" --force-reinstall "${wheel_package}"
     if [ $? -ne 0 ]; then
         print "ERROR" "${wheel_name} install failed"
     fi
