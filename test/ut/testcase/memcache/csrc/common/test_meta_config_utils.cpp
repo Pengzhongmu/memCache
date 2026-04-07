@@ -37,8 +37,8 @@ TEST_F(TestMetaConfigUtils, CreateDefaultMetaConfigReturnsExpectedDefaults)
     EXPECT_FALSE(config.haEnable);
     EXPECT_EQ(config.logLevel, INFO_LEVEL);
     EXPECT_STREQ(config.logPath, "/var/log/memcache_hybrid");
-    EXPECT_EQ(config.logRotationFileSize, 20L * 1024 * 1024);
-    EXPECT_EQ(config.logRotationFileCount, 50L);
+    EXPECT_EQ(config.logRotationFileSize, 20 * 1024 * 1024);
+    EXPECT_EQ(config.logRotationFileCount, 50);
     EXPECT_EQ(config.evictThresholdHigh, 90U);
     EXPECT_EQ(config.evictThresholdLow, 80U);
     EXPECT_FALSE(config.ubsIoEnable);

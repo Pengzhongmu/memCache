@@ -9,6 +9,8 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
+#ifndef MMC_HELPER_H
+#define MMC_HELPER_H
 
 #include <algorithm>
 
@@ -43,3 +45,5 @@ int32_t MetaLogLevelFromString(const std::string &logLevel)
 
 } // namespace mmc
 } // namespace ock
+
+#endif

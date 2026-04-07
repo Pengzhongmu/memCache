@@ -16,8 +16,8 @@
 #include "mmc_meta_service_process.h"
 #include "common/mmc_functions.h"
 #include "smem_bm_def.h"
-#include "pymmc.h"
 #include "mmc_helper.h"
+#include "pymmc.h"
 
 namespace py = pybind11;
 using namespace ock::mmc;

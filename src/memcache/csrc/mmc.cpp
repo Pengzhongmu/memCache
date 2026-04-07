@@ -40,8 +40,8 @@ mmc_meta_service_config_t create_default_meta_config()
     SafeCopy("/var/log/memcache_hybrid", config.logPath, sizeof(config.logPath));
     config.logRotationFileSize = 20 * MB_NUM;
     config.logRotationFileCount = 50;
-    config.evictThresholdHigh = 90;
-    config.evictThresholdLow = 80;
+    config.evictThresholdHigh = 90U;
+    config.evictThresholdLow = 80U;
     config.accTlsConfig.tlsEnable = false;
     config.configStoreTlsConfig.tlsEnable = false;
     config.ubsIoEnable = false;
