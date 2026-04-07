@@ -111,6 +111,7 @@ def write_worker(*args):
     global g_local_type
     g_local_type = args[6]
     process_count = args[7]
+    is_remote = 1
 
     set_device(device_id)
     status_manager = []
@@ -196,7 +197,7 @@ def write_worker(*args):
     print(f"\033[91mdevice_id:{device_id} write_total_size:{total_size_bytes} bytes, "
           f"single_size:{total_size_bytes / call_count:.0f} bytes, call count:{call_count}, "
           f"total_time:{duration_us:.2f} us, avg_time:{duration_us / call_count:.2f} us, "
-          f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m")
+          f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m\n")
 
     status_manager[device_id].set_to_ready()
     for i in range(process_count):
@@ -311,7 +312,7 @@ def read_worker(*args):
     print(f"\033[91mdevice_id:{device_id} read_total_size:{total_size_bytes} bytes, "
           f"single_size:{total_size_bytes / call_count:.0f} bytes, call count:{call_count}, "
           f"total_time:{duration_us:.2f} us, avg_time:{duration_us / call_count:.2f} us, "
-          f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m")
+          f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m\n")
     
     sleep(1)
     if PRINT_DATA_SUM:
