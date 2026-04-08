@@ -113,7 +113,7 @@ from memcache_hybrid import MetaService, MetaConfig
 config = MetaConfig()
 config.meta_service_url = "tcp://192.168.1.1:5000"
 config.config_store_url = "tcp://192.168.1.2:6000"
-config.http_url = "http://192.168.1.1:8000"
+config.metrics_url = "http://192.168.1.1:8000"
 config.ha_enable = False
 config.log_level = "info"
 

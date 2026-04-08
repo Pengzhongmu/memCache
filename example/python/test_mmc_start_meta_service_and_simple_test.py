@@ -24,7 +24,7 @@ def start_meta_service():
     config = MetaConfig()
     config.meta_service_url = "tcp://127.0.0.1:5000"
     config.config_store_url = "tcp://127.0.0.1:6000"
-    config.http_url = "http://127.0.0.1:8000"
+    config.metrics_url = "http://127.0.0.1:8000"
     try:
         assert MetaService.setup(config) == 0, "setup meta config failed"
         MetaService.main()

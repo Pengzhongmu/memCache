@@ -613,7 +613,7 @@ PYBIND11_MODULE(_pymmc, m)
      )pbdoc")
         .def_static(
             "setup",
-            [](const mmc_meta_service_config_t &config) { MmcMetaServiceProcess::getInstance().Setup(config); },
+            [](const mmc_meta_service_config_t &config) { return MmcMetaServiceProcess::getInstance().Setup(config); },
             py::arg("config"), "Set meta service startup config.")
         .def_static(
             "main", []() { return MmcMetaServiceProcess::getInstance().MainForPython(); },

@@ -19,7 +19,7 @@
 namespace ock {
 namespace mmc {
 
-std::string MetaLogLevelToString(const int32_t logLevel)
+inline std::string MetaLogLevelToString(const int32_t logLevel)
 {
     switch (logLevel) {
         case DEBUG_LEVEL:
@@ -35,7 +35,7 @@ std::string MetaLogLevelToString(const int32_t logLevel)
     }
 }
 
-int32_t MetaLogLevelFromString(const std::string &logLevel)
+inline int32_t MetaLogLevelFromString(const std::string &logLevel)
 {
     std::string upperLevel = logLevel;
     std::transform(upperLevel.begin(), upperLevel.end(), upperLevel.begin(),
