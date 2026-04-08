@@ -64,11 +64,6 @@ cd "${ROOT_PATH}"
 
 # Update submodule to latest v1.0.0
 git submodule update --init --remote 3rdparty/memfabric_hybrid
-cd 3rdparty/memfabric_hybrid
-git fetch --tags
-git checkout v1.0.0
-git pull origin v1.0.0
-cd "${ROOT_PATH}"
 
 bash build.sh "${BUILD_MODE}" OFF OFF "${BUILD_PYTHON}" ON
 
