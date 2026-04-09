@@ -111,7 +111,6 @@ def write_worker(*args):
     global g_local_type
     g_local_type = args[6]
     process_count = args[7]
-    is_remote = 1
 
     set_device(device_id)
     status_manager = []
