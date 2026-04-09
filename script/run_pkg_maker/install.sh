@@ -258,7 +258,17 @@ function install_wheel_package() {
         return
     fi
 
-    pip3 install "${wheel_package}" --force-reinstall
+    # Use pip official resolver for precheck without touching current environment.
+    pip3 install --dry-run --no-index --find-links "${wheel_dir}" "${wheel_package}"
+    if [ $? -ne 0 ]; then
+        print "ERROR" "${wheel_name} precheck install failed, keep current ${wheel_name}"
+        return
+    fi
+
+    pip3 install --no-deps --find-links "${wheel_dir}" --force-reinstall "${wheel_package}"
+    if [ $? -ne 0 ]; then
+        print "ERROR" "${wheel_name} install failed"
+    fi
 }
 
 function install_to_path()
@@ -331,7 +341,7 @@ function main()
 
         install_process
         chmod_authority
-        print "INFO" "memcache_hybrid install success"
+        print "INFO" "memcache_hybrid install finish"
     fi
 }
 
