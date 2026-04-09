@@ -112,6 +112,8 @@ CONTAINER ID    IMAGE                           COMMAND                   CREATE
 ├── config
 │   ├── mmc-local.conf
 │   └── mmc-meta.conf
+├── lib
+│   └── libhcom.so
 ├── logs
 │   └── logs
 └── memfabric_hybrid-1.0.0_linux_aarch64.run  # 请修改为实际路径和文件名
@@ -171,8 +173,8 @@ cp -rf /usr/local/memcache_hybrid/latest/config/* /home/meta/config
 
 #### 2.2 依赖库
 
-使用host_rdma数据传输协议时，memfabric_hybrid需要依赖libhcom.so，  
-编译[memfabric_hybrid](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/installation.md#%E7%BC%96%E8%AF%91)时带上参数--build_hcom ON则生成的包中会带上libhcom.so。
+使用host_rdma数据传输协议时，需要将libhcom.so拷贝至/home/meta/lib下，  
+请参考[hcom项目](https://atomgit.com/openeuler/ubs-comm/tree/br_dev_container_20260228)获取最新的so文件。
 
 #### 2.3 软件包
 下载源码，并参考README内容，编译构建安装包，并放置到/home/meta目录下（pod启动时会自动安装这个目录下的包）
@@ -301,6 +303,7 @@ kubectl exec -it local-service-pod-0 -n ns-memcache -c local-service -- bash
 source /usr/local/Ascend/ascend-toolkit/set_env.sh;
 source /usr/local/memfabric_hybrid/set_env.sh;
 source /usr/local/memcache_hybrid/set_env.sh;
+export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/home/meta/lib
 cd /usr/local/memcache_hybrid/latest/aarch64-linux/script/k8s_deploy;
 # 交互式测试，输入put/get/remove 等命令验证功能正常
 python interactive_app.py 
