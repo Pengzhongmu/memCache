@@ -73,7 +73,7 @@ void MetaNetClient::Stop()
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
-        MMC_LOG_DEBUG("MetaNetClient has not been started" << ", rank: " << rankId_);
+        MMC_LOG_WARN("MetaNetClient has not been started" << ", rank: " << rankId_);
         return;
     }
 
