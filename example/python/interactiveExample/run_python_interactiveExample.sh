@@ -87,11 +87,14 @@ prepare_links() {
 }
 
 prepare_configs() {
+    local dramSize="16MB"
+
     mkdir -p "${WORK_CONFIG_DIR}"
     cp "${ROOT_DIR}/config/mmc-local.conf" "${LOCAL_CONFIG_PATH}"
     sed -i 's/^ock\.mmc\.log_level *= *.*/ock.mmc.log_level = error/' "${LOCAL_CONFIG_PATH}"
     sed -i 's/^ock\.mmc\.local_service\.protocol *= *.*/ock.mmc.local_service.protocol = host_shm/' "${LOCAL_CONFIG_PATH}"
-    sed -i 's/^ock\.mmc\.local_service\.dram\.size *= *.*/ock.mmc.local_service.dram.size = 16MB/' "${LOCAL_CONFIG_PATH}"
+    sed -i "s/^ock\\.mmc\\.local_service\\.dram\\.size *= *.*/ock.mmc.local_service.dram.size = ${dramSize}/" "${LOCAL_CONFIG_PATH}"
+    sed -i "s/^ock\\.mmc\\.local_service\\.max\\.dram\\.size *= *.*/ock.mmc.local_service.max.dram.size = ${dramSize}/" "${LOCAL_CONFIG_PATH}"
 }
 
 run_example() {
