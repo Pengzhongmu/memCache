@@ -9,7 +9,6 @@
 # See the Mulan PSL v2 for more details.
 
 if (BUILD_PYTHON STREQUAL "ON")
-    find_package(Python3 REQUIRED COMPONENTS Interpreter Development)
     find_package(pybind11 REQUIRED)
 endif ()
 include_directories(
@@ -28,6 +27,7 @@ include_directories(
         ${PROJECT_MMC_SRC_BASE}/csrc/net/acc_links_impl
         ${PROJECT_MMC_SRC_BASE}/csrc/proto
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem
+        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/ubs_io
         ${PROJECT_SMEM_SRC_BASE}/include/host
         ${PROJECT_SMEM_SRC_BASE}/csrc/common
         ${PROJECT_SMEM_SRC_BASE}/csrc/config_store
@@ -63,6 +63,7 @@ set(MMC_SRC_META_SERVICE "")
 set(MMC_SRC_NET "")
 set(MMC_SRC_PROTO "")
 set(MMC_SRC_UNDER_API_MF_SMEM "")
+set(MMC_SRC_UNDER_API_UBS_IO "")
 
 ## add files into src variables
 aux_source_directory(common MMC_SRC_COMMON)
@@ -77,6 +78,7 @@ aux_source_directory(log MMC_SRC_LOG)
 aux_source_directory(net/acc_links_impl MMC_SRC_NET_ACC)
 aux_source_directory(proto MMC_SRC_PROTO)
 aux_source_directory(under_api/mf_smem MMC_SRC_UNDER_API_MF_SMEM)
+aux_source_directory(under_api/ubs_io MMC_SRC_UNDER_API_UBS_IO)
 
 # set whole source for platform
 set(PLATFORM_SRC ${MMC_SRC_COMMON}
@@ -91,6 +93,7 @@ set(PLATFORM_SRC ${MMC_SRC_COMMON}
         ${MMC_SRC_NET_ACC}
         ${MMC_SRC_PROTO}
         ${MMC_SRC_UNDER_API_MF_SMEM}
+        ${MMC_SRC_UNDER_API_UBS_IO}
         mmc.cpp
         mmc_client.cpp
         mmcache_store.cpp
@@ -107,7 +110,7 @@ target_link_libraries(mmc_static PUBLIC pthread acc_tcp_net_static)
 target_link_directories(mmc_static PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib)
 target_link_directories(mmc_static PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib64)
 if (BUILD_PYTHON STREQUAL "ON")
-    target_link_libraries(mmc_static PRIVATE pybind11::module Python3::Python)
+    target_link_libraries(mmc_static PRIVATE pybind11::headers)
 endif ()
 if (x${CMAKE_BUILD_TYPE} STREQUAL "xDEBUG")
     target_link_libraries(mmc_static PUBLIC pthread libspdlogd.a)

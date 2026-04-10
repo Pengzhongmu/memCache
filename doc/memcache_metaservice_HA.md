@@ -174,7 +174,7 @@ cp -rf /usr/local/memcache_hybrid/latest/config/* /home/meta/config
 #### 2.2 依赖库
 
 使用host_rdma数据传输协议时，需要将libhcom.so拷贝至/home/meta/lib下，  
-请参考[hcom项目](https://atomgit.com/openeuler/ubs-comm/tree/dev-kvcache)获取最新的so文件。
+请参考[hcom项目](https://atomgit.com/openeuler/ubs-comm/tree/br_dev_container_20260228)获取最新的so文件。
 
 #### 2.3 软件包
 下载源码，并参考README内容，编译构建安装包，并放置到/home/meta目录下（pod启动时会自动安装这个目录下的包）
@@ -331,7 +331,7 @@ kubectl delete pod meta-service-pod-0 -n ns-memcache
 
 ### 5. FAQ
 
-#### 5.2 常见问题排查方法
+#### 5.1 常见问题排查方法
 直接查看local-pod-0日志
 `kubectl logs local-service-pod-0 -n ns-memcache `
 
@@ -355,6 +355,6 @@ kubectl exec -it meta-service-pod-0 -n ns-memcache -c meta-service -- bash
 `exec python3 /usr/local/memfabric_hybrid/latest/aarch64-linux/script/ha/test-mmc-meta-ha.py > /home/memcache/logs/mmc-local.log 2>&1`）
 
 
-### 7. 注意事项
+### 6. 注意事项
 
 1. 建议参考k8s官方文档对k8s集群进行安全加固

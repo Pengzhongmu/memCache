@@ -10,12 +10,14 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_meta_mgr_proxy.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
 Result MmcMetaMgrProxy::Alloc(const AllocRequest &req, AllocResponse &resp)
 {
-    metaMangerPtr_->CheckAndEvict();
+    metaMangerPtr_->CheckAndEvict(static_cast<MediaType>(req.options_.mediaType_),
+                                  req.options_.blobSize_ * req.options_.numBlobs_);
     MmcMemMetaDesc objMeta;
     auto ret = metaMangerPtr_->Alloc(req.key_, req.options_, req.operateId_, objMeta);
     if (ret != MMC_OK) {
@@ -34,13 +36,16 @@ Result MmcMetaMgrProxy::Alloc(const AllocRequest &req, AllocResponse &resp)
 
 Result MmcMetaMgrProxy::BatchAlloc(const BatchAllocRequest &req, BatchAllocResponse &resp)
 {
-    metaMangerPtr_->CheckAndEvict();
     resp.results_.resize(req.keys_.size());
     resp.blobs_.resize(req.keys_.size());
     MMC_ASSERT_RETURN(req.keys_.size() == req.options_.size(), MMC_ERROR);
     for (size_t i = 0; i < req.keys_.size(); ++i) {
         MmcMemMetaDesc objMeta{};
+        metaMangerPtr_->CheckAndEvict(static_cast<MediaType>(req.options_[i].mediaType_),
+                                      req.options_[i].blobSize_ * req.options_[i].numBlobs_);
+        TP_TRACE_BEGIN(TP_MMC_META_MGR_ALLOC);
         Result ret = metaMangerPtr_->Alloc(req.keys_[i], req.options_[i], req.operateId_, objMeta);
+        TP_TRACE_END(TP_MMC_META_MGR_ALLOC, ret);
         if (ret != MMC_OK) {
             if (ret != MMC_DUPLICATED_OBJECT) {
                 MMC_LOG_ERROR("Allocation failed for key: " << req.keys_[i] << ", error: " << ret);
@@ -120,7 +125,9 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
     MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
     for (size_t i = 0; i < req.keys_.size(); ++i) {
         MmcMemMetaDesc objMeta{};
+        TP_TRACE_BEGIN(TP_MMC_META_MGR_GET);
         auto ret = metaMangerPtr_->Get(req.keys_[i], req.operateId_, filterPtr, objMeta);
+        TP_TRACE_END(TP_MMC_META_MGR_GET, ret);
         if (ret != MMC_OK || objMeta.blobs_.empty() || objMeta.numBlobs_ != objMeta.blobs_.size()) {
             resp.numBlobs_[i] = 0;
             resp.blobs_[i] = {};
@@ -147,6 +154,33 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
             MMC_LOG_ERROR("get key: " << req.keys_[i] << " unexpected result: " << ret);
         }
         resp.results_.emplace_back(ret);
+    }
+
+    if (ubsIoEnable_) {
+        std::vector<std::string> ubsIoKeys;
+        std::vector<size_t> ubsIoIndices;
+        ubsIoKeys.reserve(req.keys_.size());
+        ubsIoIndices.reserve(req.keys_.size());
+        for (size_t i = 0; i < req.keys_.size(); ++i) {
+            if (resp.results_[i] == MMC_UNMATCHED_KEY) {
+                ubsIoKeys.emplace_back(req.keys_[i]);
+                ubsIoIndices.emplace_back(i);
+            }
+        }
+        if (!ubsIoKeys.empty()) {
+            bool *ubsIoResults = new bool[ubsIoKeys.size()];
+            Result ret = ubsIoProxy_->BatchExist(ubsIoKeys, ubsIoResults);
+            if (ret != 0) {
+                MMC_LOG_ERROR("ubsIo batch exist failed, ret: " << ret);
+                delete [] ubsIoResults;
+                return MMC_ERROR;
+            }
+            for (size_t idx = 0; idx < ubsIoIndices.size(); ++idx) {
+                const size_t resultIndex = ubsIoIndices[idx];
+                resp.results_[resultIndex] = ubsIoResults[idx] ? MMC_OK : MMC_UNMATCHED_KEY;
+            }
+            delete [] ubsIoResults;
+        }
     }
     return MMC_OK;
 }

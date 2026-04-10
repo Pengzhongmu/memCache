@@ -15,6 +15,7 @@
 #include "mmc_logger.h"
 #include "mmc_meta_metric_manager.h"
 #include "mmc_types.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
@@ -31,9 +32,13 @@ Result MmcMetaManager::Get(const std::string &key, uint64_t operateId, MmcBlobFi
         return ret;
     }
 
-    metaContainer_->Promote(key);
+    ret = metaContainer_->Promote(key);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("Get key: " << key << " Promote failed. ErrCode: " << ret);
+        return ret;
+    }
 
-    std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(memObj)]);
+    std::unique_lock<std::mutex> guard(memObj->Mutex());
     objMeta.prot_ = memObj->Prot();
     objMeta.priority_ = memObj->Priority();
     objMeta.size_ = memObj->Size();
@@ -68,8 +73,15 @@ Result MmcMetaManager::ExistKey(const std::string &key)
         }
         return ret;
     }
+
+    ret = metaContainer_->Promote(key);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("ExistKey key: " << key << " Promote failed. ErrCode: " << ret);
+        return ret;
+    }
+
     {
-        std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(memObj)]);
+        std::unique_lock<std::mutex> guard(memObj->Mutex());
         MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
         if (filterPtr == nullptr) {
             MMC_LOG_ERROR("Failed to alloc filter");
@@ -81,14 +93,15 @@ Result MmcMetaManager::ExistKey(const std::string &key)
             return MMC_OBJECT_NOT_EXISTS;
         }
     }
-    metaContainer_->Promote(key);
+    
     return MMC_OK;
 }
 
-void MmcMetaManager::CheckAndEvict()
+void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
 {
     std::vector<uint16_t> nowMemoryThresholds;
-    const auto needEvictList = globalAllocator_->GetNeedEvictList(evictThresholdHigh_, nowMemoryThresholds);
+    const auto needEvictList =
+        globalAllocator_->GetNeedEvictList(evictThresholdHigh_, nowMemoryThresholds, media, wantAllocSize);
     if (needEvictList.empty()) {
         return;
     }
@@ -151,7 +164,7 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
             MMC_LOG_ERROR("Fail to insert " << key << " into MmcMetaContainer. ret:" << ret);
         }
     } else {
-        std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(tempMetaObj)]);
+        std::unique_lock<std::mutex> guard(tempMetaObj->Mutex());
         objMeta.prot_ = tempMetaObj->Prot();
         objMeta.priority_ = tempMetaObj->Priority();
         objMeta.size_ = tempMetaObj->Size();
@@ -175,11 +188,13 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
         return MMC_UNMATCHED_KEY;
     }
     MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(loc.rank_, loc.mediaType_, NONE);
-    std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(metaObj)]);
-    ret = metaObj->UpdateBlobsState(key, filter, operateId, actRet);
-    if (ret != MMC_OK) {
-        MMC_LOG_ERROR("UpdateState: Failed to update blob state, ret: " << ret);
-        return ret;
+    {
+        std::unique_lock<std::mutex> guard(metaObj->Mutex());
+        ret = metaObj->UpdateBlobsState(key, filter, operateId, actRet);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("UpdateState: Failed to update blob state, ret: " << ret);
+            return ret;
+        }
     }
     if (actRet == MMC_WRITE_FAIL) {
         ret = Remove(key);
@@ -193,11 +208,14 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
 
 void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta)
 {
-    auto future =
-        threadPool_->Enqueue([&](const std::string keyL, const MmcMemObjMetaPtr metaL,
-                                 MmcGlobalAllocatorPtr allocator) { return metaL->FreeBlobs(keyL, allocator); },
-                             key, meta, globalAllocator_);
+    auto future = threadPool_->Enqueue(
+        [&](const std::string keyL, const MmcMemObjMetaPtr metaL, MmcGlobalAllocatorPtr allocator) {
+            std::unique_lock<std::mutex> guard(metaL->Mutex());
+            return metaL->FreeBlobs(keyL, allocator);
+        },
+        key, meta, globalAllocator_);
     if (!future.valid()) {
+        // already locked when call, no need lock again
         meta->FreeBlobs(key, globalAllocator_);
     }
 }
@@ -206,6 +224,11 @@ Result MmcMetaManager::Remove(const std::string &key)
 {
     MmcMemObjMetaPtr objMeta;
     MMC_RETURN_ERROR(metaContainer_->Erase(key, objMeta), "remove: Fail to erase from container!");
+    if (objMeta == nullptr) {
+        MMC_LOG_ERROR("Erase returned null objMeta for key: " << key);
+        return MMC_ERROR;
+    }
+    std::unique_lock<std::mutex> guard(objMeta->Mutex());
     PushRemoveList(key, objMeta);
 
     MmcMetaMetricManager::GetInstance().IncrementRemoveCounter();
@@ -215,6 +238,11 @@ Result MmcMetaManager::Remove(const std::string &key)
 Result MmcMetaManager::RemoveAll()
 {
     auto removeFunc = [this](const std::string &key, const MmcMemObjMetaPtr &objMeta) -> void {
+        if (objMeta == nullptr) {
+            MMC_LOG_ERROR("objMeta is null in RemoveAll for key: " << key);
+            return;
+        }
+        std::unique_lock<std::mutex> guard(objMeta->Mutex());
         this->PushRemoveList(key, objMeta);
     };
 
@@ -293,7 +321,7 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
         MmcMemObjMetaPtr objMeta;
 
         if (metaContainer_->Get(key, objMeta) == MMC_OK) {
-            std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
+            std::unique_lock<std::mutex> guard(objMeta->Mutex());
             if (objMeta->AddBlob(blobPtr) != MMC_OK) {
                 globalAllocator_->Free(blobPtr);
             }
@@ -310,7 +338,7 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
         }
 
         if (metaContainer_->Get(key, objMeta) == MMC_OK) {
-            std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
+            std::unique_lock<std::mutex> guard(objMeta->Mutex());
             if (objMeta->AddBlob(blobPtr) != MMC_OK) {
                 globalAllocator_->Free(blobPtr);
             }
@@ -335,7 +363,7 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
             MMC_LOG_ERROR("objMeta is null");
             return false;
         }
-        std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
+        std::unique_lock<std::mutex> guard(objMeta->Mutex());
         auto ret = objMeta->FreeBlobs(key, globalAllocator_, filter, false);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("Fail to force remove key:" << key << " blobs in when unmount! ret:" << ret);
@@ -365,7 +393,7 @@ Result MmcMetaManager::Query(const std::string &key, MemObjQueryInfo &queryInfo)
         MMC_LOG_WARN("Cannot find MmcMemObjMeta with key : " << key);
         return MMC_UNMATCHED_KEY;
     }
-    std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
+    std::unique_lock<std::mutex> guard(objMeta->Mutex());
     std::vector<MmcMemBlobDesc> blobs;
     objMeta->GetBlobsDesc(blobs);
     uint32_t i = 0;
@@ -392,7 +420,7 @@ Result MmcMetaManager::GetAllKeys(std::vector<std::string> &keys)
     return MMC_OK;
 }
 
-Result MmcMetaManager::CopyBlob(const MmcMemObjMetaPtr &objMeta, const MmcMemBlobDesc &srcBlob,
+Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta, const MmcMemBlobDesc &srcBlob,
                                 const MmcLocation &dstLoc)
 {
     if (objMeta == nullptr) {
@@ -410,34 +438,42 @@ Result MmcMetaManager::CopyBlob(const MmcMemObjMetaPtr &objMeta, const MmcMemBlo
     std::vector<MmcMemBlobPtr> blobs;
     Result ret = MMC_OK;
     do {
-        ret = globalAllocator_->Alloc(allocOpt, blobs);
-        if (ret != MMC_OK || blobs.empty()) {
-            MMC_LOG_ERROR("alloc failed, ret " << ret);
-            ret = MMC_MALLOC_FAILED;
-            break;
+        MmcMemBlobDesc blobDesc;
+        if (ubsIoEnable_ && dstLoc.mediaType_ == MEDIA_SSD) {
+            blobDesc = MmcMemBlobDesc{srcBlob.rank_, 0, srcBlob.size_, dstLoc.mediaType_};
+        } else {
+            ret = globalAllocator_->Alloc(allocOpt, blobs);
+            if (ret != MMC_OK || blobs.empty()) {
+                MMC_LOG_ERROR("alloc failed, ret " << ret);
+                ret = MMC_MALLOC_FAILED;
+                break;
+            }
+            blobDesc = blobs[0]->GetDesc();
         }
 
-        BlobCopyRequest request{srcBlob, blobs[0]->GetDesc()};
+        BlobCopyRequest request{key, srcBlob, blobDesc};
         Response response;
         // rpc 到目标节点复制
         ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
         if (ret != MMC_OK || response.ret_ != MMC_OK) {
             MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
-                                                 << " failed:" << ret << "," << response.ret_);
+                                                << " failed:" << ret << "," << response.ret_);
             ret = MMC_ERROR;
             break;
         }
 
-        ret = blobs[0]->UpdateState(MMC_WRITE_OK);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("Failed to Update blob state, ret: " << ret);
-            break;
-        }
-        // 挂载
-        ret = objMeta->AddBlob(blobs[0]);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("AddBlob failed, ret " << ret);
-            break;
+        if (!ubsIoEnable_ || dstLoc.mediaType_ != MEDIA_SSD) {
+            ret = blobs[0]->UpdateState(MMC_WRITE_OK);
+            if (ret != MMC_OK) {
+                MMC_LOG_ERROR("Failed to Update blob state, ret: " << ret);
+                break;
+            }
+            // 挂载
+            ret = objMeta->AddBlob(blobs[0]);
+            if (ret != MMC_OK) {
+                MMC_LOG_ERROR("AddBlob failed, ret " << ret);
+                break;
+            }
         }
     } while (0);
 
@@ -457,20 +493,21 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         return MMC_UNMATCHED_KEY;
     }
     {
-        std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
+        std::unique_lock<std::mutex> guard(objMeta->Mutex());
         std::vector<MmcMemBlobDesc> blobsDesc;
         MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, READABLE);
         if (filter == nullptr) {
             MMC_LOG_ERROR("Fail to malloc filter");
             return MMC_MALLOC_FAILED;
         }
+            
         objMeta->GetBlobsDesc(blobsDesc, filter);
         if (blobsDesc.empty()) {
             MMC_LOG_ERROR("blob for " << src << " to " << dst << " is empty with key : " << key << "," << objMeta);
             return MMC_UNMATCHED_KEY;
         }
-
-        auto ret = CopyBlob(objMeta, blobsDesc[0], dst);
+        
+        auto ret = CopyBlob(key, objMeta, blobsDesc[0], dst);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("key: " << key << " copy blob failed, ret " << ret);
             return ret;
@@ -486,10 +523,15 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
             MMC_LOG_ERROR("key: " << key << " free blob failed, ret " << ret);
             return ret;
         }
+        
         MMC_LOG_INFO("move " << key << " from " << src << " to " << dst << " " << blobsDesc[0] << ", " << objMeta);
     }
-    // insert to lru with metaItemMtx
-    metaContainer_->InsertLru(key, dst.mediaType_);
+    if (ubsIoEnable_ && dst.mediaType_ == MEDIA_SSD) {
+        metaContainer_->Erase(key);
+    } else {
+        // insert to lru with metaItemMtx
+        metaContainer_->InsertLru(key, dst.mediaType_);
+    }
     return MMC_OK;
 }
 
@@ -500,7 +542,7 @@ Result MmcMetaManager::ReplicateBlob(const std::string &key, const MmcLocation &
         MMC_LOG_ERROR("Cannot find MmcMemObjMeta with key : " << key);
         return MMC_UNMATCHED_KEY;
     }
-    std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
+    std::unique_lock<std::mutex> guard(objMeta->Mutex());
     std::vector<MmcMemBlobDesc> blobsDesc;
     MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
     objMeta->GetBlobsDesc(blobsDesc, filter);
@@ -509,31 +551,38 @@ Result MmcMetaManager::ReplicateBlob(const std::string &key, const MmcLocation &
         return MMC_UNMATCHED_KEY;
     }
 
-    return CopyBlob(objMeta, blobsDesc[0], loc);
+    return CopyBlob(key, objMeta, blobsDesc[0], loc);
 }
 
 EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta)
 {
-    std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(objMeta)]);
-
     if (objMeta == nullptr) {
         MMC_LOG_ERROR("objMeta is null");
         return EvictResult::FAIL;
     }
+
+    std::unique_lock<std::mutex> guard(objMeta->Mutex());
+
     MediaType dstMedium = objMeta->MoveTo(true);
     MediaType srcMedium = MoveUp(dstMedium);
+    MmcLocation src{UINT32_MAX, srcMedium};
+    MmcLocation dst{UINT32_MAX, dstMedium};
     if (dstMedium == MEDIA_NONE || srcMedium == MEDIA_NONE) {
         PushRemoveList(key, objMeta);
         return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
-    }
-    MmcLocation src{UINT32_MAX, srcMedium};
-    MmcLocation dst{UINT32_MAX, dstMedium};
-
-    uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
-    if (freeSize < objMeta->Size()) {
-        MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:" << objMeta->Size());
-        PushRemoveList(key, objMeta);
-        return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
+    } else if (dstMedium == MEDIA_SSD && ubsIoEnable_) {
+        if (ubsIoProxy_->Exist(key) == 1) {
+            PushRemoveList(key, objMeta);
+            return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
+        }
+    } else {
+        uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
+        if (freeSize < objMeta->Size()) {
+            MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:"
+                                 << objMeta->Size());
+            PushRemoveList(key, objMeta);
+            return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
+        }
     }
 
     auto future = threadPool_->Enqueue(

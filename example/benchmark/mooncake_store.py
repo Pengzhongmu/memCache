@@ -17,6 +17,7 @@ from mooncake.engine import TransferEngine  # type: ignore
 METADATA_BYTES_LEN = 24
 BASE_PORT = 8790
 
+
 @dataclass
 class MooncakeConfig:
     device: int
@@ -31,16 +32,7 @@ class MooncakeConfig:
 
 class Mooncakestore():
     def __init__(self, config: MooncakeConfig):
-        self.transfer_engine_ = TransferEngine()
-        ret_value = self.transfer_engine_.initialize(config.local_hostname,
-                                               "P2PHANDSHAKE",
-                                               "ascend",
-                                               config.device_name)
-        if ret_value != 0:
-            raise RuntimeError(
-                f"TransferEngine initialization failed with ret_value: {ret_value}"
-            )
-        self.local_hostname_ = config.local_hostname + ":" + str(self.transfer_engine_.get_rpc_port())
+        self.local_hostname_ = config.local_hostname
         self.store = MooncakeDistributedStore()
         ret = self.store.setup(self.local_hostname_,
                                config.metadata_server,
@@ -48,8 +40,7 @@ class Mooncakestore():
                                config.local_buffer_size,
                                config.protocol,
                                config.device_name,
-                               config.master_server_address,
-                               self.transfer_engine_.get_engine())
+                               config.master_server_address)
         if ret != 0:
             msg = "Initialize mooncake failed."
             raise RuntimeError(msg)
@@ -57,7 +48,7 @@ class Mooncakestore():
     def exists(self, key: str) -> bool:
         return self.store.is_exist(key) == 1
 
-    def register(self, ptr, length):
+    def register_buffer(self, ptr, length):
         print("Registering KV cache: ptr=0x%x, length=%d", ptr, length)
         try:
             self.store.register_buffer(ptr, length)
@@ -89,7 +80,7 @@ class Mooncakestore():
 
         return ret
 
-    def get_batch(self, keys: list[str], addrs: list[list[int]], sizes: list[list[int]]):
+    def batch_get_into_layers(self, keys: list[str], addrs: list[list[int]], sizes: list[list[int]], flag: int = 0):
         try:
             res = self.store.batch_get_into_multi_buffers(keys, addrs, sizes, True)
             for value in res:
@@ -99,13 +90,12 @@ class Mooncakestore():
         except Exception as e:
             raise f"Failed to get key {keys}. {e}"
 
-    def put_batch(self, keys: list[str], addrs: list[list[int]], sizes: list[list[int]]):
+    def batch_put_from_layers(self, keys: list[str], addrs: list[list[int]], sizes: list[list[int]], flag: int = 0):
         try:
             config = ReplicateConfig()
             config.preferred_segment = self.local_hostname_
             config.prefer_alloc_in_same_node = True
-            res = self.store.batch_put_from_multi_buffers(
-                keys, addrs, sizes, config)
+            res = self.store.batch_put_from_multi_buffers(keys, addrs, sizes, config)
             for value in res:
                 if value < 0:
                     raise f"Failed to put key {keys},res:{res}"

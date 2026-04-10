@@ -13,6 +13,9 @@
 #include "mmc_configuration.h"
 
 #include <iostream>
+#include <limits>
+#include <string>
+#include <type_traits>
 #include <mmc_functions.h>
 
 #include "smem.h"
@@ -40,6 +43,77 @@ Configuration::~Configuration()
     }
     mValueValidator.clear();
     mValueConverter.clear();
+}
+
+bool Configuration::Setup(const local_config *config)
+{
+    if (config == nullptr) {
+        MMC_LOG_ERROR("config is nullptr");
+        return false;
+    }
+    if (config->config_path[0] != '\0') {
+        MMC_LOG_INFO("Try to load config from file " << config->config_path);
+        return LoadFromFile(config->config_path);
+    }
+
+    MMC_LOG_INFO("Try to setup config");
+    LoadConfigurations();
+    if (!Initialized()) {
+        return false;
+    }
+
+    bool res{true};
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_META_SERVICE_URL.first, config->meta_service_url);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_META_SERVICE_CONFIG_STORE_URL.first, config->config_store_url);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_LOG_LEVEL.first, config->log_level);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_WORLD_SIZE.first, config->world_size);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL.first, config->protocol);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL.first, config->hcom_url);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_DRAM_SIZE.first, config->dram_size);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first, config->hbm_size);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE.first, config->max_dram_size);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE.first, config->max_hbm_size);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_CLIENT_RETRY_MILLISECONDS.first,
+                                  config->client_retry_milliseconds);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CLIENT_TIMEOUT_SECONDS.first, config->client_timeout_seconds);
+    res &=
+        SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CLIENT_READ_THREAD_POOL_SIZE.first, config->read_thread_pool_size);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE.first,
+                                  config->write_thread_pool_size);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_IO.first, config->aggregate_io);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_NUM.first, config->aggregate_num);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_UBS_IO_ENABLE.first, config->ubs_io_enable);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_MEMORY_POOL_MODE.first, config->memory_pool_mode);
+
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_TLS_ENABLE.first, config->tls_enable);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_TLS_CA_PATH.first, config->tls_ca_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_TLS_CRL_PATH.first, config->tls_ca_crl_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_TLS_CERT_PATH.first, config->tls_cert_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_TLS_KEY_PATH.first, config->tls_key_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_TLS_KEY_PASS_PATH.first, config->tls_key_pass_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_TLS_PACKAGE_PATH.first, config->tls_package_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_TLS_DECRYPTER_PATH.first, config->tls_decrypter_path);
+
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CS_TLS_ENABLE.first, config->config_store_tls_enable);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CS_TLS_CA_PATH.first, config->config_store_tls_ca_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CS_TLS_CRL_PATH.first, config->config_store_tls_ca_crl_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CS_TLS_CERT_PATH.first, config->config_store_tls_cert_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CS_TLS_KEY_PATH.first, config->config_store_tls_key_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CS_TLS_KEY_PASS_PATH.first,
+                                  config->config_store_tls_key_pass_path);
+    res &=
+        SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CS_TLS_PACKAGE_PATH.first, config->config_store_tls_package_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_CS_TLS_DECRYPTER_PATH.first,
+                                  config->config_store_tls_decrypter_path);
+
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_ENABLE.first, config->hcom_tls_enable);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_CA_PATH.first, config->hcom_tls_ca_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_CRL_PATH.first, config->hcom_tls_ca_crl_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_CERT_PATH.first, config->hcom_tls_cert_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_KEY_PATH.first, config->hcom_tls_key_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_KEY_PASS_PATH.first, config->hcom_tls_key_pass_path);
+    res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_DECRYPTER_PATH.first, config->hcom_tls_decrypter_path);
+    return res;
 }
 
 bool Configuration::LoadFromFile(const std::string &filePath)
@@ -180,6 +254,24 @@ void Configuration::Set(const std::string &key, uint64_t value)
     }
 }
 
+template<typename T>
+bool Configuration::SetWithTypeAutoConvert(const std::string &key, const T &value)
+{
+    std::string strValue;
+    if constexpr (std::is_same_v<T, bool>) {
+        strValue = value ? "true" : "false";
+    } else if constexpr (std::is_same_v<T, std::string>) {
+        strValue = value;
+    } else if constexpr (std::is_same_v<T, const char *> || std::is_same_v<T, char *>) {
+        strValue = (value == nullptr) ? "" : value;
+    } else if constexpr (std::is_array_v<T> && std::is_same_v<std::remove_extent_t<T>, char>) {
+        strValue = value;
+    } else {
+        strValue = std::to_string(value);
+    }
+    return SetWithTypeAutoConvert(key, strValue);
+}
+
 bool Configuration::SetWithTypeAutoConvert(const std::string &key, const std::string &value)
 {
     GUARD(&mLock, mLock);
@@ -231,7 +323,9 @@ bool Configuration::SetWithStrAutoConvert(const std::string &key, const std::str
 {
     std::string tempValue = value;
     if (key == ConfConstant::OKC_MMC_LOCAL_SERVICE_DRAM_SIZE.first ||
-        key == ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first) {
+        key == ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE.first ||
+        key == ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first ||
+        key == ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE.first) {
         auto memSize = ParseMemSize(tempValue);
         if (memSize == UINT64_MAX) {
             std::cerr << "DRAM or HBM value (" << tempValue << ") is invalid, "
@@ -505,12 +599,64 @@ const std::string Configuration::GetLogPath(const std::string &logPath)
 
 int Configuration::ValidateLogPathConfig(const std::string &logPath)
 {
+    struct stat pathStat{};
+
     if (logPath.empty()) {
         MMC_LOG_ERROR("path is empty.");
         return MMC_ERROR;
     }
-    MMC_RETURN_ERROR(ValidatePathNotSymlink(logPath.c_str()), logPath << " does not exist or is a symlink");
+
+    // 检查路径是否存在，不存在则返回成功，初始化时spdlog会创建
+    if (access(logPath.c_str(), F_OK) != 0) {
+        if (errno == ENOENT) {
+            return MMC_OK;
+        }
+    }
+
+    // 使用lstat检查是否为软链接
+    if (lstat(logPath.c_str(), &pathStat) != 0) {
+        MMC_LOG_ERROR("lstat failed for path " << logPath << ", error: " << errno);
+        return MMC_ERROR;
+    }
+
+    // 检查是否为软链接
+    if (S_ISLNK(pathStat.st_mode)) {
+        MMC_LOG_ERROR("path " << logPath << " is a symlink. ");
+        return MMC_ERROR;
+    }
+
     return MMC_OK;
+}
+
+// 判断 value * factor 是否超过 uint64_t 上限，用于 ParseMemSize 溢出检查
+static bool WillMemSizeOverflow(double value, uint64_t factor)
+{
+    if (value <= 0) {
+        return false;
+    }
+    long double maxVal = static_cast<long double>(std::numeric_limits<uint64_t>::max());
+    long double f = static_cast<long double>(factor);
+    long double v = static_cast<long double>(value);
+    return v > maxVal / f;
+}
+
+// 单位对应的字节因子
+static uint64_t GetMemUnitFactor(MemUnit unit)
+{
+    switch (unit) {
+        case MemUnit::B:
+            return 1U;
+        case MemUnit::KB:
+            return KB_MEM_BYTES;
+        case MemUnit::MB:
+            return MB_MEM_BYTES;
+        case MemUnit::GB:
+            return GB_MEM_BYTES;
+        case MemUnit::TB:
+            return TB_MEM_BYTES;
+        default:
+            return 0;
+    }
 }
 
 uint64_t Configuration::ParseMemSize(const std::string &memStr)
@@ -524,7 +670,6 @@ uint64_t Configuration::ParseMemSize(const std::string &memStr)
     while (i < memStr.size() && (isdigit(memStr[i]) || memStr[i] == '.')) {
         i++;
     }
-
     // 提取数值部分
     std::string numStr = memStr.substr(0, i);
     double num;
@@ -537,31 +682,14 @@ uint64_t Configuration::ParseMemSize(const std::string &memStr)
     // 提取单位部分
     std::string unitStr = (i < memStr.size()) ? memStr.substr(i) : "b";
     OckTrimString(unitStr);
-    MemUnit unit = ParseMemUnit(unitStr);
-
-    // 转换为字节数
-    uint64_t bytes;
-    switch (unit) {
-        case MemUnit::B:
-            bytes = static_cast<uint64_t>(num);
-            break;
-        case MemUnit::KB:
-            bytes = static_cast<uint64_t>(num * KB_MEM_BYTES);
-            break;
-        case MemUnit::MB:
-            bytes = static_cast<uint64_t>(num * MB_MEM_BYTES);
-            break;
-        case MemUnit::GB:
-            bytes = static_cast<uint64_t>(num * GB_MEM_BYTES);
-            break;
-        case MemUnit::TB:
-            bytes = static_cast<uint64_t>(num * TB_MEM_BYTES);
-            break;
-        default:
-            bytes = UINT64_MAX;
+    uint64_t factor = GetMemUnitFactor(ParseMemUnit(unitStr));
+    if (factor == 0) {
+        return UINT64_MAX;
     }
-
-    return bytes;
+    if (WillMemSizeOverflow(num, factor)) {
+        return UINT64_MAX;
+    }
+    return static_cast<uint64_t>(num * factor);
 }
 
 // 转换字符串单位到枚举

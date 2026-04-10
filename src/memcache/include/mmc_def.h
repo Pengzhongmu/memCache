@@ -20,6 +20,7 @@
 #define MAX_BATCH_OP_COUNT 16384
 #define TLS_PATH_SIZE      256
 #define TLS_PATH_MAX_LEN   (TLS_PATH_SIZE - 1)
+#define MEM_POOL_MODE_SIZE 64
 
 #ifdef __cplusplus
 extern "C" {
@@ -56,6 +57,7 @@ typedef struct {
     uint16_t evictThresholdLow;
     mmc_tls_config accTlsConfig;
     mmc_tls_config configStoreTlsConfig;
+    bool ubsIoEnable;
 } mmc_meta_service_config_t;
 
 typedef struct {
@@ -68,13 +70,17 @@ typedef struct {
     uint32_t createId;
     char dataOpType[PROTOCOL_SIZE];
     uint64_t localDRAMSize;
+    uint64_t localMaxDRAMSize;
     uint64_t localHBMSize;
+    uint64_t localMaxHBMSize;
+    char memoryPoolMode[MEM_POOL_MODE_SIZE];
     uint32_t flags;
     mmc_tls_config accTlsConfig;
     int32_t logLevel;
     ExternalLog logFunc;
     mmc_tls_config hcomTlsConfig;
     mmc_tls_config configStoreTlsConfig;
+    bool ubsIoEnable;
 } mmc_local_service_config_t;
 
 typedef struct {
@@ -83,11 +89,14 @@ typedef struct {
     uint32_t rpcRetryTimeOut;
     uint32_t timeOut;
     uint32_t readThreadPoolNum;
-    bool aggregateIO;
     uint32_t writeThreadPoolNum;
+    bool aggregateIO;
+    int32_t aggregateNum;
     int32_t logLevel;
     ExternalLog logFunc;
     mmc_tls_config tlsConfig;
+    bool ubsIoEnable;
+    char dataOpType[PROTOCOL_SIZE];
 } mmc_client_config_t;
 
 typedef struct {

@@ -16,6 +16,7 @@
 #include "mmc_meta_net_client.h"
 #include "mmc_def.h"
 #include "mmc_bm_proxy.h"
+#include "mmc_ubs_io_proxy.h"
 #include "mmc_thread_pool.h"
 #include "mmc_msg_client_meta.h"
 
@@ -115,22 +116,43 @@ private:
     MmcClientDefault &operator=(const MmcClientDefault &) = delete;
 
     inline uint32_t RankId(const affinity_policy &policy);
-    Result PrePutHandle(const MmcBufferArray &bufArr, mmc_put_options &options, AllocRequest &request, uint32_t flags);
-    Result AllocateAndPutBlobs(const std::vector<std::string> &keys, const std::vector<MmcBufferArray> &bufs,
-                               const mmc_put_options &options, uint32_t flags, uint64_t operateId,
-                               std::vector<int> &batchResult, BatchAllocResponse &allocResponse);
-    void InsertRegisterMap(uint64_t va, uint64_t size);
-    void RemoveRegisterMap(uint64_t va, uint64_t size);
-    bool QueryInRegisterMap(const mmc_buffer &buf);
-    bool QueryInRegisterMap(uint64_t va, uint64_t size);
-    int32_t SelectTransportType(const mmc_buffer &buf);
+    Result PrepareAllocOpt(const MmcBufferArray &bufArr, const mmc_put_options &options, uint32_t flags,
+                           AllocOptions &allocOpt);
+    Result PrepareBlob(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob, MediaType &mediaType,
+                       BatchCopyDesc &copyDesc, bool blobIsSrc);
+    Result PrepareMultiBlobs(const MmcBufferArray &bufArr, const std::vector<MmcMemBlobDesc> &blobs,
+                             MediaType &mediaType, BatchCopyDesc &copyDesc, bool blobIsSrc);
+    Result PutData2Blobs(const std::vector<std::string> &keys, const std::vector<MmcBufferArray> &bufArrs,
+                         const BatchAllocResponse &allocResponse, std::vector<int> &batchResult);
+    void WaitFeatures(std::vector<std::tuple<uint32_t, uint32_t, std::future<int32_t>>> &futures,
+                      std::vector<int> &batchResult);
+    void SyncUpdateState(BatchUpdateRequest &updateRequest);
+    void AsyncUpdateState(BatchUpdateRequest &updateRequest);
+    std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
+    std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
+    
+    // UBS IO相关数据结构
+    struct UbsIoBatchGetData {
+        const std::vector<std::string> &keys;
+        const std::vector<MmcBufferArray> &bufArrs;
+        std::vector<int> &batchResult;
+        std::vector<std::string> &ubsIoKeys;
+        std::vector<void*> &bufs;
+        std::vector<std::string> &fallbackKeys;
+        std::vector<mmc_buffer> &fallbackBuffers;
+    };
 
+    void ProcessUbsIoBatchGetWithHBM(UbsIoBatchGetData &data);
+
+private:
     static std::mutex gClientHandlerMtx;
     static MmcClientDefault *gClientHandler;
     std::mutex mutex_;
     bool started_ = false;
+    bool ubsIoEnable_ = false;
     MetaNetClientPtr metaNetClient_;
     MmcBmProxyPtr bmProxy_;
+    MmcUbsIoProxyPtr ubsIoProxy_;
     std::string name_;
     uint32_t rankId_{UINT32_MAX};
     uint32_t rpcRetryTimeOut_ = 0;
@@ -138,8 +160,8 @@ private:
     MmcThreadPoolPtr threadPool_;
     MmcThreadPoolPtr readThreadPool_;
     bool aggregateIO_{false};
+    size_t aggregateNum_{0};
     MmcThreadPoolPtr writeThreadPool_;
-    std::set<uint64_t> registerSet_; // va << 1 | is_left
 };
 
 uint32_t MmcClientDefault::RankId(const affinity_policy &policy)

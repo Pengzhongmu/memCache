@@ -12,12 +12,12 @@
 
 #include "mmc_meta_service_process.h"
 
-#include <condition_variable>
 #include <csignal>
+#include <chrono>
 #include <cstring>
 #include <fcntl.h>
 #include <iostream>
-#include <mutex>
+#include <thread>
 #include <unistd.h>
 
 #pragma GCC diagnostic push
@@ -29,6 +29,7 @@
 #include "spdlogger4c.h"
 #include "spdlogger.h"
 #include "mf_out_logger.h"
+#include "mf_ipv4_validator.h"
 
 #include "mmc_configuration.h"
 #include "mmc_env.h"
@@ -38,9 +39,10 @@
 
 namespace ock {
 namespace mmc {
-static std::mutex g_exitMtx;
-static std::condition_variable g_exitCv;
-static bool g_processExit = false;
+static volatile sig_atomic_t g_processExitRequested = 0;
+static volatile sig_atomic_t g_receivedExitSignal = 0;
+const std::string PROTOCOL_HTTP = "http://";
+constexpr std::chrono::milliseconds PROCESS_EXIT_POLL_INTERVAL{100u};
 
 int MmcMetaServiceProcess::MainForExecutable()
 {
@@ -53,6 +55,9 @@ int MmcMetaServiceProcess::MainForExecutable()
 
 int MmcMetaServiceProcess::MainForPython()
 {
+    g_processExitRequested = 0;
+    g_receivedExitSignal = 0;
+
     if (CheckIsRunning()) {
         std::cerr << "Error, meta service is already running." << std::endl;
         return -1;
@@ -101,9 +106,11 @@ int MmcMetaServiceProcess::MainForPython()
     }
 
     MMC_AUDIT_LOG("Meta Service launched successfully");
+    while (g_processExitRequested == 0) {
+        std::this_thread::sleep_for(PROCESS_EXIT_POLL_INTERVAL);
+    }
 
-    std::unique_lock<std::mutex> lock(g_exitMtx);
-    g_exitCv.wait(lock, []() { return g_processExit; });
+    std::cout << "Received exit signal[" << g_receivedExitSignal << "]" << std::endl;
     Exit();
 
     MMC_AUDIT_LOG("Meta Service stopped");
@@ -177,26 +184,23 @@ int MmcMetaServiceProcess::LoadConfig()
 
 void MmcMetaServiceProcess::RegisterSignal()
 {
-    const sighandler_t oldIntHandler = signal(SIGINT, SignalInterruptHandler);
-    if (oldIntHandler == SIG_ERR) {
+    struct sigaction action {};
+    action.sa_handler = SignalInterruptHandler;
+    sigemptyset(&action.sa_mask);
+
+    if (sigaction(SIGINT, &action, nullptr) != 0) {
         std::cerr << "Register SIGINT handler failed" << std::endl;
     }
 
-    const sighandler_t oldTermHandler = signal(SIGTERM, SignalInterruptHandler);
-    if (oldTermHandler == SIG_ERR) {
+    if (sigaction(SIGTERM, &action, nullptr) != 0) {
         std::cerr << "Register SIGTERM handler failed" << std::endl;
     }
 }
 
 void MmcMetaServiceProcess::SignalInterruptHandler(const int signal)
 {
-    std::cout << "Received exit signal[" << signal << "]" << std::endl;
-
-    {
-        std::unique_lock<std::mutex> lock(g_exitMtx);
-        g_processExit = true;
-    }
-    g_exitCv.notify_all();
+    g_receivedExitSignal = signal;
+    g_processExitRequested = 1;
 }
 
 int MmcMetaServiceProcess::InitLogger(const mmc_meta_service_config_t &options)
@@ -231,6 +235,34 @@ int MmcMetaServiceProcess::InitLogger(const mmc_meta_service_config_t &options)
     return 0;
 }
 
+int MmcMetaServiceProcess::ExtractIpPortFromUrl(const std::string &url, std::string &ip, uint16_t &port)
+{
+    std::string hostPortStr = url;
+    const size_t protocolPos = url.find("://");
+    /* config protocol header */
+    if (protocolPos != std::string::npos) {
+        const size_t httpPos = url.find(PROTOCOL_HTTP);
+        /* config protocol header, but not http, return error code */
+        if (httpPos == std::string::npos) {
+            MMC_LOG_ERROR("http URL: protol " << PROTOCOL_HTTP << " not found.");
+            return MMC_INVALID_PARAM;
+        }
+        hostPortStr = url.substr(PROTOCOL_HTTP.length());
+    } else {
+        MMC_LOG_INFO("http URL: protol not found, use http.");
+    }
+
+    /* verify ip and port */
+    ock::mf::Ipv4PortValidator httpValidator("HttpServiceUrl");
+    httpValidator.Initialize();
+    if (!(httpValidator.Validate(hostPortStr))) {
+        MMC_LOG_ERROR("Invalid http URL, " << httpValidator.ErrorMessage());
+        return MMC_INVALID_PARAM;
+    }
+    httpValidator.GetIpPort(ip, port);
+    return MMC_OK;
+}
+
 int MmcMetaServiceProcess::StartHttpServer()
 {
     MMC_VALIDATE_RETURN(metaService_ != nullptr, "metaService not been initialized", MMC_ERROR);
@@ -239,24 +271,12 @@ int MmcMetaServiceProcess::StartHttpServer()
     auto metaManagerPtr = metaMgrProxyPtr->GetMetaManager();
     MMC_VALIDATE_RETURN(metaManagerPtr != nullptr, "metaManager is nullptr", MMC_ERROR);
 
-    std::string httpUrl = config_.httpURL;
-    const size_t colonPos = httpUrl.find(':');
-    if (colonPos == std::string::npos) {
-        MMC_LOG_ERROR("Invalid http URL: colon not found.");
-        return MMC_INVALID_PARAM;
-    }
-    std::string host = httpUrl.substr(0, colonPos);
-    std::string portStr = httpUrl.substr(colonPos + 1);
+    std::string host;
     uint16_t port;
-
-    try {
-        port = static_cast<uint16_t>(std::stoul(portStr));
-    } catch (const std::invalid_argument &) {
-        MMC_LOG_ERROR("Invalid http URL: port is not a valid number.");
-        return MMC_INVALID_PARAM;
-    } catch (const std::out_of_range &) {
-        MMC_LOG_ERROR("Invalid http URL: port out of range.");
-        return MMC_INVALID_PARAM;
+    auto ret = ExtractIpPortFromUrl(config_.httpURL, host, port);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("Extract ip and port from http URL: " << config_.httpURL << " failed");
+        return ret;
     }
 
     MMC_LOG_INFO("Starting HTTP server on " << host << ":" << port);

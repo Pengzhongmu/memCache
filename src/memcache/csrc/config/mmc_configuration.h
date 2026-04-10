@@ -27,6 +27,7 @@
 #include "mmc_types.h"
 #include "mmc_last_error.h"
 #include "smem_bm_def.h"
+#include "mmc.h"
 #include "common/mmc_functions.h"
 
 namespace ock {
@@ -38,6 +39,7 @@ constexpr uint64_t HBM_SIZE_ALIGNMENT = 2097152;  // 2MB
 const std::string BOOL_ENUM_STR = "false||true";
 const std::string LOG_LEVEL_ENUM_STR = "debug||info||warn||error";
 const std::string LOCAL_SERVER_PROTOCAL_ENUM_STR = "host_rdma||host_urma||host_tcp||device_rdma||device_sdma";
+const std::string MEM_POOL_MODE_ENUM_STR = "standard||expanded";
 
 // 定义单位与字节的转换关系
 enum class MemUnit { B, KB, MB, GB, TB, UNKNOWN };
@@ -68,6 +70,7 @@ public:
     Configuration(const Configuration &&) = delete;
     Configuration &operator=(const Configuration &&) = delete;
 
+    bool Setup(const local_config *config);
     bool LoadFromFile(const std::string &filePath);
 
     int32_t GetInt(const std::pair<const char *, int32_t> &item);
@@ -84,6 +87,9 @@ public:
     void Set(const std::string &key, uint64_t value);
 
     bool SetWithTypeAutoConvert(const std::string &key, const std::string &value);
+
+    template<typename T>
+    bool SetWithTypeAutoConvert(const std::string &key, const T &value);
 
     void AddIntConf(const std::pair<std::string, int> &pair, const ValidatorPtr &validator = nullptr,
                     uint32_t flag = CONF_MUST);
@@ -210,6 +216,8 @@ public:
                    0);
         AddStrConf(OCK_MMC_CS_TLS_DECRYPTER_PATH,
                    VStrLength::Create(OCK_MMC_CS_TLS_DECRYPTER_PATH.first, TLS_PATH_MAX_LEN), 0);
+
+        AddBoolConf(OCK_MMC_UBS_IO_ENABLE, VNoCheck::Create(), 0);
     }
 
     void GetMetaServiceConfig(mmc_meta_service_config_t &config)
@@ -232,6 +240,7 @@ public:
         config.logRotationFileCount = GetInt(ConfConstant::OCK_MMC_LOG_ROTATION_FILE_COUNT);
         GetAccTlsConfig(config.accTlsConfig);
         GetConfigStoreTlsConfig(config.configStoreTlsConfig);
+        config.ubsIoEnable = GetBool(ConfConstant::OCK_MMC_UBS_IO_ENABLE);
     }
 };
 
@@ -241,6 +250,7 @@ public:
     {
         using namespace ConfConstant;
         AddStrConf(OCK_MMC_META_SERVICE_URL, VNoCheck::Create(), 0);
+        AddStrConf(OCK_MMC_META_SERVICE_CONFIG_STORE_URL, VNoCheck::Create(), 0);
         AddStrConf(OCK_MMC_LOG_LEVEL, VStrEnum::Create(OCK_MMC_LOG_LEVEL.first, LOG_LEVEL_ENUM_STR), 0);
 
         AddBoolConf(OCK_MMC_TLS_ENABLE, VStrEnum::Create(OCK_MMC_TLS_ENABLE.first, BOOL_ENUM_STR), 0);
@@ -270,9 +280,13 @@ public:
         AddStrConf(OKC_MMC_LOCAL_SERVICE_BM_IP_PORT, VNoCheck::Create(), 0);
         AddStrConf(OKC_MMC_LOCAL_SERVICE_PROTOCOL,
                    VStrEnum::Create(OKC_MMC_LOCAL_SERVICE_PROTOCOL.first, LOCAL_SERVER_PROTOCAL_ENUM_STR),
-                   1);                                                      // REQUIED
-        AddStrConf(OKC_MMC_LOCAL_SERVICE_DRAM_SIZE, VNoCheck::Create(), 1); // REQUIED
-        AddStrConf(OKC_MMC_LOCAL_SERVICE_HBM_SIZE, VNoCheck::Create(), 1);  // REQUIED
+                   1);                                                      // REQUIRED
+        AddStrConf(OKC_MMC_LOCAL_SERVICE_DRAM_SIZE, VNoCheck::Create(), 1); // REQUIRED
+        AddStrConf(OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE, VNoCheck::Create(), 0);
+        AddStrConf(OKC_MMC_LOCAL_SERVICE_HBM_SIZE, VNoCheck::Create(), 0);
+        AddStrConf(OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE, VNoCheck::Create(), 0);
+        AddStrConf(OKC_MMC_LOCAL_SERVICE_MEMORY_POOL_MODE,
+                   VStrEnum::Create(OKC_MMC_LOCAL_SERVICE_MEMORY_POOL_MODE.first, MEM_POOL_MODE_ENUM_STR), 0);
 
         // HCOM TLS config
         AddStrConf(OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL, VNoCheck::Create(), 0);
@@ -300,6 +314,9 @@ public:
             OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE,
             VIntRange::Create(OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE.first, MIN_THREAD_POOL_SIZE, MAX_THREAD_POOL_SIZE),
             0);
+        AddIntConf(OCK_MMC_CLIENT_AGGREGATE_NUM,
+                   VIntRange::Create(OCK_MMC_CLIENT_AGGREGATE_NUM.first, 1, MAX_AGGREGATE_NUM), 0);
+        AddBoolConf(OCK_MMC_UBS_IO_ENABLE, VNoCheck::Create(), 0);
     }
 
     void GetLocalServiceConfig(mmc_local_service_config_t &config)
@@ -311,8 +328,13 @@ public:
         SafeCopy(GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL), config.bmHcomUrl, DISCOVERY_URL_SIZE);
         config.createId = 0;
         SafeCopy(GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL), config.dataOpType, PROTOCOL_SIZE);
-        config.localDRAMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_DRAM_SIZE.first, MEM_128MB_BYTES);
-        config.localHBMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first, MEM_2MB_BYTES);
+        config.localDRAMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_DRAM_SIZE.first, GB_MEM_BYTES);
+        config.localMaxDRAMSize =
+            GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE.first, config.localDRAMSize);
+        config.localHBMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first, 0);
+        config.localMaxHBMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE.first, config.localHBMSize);
+        SafeCopy(GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_MEMORY_POOL_MODE), config.memoryPoolMode,
+                 MEM_POOL_MODE_SIZE);
         auto protocol = std::string(config.dataOpType);
         std::string logLevelStr = GetString(ConfConstant::OCK_MMC_LOG_LEVEL);
         StringToUpper(logLevelStr);
@@ -320,6 +342,7 @@ public:
         GetAccTlsConfig(config.accTlsConfig);
         GetHcomTlsConfig(config.hcomTlsConfig);
         GetConfigStoreTlsConfig(config.configStoreTlsConfig);
+        config.ubsIoEnable = GetBool(ConfConstant::OCK_MMC_UBS_IO_ENABLE);
     }
 
     void GetClientConfig(mmc_client_config_t &config)
@@ -330,35 +353,93 @@ public:
         config.timeOut = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_CLIENT_TIMEOUT_SECONDS));
         config.readThreadPoolNum = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_CLIENT_READ_THREAD_POOL_SIZE));
         config.aggregateIO = GetBool(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_IO);
+        config.aggregateNum = GetInt(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_NUM);
         config.writeThreadPoolNum = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE));
         std::string logLevelStr = GetString(ConfConstant::OCK_MMC_LOG_LEVEL);
         StringToUpper(logLevelStr);
         config.logLevel = MmcOutLogger::Instance().GetLogLevel(logLevelStr);
         GetAccTlsConfig(config.tlsConfig);
+        config.ubsIoEnable = GetBool(ConfConstant::OCK_MMC_UBS_IO_ENABLE);
+        SafeCopy(GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL), config.dataOpType, PROTOCOL_SIZE);
     }
 
     static Result ValidateLocalServiceConfig(mmc_local_service_config_t &config)
     {
+        constexpr uint64_t GB_SIZE_ALIGNMENT = 1073741824; // 1GB
+        uint64_t alignment = DRAM_SIZE_ALIGNMENT;          // 默认 2MB 对齐
+        std::string protocol(config.dataOpType);
+
+        if (protocol == "device_rdma" || protocol == "device_sdma") {
+            alignment = GB_SIZE_ALIGNMENT;
+        }
+
+        MMC_LOG_DEBUG("Before alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                          << ", ock.mmc.local_service.dram.size is " << config.localDRAMSize
+                                          << ", ock.mmc.local_service.max.dram.size is " << config.localMaxDRAMSize
+                                          << ", ock.mmc.local_service.hbm.size is " << config.localHBMSize
+                                          << ", ock.mmc.local_service.max.hbm.size is " << config.localMaxHBMSize);
+
+        auto align_up = [](uint64_t size, uint64_t align) {
+            if (size == 0)
+                return size;
+            return (size + align - 1) / align * align;
+        };
+
+        config.localDRAMSize = align_up(config.localDRAMSize, alignment);
+        config.localMaxDRAMSize = align_up(config.localMaxDRAMSize, alignment);
+        config.localHBMSize = align_up(config.localHBMSize, alignment);
+        config.localMaxHBMSize = align_up(config.localMaxHBMSize, alignment);
+
         if (config.localDRAMSize > MAX_DRAM_SIZE) {
-            MMC_LOG_ERROR("After alignment 2MB, DRAM size (" << config.localDRAMSize << ") exceeds 1TB");
+            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                             << ", ock.mmc.local_service.dram.size(" << config.localDRAMSize
+                                             << ") exceeds (" << MAX_DRAM_SIZE << ")");
+            return MMC_INVALID_PARAM;
+        }
+        if (config.localMaxDRAMSize > MAX_DRAM_SIZE) {
+            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                             << ", ock.mmc.local_service.max.dram.size(" << config.localMaxDRAMSize
+                                             << ") exceeds (" << MAX_DRAM_SIZE << ")");
+            return MMC_INVALID_PARAM;
+        }
+        if (config.localMaxDRAMSize < config.localDRAMSize) {
+            MMC_LOG_ERROR("ock.mmc.local_service.max.dram.size(" << config.localMaxDRAMSize
+                                                                 << ") is smaller than ock.mmc.local_service.dram.size("
+                                                                 << config.localDRAMSize << ")");
             return MMC_INVALID_PARAM;
         }
 
         if (config.localHBMSize > MAX_HBM_SIZE) {
-            MMC_LOG_ERROR("After alignment 2MB, HBM size (" << config.localHBMSize << ") exceeds 1TB");
+            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                             << ", ock.mmc.local_service.hbm.size(" << config.localHBMSize
+                                             << ") exceeds (" << MAX_DRAM_SIZE << ")");
             return MMC_INVALID_PARAM;
         }
-
-        config.localDRAMSize = (config.localDRAMSize / DRAM_SIZE_ALIGNMENT) * DRAM_SIZE_ALIGNMENT;
-        config.localHBMSize = (config.localHBMSize / DRAM_SIZE_ALIGNMENT) * DRAM_SIZE_ALIGNMENT;
-
-        MMC_LOG_INFO("After alignment 2MB, DRAM size is " << config.localDRAMSize);
-        MMC_LOG_INFO("After alignment 2MB, HBM size is " << config.localHBMSize);
+        if (config.localMaxHBMSize > MAX_HBM_SIZE) {
+            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                             << ", ock.mmc.local_service.max.hbm.size(" << config.localMaxHBMSize
+                                             << ") exceeds (" << MAX_DRAM_SIZE << ")");
+            return MMC_INVALID_PARAM;
+        }
+        if (config.localMaxHBMSize < config.localHBMSize) {
+            MMC_LOG_ERROR("ock.mmc.local_service.max.hbm.size(" << config.localMaxHBMSize
+                                                                << ") is smaller than ock.mmc.local_service.hbm.size("
+                                                                << config.localHBMSize << ");");
+            return MMC_INVALID_PARAM;
+        }
 
         if (config.localDRAMSize == 0 && config.localHBMSize == 0) {
-            MMC_LOG_ERROR("After alignment 2MB, DRAM size and HBM size cannot be 0 at the same time");
+            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                             << ", DRAM size and HBM size cannot be 0 at the same time");
             return MMC_INVALID_PARAM;
         }
+
+        MMC_LOG_INFO("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                        << ", ock.mmc.local_service.dram.size is " << config.localDRAMSize
+                                        << ", ock.mmc.local_service.max.dram.size is " << config.localMaxDRAMSize);
+        MMC_LOG_INFO("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
+                                        << ", ock.mmc.local_service.hbm.size is " << config.localHBMSize
+                                        << ", ock.mmc.local_service.max.hbm.size is " << config.localMaxHBMSize);
 
         MMC_VALIDATE_RETURN(ValidateTLSConfig(config.accTlsConfig) == MMC_OK, "Invalid acc_link TLS config",
                             MMC_INVALID_PARAM);

@@ -12,7 +12,7 @@
 #include "mmc_local_service_default.h"
 #include "mmc_meta_net_client.h"
 #include "mmc_msg_client_meta.h"
-#include "mmc_bm_proxy.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
@@ -36,6 +36,14 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         ock::mmc::MmcOutLogger::Instance().SetExternalLogFunction(options_.logFunc);
     }
     MMC_RETURN_ERROR(InitBm(), "Failed to init bm of local service " << name_);
+
+    if (options_.ubsIoEnable) {
+        if (InitUbsIo(config.deviceId) != MMC_OK) {
+            MMC_LOG_ERROR("Failed to init ubsIo of local service " << name_);
+            DestroyBm();
+            return MMC_ERROR;
+        }
+    }
 
     metaNetClient_ = MetaNetClientFactory::GetInstance(this->options_.discoveryURL, "MetaClientCommon").Get();
     MMC_ASSERT_RETURN(metaNetClient_.Get() != nullptr, MMC_NEW_OBJECT_FAILED);
@@ -67,9 +75,11 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         std::bind(&MmcLocalServiceDefault::RegisterBm, this),
         std::bind(&MmcLocalServiceDefault::UpdateMetaBackup, this, std::placeholders::_1, std::placeholders::_2,
                   std::placeholders::_3),
-        std::bind(&MmcLocalServiceDefault::CopyBlob, this, std::placeholders::_1, std::placeholders::_2));
+        std::bind(&MmcLocalServiceDefault::CopyBlob, this, std::placeholders::_1, std::placeholders::_2,
+                  std::placeholders::_3));
     started_ = true;
-    MMC_LOG_INFO("Started LocalService (" << name_ << ") server " << options_.discoveryURL);
+    MMC_LOG_INFO("Started LocalService (" << name_ << ") server " << options_.discoveryURL
+                                          << ", rank: " << options_.rankId);
     return MMC_OK;
 }
 
@@ -77,26 +87,42 @@ void MmcLocalServiceDefault::Stop()
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
-        MMC_LOG_WARN("MmcClientDefault has not been started");
+        MMC_LOG_WARN("MmcClientDefault has not been started" << ", rank: " << options_.rankId);
         return;
     }
     DestroyBm();
     if (metaNetClient_ != nullptr) {
         metaNetClient_->Stop();
+        metaNetClient_ = nullptr;
     }
     std::lock_guard<std::mutex> guardBlob(blobMutex_);
     blobMap_.clear();
-    MMC_LOG_INFO("Stop MmcClientDefault (" << name_ << ") server " << options_.discoveryURL);
+    MMC_LOG_INFO("Stop MmcClientDefault (" << name_ << ") server " << options_.discoveryURL
+                                           << ", rank: " << options_.rankId);
     started_ = false;
 }
 
 Result MmcLocalServiceDefault::InitBm()
 {
-    mmc_bm_init_config_t initConfig = {options_.deviceId,  options_.worldSize,     options_.bmIpPort,
-                                       options_.bmHcomUrl, options_.logLevel,      options_.logFunc,
-                                       options_.flags,     options_.hcomTlsConfig, options_.configStoreTlsConfig};
-    mmc_bm_create_config_t createConfig = {options_.createId,      options_.worldSize,    options_.dataOpType,
-                                           options_.localDRAMSize, options_.localHBMSize, options_.flags};
+    mmc_bm_init_config_t initConfig = {.deviceId = options_.deviceId,
+                                       .worldSize = options_.worldSize,
+                                       .ipPort = options_.bmIpPort,
+                                       .hcomUrl = options_.bmHcomUrl,
+                                       .logLevel = options_.logLevel,
+                                       .logFunc = options_.logFunc,
+                                       .flags = options_.flags,
+                                       .hcomTlsConfig = options_.hcomTlsConfig,
+                                       .storeTlsConfig = options_.configStoreTlsConfig};
+
+    mmc_bm_create_config_t createConfig = {.id = options_.createId,
+                                           .memberSize = options_.worldSize,
+                                           .dataOpType = options_.dataOpType,
+                                           .localDRAMSize = options_.localDRAMSize,
+                                           .localMaxDRAMSize = options_.localMaxDRAMSize,
+                                           .localHBMSize = options_.localHBMSize,
+                                           .localMaxHBMSize = options_.localMaxHBMSize,
+                                           .memoryPoolMode = options_.memoryPoolMode,
+                                           .flags = options_.flags};
 
     MmcBmProxyPtr bmProxy = MmcBmProxyFactory::GetInstance("bmProxyDefault");
     MMC_ASSERT_RETURN(bmProxy != nullptr, MMC_ERROR);
@@ -116,19 +142,21 @@ Result MmcLocalServiceDefault::DestroyBm()
     BmUnregisterRequest req;
     req.mediaType_.clear();
     req.rank_ = options_.rankId;
-    for (MediaType type = MEDIA_DRAM; type != MEDIA_NONE;) {
-        if (bmProxyPtr_->GetGva(type) != 0) {
+    for (MediaType type = MEDIA_HBM; type != MEDIA_NONE;) {
+        if (bmProxyPtr_->GetGva(type) != 0 && bmProxyPtr_->GetCapacity(type) != 0) {
             req.mediaType_.emplace_back(type);
         }
-        type = MoveUp(type);
+        type = MoveDown(type);
     }
+    Response resp;
+    // Reverse the initialization order
+    Result ret = SyncCallMeta(req, resp, 30);
     bmProxyPtr_->DestroyBm();
     bmProxyPtr_ = nullptr;
-    Response resp;
-    Result ret = SyncCallMeta(req, resp, 30);
-    MMC_RETURN_ERROR(ret, "bm destroy failed!");
-    MMC_RETURN_ERROR(resp.ret_, "bm destroy failed!");
-    return ret;
+    if (ret || resp.ret_) {
+        MMC_LOG_WARN("unregister ret: " << ret << ", respRet: " << resp.ret_);
+    }
+    return MMC_OK;
 }
 
 Result MmcLocalServiceDefault::RegisterBm()
@@ -137,15 +165,16 @@ Result MmcLocalServiceDefault::RegisterBm()
 
     BmRegisterRequest req;
     req.rank_ = options_.rankId;
-    for (MediaType type = MEDIA_DRAM; type != MEDIA_NONE;) {
+    for (MediaType type = MEDIA_HBM; type != MEDIA_NONE;) {
         uint64_t gva = bmProxyPtr_->GetGva(type);
-        if (gva != 0) {
+        uint64_t capacity = bmProxyPtr_->GetCapacity(type);
+        if (gva != 0 && capacity != 0) {
             req.addr_.emplace_back(gva);
             req.mediaType_.emplace_back(type);
-            req.capacity_.emplace_back(bmProxyPtr_->GetCapacity(type));
+            req.capacity_.emplace_back(capacity);
             MMC_LOG_INFO("mmc local register capacity:" << req.capacity_.back() << ", type:" << req.mediaType_.back());
         }
-        type = MoveUp(type);
+        type = MoveDown(type);
     }
     req.blobMap_.clear();
 
@@ -168,6 +197,14 @@ Result MmcLocalServiceDefault::RegisterBm()
     MMC_RETURN_ERROR(resp.ret_, "bm register failed, bmRankId=" << req.rank_ << ", retCode=" << resp.ret_);
     MMC_LOG_INFO("bm register succeed, bmRankId=" << req.rank_ << ", type num=" << req.mediaType_.size());
     return MMC_OK;
+}
+
+Result MmcLocalServiceDefault::InitUbsIo(int32_t deviceId)
+{
+    MmcUbsIoProxyPtr ubsIoProxy = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
+    MMC_ASSERT_RETURN(ubsIoProxy != nullptr, MMC_ERROR);
+    ubsIoProxyPtr_ = ubsIoProxy;
+    return ubsIoProxy->InitUbsIo(deviceId);
 }
 
 Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops, const std::vector<std::string> &keys,
@@ -204,18 +241,31 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
     return MMC_OK;
 }
 
-Result MmcLocalServiceDefault::CopyBlob(const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst)
+Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlobDesc& src, const MmcMemBlobDesc& dst)
 {
-    MmcBmProxyPtr bmProxy = MmcBmProxyFactory::GetInstance("bmProxyDefault");
-    if (bmProxy == nullptr) {
+    if (bmProxyPtr_ == nullptr) {
         MMC_LOG_ERROR("bm proxy is null, src=" << src << ", dst=" << dst);
         return MMC_ERROR;
     }
 
-    auto ret = bmProxy->Copy(src.gva_, dst.gva_, dst.size_, SMEMB_COPY_G2G);
-    if (ret != MMC_OK) {
-        MMC_LOG_ERROR("bm put failed:" << ret << ", src=" << src << ", dst=" << dst);
-        return MMC_ERROR;
+    if (dst.mediaType_ == MEDIA_SSD) {
+        if (!options_.ubsIoEnable || ubsIoProxyPtr_ == nullptr) {
+            MMC_LOG_ERROR("ubsIo proxy is null, src=" << src << ", dst=" << dst);
+            return MMC_ERROR;
+        }
+        TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_PUT);
+        Result ret = ubsIoProxyPtr_->Put(key, reinterpret_cast<void*>(src.gva_), src.size_);
+        TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_PUT, ret);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("ubsIo put failed:" << ret << ", src=" << src << ", dst=" << dst);
+            return MMC_ERROR;
+        }
+    } else {
+        auto ret = bmProxyPtr_->Copy(src.gva_, dst.gva_, dst.size_, SMEMB_COPY_G2G);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("bm put failed:" << ret << ", src=" << src << ", dst=" << dst);
+            return MMC_ERROR;
+        }
     }
     return MMC_OK;
 }

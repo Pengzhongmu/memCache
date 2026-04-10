@@ -73,11 +73,14 @@ void MetaNetClient::Stop()
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
-        MMC_LOG_WARN("MetaNetClient has not been started");
+        MMC_LOG_WARN("MetaNetClient has not been started" << ", rank: " << rankId_);
         return;
     }
+
+    link2Index_ = nullptr;
     if (engine_ != nullptr) {
         engine_->Stop();
+        engine_ = nullptr;
     }
     started_ = false;
 }
@@ -115,7 +118,7 @@ Result MetaNetClient::HandleBlobCopy(const NetContextPtr &context)
     Response resp;
     context->GetRequest<BlobCopyRequest>(req);
     if (blobCopyHandler_ != nullptr) {
-        resp.ret_ = blobCopyHandler_(req.srcBlob_, req.dstBlob_);
+        resp.ret_ = blobCopyHandler_(req.key_, req.srcBlob_, req.dstBlob_);
         if (resp.ret_ != MMC_OK) {
             MMC_LOG_ERROR("blobCopy failed, ret:" << resp.ret_);
         }

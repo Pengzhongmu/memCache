@@ -167,7 +167,7 @@ public:
     {
         ock::mf::ReadGuard lockGuard(metaLock_);
         auto iter = metaMap_.find(key);
-        if (iter != metaMap_.end()) {
+        if (iter != metaMap_.end() && iter->second.mediaType_ != MEDIA_NONE) {
             UpdateLRU(iter->first, iter->second);
             return MMC_OK;
         }
@@ -224,7 +224,7 @@ public:
         if (res == EvictResult::REMOVE) {
             metaMap_.erase(mapIter);
             lruLists_[mediaType].erase(iter);
-            MMC_LOG_INFO("Key " << key << " will be evicted by remove.");
+            MMC_LOG_INFO("Key " << key << " was evicted.");
             return true;
         }
         if (res == EvictResult::MOVE_DOWN) {
