@@ -36,28 +36,28 @@ Result MetaNetClient::Start(const NetEngineOptions &config)
 
     NetEnginePtr client = NetEngine::Create();
     MMC_ASSERT_RETURN(client != nullptr, MMC_MALLOC_FAILED);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_PING_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_ALLOC_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UPDATE_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_UPDATE_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_GET_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_GET_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_REMOVE_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_REMOVE_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BM_REGISTER_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_IS_EXIST_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_IS_EXIST_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BM_UNREGISTER_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_QUERY_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_QUERY_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_ALLOC_REQ, nullptr);
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_PING_REQ,
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_PING_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_ALLOC_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_UPDATE_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_UPDATE_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_GET_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_GET_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_REMOVE_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_REMOVE_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BM_REGISTER_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_IS_EXIST_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_IS_EXIST_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BM_UNREGISTER_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_QUERY_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_QUERY_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_ALLOC_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::LM_PING_REQ,
                                       std::bind(&MetaNetClient::HandlePing, this, std::placeholders::_1));
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_META_REPLICATE_REQ,
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::LM_META_REPLICATE_REQ,
                                       std::bind(&MetaNetClient::HandleMetaReplicate, this, std::placeholders::_1));
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BLOB_COPY_REQ,
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::LM_BLOB_COPY_REQ,
                                       std::bind(&MetaNetClient::HandleBlobCopy, this, std::placeholders::_1));
-    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_REMOVE_ALL_REQ, nullptr);
+    client->RegRequestReceivedHandler(LocalMetaOpcodeReq::LM_REMOVE_ALL_REQ, nullptr);
     client->RegLinkBrokenHandler(std::bind(&MetaNetClient::HandleLinkBroken, this, std::placeholders::_1));
     /* start engine */
     MMC_ASSERT_RETURN(client->Start(config) == MMC_OK, MMC_NOT_STARTED);

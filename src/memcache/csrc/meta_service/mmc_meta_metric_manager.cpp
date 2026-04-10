@@ -19,8 +19,8 @@
 
 namespace prometheus {
 namespace simpleapi {
-auto registry_ptr = std::make_shared<Registry>();
-Registry &registry = *registry_ptr;
+auto g_registryPtr = std::make_shared<Registry>();
+Registry &registry = *g_registryPtr;
 } // namespace simpleapi
 } // namespace prometheus
 

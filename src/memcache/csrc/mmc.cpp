@@ -25,7 +25,7 @@ static mmc_local_service_t g_localService;
 
 static std::mutex gMmcMutex;
 static bool g_mmcSetup = false;
-static bool mmcInit = false;
+static bool g_mmcInit = false;
 static ClientConfig g_clientConfig{};
 static mmc_local_service_config_t g_localServiceConfig{};
 
@@ -212,13 +212,13 @@ MMC_API int32_t mmc_setup(const local_config *config)
 
 MMC_API int32_t mmc_init(const mmc_init_config *config)
 {
-    static constexpr int32_t PROCESS_NICE = -5;
-    MmcThreadPool::TrySetProcessNice(PROCESS_NICE);
+    static constexpr int32_t processNice = -5;
+    MmcThreadPool::TrySetProcessNice(processNice);
     MMC_VALIDATE_RETURN(config != nullptr, "config is null", MMC_INVALID_PARAM);
     MMC_VALIDATE_RETURN(config->deviceId <= MAX_DEVICE_ID, "Invalid param deviceId: " << config->deviceId,
                         MMC_INVALID_PARAM);
     std::lock_guard<std::mutex> lock(gMmcMutex);
-    if (mmcInit) {
+    if (g_mmcInit) {
         MMC_LOG_INFO("mmc is already init");
         return MMC_OK;
     }
@@ -254,7 +254,7 @@ MMC_API int32_t mmc_init(const mmc_init_config *config)
         g_localService = nullptr;
         return ret;
     }
-    mmcInit = true;
+    g_mmcInit = true;
     return ret;
 }
 
@@ -279,7 +279,7 @@ MMC_API int32_t mmc_set_log_level(int level)
 MMC_API void mmc_uninit()
 {
     std::lock_guard<std::mutex> lock(gMmcMutex);
-    if (!mmcInit) {
+    if (!g_mmcInit) {
         MMC_LOG_INFO("mmc is not init");
         return;
     }
@@ -290,5 +290,5 @@ MMC_API void mmc_uninit()
     }
     mmcc_uninit();
     g_mmcSetup = false;
-    mmcInit = false;
+    g_mmcInit = false;
 }

@@ -35,14 +35,14 @@ void StringToUpper(std::string &str)
 
 Configuration::~Configuration()
 {
-    for (auto validator : mValueValidator) {
+    for (auto validator : valueValidator_) {
         validator.second.Set(nullptr);
     }
-    for (auto converter : mValueConverter) {
+    for (auto converter : valueConverter_) {
         converter.second.Set(nullptr);
     }
-    mValueValidator.clear();
-    mValueConverter.clear();
+    valueValidator_.clear();
+    valueConverter_.clear();
 }
 
 bool Configuration::Setup(const local_config *config)
@@ -146,7 +146,7 @@ bool Configuration::LoadFromFile(const std::string &filePath)
         }
     }
 
-    if (!kvParser->CheckSet(mMustKeys)) {
+    if (!kvParser->CheckSet(mustKeys_)) {
         SAFE_DELETE(kvParser);
         return false;
     }
@@ -156,9 +156,9 @@ bool Configuration::LoadFromFile(const std::string &filePath)
 
 int32_t Configuration::GetInt(const std::pair<const char *, int32_t> &item)
 {
-    GUARD(&mLock, mLock);
-    const auto iter = mIntItems.find(item.first);
-    if (iter != mIntItems.end()) {
+    GUARD(&lock_, lock_);
+    const auto iter = intItems_.find(item.first);
+    if (iter != intItems_.end()) {
         return iter->second;
     }
     return item.second;
@@ -166,9 +166,9 @@ int32_t Configuration::GetInt(const std::pair<const char *, int32_t> &item)
 
 float Configuration::GetFloat(const std::pair<const char *, float> &item)
 {
-    GUARD(&mLock, mLock);
-    const auto iter = mFloatItems.find(item.first);
-    if (iter != mFloatItems.end()) {
+    GUARD(&lock_, lock_);
+    const auto iter = floatItems_.find(item.first);
+    if (iter != floatItems_.end()) {
         return iter->second;
     }
     return item.second;
@@ -176,9 +176,9 @@ float Configuration::GetFloat(const std::pair<const char *, float> &item)
 
 std::string Configuration::GetString(const std::pair<const char *, const char *> &item)
 {
-    GUARD(&mLock, mLock);
-    const auto iter = mStrItems.find(item.first);
-    if (iter != mStrItems.end()) {
+    GUARD(&lock_, lock_);
+    const auto iter = strItems_.find(item.first);
+    if (iter != strItems_.end()) {
         return iter->second;
     }
     return item.second;
@@ -186,9 +186,9 @@ std::string Configuration::GetString(const std::pair<const char *, const char *>
 
 bool Configuration::GetBool(const std::pair<const char *, bool> &item)
 {
-    GUARD(&mLock, mLock);
-    const auto iter = mBoolItems.find(item.first);
-    if (iter != mBoolItems.end()) {
+    GUARD(&lock_, lock_);
+    const auto iter = boolItems_.find(item.first);
+    if (iter != boolItems_.end()) {
         return iter->second;
     }
     return item.second;
@@ -196,9 +196,9 @@ bool Configuration::GetBool(const std::pair<const char *, bool> &item)
 
 uint64_t Configuration::GetUInt64(const std::pair<const char *, uint64_t> &item)
 {
-    GUARD(&mLock, mLock);
-    const auto iter = mUInt64Items.find(item.first);
-    if (iter != mUInt64Items.end()) {
+    GUARD(&lock_, lock_);
+    const auto iter = uint64Items_.find(item.first);
+    if (iter != uint64Items_.end()) {
         return iter->second;
     }
     return item.second;
@@ -206,9 +206,9 @@ uint64_t Configuration::GetUInt64(const std::pair<const char *, uint64_t> &item)
 
 uint64_t Configuration::GetUInt64(const char *key, uint64_t defaultValue)
 {
-    GUARD(&mLock, mLock);
-    const auto iter = mUInt64Items.find(key);
-    if (iter != mUInt64Items.end()) {
+    GUARD(&lock_, lock_);
+    const auto iter = uint64Items_.find(key);
+    if (iter != uint64Items_.end()) {
         return iter->second;
     }
     return defaultValue;
@@ -216,41 +216,41 @@ uint64_t Configuration::GetUInt64(const char *key, uint64_t defaultValue)
 
 void Configuration::Set(const std::string &key, int32_t value)
 {
-    GUARD(&mLock, mLock);
-    if (mIntItems.count(key) > 0) {
-        mIntItems.at(key) = value;
+    GUARD(&lock_, lock_);
+    if (intItems_.count(key) > 0) {
+        intItems_.at(key) = value;
     }
 }
 
 void Configuration::Set(const std::string &key, float value)
 {
-    GUARD(&mLock, mLock);
-    if (mFloatItems.count(key) > 0) {
-        mFloatItems.at(key) = value;
+    GUARD(&lock_, lock_);
+    if (floatItems_.count(key) > 0) {
+        floatItems_.at(key) = value;
     }
 }
 
 void Configuration::Set(const std::string &key, const std::string &value)
 {
-    GUARD(&mLock, mLock);
-    if (mStrItems.count(key) > 0) {
-        mStrItems.at(key) = value;
+    GUARD(&lock_, lock_);
+    if (strItems_.count(key) > 0) {
+        strItems_.at(key) = value;
     }
 }
 
 void Configuration::Set(const std::string &key, bool value)
 {
-    GUARD(&mLock, mLock);
-    if (mBoolItems.count(key) > 0) {
-        mBoolItems.at(key) = value;
+    GUARD(&lock_, lock_);
+    if (boolItems_.count(key) > 0) {
+        boolItems_.at(key) = value;
     }
 }
 
 void Configuration::Set(const std::string &key, uint64_t value)
 {
-    GUARD(&mLock, mLock);
-    if (mUInt64Items.count(key) > 0) {
-        mUInt64Items.at(key) = value;
+    GUARD(&lock_, lock_);
+    if (uint64Items_.count(key) > 0) {
+        uint64Items_.at(key) = value;
     }
 }
 
@@ -274,10 +274,10 @@ bool Configuration::SetWithTypeAutoConvert(const std::string &key, const T &valu
 
 bool Configuration::SetWithTypeAutoConvert(const std::string &key, const std::string &value)
 {
-    GUARD(&mLock, mLock);
-    auto iter = mValueTypes.find(key);
-    auto iterIgnored = std::find(mInvalidSetConfs.begin(), mInvalidSetConfs.end(), key);
-    if (iter == mValueTypes.end() || iterIgnored != mInvalidSetConfs.end()) {
+    GUARD(&lock_, lock_);
+    auto iter = valueTypes_.find(key);
+    auto iterIgnored = std::find(invalidSetConfs_.begin(), invalidSetConfs_.end(), key);
+    if (iter == valueTypes_.end() || iterIgnored != invalidSetConfs_.end()) {
         std::cerr << "Invalid key <" << key << ">." << std::endl;
         return false;
     }
@@ -288,16 +288,16 @@ bool Configuration::SetWithTypeAutoConvert(const std::string &key, const std::st
             std::cerr << "<" << key << "> was empty or in wrong type, it should be a int number." << std::endl;
             return false;
         }
-        mIntItems[key] = static_cast<int32_t>(tmp);
+        intItems_[key] = static_cast<int32_t>(tmp);
     } else if (valueType == ConfValueType::VFLOAT) {
         float tmp = 0.0;
         if (!OckStof(value, tmp)) {
             std::cerr << "<" << key << "> was empty or in wrong type, it should be a float number." << std::endl;
             return false;
         }
-        mFloatItems[key] = tmp;
+        floatItems_[key] = tmp;
     } else if (valueType == ConfValueType::VSTRING) {
-        if (mStrItems.count(key) > 0) {
+        if (strItems_.count(key) > 0) {
             return SetWithStrAutoConvert(key, value);
         }
     } else if (valueType == ConfValueType::VBOOL) {
@@ -306,7 +306,7 @@ bool Configuration::SetWithTypeAutoConvert(const std::string &key, const std::st
             std::cerr << "<" << key << "> should represent a bool value." << std::endl;
             return false;
         }
-        mBoolItems[key] = b;
+        boolItems_[key] = b;
     } else if (valueType == ConfValueType::VUINT64) {
         uint64_t tmp = 0;
         if (!OckStoULL(value, tmp)) {
@@ -314,7 +314,7 @@ bool Configuration::SetWithTypeAutoConvert(const std::string &key, const std::st
                       << std::endl;
             return false;
         }
-        mUInt64Items[key] = tmp;
+        uint64Items_[key] = tmp;
     }
     return true;
 }
@@ -329,18 +329,18 @@ bool Configuration::SetWithStrAutoConvert(const std::string &key, const std::str
         auto memSize = ParseMemSize(tempValue);
         if (memSize == UINT64_MAX) {
             std::cerr << "DRAM or HBM value (" << tempValue << ") is invalid, "
-                      << "please check 'ock.mmc.local_service.dram.size' "
-                      << "or 'ock.mmc.local_service.hbm.size'" << std::endl;
+                      << "please check 'ock.mmc.local_service.dram.size' " << "or 'ock.mmc.local_service.hbm.size'"
+                      << std::endl;
             return false;
         }
-        mUInt64Items.insert(std::make_pair(key, memSize));
+        uint64Items_.insert(std::make_pair(key, memSize));
     }
-    if (find(mPathConfs.begin(), mPathConfs.end(), key) != mPathConfs.end() &&
+    if (find(pathConfs_.begin(), pathConfs_.end(), key) != pathConfs_.end() &&
         !GetRealPath(tempValue)) { // 简化路径为绝对路径
         std::cerr << "Simplify <" << key << "> to absolute path failed." << std::endl;
         return false;
     }
-    mStrItems[key] = tempValue;
+    strItems_[key] = tempValue;
     return true;
 }
 
@@ -348,46 +348,46 @@ void Configuration::SetValidator(const std::string &key, const ValidatorPtr &val
 {
     if (validator == nullptr) {
         std::string errorInfo = "The validator of <" + key + "> create failed, maybe out of memory.";
-        mLoadDefaultErrors.push_back(errorInfo);
+        loadDefaultErrors_.push_back(errorInfo);
         return;
     }
-    if (mValueValidator.find(key) == mValueValidator.end()) {
-        mValueValidator.insert(std::make_pair(key, validator));
+    if (valueValidator_.find(key) == valueValidator_.end()) {
+        valueValidator_.insert(std::make_pair(key, validator));
     } else {
-        mValueValidator.at(key) = validator;
+        valueValidator_.at(key) = validator;
     }
     if (flag & CONF_MUST) {
-        mMustKeys.push_back(key);
+        mustKeys_.push_back(key);
     }
 }
 
 void Configuration::AddIntConf(const std::pair<std::string, int> &pair, const ValidatorPtr &validator, uint32_t flag)
 {
-    mIntItems.insert(pair);
-    mValueTypes.insert(std::make_pair(pair.first, ConfValueType::VINT));
+    intItems_.insert(pair);
+    valueTypes_.insert(std::make_pair(pair.first, ConfValueType::VINT));
     SetValidator(pair.first, validator, flag);
 }
 
 void Configuration::AddStrConf(const std::pair<std::string, std::string> &pair, const ValidatorPtr &validator,
                                uint32_t flag)
 {
-    mStrItems.insert(pair);
-    mValueTypes.insert(std::make_pair(pair.first, ConfValueType::VSTRING));
+    strItems_.insert(pair);
+    valueTypes_.insert(std::make_pair(pair.first, ConfValueType::VSTRING));
     SetValidator(pair.first, validator, flag);
 }
 
 void Configuration::AddBoolConf(const std::pair<std::string, bool> &pair, const ValidatorPtr &validator, uint32_t flag)
 {
-    mBoolItems.insert(pair);
-    mValueTypes.insert(std::make_pair(pair.first, ConfValueType::VBOOL));
+    boolItems_.insert(pair);
+    valueTypes_.insert(std::make_pair(pair.first, ConfValueType::VBOOL));
     SetValidator(pair.first, validator, flag);
 }
 
 void Configuration::AddUInt64Conf(const std::pair<std::string, uint64_t> &pair, const ValidatorPtr &validator,
                                   uint32_t flag)
 {
-    mUInt64Items.insert(pair);
-    mValueTypes.insert(std::make_pair(pair.first, ConfValueType::VUINT64));
+    uint64Items_.insert(pair);
+    valueTypes_.insert(std::make_pair(pair.first, ConfValueType::VUINT64));
     SetValidator(pair.first, validator, flag);
 }
 
@@ -400,8 +400,8 @@ void Configuration::ValidateOneType(const std::string &key, const ValidatorPtr &
     }
     switch (vType) {
         case ConfValueType::VSTRING: {
-            auto valueIterStr = mStrItems.find(key);
-            if (valueIterStr == mStrItems.end()) {
+            auto valueIterStr = strItems_.find(key);
+            if (valueIterStr == strItems_.end()) {
                 errors.push_back("Failed to find <" + key + "> in string value map, which should not happen.");
                 break;
             }
@@ -409,8 +409,8 @@ void Configuration::ValidateOneType(const std::string &key, const ValidatorPtr &
             break;
         }
         case ConfValueType::VFLOAT: {
-            auto valueIterFloat = mFloatItems.find(key);
-            if (valueIterFloat == mFloatItems.end()) {
+            auto valueIterFloat = floatItems_.find(key);
+            if (valueIterFloat == floatItems_.end()) {
                 errors.push_back("Failed to find <" + key + "> in float value map, which should not happen.");
                 break;
             }
@@ -418,8 +418,8 @@ void Configuration::ValidateOneType(const std::string &key, const ValidatorPtr &
             break;
         }
         case ConfValueType::VINT: {
-            auto valueIterInt = mIntItems.find(key);
-            if (valueIterInt == mIntItems.end()) {
+            auto valueIterInt = intItems_.find(key);
+            if (valueIterInt == intItems_.end()) {
                 errors.push_back("Failed to find <" + key + "> in int value map, which should not happen.");
                 break;
             }
@@ -427,8 +427,8 @@ void Configuration::ValidateOneType(const std::string &key, const ValidatorPtr &
             break;
         }
         case ConfValueType::VUINT64: {
-            auto valueIterULL = mUInt64Items.find(key);
-            if (valueIterULL == mUInt64Items.end()) {
+            auto valueIterULL = uint64Items_.find(key);
+            if (valueIterULL == uint64Items_.end()) {
                 errors.push_back("Failed to find <" + key + "> in UInt64 value map, which should not happen.");
                 break;
             }
@@ -441,13 +441,13 @@ void Configuration::ValidateOneType(const std::string &key, const ValidatorPtr &
 
 void Configuration::ValidateItem(const std::string &itemKey, std::vector<std::string> &errors)
 {
-    auto validatorIter = mValueValidator.find(itemKey);
-    if (validatorIter == mValueValidator.end()) {
+    auto validatorIter = valueValidator_.find(itemKey);
+    if (validatorIter == valueValidator_.end()) {
         errors.push_back("Failed to find <" + itemKey + "> in Validator map, which should not happen.");
         return;
     }
-    auto typeIter = mValueTypes.find(itemKey);
-    if (typeIter == mValueTypes.end()) {
+    auto typeIter = valueTypes_.find(itemKey);
+    if (typeIter == valueTypes_.end()) {
         errors.push_back("Failed to find <" + itemKey + "> in type map, which should not happen.");
         return;
     }
@@ -458,7 +458,7 @@ std::vector<std::string> Configuration::ValidateConf()
 {
     using namespace ConfConstant;
     std::vector<std::string> errors;
-    for (const auto &validate : mValueValidator) {
+    for (const auto &validate : valueValidator_) {
         if (validate.second == nullptr) {
             std::string errorInfo = "The validator of <" + validate.first + "> create failed, maybe out of memory.";
             errors.push_back(errorInfo);
@@ -471,18 +471,18 @@ std::vector<std::string> Configuration::ValidateConf()
 
 void Configuration::LoadConfigurations()
 {
-    mLoadDefaultErrors.clear();
-    mInitialized = false;
+    loadDefaultErrors_.clear();
+    initialized_ = false;
     LoadDefault();
-    if (!mLoadDefaultErrors.empty()) {
-        for (auto &errorInfo : mLoadDefaultErrors) {
+    if (!loadDefaultErrors_.empty()) {
+        for (auto &errorInfo : loadDefaultErrors_) {
             std::cerr << errorInfo << std::endl;
         }
-        mLoadDefaultErrors.clear();
+        loadDefaultErrors_.clear();
         return;
     }
-    mLoadDefaultErrors.clear();
-    mInitialized = true;
+    loadDefaultErrors_.clear();
+    initialized_ = true;
 }
 
 void Configuration::GetAccTlsConfig(mmc_tls_config &tlsConfig)
@@ -599,7 +599,7 @@ const std::string Configuration::GetLogPath(const std::string &logPath)
 
 int Configuration::ValidateLogPathConfig(const std::string &logPath)
 {
-    struct stat pathStat{};
+    struct stat pathStat {};
 
     if (logPath.empty()) {
         MMC_LOG_ERROR("path is empty.");

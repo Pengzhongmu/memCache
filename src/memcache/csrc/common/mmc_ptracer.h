@@ -18,7 +18,7 @@
 #include "ptracer.h"
 #endif
 
-enum TP_MMC_MOD {
+enum TpMmcMod {
     TP_MMC_START = PTRACER_ID(1, 0U),
     TP_MMC_PY_PUT,
     TP_MMC_PY_BATCH_PUT,

@@ -37,14 +37,14 @@ public:
     Result Initialize() noexcept
     {
         /* validate the capacity */
-        if (mFlatCapacity < UN128) {
-            mFlatCapacity = UN128;
-        } else if (mFlatCapacity > UN16777216) {
-            mFlatCapacity = UN16777216; /* each bucket is an uint64_t, 128MB is occupied */
+        if (mFlatCapacity < UN_128) {
+            mFlatCapacity = UN_128;
+        } else if (mFlatCapacity > UN_16777216) {
+            mFlatCapacity = UN_16777216; /* each bucket is an uint64_t, 128MB is occupied */
         }
 
         /* get aligned capacity */
-        mFlatCapacity = 1 << (UN32 - __builtin_clz(mFlatCapacity) - 1);
+        mFlatCapacity = 1 << (UN_32 - __builtin_clz(mFlatCapacity) - 1);
         /* get seqNo mask */
         mSeqNoMask = mFlatCapacity - 1;
         /* get version shift for move right */
@@ -63,7 +63,7 @@ public:
 
         /* reserved hash bucket for unordered map */
         for (auto &i : mHashCtxMap) {
-            i.reserve(N1024);
+            i.reserve(N_1024);
         }
         MMC_LOG_INFO("Initialized context store, flatten capacity "
                      << mFlatCapacity << ", versionAndSeqMask " << mSeqNoAndVersionMask << ", seqNoMask " << mSeqNoMask
@@ -125,7 +125,7 @@ public:
             /* get seqNo and version, and mixed value with version and ctx ptr for CAS */
             seqNo = newSeqAndVersion & mSeqNoMask;
             version = (newSeqAndVersion >> mVersionShift) & gVersionMask;
-            value = (version << UN58) | value; /* high 6 bits store version */
+            value = (version << UN_58) | value; /* high 6 bits store version */
             if (__sync_bool_compare_and_swap(&mFlatCtxBucks[seqNo], 0, value)) {
                 sn.SetValue(1, static_cast<uint32_t>(version), seqNo);
                 output = sn.wholeSeq;
@@ -175,7 +175,7 @@ public:
             /* if timeout thread already get seq no, next time will
                1、CAS OK, but get value is 0
                2、CAS ERR by version++ */
-            if (__sync_bool_compare_and_swap(&mFlatCtxBucks[no.realSeq], (tmpVersion << UN58) | value, 0)) {
+            if (__sync_bool_compare_and_swap(&mFlatCtxBucks[no.realSeq], (tmpVersion << UN_58) | value, 0)) {
                 if (UNLIKELY(value == 0)) {
                     return MMC_NET_SEQ_NO_FOUND;
                 }
@@ -237,7 +237,7 @@ private:
     uint32_t mSeqNoAndVersionMask = 0;  /* mask to reverse the seqNo and version */
     uint32_t mSeqNoMask = 0;            /* mask to reverse the seqNo */
     uint32_t mVersionShift = 0;         /* move right shift num to get version */
-    uint32_t mFlatCapacity = N8192;     /* flat array capacity */
+    uint32_t mFlatCapacity = N_8192;    /* flat array capacity */
     uint64_t *mFlatCtxBucks = nullptr;  /* actually array to store the ptr */
 
     std::mutex mHashCtxMutex[gHashCount];                           /* mutex to guard unordered_map */

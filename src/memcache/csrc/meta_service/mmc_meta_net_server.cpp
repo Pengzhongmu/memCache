@@ -47,41 +47,41 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
 
     NetEnginePtr server = NetEngine::Create();
     MMC_ASSERT_RETURN(server != nullptr, MMC_MALLOC_FAILED);
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_ALLOC_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_ALLOC_REQ,
                                       std::bind(&MetaNetServer::HandleAlloc, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BM_REGISTER_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BM_REGISTER_REQ,
                                       std::bind(&MetaNetServer::HandleBmRegister, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_PING_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_PING_REQ,
                                       std::bind(&MetaNetServer::HandlePing, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UPDATE_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_UPDATE_REQ,
                                       std::bind(&MetaNetServer::HandleUpdate, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_UPDATE_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_UPDATE_REQ,
                                       std::bind(&MetaNetServer::HandleBatchUpdate, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_GET_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_GET_REQ,
                                       std::bind(&MetaNetServer::HandleGet, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_GET_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_GET_REQ,
                                       std::bind(&MetaNetServer::HandleBatchGet, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_REMOVE_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_REMOVE_REQ,
                                       std::bind(&MetaNetServer::HandleRemove, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_REMOVE_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_REMOVE_REQ,
                                       std::bind(&MetaNetServer::HandleBatchRemove, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_REMOVE_ALL_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::LM_REMOVE_ALL_REQ,
                                       std::bind(&MetaNetServer::HandleRemoveAll, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_IS_EXIST_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_IS_EXIST_REQ,
                                       std::bind(&MetaNetServer::HandleIsExist, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_IS_EXIST_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_IS_EXIST_REQ,
                                       std::bind(&MetaNetServer::HandleBatchIsExist, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BM_UNREGISTER_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BM_UNREGISTER_REQ,
                                       std::bind(&MetaNetServer::HandleBmUnregister, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_QUERY_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_QUERY_REQ,
                                       std::bind(&MetaNetServer::HandleQuery, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_QUERY_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_QUERY_REQ,
                                       std::bind(&MetaNetServer::HandleBatchQuery, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_ALLOC_REQ,
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::ML_BATCH_ALLOC_REQ,
                                       std::bind(&MetaNetServer::HandleBatchAlloc, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_PING_REQ, nullptr);
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_META_REPLICATE_REQ, nullptr);
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BLOB_COPY_REQ, nullptr);
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::LM_PING_REQ, nullptr);
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::LM_META_REPLICATE_REQ, nullptr);
+    server->RegRequestReceivedHandler(LocalMetaOpcodeReq::LM_BLOB_COPY_REQ, nullptr);
     server->RegNewLinkHandler(std::bind(&MetaNetServer::HandleNewLink, this, std::placeholders::_1));
     server->RegLinkBrokenHandler(std::bind(&MetaNetServer::HandleLinkBroken, this, std::placeholders::_1));
 

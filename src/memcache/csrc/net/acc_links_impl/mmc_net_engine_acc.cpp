@@ -101,14 +101,14 @@ Result NetEngineAcc::VerifyOptions(const NetEngineOptions &options)
         if (options.ip.empty()) {
             MMC_LOG_ERROR("verify NetEngineOptions failed, ip is empty");
             return MMC_INVALID_PARAM;
-        } else if (options.port <= N1024) {
+        } else if (options.port <= N_1024) {
             MMC_LOG_ERROR("verify NetEngineOptions failed, invalid port " << options.port);
             return MMC_INVALID_PARAM;
         }
     }
 
-    if (options.threadCount > N1024 || options.threadCount == 0) {
-        MMC_LOG_ERROR("verify NetEngineOptions failed, threadCount is too large, which should between 1~" << N1024);
+    if (options.threadCount > N_1024 || options.threadCount == 0) {
+        MMC_LOG_ERROR("verify NetEngineOptions failed, threadCount is too large, which should between 1~" << N_1024);
         return MMC_INVALID_PARAM;
     }
 
@@ -127,7 +127,7 @@ Result NetEngineAcc::StartInner()
         serverOptions.listenPort = options_.port;
     }
     serverOptions.workerCount = options_.threadCount;
-    serverOptions.linkSendQueueSize = UN32;
+    serverOptions.linkSendQueueSize = UN_32;
 
     TcpTlsOption tlsOpt{};
     tlsOpt.enableTls = options_.tlsOption.tlsEnable;
@@ -359,7 +359,7 @@ Result NetEngineAcc::Initialize(const NetEngineOptions &options)
     MMC_ASSERT_RETURN(tmpLinkMap != nullptr, MMC_NEW_OBJECT_FAILED);
 
     /* create ctx store */
-    NetContextStorePtr tmpCtxStore = MmcMakeRef<NetContextStore>(UN65536);
+    NetContextStorePtr tmpCtxStore = MmcMakeRef<NetContextStore>(UN_65536);
     MMC_ASSERT_RETURN(tmpCtxStore != nullptr, MMC_NEW_OBJECT_FAILED);
     auto result = tmpCtxStore->Initialize();
     MMC_RETURN_ERROR(result, "Failed to initialize ctx store for communication seq number");

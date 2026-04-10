@@ -30,7 +30,7 @@ struct MsgBase {
     virtual ~MsgBase() = default;
 };
 
-enum LOCAL_META_OPCODE_REQ : int16_t {
+enum LocalMetaOpcodeReq : int16_t {
     ML_PING_REQ = 0,           /* ping request between client/service and service to service */
     ML_ALLOC_REQ = 1,          /* allocate an object by key and size */
     ML_UPDATE_REQ = 2,         /* update an object */
@@ -52,7 +52,7 @@ enum LOCAL_META_OPCODE_REQ : int16_t {
     LM_REMOVE_ALL_REQ = 18,    /* remove all keys */
 };
 
-enum LOCAL_META_OPCODE_RESP : int16_t {
+enum LocalMetaOpcodeResp : int16_t {
     ML_PING_RESP = 0,
     ML_ALLOC_RESP = 1,
     ML_UPDATE_RESP = 2,

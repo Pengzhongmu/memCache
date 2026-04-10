@@ -153,7 +153,7 @@ Result MmcClientDefault::PrepareAllocOpt(const MmcBufferArray &bufArr, const mmc
 
     std::copy_if(std::begin(options.preferredLocalServiceIDs), std::end(options.preferredLocalServiceIDs),
                  std::back_inserter(allocOpt.preferredRank_), [](const int32_t x) { return x >= 0; });
-     // preferredRank_数量需要小于等于replicaNum， 具体参考 MmcGlobalAllocator Alloc方法说明
+    // preferredRank_数量需要小于等于replicaNum， 具体参考 MmcGlobalAllocator Alloc方法说明
     if (allocOpt.preferredRank_.size() > allocOpt.numBlobs_ || allocOpt.numBlobs_ > MAX_BLOB_COPIES) {
         MMC_LOG_ERROR("preferredRank size:" << allocOpt.preferredRank_.size()
                                             << " is greater than replicaNum:" << allocOpt.numBlobs_);
@@ -314,14 +314,14 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
                      "client " << name_ << " get " << key << " failed");
     if (response.numBlobs_ == 0 || response.blobs_.empty()) {
         if (!ubsIoEnable_) {
-            MMC_LOG_ERROR("client " << name_ << " get " << key << " failed, numblob is:"
-                        << static_cast<uint64_t>(response.numBlobs_));
+            MMC_LOG_ERROR("client " << name_ << " get " << key
+                                    << " failed, numblob is:" << static_cast<uint64_t>(response.numBlobs_));
             return MMC_ERROR;
         } else {
             const auto dataPtr = new (std::nothrow) char[bufArr.TotalSize()];
             if (dataPtr == nullptr) {
                 MMC_LOG_ERROR("client " << name_ << " get " << key << " failed, Failed to allocate dynamic memory "
-                                << "allocate size:" << bufArr.TotalSize());
+                                        << "allocate size:" << bufArr.TotalSize());
                 return {};
             }
             mmc_buffer buffer = {
@@ -463,19 +463,11 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     }
 
     std::vector<std::string> ubsIoKeys;
-    std::vector<void*> bufs;
+    std::vector<void *> bufs;
     std::vector<std::string> fallbackKeys;
     std::vector<mmc_buffer> fallbackBuffers;
     if (ubsIoEnable_) {
-        UbsIoBatchGetData batchGetData{
-            keys,
-            bufArrs,
-            batchResult,
-            ubsIoKeys,
-            bufs,
-            fallbackKeys,
-            fallbackBuffers
-        };
+        UbsIoBatchGetData batchGetData{keys, bufArrs, batchResult, ubsIoKeys, bufs, fallbackKeys, fallbackBuffers};
         ProcessUbsIoBatchGetWithHBM(batchGetData);
     }
 
@@ -508,7 +500,7 @@ Result MmcClientDefault::Remove(const char *key, uint32_t flags) const
     return response.ret_;
 }
 
-Result MmcClientDefault::BatchRemove(const std::vector<std::string> &keys, std::vector<Result> &remove_results,
+Result MmcClientDefault::BatchRemove(const std::vector<std::string> &keys, std::vector<Result> &removeResults,
                                      uint32_t flags) const
 {
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
@@ -522,11 +514,11 @@ Result MmcClientDefault::BatchRemove(const std::vector<std::string> &keys, std::
     if (response.results_.size() != keys.size()) {
         MMC_LOG_ERROR("BatchRemove response size mismatch. Expected: " << keys.size()
                                                                        << ", Got: " << response.results_.size());
-        std::fill(remove_results.begin(), remove_results.end(), MMC_ERROR);
+        std::fill(removeResults.begin(), removeResults.end(), MMC_ERROR);
         return MMC_ERROR;
     }
 
-    remove_results = response.results_;
+    removeResults = response.results_;
     return MMC_OK;
 }
 
@@ -559,7 +551,7 @@ Result MmcClientDefault::IsExist(const std::string &key, uint32_t flags) const
     return response.ret_;
 }
 
-Result MmcClientDefault::BatchIsExist(const std::vector<std::string> &keys, std::vector<int32_t> &exist_results,
+Result MmcClientDefault::BatchIsExist(const std::vector<std::string> &keys, std::vector<int32_t> &existResults,
                                       uint32_t flags) const
 {
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
@@ -577,15 +569,15 @@ Result MmcClientDefault::BatchIsExist(const std::vector<std::string> &keys, std:
     if (response.results_.size() != keys.size()) {
         MMC_LOG_ERROR("BatchIsExist response size mismatch. Expected: " << keys.size()
                                                                         << ", Got: " << response.results_.size());
-        std::fill(exist_results.begin(), exist_results.end(), MMC_ERROR);
+        std::fill(existResults.begin(), existResults.end(), MMC_ERROR);
         return MMC_ERROR;
     }
 
-    exist_results = response.results_;
+    existResults = response.results_;
     return MMC_OK;
 }
 
-Result MmcClientDefault::Query(const std::string &key, mmc_data_info &query_info, uint32_t flags) const
+Result MmcClientDefault::Query(const std::string &key, mmc_data_info &queryInfo, uint32_t flags) const
 {
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
 
@@ -598,19 +590,19 @@ Result MmcClientDefault::Query(const std::string &key, mmc_data_info &query_info
     QueryResponse response;
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " Query " << key << " failed");
-    query_info.size = response.queryInfo_.size_;
-    query_info.prot = response.queryInfo_.prot_;
-    query_info.numBlobs =
+    queryInfo.size = response.queryInfo_.size_;
+    queryInfo.prot = response.queryInfo_.prot_;
+    queryInfo.numBlobs =
         response.queryInfo_.numBlobs_ > MAX_BLOB_COPIES ? MAX_BLOB_COPIES : response.queryInfo_.numBlobs_;
-    query_info.valid = response.queryInfo_.valid_;
-    for (int i = 0; i < query_info.numBlobs && i < MAX_BLOB_COPIES; i++) {
-        query_info.ranks[i] = response.queryInfo_.blobRanks_[i];
-        query_info.types[i] = response.queryInfo_.blobTypes_[i];
+    queryInfo.valid = response.queryInfo_.valid_;
+    for (int i = 0; i < queryInfo.numBlobs && i < MAX_BLOB_COPIES; i++) {
+        queryInfo.ranks[i] = response.queryInfo_.blobRanks_[i];
+        queryInfo.types[i] = response.queryInfo_.blobTypes_[i];
     }
     return MMC_OK;
 }
 
-Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::vector<mmc_data_info> &query_infos,
+Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::vector<mmc_data_info> &queryInfos,
                                     uint32_t flags) const
 {
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
@@ -629,7 +621,7 @@ Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::v
         MMC_LOG_ERROR("BatchQuery get a response with mismatched size ("
                       << response.batchQueryInfos_.size() << "), should get size (" << keys.size() << ").");
         MemObjQueryInfo info_fill;
-        query_infos.resize(keys.size(), {});
+        queryInfos.resize(keys.size(), {});
         return MMC_ERROR;
     }
 
@@ -637,7 +629,7 @@ Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::v
         mmc_data_info outInfo{};
         outInfo.valid = info.valid_;
         if (!outInfo.valid) {
-            query_infos.push_back(outInfo);
+            queryInfos.push_back(outInfo);
             continue;
         }
 
@@ -648,7 +640,7 @@ Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::v
         outInfo.size = info.size_;
         outInfo.prot = info.prot_;
         outInfo.numBlobs = info.numBlobs_;
-        query_infos.push_back(outInfo);
+        queryInfos.push_back(outInfo);
     }
     return MMC_OK;
 }
@@ -677,7 +669,7 @@ void MmcClientDefault::ProcessUbsIoBatchGetWithHBM(UbsIoBatchGetData &data)
     std::vector<size_t> ubsIoIndices;
     data.ubsIoKeys.reserve(data.keys.size());
     ubsIoIndices.reserve(data.keys.size());
-    std::vector<std::vector<void*>> npuBufAddrs;
+    std::vector<std::vector<void *>> npuBufAddrs;
     std::vector<std::vector<size_t>> npuBufLengths;
     npuBufAddrs.reserve(data.keys.size());
     npuBufLengths.reserve(data.keys.size());
@@ -685,13 +677,13 @@ void MmcClientDefault::ProcessUbsIoBatchGetWithHBM(UbsIoBatchGetData &data)
         if (data.batchResult[i] == MMC_ERROR) {
             data.ubsIoKeys.emplace_back(data.keys[i]);
             ubsIoIndices.emplace_back(i);
-            auto& keyBuffers = data.bufArrs[i].Buffers();
-            std::vector<void*> npuBufAddrsForThisKey;
+            auto &keyBuffers = data.bufArrs[i].Buffers();
+            std::vector<void *> npuBufAddrsForThisKey;
             std::vector<size_t> npuBufLengthsForThisKey;
             npuBufAddrsForThisKey.reserve(keyBuffers.size());
             npuBufLengthsForThisKey.reserve(keyBuffers.size());
-            for (auto& buffer : keyBuffers) {
-                npuBufAddrsForThisKey.emplace_back(reinterpret_cast<void*>(buffer.addr + buffer.offset));
+            for (auto &buffer : keyBuffers) {
+                npuBufAddrsForThisKey.emplace_back(reinterpret_cast<void *>(buffer.addr + buffer.offset));
                 npuBufLengthsForThisKey.emplace_back(buffer.len);
             }
             npuBufAddrs.emplace_back(std::move(npuBufAddrsForThisKey));
@@ -713,7 +705,7 @@ void MmcClientDefault::ProcessUbsIoBatchGetWithHBM(UbsIoBatchGetData &data)
             size_t originIndex = ubsIoIndices[i];
             if (ubsIoResults[i] != 0) {
                 MMC_LOG_ERROR("ubsIo batch get failed for key " << data.ubsIoKeys[i]
-                              << ", result: " << ubsIoResults[i]);
+                                                                << ", result: " << ubsIoResults[i]);
                 data.batchResult[originIndex] = MMC_ERROR;
             } else {
                 data.batchResult[originIndex] = MMC_OK;

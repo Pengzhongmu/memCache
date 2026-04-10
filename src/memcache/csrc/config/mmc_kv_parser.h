@@ -52,10 +52,10 @@ public:
 private:
     Result ParseLine(std::string &strLine);
 
-    std::map<std::string, uint32_t> mItemsIndex;
-    std::vector<KvPair *> mItems;
-    std::unordered_map<std::string, bool> mGotKeys;
-    Lock mLock;
+    std::map<std::string, uint32_t> itemsIndex_;
+    std::vector<KvPair *> items_;
+    std::unordered_map<std::string, bool> gotKeys_;
+    Lock lock_;
 };
 } // namespace mmc
 } // namespace ock

@@ -71,12 +71,11 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         metaNetClient_->Stop();
         return MMC_ERROR;
     }
-    metaNetClient_->RegisterRetryHandler(
-        std::bind(&MmcLocalServiceDefault::RegisterBm, this),
-        std::bind(&MmcLocalServiceDefault::UpdateMetaBackup, this, std::placeholders::_1, std::placeholders::_2,
-                  std::placeholders::_3),
-        std::bind(&MmcLocalServiceDefault::CopyBlob, this, std::placeholders::_1, std::placeholders::_2,
-                  std::placeholders::_3));
+    metaNetClient_->RegisterRetryHandler(std::bind(&MmcLocalServiceDefault::RegisterBm, this),
+                                         std::bind(&MmcLocalServiceDefault::UpdateMetaBackup, this,
+                                                   std::placeholders::_1, std::placeholders::_2, std::placeholders::_3),
+                                         std::bind(&MmcLocalServiceDefault::CopyBlob, this, std::placeholders::_1,
+                                                   std::placeholders::_2, std::placeholders::_3));
     started_ = true;
     MMC_LOG_INFO("Started LocalService (" << name_ << ") server " << options_.discoveryURL
                                           << ", rank: " << options_.rankId);
@@ -179,18 +178,18 @@ Result MmcLocalServiceDefault::RegisterBm()
     req.blobMap_.clear();
 
     Response resp;
-    auto chunk_start = blobMap_.begin();
+    auto chunkStart = blobMap_.begin();
     const auto end = blobMap_.end();
 
-    while (chunk_start != end) {
-        auto chunk_end = chunk_start;
-        std::advance(chunk_end, std::min(blobRebuildSendMaxCount, static_cast<int>(std::distance(chunk_start, end))));
+    while (chunkStart != end) {
+        auto chunkEnd = chunkStart;
+        std::advance(chunkEnd, std::min(blobRebuildSendMaxCount, static_cast<int>(std::distance(chunkStart, end))));
 
-        req.blobMap_.insert(chunk_start, chunk_end);
+        req.blobMap_.insert(chunkStart, chunkEnd);
         MMC_LOG_INFO("mmc meta blob rebuild count " << req.blobMap_.size());
         MMC_RETURN_ERROR(SyncCallMeta(req, resp, TIMEOUT_THIRTY), "bm register failed, bmRankId=" << req.rank_);
         MMC_RETURN_ERROR(resp.ret_, "bm register failed, bmRankId=" << req.rank_ << ", retCode=" << resp.ret_);
-        chunk_start = chunk_end;
+        chunkStart = chunkEnd;
         req.blobMap_.clear();
     }
     MMC_RETURN_ERROR(SyncCallMeta(req, resp, TIMEOUT_THIRTY), "bm register failed, bmRankId=" << req.rank_);
@@ -241,7 +240,7 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
     return MMC_OK;
 }
 
-Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlobDesc& src, const MmcMemBlobDesc& dst)
+Result MmcLocalServiceDefault::CopyBlob(const std::string &key, const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst)
 {
     if (bmProxyPtr_ == nullptr) {
         MMC_LOG_ERROR("bm proxy is null, src=" << src << ", dst=" << dst);
@@ -254,7 +253,7 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
             return MMC_ERROR;
         }
         TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_PUT);
-        Result ret = ubsIoProxyPtr_->Put(key, reinterpret_cast<void*>(src.gva_), src.size_);
+        Result ret = ubsIoProxyPtr_->Put(key, reinterpret_cast<void *>(src.gva_), src.size_);
         TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_PUT, ret);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("ubsIo put failed:" << ret << ", src=" << src << ", dst=" << dst);

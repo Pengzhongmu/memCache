@@ -58,21 +58,21 @@ inline std::ostream &operator<<(std::ostream &os, MmcErrorCode errCode)
     return os;
 }
 
-constexpr int32_t N16 = 16;
-constexpr int32_t N64 = 64;
-constexpr int32_t N256 = 256;
-constexpr int32_t N1024 = 1024;
-constexpr int32_t N8192 = 8192;
+constexpr int32_t N_16 = 16;
+constexpr int32_t N_64 = 64;
+constexpr int32_t N_256 = 256;
+constexpr int32_t N_1024 = 1024;
+constexpr int32_t N_8192 = 8192;
 
-constexpr uint32_t UN2 = 2;
-constexpr uint32_t UN16 = 16;
-constexpr uint32_t UN32 = 32;
-constexpr uint32_t UN58 = 58;
-constexpr uint32_t UN128 = 128;
-constexpr uint32_t UN65536 = 65536;
-constexpr uint32_t UN16777216 = 16777216;
+constexpr uint32_t UN_2 = 2;
+constexpr uint32_t UN_16 = 16;
+constexpr uint32_t UN_32 = 32;
+constexpr uint32_t UN_58 = 58;
+constexpr uint32_t UN_128 = 128;
+constexpr uint32_t UN_65536 = 65536;
+constexpr uint32_t UN_16777216 = 16777216;
 
-constexpr uint32_t MMC_DEFAUT_WAIT_TIME = 120; // 120s
+constexpr uint32_t MMC_DEFAULT_WAIT_TIME = 120; // 120s
 
 enum MediaType : uint8_t {
     MEDIA_HBM,

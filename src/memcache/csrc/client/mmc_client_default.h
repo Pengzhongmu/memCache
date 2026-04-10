@@ -54,18 +54,17 @@ public:
 
     Result Remove(const char *key, uint32_t flags) const;
 
-    Result BatchRemove(const std::vector<std::string> &keys, std::vector<Result> &remove_results, uint32_t flags) const;
+    Result BatchRemove(const std::vector<std::string> &keys, std::vector<Result> &removeResults, uint32_t flags) const;
 
     Result RemoveAll(uint32_t flags) const;
 
     Result IsExist(const std::string &key, uint32_t flags) const;
 
-    Result BatchIsExist(const std::vector<std::string> &keys, std::vector<int32_t> &exist_results,
-                        uint32_t flags) const;
+    Result BatchIsExist(const std::vector<std::string> &keys, std::vector<int32_t> &existResults, uint32_t flags) const;
 
-    Result Query(const std::string &key, mmc_data_info &query_info, uint32_t flags) const;
+    Result Query(const std::string &key, mmc_data_info &queryInfo, uint32_t flags) const;
 
-    Result BatchQuery(const std::vector<std::string> &keys, std::vector<mmc_data_info> &query_infos,
+    Result BatchQuery(const std::vector<std::string> &keys, std::vector<mmc_data_info> &queryInfos,
                       uint32_t flags) const;
 
     Result RegisterBuffer(uint64_t addr, uint64_t size);
@@ -130,14 +129,14 @@ private:
     void AsyncUpdateState(BatchUpdateRequest &updateRequest);
     std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
-    
+
     // UBS IO相关数据结构
     struct UbsIoBatchGetData {
         const std::vector<std::string> &keys;
         const std::vector<MmcBufferArray> &bufArrs;
         std::vector<int> &batchResult;
         std::vector<std::string> &ubsIoKeys;
-        std::vector<void*> &bufs;
+        std::vector<void *> &bufs;
         std::vector<std::string> &fallbackKeys;
         std::vector<mmc_buffer> &fallbackBuffers;
     };

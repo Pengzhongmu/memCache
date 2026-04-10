@@ -78,13 +78,13 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
     });
 
     server_.Get("/query_key", [this](const httplib::Request &req, httplib::Response &res) {
-        const auto key_it = req.params.find("key");
-        if (key_it == req.params.end()) {
+        const auto keyIt = req.params.find("key");
+        if (keyIt == req.params.end()) {
             res.status = httplib::BadRequest_400;
             res.set_content("Missing 'key' parameter", "text/plain");
             return;
         }
-        const std::string &key = key_it->second;
+        const std::string &key = keyIt->second;
 
         if (metaMetaManager_ == nullptr) {
             MMC_LOG_ERROR("metaMetaManager_ is nullptr");
@@ -145,7 +145,7 @@ void MmcHttpServer::RegisterMetricsEndpoint()
     });
 
     server_.Get("/metrics/ptracer", [this](const httplib::Request &, httplib::Response &res) {
-        const char* str = ptracer_get_all_tp_string();
+        const char *str = ptracer_get_all_tp_string();
         if (str == nullptr) {
             MMC_LOG_ERROR("ptracer_get_all_tp_string failed");
             res.status = httplib::InternalServerError_500;

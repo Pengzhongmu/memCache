@@ -29,14 +29,14 @@ KVParser::KVParser() = default;
 KVParser::~KVParser()
 {
     {
-        GUARD(&mLock, mLock);
-        for (const auto val : mItems) {
+        GUARD(&lock_, lock_);
+        for (const auto val : items_) {
             const KvPair *p = val;
             SAFE_DELETE(p);
         }
 
-        mItems.clear();
-        mItemsIndex.clear();
+        items_.clear();
+        itemsIndex_.clear();
     }
 }
 
@@ -83,14 +83,14 @@ Result KVParser::FromFile(const std::string &filePath)
 
 Result KVParser::GetItem(const std::string &key, std::string &outValue)
 {
-    GUARD(&mLock, mLock);
-    const auto iter = mItemsIndex.find(key);
-    if (iter != mItemsIndex.end()) {
-        if (iter->second >= mItems.size()) {
-            std::cerr << "index=" << iter->second << ", item_size=" << mItems.size() << std::endl;
+    GUARD(&lock_, lock_);
+    const auto iter = itemsIndex_.find(key);
+    if (iter != itemsIndex_.end()) {
+        if (iter->second >= items_.size()) {
+            std::cerr << "index=" << iter->second << ", item_size=" << items_.size() << std::endl;
             return MMC_ERROR;
         }
-        const auto itemPtr = mItems.at(iter->second);
+        const auto itemPtr = items_.at(iter->second);
         if (itemPtr == nullptr) {
             return MMC_ERROR;
         }
@@ -102,9 +102,9 @@ Result KVParser::GetItem(const std::string &key, std::string &outValue)
 
 Result KVParser::SetItem(const std::string &key, const std::string &value)
 {
-    GUARD(&mLock, mLock);
-    const auto iter = mItemsIndex.find(key);
-    if (iter != mItemsIndex.end()) {
+    GUARD(&lock_, lock_);
+    const auto iter = itemsIndex_.find(key);
+    if (iter != itemsIndex_.end()) {
         std::cerr << "Key <" << key << "> in configuration file is repeated." << std::endl;
         return MMC_ERROR;
     }
@@ -115,27 +115,27 @@ Result KVParser::SetItem(const std::string &key, const std::string &value)
     }
     kv->name = key;
     kv->value = value;
-    mItems.push_back(kv);
-    mItemsIndex.insert(std::make_pair(key, mItems.size() - 1));
-    if (mGotKeys.find(key) == mGotKeys.end()) {
-        mGotKeys.insert(std::make_pair(key, true));
+    items_.push_back(kv);
+    itemsIndex_.insert(std::make_pair(key, items_.size() - 1));
+    if (gotKeys_.find(key) == gotKeys_.end()) {
+        gotKeys_.insert(std::make_pair(key, true));
     }
     return MMC_OK;
 }
 
 uint32_t KVParser::Size()
 {
-    GUARD(&mLock, mLock);
-    return mItems.size();
+    GUARD(&lock_, lock_);
+    return items_.size();
 }
 
 void KVParser::GetI(const uint32_t index, std::string &outKey, std::string &outValue)
 {
-    GUARD(&mLock, mLock);
-    if (index >= mItems.size()) {
+    GUARD(&lock_, lock_);
+    if (index >= items_.size()) {
         return;
     }
-    const auto itemPtr = mItems.at(index);
+    const auto itemPtr = items_.at(index);
     if (itemPtr == nullptr) {
         return;
     }
@@ -145,8 +145,8 @@ void KVParser::GetI(const uint32_t index, std::string &outKey, std::string &outV
 
 void KVParser::Dump()
 {
-    GUARD(&mLock, mLock);
-    for (const auto val : mItems) {
+    GUARD(&lock_, lock_);
+    for (const auto val : items_) {
         const KvPair *p = val;
         if (p == nullptr) {
             continue;
@@ -159,12 +159,12 @@ bool KVParser::CheckSet(const std::vector<std::string> &keys)
 {
     bool check = true;
     for (auto &item : keys) {
-        if (mGotKeys.find(item) == mGotKeys.end()) {
+        if (gotKeys_.find(item) == gotKeys_.end()) {
             std::cerr << "Config item <" << item << "> is not set!" << std::endl;
             check = false;
         }
     }
-    mGotKeys = std::unordered_map<std::string, bool>();
+    gotKeys_ = std::unordered_map<std::string, bool>();
     return check;
 }
 
