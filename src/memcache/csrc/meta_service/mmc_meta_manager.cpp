@@ -175,11 +175,13 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
         return MMC_UNMATCHED_KEY;
     }
     MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(loc.rank_, loc.mediaType_, NONE);
-    std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(metaObj)]);
-    ret = metaObj->UpdateBlobsState(key, filter, operateId, actRet);
-    if (ret != MMC_OK) {
-        MMC_LOG_ERROR("UpdateState: Failed to update blob state, ret: " << ret);
-        return ret;
+    {
+        std::unique_lock<std::mutex> guard(metaItemMtxs_[GetIndex(metaObj)]);
+        ret = metaObj->UpdateBlobsState(key, filter, operateId, actRet);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("UpdateState: Failed to update blob state, ret: " << ret);
+            return ret;
+        }
     }
     if (actRet == MMC_WRITE_FAIL) {
         ret = Remove(key);
