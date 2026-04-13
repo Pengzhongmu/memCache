@@ -90,6 +90,38 @@ def load_trace(excel_path: Path) -> List[dict]:
     return records
 
 
+def propagate_eviction(nodes: Dict[int, NodeState], victim: NodeState) -> None:
+    """
+    当节点被淘汰时，递归地更新所有依赖它的子节点的 actual_reuse_tokens。
+    这确保未来的节点无法复用已失效的缓存数据。
+    """
+    
+    def update_descendants(node: NodeState, parent_available_decrease: int):
+        if parent_available_decrease <= 0:
+            return
+        
+        old_actual_reuse = node.actual_reuse_tokens
+        new_actual_reuse = max(0, node.actual_reuse_tokens - parent_available_decrease)
+        reuse_decrease = old_actual_reuse - new_actual_reuse
+        
+        if reuse_decrease > 0:
+            node.actual_reuse_tokens = new_actual_reuse
+        
+        old_available = old_actual_reuse + node.stored_new_tokens
+        new_available = new_actual_reuse + node.stored_new_tokens
+        available_decrease = old_available - new_available
+        
+        for child_id in node.children:
+            child = nodes.get(child_id)
+            if child is not None:
+                update_descendants(child, available_decrease)
+    
+    for child_id in victim.children:
+        child = nodes.get(child_id)
+        if child is not None:
+            update_descendants(child, victim.stored_new_tokens)
+
+
 def pick_oldest_leaf(nodes: Dict[int, NodeState]) -> Optional[NodeState]:
     def is_dynamic_leaf(node: NodeState) -> bool:
         if node.stored_new_tokens <= 0:
@@ -165,6 +197,9 @@ def simulate(trace_records: List[dict], capacity_tokens: int) -> dict:
             victim = pick_oldest_leaf(nodes)
             if victim is None:
                 break
+            
+            propagate_eviction(nodes, victim)
+            
             freed = victim.stored_new_tokens
             victim.stored_new_tokens = 0
             used_capacity -= freed
