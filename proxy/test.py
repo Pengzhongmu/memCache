@@ -21,11 +21,12 @@ class NodeState:
     stored_new_tokens: int = 0
     children: List[int] = field(default_factory=list)
     last_access: float = 0.0
+    is_evicted: bool = False
 
     @property
     def available_tokens(self) -> int:
-        # Node can provide inherited prefix (actual_reuse_tokens) plus
-        # currently stored new tokens that have not been evicted.
+        if self.is_evicted:
+            return 0
         return self.actual_reuse_tokens + self.stored_new_tokens
 
 
@@ -144,6 +145,38 @@ def pick_oldest_leaf(nodes: Dict[int, NodeState]) -> Optional[NodeState]:
     return leaf_candidates[0]
 
 
+def find_available_ancestor(nodes: Dict[int, NodeState], source_id: Optional[int]) -> tuple[Optional[NodeState], int]:
+    """
+    查找可用的祖先节点用于传递性复用。
+    返回 (可用祖先节点, 传递性复用的最大token数)。
+    
+    例如：
+    节点 #1: 存储 100 tokens
+       └── 节点 #2: 从 #1 复用 50 tokens (已淘汰)
+             └── 节点 #3: 想从 #2 复用 60 tokens
+    
+    节点 #3 追溯到节点 #1，但最大只能复用 50 tokens（节点 #2 从 #1 复用的数量）
+    """
+    if source_id is None:
+        return None, 0
+    
+    chain_reuse_limits = []
+    current_id = source_id
+    
+    while current_id is not None:
+        node = nodes.get(current_id)
+        if node is None:
+            return None, 0
+        
+        if not node.is_evicted:
+            return node, min(chain_reuse_limits) if chain_reuse_limits else node.available_tokens
+        
+        chain_reuse_limits.append(node.actual_reuse_tokens)
+        current_id = node.source_id
+    
+    return None, 0
+
+
 def simulate(trace_records: List[dict], capacity_tokens: int) -> dict:
     if capacity_tokens < 0:
         raise ValueError("capacity_tokens 必须是非负整数。")
@@ -163,11 +196,11 @@ def simulate(trace_records: List[dict], capacity_tokens: int) -> dict:
         source_id = req["source_id"]
         planned_reuse = req["planned_reuse_tokens"]
 
-        source = nodes.get(source_id) if source_id is not None else None
+        source, max_reuse_tokens = find_available_ancestor(nodes, source_id)
         if source_id is not None and source is None:
             missing_source_requests += 1
             missing_source_tokens += total_tokens
-        source_available = source.available_tokens if source is not None else 0
+        source_available = min(source.available_tokens, max_reuse_tokens) if source is not None else 0
         actual_reuse = min(planned_reuse, source_available)
         new_tokens = total_tokens - actual_reuse
         if new_tokens < 0:
@@ -202,6 +235,7 @@ def simulate(trace_records: List[dict], capacity_tokens: int) -> dict:
             
             freed = victim.stored_new_tokens
             victim.stored_new_tokens = 0
+            victim.is_evicted = True
             used_capacity -= freed
             evicted_tokens_total += freed
 
