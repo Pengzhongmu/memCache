@@ -280,11 +280,11 @@ int MmcMetaServiceProcess::ExtractIpPortFromUrl(const std::string &url, std::str
         }
         hostPortStr = url.substr(PROTOCOL_HTTP.length());
     } else {
-        MMC_LOG_INFO("http URL: protol not found, use http.");
+        MMC_LOG_WARN("metrics URL: protocol not found, use http.");
     }
 
     /* verify ip and port using SocketAddressParser to support both IPv4 and IPv6 */
-    auto parser = ock::mf::SocketAddressParserMgr::getInstance().CreateParser(hostPortStr);
+    auto parser = mf::SocketAddressParserMgr::getInstance().CreateParser(hostPortStr);
     if (parser == nullptr) {
         MMC_LOG_ERROR("Invalid http URL, failed to create socket address parser");
         return MMC_INVALID_PARAM;
