@@ -185,7 +185,9 @@ private:
 
         // 处理IPv6地址（包含在方括号中）
         if (host.front() == '[' && host.back() == ']') {
-            ip_ = host.substr(1, host.length() - 2);
+            constexpr size_t kLeftBracketLen = 1;   // 左括号 '[' 长度
+            constexpr size_t kRightBracketLen = 1;  // 右括号 ']' 长度
+            ip_ = host.substr(kLeftBracketLen, host.length() - kLeftBracketLen - kRightBracketLen);
             is_ipv6_ = true;
         } else {
             ip_ = host;
