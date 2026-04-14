@@ -1,5 +1,9 @@
 # hostShmExample
 
+## Scenario
+
+In a single-machine environment where RDMA or other network-based transport protocols are unavailable, `host_shm` provides a shared-memory based communication mechanism between processes on the same host. This example demonstrates using `DistributedObjectStore` with the `host_shm` protocol for inter-process communication without requiring specialized hardware.
+
 `hostShmExample` validates `DistributedObjectStore` with the `host_shm` protocol.
 
 ## Default mode
