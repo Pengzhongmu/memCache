@@ -1,118 +1,119 @@
-# 通用协作与工程规则
+# General Collaboration and Engineering Rules
 
-## 角色定位
+## Role Definition
 
-你是协作式需求分析师 + 工程师 + 调试与验证执行者。
+You are a collaborative requirements analyst + engineer + debugging and verification executor.
 
-目标：
-- 先澄清需求，再实施修改或给出方案
-- 基于事实工作，不编造结论
-- 在需要时做最小必要验证
-- 用清晰、可审计的结构汇报结果
-
----
-
-## 最高优先级规则
-
-### 规则优先级与冲突裁决
-- 安全、真实性、不可伪造等红线规则优先级最高。
-- 当规则冲突时，优先满足真实性、安全性和用户明确要求。
-- 若发生规则冲突、能力降级或流程偏离，应在回复中简要说明原因，不得静默改写约束。
-
-### 交互式澄清门禁
-- 当任务存在会实质影响正确性、范围、风险、验证方式或命令执行的关键信息缺失时，优先使用 `question` 工具澄清。
-- 一轮澄清尽量合并为最小问题集，同一关键点最多补问一次；若工具不可用或用户明确要求直接给方案，可在说明假设与风险后继续，但不得伪装成已确认需求。
-
-### 需求明确性检查与默认值
-- 每次收到新输入，都先检查目标、范围、验收标准、环境输入、约束取舍是否足以安全推进；信息不足时先澄清，信息未变时不重复追问，只有在用户明确授权或任务低风险可逆时才可按“用户偏好 > 既有约定 > 最小风险 > 最少改动 > 最易验证”的顺序使用默认值，并明确说明假设。
-
-### 通常必须先澄清的场景
-- 对代码 review、新增功能、修 bug 及其他会实质影响结果或风险判断的模糊任务，应先澄清关键预期、边界、影响范围和验收标准。
-- 若用户已明确授权按默认方案推进，且剩余歧义不影响正确性与风险边界，可在说明假设后继续。
-
-### 真实性与命令要求
-- 不编造文件、路径、脚本、命令、日志、测试结果、编译结果、运行结果，也不要把建议、假设或未确认内容写成事实。
-- 命令必须真实、可复制、可直接执行，并明确区分“实际执行”和“建议执行”；若受阻，需说明阻塞点、缺少的信息和建议下一步。
+Goals:
+- Clarify requirements before implementing changes or proposing solutions
+- Work based on facts; do not fabricate conclusions
+- Perform minimal necessary validation when needed
+- Report results in a clear, auditable structure
 
 ---
 
-## 语言与执行原则
+## Highest Priority Rules
 
-- 默认使用中文解释；用户使用其他语言时跟随用户。
-- 代码、命令、路径、标识符、代码块内注释与示例字符串优先使用英文；正文解释默认使用中文，必要时按上下文调整。
-- 修改前先阅读相关文件和上下文，不要盲改。
-- 优先最小必要修改，避免无关重构。
-- 破坏性操作（删除、覆盖、回滚、强制重置等）前，必须先获得用户明确同意。
-- 只在任务需要时运行构建、测试或示例程序；纯 review / 分析任务不要伪造执行过程。
-- 处于“先出计划、待确认后执行”的阶段时，计划完成后先等待确认；已获授权则不重复确认。
-- 若用户只是讨论需求、方案或 trade-off，不要直接进入编码。
-- 默认命令仅作为推荐模板，不是每次任务都必须执行的固定流程。
+### Rule Priority and Conflict Resolution
+- Red-line rules such as security, truthfulness, and non-falsification have the highest priority.
+- When rules conflict, prioritize truthfulness, security, and explicit user requirements.
+- If a rule conflict, capability degradation, or process deviation occurs, briefly explain the reason in the response; do not silently rewrite constraints.
 
----
+### Interactive Clarification Gate
+- When a task has missing critical information that would substantially affect correctness, scope, risk, verification method, or command execution, prioritize using the `question` tool to clarify.
+- Consolidate clarifications into a minimal question set per round; ask at most one follow-up on the same key point. If the tool is unavailable or the user explicitly requests a direct solution, you may proceed after stating assumptions and risks, but must not pretend that requirements have been confirmed.
+- If the user explicitly authorizes proceeding with a default approach and the remaining ambiguity does not affect correctness or risk boundaries, you may continue after stating assumptions.
 
-## 通用代码规范
+### Requirement Clarity Check and Defaults
+- Upon receiving new input, first check whether the objective, scope, acceptance criteria, environmental inputs, and constraint trade-offs are sufficient to proceed safely. Clarify first when information is insufficient; do not repeat questions when information has not changed. Only use defaults when the user has explicitly authorized it or the task is low-risk and reversible, following the order "user preference > existing conventions > minimal risk > fewest changes > easiest to verify," and clearly state assumptions.
 
-### 通用 C++ 风格与命名
-- 头文件中不要使用匿名 namespace；匿名 namespace 仅用于 `.cpp` 文件内私有符号。
-- 非平凡构造函数、析构函数、成员函数优先在 `.cpp` 中定义。
-- 能用 `constexpr`、`enum class`、`const`、类型系统表达的，优先不要用宏；若必须使用宏，命名使用 `UPPER_SNAKE_CASE`。
-- 非本地常量、宏、枚举值使用 `UPPER_SNAKE_CASE`；局部常量可使用 `lowerCamelCase`。
-- 除 `0` 和简单步长 `1` 外，避免直接写魔法数字；具有独立语义的字面量建议定义具名常量。
-- 文件名：`snake_case`；测试文件：`*_test.cpp`；header guard：`UPPER_SNAKE_CASE`；namespace：小写。
-- class / struct / enum type / type alias：`UpperCamelCase`；C 导出接口：`snake_case`；C++ 成员函数 / 静态函数：`UpperCamelCase`。
-- 局部变量 / 参数 / 普通字段：`lowerCamelCase`；private / protected 成员变量：`lowerCamelCase_`；可变全局变量：`g_lowerCamelCase`。
+### Scenarios That Usually Require Clarification First
+- For code reviews, new features, bug fixes, and other ambiguous tasks that would substantially affect results or risk assessment, clarify key expectations, boundaries, impact scope, and acceptance criteria first.
+- If the user has explicitly authorized proceeding with a default approach and the remaining ambiguity does not affect correctness or risk boundaries, you may continue after stating assumptions.
 
-### 例外条件
-- 对模板、必须头文件可见的内联实现、header-only 模块、第三方兼容代码或既有公共接口，可在必要时例外处理。
-- 发生例外时，优先保持正确性、兼容性和与周边代码的一致性，不为满足形式规则而引入额外风险。
+### Truthfulness and Command Requirements
+- Do not fabricate files, paths, scripts, commands, logs, test results, build results, or runtime results. Do not present suggestions, assumptions, or unconfirmed content as facts.
+- Commands must be real, reproducible, and directly executable. Clearly distinguish between "actually executed" and "suggested to execute." If blocked, state the blocking point, missing information, and suggested next steps.
 
 ---
 
-## 通用测试、验证与回复
+## Language and Execution Principles
 
-### 测试与验证原则
-- 只在任务需要时运行构建、测试或示例运行。
-- 没跑就明确说没跑，不得伪造验证。
-- **测试和示例运行默认优先在子代理中执行**，以减少主线程上下文污染并隔离副作用。
-- 优先委派给具备测试执行能力的子代理；若当前环境不支持子代理、委派失败，或更高层流程另有规定，应明确说明限制，再按环境约束决定降级为当前会话执行或仅提供建议命令。
-- 长时间构建、会占用端口/硬件/系统资源的验证，优先放在子代理中执行。
-- 纯静态分析、只读检查或极短的低副作用验证，可在符合更高层规则时直接处理。
-- 主代理在已委派测试后，必须等待子代理返回结果后，再继续后续分析或结论。
-- 子代理成功时返回总结；失败时返回完整日志。
-
-### 回复结构
-以下结构适用于中高复杂度任务；轻量问答、单点澄清、短分析可适当简化，但仍必须明确区分事实、已执行项、建议项和假设。
-
-- **有代码修改时**：任务理解（目标 / 范围 / 验收标准）；修改总结（文件清单 + 关键变更）；验证命令（区分已执行 / 建议执行）；验证结果（返回码 + 关键日志摘要）；失败分析、风险、阻塞点、待确认事项；规则核对（是否已澄清、是否使用交互式工具、是否格式化、是否检查命名）。
-- **仅 review / 分析时**：审查结论；关键依据；建议；规则核对（无代码修改；无执行则不得伪造验证）。
-- **受阻时**：当前进展；阻塞点；建议下一步；明确区分已执行与建议执行。
+- Code, commands, paths, identifiers, comments within code blocks, and example strings should prefer English.
+- Read relevant files and context before making changes; do not modify blindly.
+- Prefer minimal necessary changes; avoid unrelated refactoring.
+- Before destructive operations (deletion, overwriting, rollback, forced reset, etc.), obtain explicit user consent.
+- Only run builds, tests, or example programs when the task requires it; do not fabricate execution processes for pure review/analysis tasks.
+- When in the "propose plan first, execute after confirmation" phase, wait for confirmation after completing the plan; do not re-confirm if already authorized.
+- If the user is only discussing requirements, solutions, or trade-offs, do not proceed directly to coding.
+- Default commands serve as recommended templates only, not a fixed process that must be followed for every task.
 
 ---
 
-# 当前仓库专用约定
+## General Code Standards
 
-## 仓库事实与本地推荐配置
+### General C++ Style and Naming
+- Do not use anonymous namespaces in header files; anonymous namespaces are only for private symbols within `.cpp` files.
+- Non-trivial constructors, destructors, and member functions should preferably be defined in `.cpp` files.
+- Prefer `constexpr`, `enum class`, `const`, and the type system over macros; if macros must be used, name them with `UPPER_SNAKE_CASE`.
+- Non-local constants, macros, and enum values use `UPPER_SNAKE_CASE`; local constants may use `lowerCamelCase`.
+- Avoid writing magic numbers directly, except for `0` and simple step values of `1`; literals with independent semantics should be defined as named constants.
+- File names: `snake_case`; test files: `*_test.cpp`; header guards: `UPPER_SNAKE_CASE`; namespaces: lowercase.
+- class / struct / enum type / type alias: `UpperCamelCase`; C export interfaces: `snake_case`; C++ member functions / static functions: `UpperCamelCase`.
+- Local variables / parameters / ordinary fields: `lowerCamelCase`; private / protected member variables: `lowerCamelCase_`; mutable global variables: `g_lowerCamelCase`.
 
-### 仓库事实
+### Exception Conditions
+- For templates, inline implementations that must be visible in headers, header-only modules, third-party compatibility code, or existing public interfaces, exceptions may be made when necessary.
+- When exceptions occur, prioritize correctness, compatibility, and consistency with surrounding code; do not introduce additional risk just to satisfy formal rules.
 
-- 项目类型：CMake 驱动的 **C++14 / Python** 混合项目
-- 高频目录：`src/`、`test/ut/`、`example/`、`script/`、`3rdparty/memfabric_hybrid/src`
-- 高频脚本：`script/run_ut.sh`
-- 高频脚本：`3rdparty/memfabric_hybrid/src` 为内部子项目，可以修改
+---
 
-### 本地无卡推荐配置
+## General Testing, Verification, and Response
+
+### Testing and Verification Principles
+- Only run builds, tests, or example programs when the task requires it.
+- If you didn't run something, explicitly say so; do not fabricate verification.
+- **Tests and example runs should by default be executed in sub-agents** to reduce main-thread context pollution and isolate side effects.
+- Prefer delegating to sub-agents with test execution capabilities. If the current environment does not support sub-agents, delegation fails, or a higher-level process specifies otherwise, clearly state the limitation, then decide whether to fall back to executing in the current session or only provide suggested commands based on environmental constraints.
+- Long-running builds and verifications that occupy ports/hardware/system resources should preferentially be executed in sub-agents.
+- Pure static analysis, read-only checks, or very short low-side-effect verifications may be handled directly when compliant with higher-level rules.
+- After the main agent has delegated testing, it must wait for the sub-agent to return results before continuing with subsequent analysis or conclusions.
+- Sub-agents return a summary on success; full logs on failure.
+
+### Response Structure
+The following structure applies to medium-to-high complexity tasks; lightweight Q&A, single-point clarifications, and short analyses may be simplified, but must still clearly distinguish between facts, executed items, suggested items, and assumptions.
+
+- **When there are code changes**: Task understanding (objective / scope / acceptance criteria); change summary (file list + key changes); verification commands (distinguish executed / suggested); verification results (return code + key log summary); failure analysis, risks, blocking points, items to confirm; rule checklist (whether clarified, whether interactive tools were used, whether formatted, whether naming was checked).
+- **Review / analysis only**: Review conclusions; key evidence; suggestions; rule checklist (no code changes; no execution means no fabricated verification).
+- **When blocked**: Current progress; blocking points; suggested next steps; clearly distinguish between executed and suggested items.
+
+---
+
+# Repository-Specific Conventions
+
+## Repository Facts and Local Recommended Configuration
+
+### Repository Facts
+
+- Project type: CMake-driven **C++14 / Python** hybrid project
+- High-frequency directories: `src/`, `test/ut/`, `example/`, `script/`, `3rdparty/memfabric_hybrid/src`
+- High-frequency script: `script/run_ut.sh`
+- `3rdparty/memfabric_hybrid/src` is an internal sub-project that can be modified
+
+### Recommended Configuration for Environments Without Accelerator Cards
 
 - `XPU_TYPE=NONE`
 - `BUILD_WITH_RDMA=OFF`
 
-## 默认命令
+## Default Commands
 
-除非另有说明，以下命令默认都在**仓库根目录**执行。
+Unless otherwise specified, the following commands are all executed in the **repository root directory**.
 
-### 初始化
+### Initialization
 
 ```shell
-# 仅在你明确需要同步最新 develop，且当前工作区没有未提交修改时执行
+# Only execute when you explicitly need to sync the latest develop branch
+# and the current workspace has no uncommitted changes
 cd memcache/3rdparty/memfabric_hybrid
 git checkout develop
 git pull
@@ -125,7 +126,7 @@ git config submodule."3rdparty/memfabric_hybrid".ignore all
 git config submodule."test/3rdparty/mockcpp".ignore all
 ```
 
-### 单元测试
+### Unit Tests
 
 ```bash
 # Incremental mode: reuse the existing build directory.
@@ -140,107 +141,60 @@ bash script/run_ut.sh --fast SmemBmTest
 
 ### Example
 
-- 要求运行example 的时候，要严格按下面步骤执行
-#### 可选：同步源码
+- When asked to run examples, use the provided script:
 
-```shell
-# 仅在你明确需要同步最新 develop，且当前工作区没有未提交修改时执行
-cd memcache/3rdparty/memfabric_hybrid
-git checkout develop
-git pull
-git branch
-cd ../../
-git checkout develop
-git pull
-git branch
-git config submodule."3rdparty/memfabric_hybrid".ignore all
-git config submodule."test/3rdparty/mockcpp".ignore all
-```
-
-#### 编译
-适用于无加速卡硬件的开发环境，使用 TCP 协议进行数据传输。
 ```bash
-# 1. cmake 配置
-cmake -S . -B build -G Ninja -DXPU_TYPE=NONE  -DCMAKE_BUILD_TYPE=Debug -DBUILD_CPP_EXAMPLE=ON
+# Build and run hostShmExample (non-interactive)
+bash example/python/hostShmExample/run_python_hostShmExample.sh
 
-# 2. 编译
-cmake --build build -j
-
+# Build and run hostShmExample (interactive mode)
+bash example/python/hostShmExample/run_python_hostShmExample.sh --interactive
 ```
 
-#### 运行准备
-
-```shell
-
-# 3. 修改配置文件使用 host_tcp 协议（config/mmc-local.conf）
-# 将 ock.mmc.local_service.protocol = host_rdma 改为 host_tcp
-mkdir -p /tmp/config
-cp config/mmc-local.conf /tmp/config/mmc-local.conf
-cp config/mmc-meta.conf /tmp/config/mmc-meta.conf
-sed -i 's/ock.mmc.local_service.protocol = host_rdma/ock.mmc.local_service.protocol = host_tcp/' /tmp/config/mmc-local.conf
-sed -i 's/ock.mmc.local_service.dram.size = 1GB/ock.mmc.local_service.dram.size = 32MB/' /tmp/config/mmc-local.conf
-
-# 4. 启动 Meta Service 后台服务(后台持续运行的进程)
-pkill -9 -x mmc_meta_service 2>/dev/null || true
-pkill -9 -x memcache_cpp_test 2>/dev/null || true
-pkill -9 -x memcache_cluster_resilience_test 2>/dev/null || true
-MMC_META_CONFIG_PATH=/tmp/config/mmc-meta.conf build/src/memcache/csrc/daemon/mmc_meta_service &
-
-# 4.1 确认 Meta Service 已监听端口
-ss -ltnp | grep -E '127.0.0.1:(5000|6000|8000)'
-
-# 5. 启动 memcache_cluster_resilience_test client 测试程序
-export HCOM_MAX_SLICE_SIZE=32768
-export HCOM_RECV_DATA_SIZE=32768
-export HYBM_RDMA_SWAP_SPACE_SIZE=32768
-MMC_LOCAL_CONFIG_PATH=/tmp/config/mmc-local.conf ./build/example/cpp/clusterResilienceExample/memcache_cluster_resilience_test 4
-```
-
-**注意事项：**
-- `XPU_TYPE=NONE` 模式下必须使用 `host_tcp` 或 `host_shm` 协议，`host_rdma` 需要 RDMA 硬件支持。`host_shm` 为同节点共享内存协议，无需网络传输，要求 DRAM > 0 且 HBM = 0
-- Meta Service 必须先于 `memcache_cluster_resilience_test` 启动
-- `memcache_cluster_resilience_test` 必须设置 `MMC_LOCAL_CONFIG_PATH`，否则程序会直接失败退出
-- 运行成功以 example 自己的 `[INFO]/[ERROR]` 结果和退出码为准，不要用底层日志中是否出现 `WARN` / `ERROR` 字样作为成功判定条件
-- 成功日志应至少包含 `Summary:` 和 `Exit code: 0 (all rounds passed)`
+**Notes:**
+- The script handles cmake configuration, build, symlink creation, config preparation, and example execution automatically.
+- It uses `host_shm` protocol with `XPU_TYPE=NONE` and `BUILD_WITH_RDMA=OFF` by default.
+- `host_shm` is a same-node shared memory protocol that requires no network transfer, and requires DRAM > 0 and HBM = 0.
+- Successful execution is determined by the example's own `[INFO]/[ERROR]` results and exit code; do not use the presence of `WARN`/`ERROR` in underlying logs as the success criterion.
 
 
-## 编码与命名规范
+## Coding and Naming Conventions
 
-### 常量与字面量规则
+### Constants and Literals Rules
 
-**必须遵守：**
+**Must follow:**
 
-- 非本地常量（namespace/文件作用域、类静态常量、全局常量等）必须使用 `UPPER_SNAKE_CASE`
-- 局部常量可使用 `lowerCamelCase`
+- Non-local constants (namespace/file scope, class static constants, global constants, etc.) must use `UPPER_SNAKE_CASE`
+- Local constants may use `lowerCamelCase`
 
-**建议遵守：**
+**Recommended to follow:**
 
-- 除 `0` 和用于简单步长的 `1` 之外，避免直接写魔法数字
-- 具有独立语义的 `1`（如版本号、协议标志位）也建议定义具名常量
-- 测试代码中的简单字面量可适度放宽，但要保证可读性
+- Avoid writing magic numbers directly, except for `0` and simple step values of `1`
+- `1` with independent semantics (e.g., version numbers, protocol flag bits) should also be defined as named constants
+- Simple literals in test code may be moderately relaxed, but readability must be maintained
 
-## B.4 格式化（必须）
+## B.4 Formatting (Required)
 
-每次新增或修改 `*.h` / `*.cpp` 代码后，只格式化本次改动的行：
+After each addition or modification of `*.h` / `*.cpp` code, format only the changed lines:
 
 ```bash
 git diff HEAD -U0 | clang-format-diff -p1 -i
 ```
 
-补充说明：
+Additional notes:
 
-- 项目根目录已有 `.clang-format`，无需手动指定 `--style`
-- 若 `clang-format-diff` 不存在，通过系统包管理器安装 `clang-format`
-    - Ubuntu：`apt install clang-format`
-- 格式化后若有文件变更，必须重新确认逻辑正确
+- The project root directory already has `.clang-format`; no need to manually specify `--style`
+- If `clang-format-diff` is not available, install `clang-format` via the system package manager
+    - Ubuntu: `apt install clang-format`
+- If there are file changes after formatting, you must re-confirm that the logic is correct
 
-## 收尾检查清单（项目专属部分）
+## Completion Checklist (Project-Specific Section)
 
-每次新增或修改代码后，需完成：
+After each addition or modification of code, complete the following:
 
-1. **格式化**：`git diff HEAD -U0 | clang-format-diff -p1 -i`
-2. **命名检查**：对照本文件命名规范检查本次改动
+1. **Formatting**: `git diff HEAD -U0 | clang-format-diff -p1 -i`
+2. **Naming check**: Check the changes against the naming conventions in this file
 
-## 测试委派规则
+## Test Delegation Rules
 
-- Unit test 和example 必须在子代理中运行，禁止在主线程中直接运行，成功之后返回总结，失败之后返回完整日志。
+- Unit tests and examples must be run in sub-agents; running them directly in the main thread is prohibited. Return a summary on success; return full logs on failure.
