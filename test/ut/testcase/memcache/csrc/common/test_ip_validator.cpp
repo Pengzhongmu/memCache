@@ -10,9 +10,11 @@
  * See the Mulan PSL v2 for more details.
  */
 
-#include "common/mmc_ip_validator.h"
-#include "gtest/gtest.h"
 #include <arpa/inet.h>
+
+#include "gtest/gtest.h"
+
+#include "common/mmc_ip_validator.h"
 
 using namespace testing;
 using namespace std;
