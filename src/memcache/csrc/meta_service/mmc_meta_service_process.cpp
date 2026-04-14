@@ -29,13 +29,13 @@
 #include "spdlogger4c.h"
 #include "spdlogger.h"
 #include "mf_out_logger.h"
-#include "mf_ipv4_validator.h"
 
 #include "mmc_configuration.h"
 #include "mmc_env.h"
 #include "mmc_logger.h"
 #include "mmc_meta_service.h"
 #include "mmc_ptracer.h"
+#include "mmc_ip_validator.h"
 
 namespace ock {
 namespace mmc {
@@ -283,8 +283,8 @@ int MmcMetaServiceProcess::ExtractIpPortFromUrl(const std::string &url, std::str
         MMC_LOG_WARN("metrics URL: protocol not found, use http.");
     }
 
-    /* verify ip and port using SocketAddressParser to support both IPv4 and IPv6 */
-    auto parser = mf::SocketAddressParserMgr::getInstance().CreateParser(hostPortStr);
+    /* verify ip and port using IpAddressParserMgr to support both IPv4 and IPv6 */
+    auto parser = IpAddressParserMgr::getInstance().CreateParser(hostPortStr);
     if (parser == nullptr) {
         MMC_LOG_ERROR("Invalid http URL, failed to create socket address parser");
         return MMC_INVALID_PARAM;
