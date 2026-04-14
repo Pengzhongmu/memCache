@@ -3,7 +3,7 @@ set -euo pipefail
 
 ROOT_DIR="/root/memcache"
 BUILD_DIR="${ROOT_DIR}/cmake-build-debug-test"
-PYTHON_SCRIPT="${ROOT_DIR}/example/python/interactiveExample/interactiveExample.py"
+PYTHON_SCRIPT="${ROOT_DIR}/example/python/hostShmExample/hostShmExample.py"
 BUILD_CMD=(/usr/bin/cmake --build "${BUILD_DIR}" --target all -j 18)
 
 LOCAL_CONFIG_PATH="${LOCAL_CONFIG_PATH:-/tmp/config/mmc-local.conf}"
@@ -12,14 +12,17 @@ WORK_CONFIG_DIR="${WORK_CONFIG_DIR:-/tmp/config}"
 print_help() {
     cat <<EOF
 Usage:
-  bash example/python/interactiveExample/run_python_interactiveExample.sh
+  bash example/python/hostShmExample/run_python_hostShmExample.sh [--interactive]
 
 Description:
-  Start an interactive process manager. You can launch up to 128 processes (ID: 0-127).
-  No processes are started automatically - use the 'start' command.
+  Build and run hostShmExample.
+  By default it starts processes 0 and 1, waits for the read/write check to finish,
+  and exits. Pass --interactive to enter interactive mode.
 
 Examples:
-  cd /root/memcache && bash example/python/interactiveExample/run_python_interactiveExample.sh
+  cd /root/memcache && bash example/python/hostShmExample/run_python_hostShmExample.sh
+  cd /root/memcache && bash example/python/hostShmExample/run_python_hostShmExample.sh --interactive
+  python3 example/python/hostShmExample/hostShmExample.py --interactive  # after the runtime environment is prepared
 EOF
 }
 
@@ -98,6 +101,8 @@ prepare_configs() {
 }
 
 run_example() {
+    local pythonArgs=("$@")
+
     export PYTHONPATH="${ROOT_DIR}/src/memcache/python:${ROOT_DIR}/3rdparty/memfabric_hybrid/src/smem/python/memfabric_hybrid"
     export LD_LIBRARY_PATH="${BUILD_DIR}/src/memcache/csrc:${BUILD_DIR}/3rdparty/memfabric_hybrid/src/hybm/csrc:${BUILD_DIR}/3rdparty/memfabric_hybrid/src/smem/csrc:${LD_LIBRARY_PATH:-}"
     export HCOM_MAX_SLICE_SIZE="${HCOM_MAX_SLICE_SIZE:-32768}"
@@ -105,7 +110,7 @@ run_example() {
     export HYBM_RDMA_SWAP_SPACE_SIZE="${HYBM_RDMA_SWAP_SPACE_SIZE:-32768}"
     export MMC_LOCAL_CONFIG_PATH="${LOCAL_CONFIG_PATH}"
 
-    python3 "${PYTHON_SCRIPT}"
+    python3 "${PYTHON_SCRIPT}" "${pythonArgs[@]}"
 }
 
 main() {
@@ -122,7 +127,7 @@ main() {
     prepare_links
     prepare_configs
 
-    run_example
+    run_example "$@"
 }
 
 main "$@"
