@@ -117,46 +117,32 @@ def expand_requests(input_path: str, output_path: str, n: int):
     else:
         original_requests = load_from_jsonl(input_path)
 
-    base_time = datetime(2025, 1, 1)
-    for req in original_requests:
-        req["timestamp_dt"] = base_time + timedelta(seconds=req["elapsed_seconds"])
-
-    time_span = max(
-        (req["timestamp_dt"] - original_requests[0]["timestamp_dt"]).total_seconds()
-        for req in original_requests
-    )
-    copy_offset_seconds = time_span + 1.0
-
     expanded: List[dict] = []
-    for copy_idx in range(1, n + 1):
-        offset = timedelta(seconds=copy_offset_seconds * copy_idx)
-        for req in original_requests:
-            orig_id = req["id"]
-            new_ts = req["timestamp_dt"] + offset
-            orig_source_id = parse_reused_from(req.get("reused_from"))
+    current_id = 0
+
+    id_mapping: Dict[Tuple[int, int], int] = {}
+
+    for req in original_requests:
+        orig_id = req["id"]
+        orig_source_id = parse_reused_from(req.get("reused_from"))
+        base_elapsed = req["elapsed_seconds"]
+
+        for copy_idx in range(n):
+            current_id += 1
+            elapsed = round(base_elapsed + copy_idx * 0.001, 6)
+
+            id_mapping[(orig_id, copy_idx)] = current_id
 
             expanded.append({
-                "timestamp_dt": new_ts,
-                "original_id": orig_id,
-                "copy_idx": copy_idx,
-                "original_source_id": orig_source_id,
+                "id": current_id,
+                "elapsed_seconds": elapsed,
                 "token_count": req["token_count"],
                 "reuse_rate": req["reuse_rate"],
                 "reused_token_count": req["reused_token_count"],
+                "original_id": orig_id,
+                "copy_idx": copy_idx,
+                "original_source_id": orig_source_id,
             })
-
-    expanded.sort(key=lambda x: x["timestamp_dt"])
-
-    id_mapping: Dict[Tuple[int, int], int] = {}
-    start_time = expanded[0]["timestamp_dt"] if expanded else None
-
-    for new_id, req in enumerate(expanded, start=1):
-        req["id"] = new_id
-        req["timestamp"] = req["timestamp_dt"].isoformat()
-        req["elapsed_seconds"] = round(
-            (req["timestamp_dt"] - start_time).total_seconds(), 6
-        )
-        id_mapping[(req["original_id"], req["copy_idx"])] = new_id
 
     for req in expanded:
         if req["original_source_id"] is not None:
