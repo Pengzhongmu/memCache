@@ -121,11 +121,18 @@ def expand_requests(input_path: str, output_path: str, n: int):
     for req in original_requests:
         req["timestamp_dt"] = base_time + timedelta(seconds=req["elapsed_seconds"])
 
+    time_span = max(
+        (req["timestamp_dt"] - original_requests[0]["timestamp_dt"]).total_seconds()
+        for req in original_requests
+    )
+    copy_offset_seconds = time_span + 1.0
+
     expanded: List[dict] = []
     for copy_idx in range(1, n + 1):
+        offset = timedelta(seconds=copy_offset_seconds * copy_idx)
         for req in original_requests:
             orig_id = req["id"]
-            new_ts = req["timestamp_dt"] + timedelta(milliseconds=copy_idx)
+            new_ts = req["timestamp_dt"] + offset
             orig_source_id = parse_reused_from(req.get("reused_from"))
 
             expanded.append({
@@ -147,7 +154,7 @@ def expand_requests(input_path: str, output_path: str, n: int):
         req["id"] = new_id
         req["timestamp"] = req["timestamp_dt"].isoformat()
         req["elapsed_seconds"] = round(
-            (req["timestamp_dt"] - start_time).total_seconds(), 2
+            (req["timestamp_dt"] - start_time).total_seconds(), 6
         )
         id_mapping[(req["original_id"], req["copy_idx"])] = new_id
 
