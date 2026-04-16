@@ -92,7 +92,7 @@ def load_from_xlsx(input_path: str) -> List[dict]:
         if isinstance(reuse_rate_val, str) and reuse_rate_val.endswith("%"):
             reuse_rate = reuse_rate_val
         else:
-            reuse_rate = f"{float(reuse_rate_val):.2f}%"
+            reuse_rate = f"{float(reuse_rate_val) * 100:.2f}%"
         reused_token_count = to_int(row[col_reuse_tokens])
 
         reused_from = f"#{source_id}" if source_id is not None else "N/A"
