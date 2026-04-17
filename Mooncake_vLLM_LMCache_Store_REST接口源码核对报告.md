@@ -1,0 +1,926 @@
+# Mooncake vLLM + LMCache + Store 场景源码核对报告
+
+## 1. 报告范围
+
+这份报告只讨论一个场景：
+
+> **vLLM 通过 LMCache 使用 Mooncake Store 作为远端缓存/存储后端。**
+
+同时，这份报告**只依据仓库源码**整理，不依据外部文档，不补写源码里没有的命令、接口或返回字段。
+
+因此本文有两个边界：
+
+1. **只写 Mooncake 这一侧源码能够直接证明的事实**
+2. **直连 MooncakeConnector 模式存在，但本文不讨论**
+
+---
+
+## 2. 一页结论
+
+### 2.1 这套场景里，Mooncake 侧最核心的进程是 `mooncake_master`
+
+按源码看，`mooncake_master` 可以同时提供三类能力：
+
+1. **Master RPC 服务**
+2. **Metadata HTTP 服务**（可选开启）
+3. **Master Admin HTTP 服务**
+
+它们可以出现在**同一个 `mooncake_master` 进程**里，但不是同一个监听器，也不是同一套接口。
+
+默认端口分别是：
+
+- **RPC**：`50051`
+- **Metadata HTTP**：`8080`
+- **Admin HTTP**：`9003`
+
+### 2.2 Metadata 接口和 Master 管理接口，虽然常常同进程，但必须分开理解
+
+原因很简单：
+
+- **Metadata 接口**：只做底层元数据读写删
+- **Master 管理接口**：做健康检查、指标、leader、segment、drain job 等管理和观测
+
+所以更准确的说法是：
+
+> **同一个进程里，放了两套不同职责的 HTTP 服务面。**
+
+### 2.3 这份仓库源码不能直接证明 vLLM / LMCache 侧的启动命令
+
+按源码搜索结果：
+
+- 仓内没有 LMCache 的运行入口脚本
+- 没有 `disagg_vllm_launcher.sh`
+- 没有 `disagg_proxy_server.py`
+- 没有 `mooncakestore://` 这类配置解析实现
+
+因此，如果只按源码求真，能直接写清楚的，是 **Mooncake 侧如何提供服务**；
+而 **Prefill vLLM / Decode vLLM / Proxy** 这三类角色，在这个场景里属于外部集成角色，本文不伪造它们的启动命令。
+
+---
+
+## 3. 这套场景里，实际该怎么看进程
+
+从“部署角色”角度看，这个场景会涉及以下角色：
+
+| 角色 | 是否属于本仓源码可直接证明 | 是否独立进程 | 说明 |
+|---|---|---|---|
+| `mooncake_master` | 是 | 是 | Mooncake 侧核心进程 |
+| Metadata HTTP 服务 | 是 | 通常不是 | 通常内嵌在 `mooncake_master` 中 |
+| Master Admin HTTP 服务 | 是 | 通常不是 | 同样由 `mooncake_master` 提供 |
+| Prefill vLLM | 否 | 外部角色 | 属于集成方运行组件，不是本仓源码入口 |
+| Decode vLLM | 否 | 外部角色 | 属于集成方运行组件，不是本仓源码入口 |
+| Proxy | 否 | 外部角色 | 属于集成方运行组件，不是本仓源码入口 |
+
+所以在你当前限定的这套模式里，如果只看 Mooncake 自己：
+
+> **真正需要重点关注的是 `mooncake_master`，以及它对外暴露的两套 HTTP 接口面。**
+
+---
+
+## 4. `mooncake_master` 在这套模式里做什么
+
+### 4.1 它承担的职责
+
+按源码看，`mooncake_master` 负责：
+
+- 管理 Store 的元数据
+- 管理对象放置和 segment 状态
+- 对外提供管理与观测接口
+- 在开启开关时，顺带提供 HTTP metadata 服务
+
+### 4.2 它的典型启动方式
+
+按源码里的启动参数体系，推荐按下面方式理解：
+
+```bash
+mooncake_master \
+  --rpc_port=50051 \
+  --metrics_port=9003 \
+  --enable_http_metadata_server=true \
+  --http_metadata_server_host=0.0.0.0 \
+  --http_metadata_server_port=8080
+```
+
+这条命令表达的是：
+
+- RPC 服务监听 `50051`
+- 管理 HTTP 监听 `9003`
+- 内嵌 metadata HTTP 监听 `8080`
+
+### 4.3 为什么说是“一进程、两套 HTTP 服务面”
+
+因为源码里是两个不同对象各自启动自己的 HTTP server：
+
+- **Metadata HTTP**：`HttpMetadataServer`
+- **Master Admin HTTP**：`MasterAdminServer`
+
+所以它们虽然通常由同一个 `mooncake_master` 进程承载，但：
+
+- 不是同一个类
+- 不是同一个 server 对象
+- 不是同一个端口
+- 也不是同一类职责
+
+这也是为什么文档里必须分开讲。
+
+---
+
+## 5. 领导视角下，为什么要分成两类接口
+
+可以把它理解成：
+
+> **同一个进程里有两个窗口，一个窗口负责底层元数据，一个窗口负责管理和观测。**
+
+### 第一类：Metadata 接口
+
+这类接口只做：
+
+- `GET /metadata`
+- `PUT /metadata`
+- `DELETE /metadata`
+
+本质上是一个很轻量的元数据 KV 服务。
+
+它主要服务于：
+
+- Transfer Engine
+- Store 内部组件
+- 客户端初始化与元数据查询流程
+
+### 第二类：Master 管理接口
+
+这类接口做的是：
+
+- 健康检查
+- 指标采集
+- leader / HA 状态查看
+- key / segment 查询
+- drain job 管理
+
+它主要服务于：
+
+- 运维
+- 监控系统
+- 排障脚本
+- 管理平台
+
+一句话：
+
+> **Metadata 接口是系统内部服务面，Master 管理接口是系统管理服务面。**
+
+---
+
+## 6. 本报告只保留哪些 REST 接口
+
+在当前这个场景里，本文只保留两组和 Mooncake 直接相关、且源码可以明确核对的接口：
+
+1. **Metadata HTTP 接口**
+2. **Master Admin HTTP 接口**
+
+下面这些内容不写进最终接口表：
+
+- 直连 MooncakeConnector 模式的接口
+- 独立 Store Service 的调试接口
+- 独立 Client HTTP 接口
+- 其他独立指标服务接口
+- 外部 Proxy 自己的接口
+
+原因不是它们不存在，而是：
+
+> **它们不属于你当前限定的主路径，或者不属于本仓源码可直接确认的 vLLM + LMCache + Mooncake Store 主体接口面。**
+
+---
+
+## 7. Metadata HTTP 接口
+
+### 7.0 这组接口属于哪个进程
+
+在本文讨论的默认部署下：
+
+> **这组接口通常由 `mooncake_master` 内嵌提供，不是单独进程。**
+
+前提是启动时打开：
+
+```bash
+--enable_http_metadata_server=true
+```
+
+默认端口：
+
+- `8080`
+
+---
+
+### 7.1 `GET /metadata?key=...`
+
+**作用**  
+按 key 读取一条元数据。
+
+**请求方式**
+
+- Method：`GET`
+- Path：`/metadata`
+- 参数：Query 参数 `key`
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:8080/metadata?key=mooncake/rpc_meta/node01"
+```
+
+**返回格式**
+
+- 成功时：HTTP 200
+- Header：`Content-Type: application/json`
+- Body：**直接返回存进去的原始值**
+
+注意：这里虽然 Content-Type 被设置成 `application/json`，但服务端本身**不会重新组织 JSON 对象**，而是把原始 value 直接返回。
+
+**成功示例**
+
+```json
+{"ip_or_host_name":"node01","rpc_port":12345}
+```
+
+**失败示例**
+
+```text
+metadata not found
+```
+
+**常见状态码**
+
+- `200`：成功
+- `400`：缺少 `key`
+- `404`：未找到
+
+---
+
+### 7.2 `PUT /metadata?key=...`
+
+**作用**  
+写入或覆盖一条元数据。
+
+**请求方式**
+
+- Method：`PUT`
+- Path：`/metadata`
+- 参数：Query 参数 `key`
+- Body：**原始 body**，服务端按原样保存
+
+**curl**
+
+```bash
+curl -X PUT \
+  "http://127.0.0.1:8080/metadata?key=mooncake/rpc_meta/node01" \
+  -H "Content-Type: application/json" \
+  --data-binary '{"ip_or_host_name":"node01","rpc_port":12345}'
+```
+
+**返回格式**
+
+- HTTP 200
+- Body：纯文本
+
+**成功示例**
+
+```text
+metadata updated
+```
+
+**失败示例**
+
+```text
+Duplicate rpc_meta key not allowed
+```
+
+**常见状态码**
+
+- `200`：成功
+- `400`：缺少 `key` 或重复写入 `rpc_meta` 键
+
+---
+
+### 7.3 `DELETE /metadata?key=...`
+
+**作用**  
+删除一条元数据。
+
+**请求方式**
+
+- Method：`DELETE`
+- Path：`/metadata`
+- 参数：Query 参数 `key`
+
+**curl**
+
+```bash
+curl -X DELETE "http://127.0.0.1:8080/metadata?key=mooncake/rpc_meta/node01"
+```
+
+**返回格式**
+
+- 成功：纯文本
+
+**成功示例**
+
+```text
+metadata deleted
+```
+
+**失败示例**
+
+```text
+metadata not found
+```
+
+**常见状态码**
+
+- `200`：成功
+- `400`：缺少 `key`
+- `404`：未找到
+
+---
+
+### 7.4 `GET /health`
+
+**作用**  
+检查内嵌 Metadata HTTP 是否存活。
+
+**请求方式**
+
+- Method：`GET`
+- Path：`/health`
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:8080/health"
+```
+
+**返回格式**
+
+- HTTP 200
+- Body：纯文本
+
+**示例**
+
+```text
+OK
+```
+
+---
+
+## 8. Master Admin HTTP 接口
+
+### 8.0 这组接口属于哪个进程
+
+这组接口由：
+
+> **`mooncake_master` 内部的 `MasterAdminServer` 提供。**
+
+默认端口：
+
+- `9003`
+
+这组接口才是 Mooncake 的管理面和观测面。
+
+---
+
+### 8.1 `GET /metrics`
+
+**作用**  
+输出完整 Prometheus 指标。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/metrics"
+```
+
+**返回格式**
+
+- Method：`GET`
+- Path：`/metrics`
+- Response：`text/plain; version=0.0.4`
+
+**示例**
+
+```text
+# HELP mooncake_requests_total Total requests
+# TYPE mooncake_requests_total counter
+mooncake_requests_total 1024
+```
+
+---
+
+### 8.2 `GET /metrics/summary`
+
+**作用**  
+输出人可读的指标摘要。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/metrics/summary"
+```
+
+**返回格式**
+
+- Response：`text/plain; version=0.0.4`
+- Body：单行摘要文本
+
+**示例**
+
+```text
+role=leader, state=serving, service_ready=true, master={...}, ha={...}, leader=127.0.0.1:50051, view_version=42
+```
+
+---
+
+### 8.3 `GET /health`
+
+**作用**  
+返回 Master 当前健康状态、角色、HA 状态和服务是否 ready。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/health"
+```
+
+**返回格式**
+
+- Response：`application/json; charset=utf-8`
+
+**成功示例**
+
+```json
+{
+  "status": "ok",
+  "role": "leader",
+  "ha_state": "serving",
+  "service_ready": true,
+  "leader_address": "127.0.0.1:50051",
+  "view_version": 42
+}
+```
+
+说明：
+
+- `leader_address` 和 `view_version` 是**可选字段**
+- 只有当前进程已经观测到 leader 时才会出现
+
+---
+
+### 8.4 `GET /role`
+
+**作用**  
+返回当前 Master 的角色。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/role"
+```
+
+**返回格式**
+
+- 纯文本
+
+**示例**
+
+```text
+leader
+```
+
+或：
+
+```text
+standby
+```
+
+---
+
+### 8.5 `GET /ha_status`
+
+**作用**  
+返回当前高可用运行状态。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/ha_status"
+```
+
+**返回格式**
+
+- 纯文本
+
+**示例**
+
+```text
+serving
+```
+
+也可能是：
+
+- `starting`
+- `standby`
+- `candidate`
+- `recovering`
+- `catching_up`
+- `leader_warmup`
+
+---
+
+### 8.6 `GET /leader`
+
+**作用**  
+查看当前是否已经观测到 leader。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/leader"
+```
+
+**返回格式**
+
+- JSON
+
+**未观测到 leader**
+
+```json
+{
+  "present": false
+}
+```
+
+**已观测到 leader**
+
+```json
+{
+  "present": true,
+  "leader_address": "127.0.0.1:50051",
+  "view_version": 42
+}
+```
+
+注意：这个接口**没有** `role` 字段。
+
+---
+
+### 8.7 `GET /query_key?key=...`
+
+**作用**  
+查询某个对象 key 当前有哪些 memory replica。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/query_key?key=test_key"
+```
+
+**返回格式**
+
+- Response：`text/plain; version=0.0.4`
+- Body：每行一个 `buffer_descriptor` JSON
+
+**成功示例**
+
+```text
+{"size_":4096,"buffer_address_":140735241342976,"protocol_":"rdma","transport_endpoint_":"127.0.0.1:12345"}
+{"size_":4096,"buffer_address_":140735241347072,"protocol_":"rdma","transport_endpoint_":"127.0.0.1:12346"}
+```
+
+**服务未就绪示例**
+
+```json
+{
+  "success": false,
+  "error_code": -1011,
+  "error_message": "service plane is not active"
+}
+```
+
+---
+
+### 8.8 `GET /batch_query_keys?keys=key1,key2,...`
+
+**作用**  
+批量查询多个 key 的 memory replica。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/batch_query_keys?keys=key1,key2,key3"
+```
+
+**返回格式**
+
+- JSON
+- `keys` 通过 query 传入，逗号分隔
+
+**成功示例**
+
+```json
+{
+  "success": true,
+  "data": {
+    "key1": {
+      "ok": true,
+      "values": [
+        {
+          "size_": 4096,
+          "buffer_address_": 140735241342976,
+          "protocol_": "rdma",
+          "transport_endpoint_": "127.0.0.1:12345"
+        }
+      ]
+    },
+    "key2": {
+      "ok": false,
+      "error": "OBJECT_NOT_FOUND"
+    },
+    "key3": {
+      "ok": true,
+      "values": []
+    }
+  }
+}
+```
+
+**未传 `keys` 示例**
+
+```json
+{
+  "success": false,
+  "error": "No keys provided. Use ?keys=key1,key2,..."
+}
+```
+
+---
+
+### 8.9 `GET /get_all_keys`
+
+**作用**  
+列出全部对象 key。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/get_all_keys"
+```
+
+**返回格式**
+
+- 纯文本
+- 每行一个 key
+
+**示例**
+
+```text
+key1
+key2
+key3
+```
+
+---
+
+### 8.10 `GET /get_all_segments`
+
+**作用**  
+列出全部已挂载 segment。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/get_all_segments"
+```
+
+**返回格式**
+
+- 纯文本
+
+**示例**
+
+```text
+segment-a
+segment-b
+segment-c
+```
+
+---
+
+### 8.11 `GET /query_segment?segment=...`
+
+**作用**  
+查询某个 segment 的已用容量和总容量。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/query_segment?segment=segment-a"
+```
+
+**返回格式**
+
+- `text/plain; version=0.0.4`
+
+**示例**
+
+```text
+segment-a
+Used(bytes): 1073741824
+Capacity(bytes) : 4294967296
+```
+
+---
+
+### 8.12 `POST /api/v1/drain_jobs`
+
+**作用**  
+创建一个 drain job，把指定 segment 上的数据迁移到目标 segment。
+
+**请求格式**
+
+- Method：`POST`
+- Path：`/api/v1/drain_jobs`
+- Body：JSON
+
+请求字段：
+
+- `segments`：源 segment 列表
+- `target_segments`：目标 segment 列表
+- `max_concurrency`：并发度，默认 `4`
+
+**curl**
+
+```bash
+curl -X POST "http://127.0.0.1:9003/api/v1/drain_jobs" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "segments": ["segment-a"],
+    "target_segments": ["segment-b"],
+    "max_concurrency": 4
+  }'
+```
+
+**成功示例**
+
+```json
+{
+  "success": true,
+  "job_id": "4ab1f0d8-7b9d-4d1f-9f49-1ddf0d2a3b7c",
+  "status": "CREATED",
+  "error_code": 0,
+  "error_message": ""
+}
+```
+
+**错误示例：JSON 不合法**
+
+```json
+{
+  "success": false,
+  "error_code": -600,
+  "error_message": "Invalid JSON body: ..."
+}
+```
+
+---
+
+### 8.13 `GET /api/v1/drain_jobs/query?job_id=...`
+
+**作用**  
+查询某个 drain job 的运行状态和统计信息。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/api/v1/drain_jobs/query?job_id=4ab1f0d8-7b9d-4d1f-9f49-1ddf0d2a3b7c"
+```
+
+**成功示例**
+
+```json
+{
+  "success": true,
+  "job_id": "4ab1f0d8-7b9d-4d1f-9f49-1ddf0d2a3b7c",
+  "type": 0,
+  "type_name": "DRAIN",
+  "status": 2,
+  "status_name": "RUNNING",
+  "created_at_ms_epoch": 1710000000000,
+  "last_updated_at_ms_epoch": 1710000001000,
+  "segments": ["segment-a"],
+  "succeeded_units": 0,
+  "failed_units": 0,
+  "blocked_units": 0,
+  "active_units": 1,
+  "migrated_bytes": 1048576,
+  "message": "",
+  "error_code": 0,
+  "error_message": ""
+}
+```
+
+---
+
+### 8.14 `POST /api/v1/drain_jobs/cancel?job_id=...`
+
+**作用**  
+取消一个 drain job。
+
+**curl**
+
+```bash
+curl -X POST "http://127.0.0.1:9003/api/v1/drain_jobs/cancel?job_id=4ab1f0d8-7b9d-4d1f-9f49-1ddf0d2a3b7c"
+```
+
+**成功示例**
+
+```json
+{
+  "success": true,
+  "job_id": "4ab1f0d8-7b9d-4d1f-9f49-1ddf0d2a3b7c",
+  "status": "CANCELED",
+  "error_code": 0,
+  "error_message": ""
+}
+```
+
+---
+
+### 8.15 `GET /api/v1/segments/status?segment=...`
+
+**作用**  
+查询某个 segment 当前状态。
+
+**curl**
+
+```bash
+curl "http://127.0.0.1:9003/api/v1/segments/status?segment=segment-a"
+```
+
+**成功示例**
+
+```json
+{
+  "success": true,
+  "segment": "segment-a",
+  "status": 1,
+  "status_name": "OK",
+  "error_code": 0,
+  "error_message": ""
+}
+```
+
+`status_name` 的源码枚举值包括：
+
+- `UNDEFINED`
+- `OK`
+- `DRAINING`
+- `DRAINED`
+- `UNMOUNTING`
+
+---
+
+## 9. 最容易写错的 8 个点
+
+1. **把 Metadata HTTP 和 Admin HTTP 写成同一个 server**  
+   错。源码里是两个不同对象、两个不同 HTTP server。
+
+2. **把两组接口写成同一个端口**  
+   错。默认端口不同：Metadata `8080`，Admin `9003`。
+
+3. **把 `/metadata` 写成 path 参数形式**  
+   错。源码是 `?key=...`，不是 `/metadata/<key>`。
+
+4. **把 Metadata PUT 写成“必须是 JSON”**  
+   错。源码保存的是原始 body，只是常见值恰好可能是 JSON。
+
+5. **把 `/leader` 写成带 `role` 的 JSON**  
+   错。源码只返回 `present`，以及可选的 `leader_address`、`view_version`。
+
+6. **把 `/query_key` 写成完整 JSON API**  
+   错。它返回的是 `text/plain`，每行一个 `buffer_descriptor` JSON。
+
+7. **把 `/metrics/summary` 写成多行固定指标表**  
+   错。源码返回的是一行摘要字符串。
+
+8. **把 `enable_metric_reporting` 理解成“是否开启 Admin HTTP”**  
+   错。它只控制周期性日志上报线程，不决定 HTTP server 是否启动。
+
+---
+
+## 10. 最终应如何向领导表述
+
+如果只说一句话，最准确的表达应该是：
+
+> **在 `vLLM + LMCache + Mooncake Store` 这套模式下，Mooncake 侧的核心是 `mooncake_master`。它通常在同一个进程里同时提供两套 HTTP 服务：一套负责底层元数据读写，另一套负责管理、观测和排障。两套接口默认分属不同端口，职责清晰、边界明确。**
+
+如果再补一句：
+
+> **这份报告里所有接口路径、请求方式、请求格式和返回格式，均已按仓库源码逐项核对。**
