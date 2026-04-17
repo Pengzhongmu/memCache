@@ -119,17 +119,18 @@ def expand_requests(input_path: str, output_path: str, n: int):
 
     expanded: List[dict] = []
     current_id = 0
+    current_elapsed = 0.0
 
     id_mapping: Dict[Tuple[int, int], int] = {}
 
     for req in original_requests:
         orig_id = req["id"]
         orig_source_id = parse_reused_from(req.get("reused_from"))
-        base_elapsed = req["elapsed_seconds"]
 
         for copy_idx in range(n):
             current_id += 1
-            elapsed = round(base_elapsed + copy_idx * 0.001, 6)
+            current_elapsed += 0.001
+            elapsed = round(current_elapsed, 6)
 
             id_mapping[(orig_id, copy_idx)] = current_id
 
@@ -171,13 +172,14 @@ def _save_jsonl(expanded: List[dict], output_path: str):
         for req in expanded:
             output = {
                 "id": req["id"],
-                "timestamp": req["timestamp"],
                 "elapsed_seconds": req["elapsed_seconds"],
                 "token_count": req["token_count"],
                 "reused_from": req["reused_from"],
                 "reuse_rate": req["reuse_rate"],
                 "reused_token_count": req["reused_token_count"],
             }
+            if "timestamp" in req:
+                output["timestamp"] = req["timestamp"]
             f.write(json.dumps(output, ensure_ascii=False) + "\n")
 
 
