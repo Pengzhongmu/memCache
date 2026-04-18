@@ -17,6 +17,8 @@
 - 哪些字段已经冻结到可编码程度
 - 哪些问题必须放到“待讨论点”
 
+Mooncake 对标事实统一以 `@Mooncake_vLLM_LMCache_Store_REST接口源码核对报告.md` 为准；本文档如果因为单端口实现、字段语义降级或阶段拆分而与 Mooncake 当前源码不一致，必须逐项显式标注偏离点。
+
 ---
 
 ## 2. 已冻结决策
@@ -231,6 +233,8 @@ MemCache（本次冻结方案）
 1. Metadata HTTP 接口组
 2. Master Admin HTTP 接口组
 
+按最新 `@Mooncake_vLLM_LMCache_Store_REST接口源码核对报告.md` 结论，`/api/v1/drain_jobs`、`/api/v1/drain_jobs/query`、`/api/v1/drain_jobs/cancel`、`/api/v1/segments/status` 都属于 Master Admin HTTP 接口组；即使本项目当前缺少完整子系统，也不得从第一阶段对标清单中删除，只能在 A/B/C 分类里显式标注阻塞原因。
+
 不扩写 Mooncake 调研报告之外的外部 Proxy / vLLM / LMCache 自身接口。
 
 补充规则：
@@ -256,25 +260,25 @@ MemCache（本次冻结方案）
 
 | 接口 | 功能 | 当前项目是否可实现 | 数据来源步骤 |
 |---|---|---|---|
-| `GET /metadata?key=...` | 按 key 读取一条元数据，返回原始 value | 可实现（需新增 REST 包装） | 1) `MmcMetaService::Start()` 通过 `StoreFactory::CreateStoreByUrl(configStoreURL, true)` 创建 `confStore_`<br>2) HTTP 层解析 query `key`<br>3) 调用 `ConfigStore::Get(key, value)` 读取字符串值<br>4) 原样返回 value |
-| `PUT /metadata?key=...` | 按 key 写入或覆盖一条元数据 | 可实现（需新增 REST 包装） | 1) 复用 `MmcMetaService` 中已创建的 `confStore_`<br>2) 解析 query `key` 和原始 body<br>3) 若 key 包含 `rpc_meta`，先调用 `ConfigStore::Get` 探测是否已存在<br>4) 其他场景调用 `ConfigStore::Set(key, body)` 写入并返回结果 |
-| `DELETE /metadata?key=...` | 按 key 删除一条元数据 | 可实现（需新增 REST 包装） | 1) 复用 `MmcMetaService` 中的 `confStore_`<br>2) 解析 query `key`<br>3) 调用 `ConfigStore::Remove(key)` 删除配置项<br>4) 按删除结果返回纯文本响应 |
-| `GET /health` | 统一健康检查接口，兼容 Metadata/Admin 健康语义，返回 JSON | 已实现（需改造现有 `/health`） | 1) 当前 `/health` 路由来自 `MmcHttpServer::RegisterHealthCheckEndpoint()`，现状只返回静态 `OK\n`<br>2) 统一 JSON 需补充 `MmcMetaServiceProcess::MainForPython()` 中 `MmcMetaService::Start()` 的启动结果<br>3) 再补充 `StartHttpServer()` / `MmcHttpServer::Start()` 的监听结果<br>4) 若开启 HA，再叠加 `config_.haEnable + leaderElection_` 状态组装 JSON |
-| `GET /metrics` | 输出完整 Prometheus 指标 | 已实现（需补对齐输出头） | 1) `/metrics` 路由调用 `MmcMetaMetricManager::GetPrometheusSummary()`<br>2) `GetPrometheusSummary()` 从 Prometheus `registry.Collect()` 收集指标<br>3) 通过 `prometheus::TextSerializer` 序列化为文本<br>4) 直接返回 Prometheus exposition |
-| `GET /metrics/summary` | 输出单行人可读指标摘要 | 已实现（需改造现有接口） | 1) 当前 `/metrics/summary` 路由调用 `MmcMetaMetricManager::GetInstance().GetSummary()`<br>2) `GetSummary()` 直接读取 `alloc/remove/get` 计数器拼装文本<br>3) 若按第一阶段目标格式输出，再补充 `config_.haEnable`、`leaderElection_` 和 `discoveryURL` 信息<br>4) 最终统一组装单行摘要返回 |
-| `GET /metrics/ptracer` | 导出现有 metaservice ptracer 打点数据（当前项目已有） | 已实现 | 1) `MmcMetaServiceProcess::MainForPython()` 启动时调用 `ptracer_init()` 初始化 tracer<br>2) `/metrics/ptracer` 路由调用 `ptracer_get_all_tp_string()` 获取全量 tracepoint 聚合字符串<br>3) 直接返回 ptracer 文本 |
-| `GET /role` | 返回当前角色 | 可实现（需补最小状态导出） | 1) `MmcMetaServiceProcess::MainForPython()` 在 `haEnable=true` 时创建并启动 `leaderElection_`<br>2) `MmcMetaServiceLeaderElection` 在 `ElectionLoop/CheckLeaderStatus/RenewLoop` 中维护 `isLeader_`<br>3) 需先为 `leaderElection_` 增加只读 getter<br>4) 再按 `haEnable + isLeader_` 映射为 `leader/standby` |
-| `GET /ha_status` | 返回当前高可用运行状态 | 可实现（需补最小状态导出） | 1) 复用 `MmcMetaServiceProcess` 的 `config_.haEnable` 和 `leaderElection_` 生命周期状态<br>2) 从 `MmcMetaServiceLeaderElection::isLeader_` 读取当前 leader/backup 结果<br>3) 再结合 `MmcMetaService::Start()` 和 `StartHttpServer()` 的就绪态<br>4) 映射为 `starting/serving/standby` |
-| `GET /leader` | 返回当前 leader 是否可确认及可选地址 | 部分可实现（仅最小语义） | 1) 复用 `MmcMetaServiceProcess` 中的 `config_.haEnable` 和 `leaderElection_`<br>2) 读取 `MmcMetaServiceLeaderElection::isLeader_` 作为最小 leader 判定来源<br>3) `leader_address` 近似复用 `config_.discoveryURL` 原始字符串<br>4) 在正式文档里明确标注该字段与 Mooncake 语义偏离 |
-| `GET /query_key?key=...` | 查询单个 key 的副本信息，按行输出 JSON | 已实现（需改造现有接口） | 1) 当前 `/query_key` 路由调用 `metaMetaManager_->Query(key, queryInfo)`<br>2) `MmcMetaManager::Query()` 从 `metaContainer_->Get(key, objMeta)` 取元数据对象<br>3) 读取 blob desc 填充 `MemObjQueryInfo` 的 `size/rank/type/valid`<br>4) 第一阶段在 HTTP 层把 `MemObjQueryInfo` 映射为行式 JSON 输出 |
+| `GET /metadata?key=...` | 按 key 读取一条元数据，返回原始 value | 可实现（需新增 REST 包装 + HTTP 层接线） | **前置条件**：当前 `MmcHttpServer` 构造函数只接收 `MmcMetaManagerPtr`，不接收 `ConfigStore`；需先向 HTTP 层注入/暴露 `StorePtr`<br>1) `MmcMetaService::Start()` 通过 `StoreFactory::CreateStoreByUrl(configStoreURL, true)` 创建 `confStore_`<br>2) HTTP 层解析 query `key`<br>3) 调用 `ConfigStore::Get(key, value, 0)` 非阻塞读取字符串值；`NOT_EXIST` 映射为 HTTP `404`<br>4) 原样返回 value |
+| `PUT /metadata?key=...` | 按 key 写入或覆盖一条元数据 | 可实现（需新增 REST 包装 + HTTP 层接线） | **前置条件**：同 `GET /metadata`，需先向 HTTP 层注入/暴露 `StorePtr`<br>1) 复用 `MmcMetaService` 中已创建的 `confStore_`<br>2) 解析 query `key` 和原始 body<br>3) 若 key 包含 `rpc_meta`，先调用 `ConfigStore::Get(key, value, 0)` 探测是否已存在；`Get` 返回 `NOT_EXIST` 时继续写入，其他异常按服务端错误处理<br>4) 其他场景调用 `ConfigStore::Set(key, body)` 写入并返回结果 |
+| `DELETE /metadata?key=...` | 按 key 删除一条元数据 | 可实现（需新增 REST 包装 + HTTP 层接线） | **前置条件**：同 `GET /metadata`，需先向 HTTP 层注入/暴露 `StorePtr`<br>1) 复用 `MmcMetaService` 中的 `confStore_`<br>2) 解析 query `key`<br>3) 调用 `ConfigStore::Remove(key)` 删除配置项；`Remove` 返回 `NOT_EXIST` 映射为 HTTP `404`，`SUCCESS` 映射为 `200`，其他错误映射为 `500`<br>4) 按删除结果返回纯文本响应 |
+| `GET /health` | 统一健康检查接口，兼容 Metadata/Admin 健康语义，返回 JSON | 已实现（需改造现有 `/health` + 状态接线） | **前置条件**：当前 `MmcHttpServer` 只持有 `MmcMetaManagerPtr`，不持有进程/HA/config 状态引用；需先为 `MmcMetaServiceProcess`/`leaderElection_` 增加只读 getter，并将 config/HA 状态注入 `MmcHttpServer`<br>1) 当前 `/health` 路由来自 `MmcHttpServer::RegisterHealthCheckEndpoint()`，现状只返回静态 `OK\n`<br>2) 统一 JSON 需补充 `MmcMetaServiceProcess::MainForPython()` 中 `MmcMetaService::Start()` 的启动结果<br>3) 再补充 `StartHttpServer()` / `MmcHttpServer::Start()` 的监听结果；**注意**：当前 `Start()` 在 `sleep(100ms)` 后直接设 `running_=true` 返回 `true`，不检查 `listen()` 是否真正成功，`service_ready` 需要额外机制保证可靠性<br>4) 若开启 HA，再叠加 `config_.haEnable + leaderElection_` 状态组装 JSON |
+| `GET /metrics` | 输出完整 Prometheus 指标 | 已实现（需补对齐输出头） | 1) `/metrics` 路由调用 `MmcMetaMetricManager::GetPrometheusSummary()`<br>2) `GetPrometheusSummary()` 从 Prometheus `registry.Collect()` 收集指标<br>3) 通过 `prometheus::TextSerializer` 序列化为文本<br>4) 直接返回 Prometheus exposition<br>**注意**：`memcache_evict_operations_total` 和 `memcache_stored_keys` 当前已注册但无真实写入路径；`MmcMetaManager::Alloc/Get/Remove` 只更新 `alloc/get/remove` 计数器 |
+| `GET /metrics/summary` | 输出单行人可读指标摘要 | 已实现（需改造现有接口 + 状态接线） | **前置条件**：同 `/health`，需将 config/HA 状态注入 `MmcHttpServer`<br>1) 当前 `/metrics/summary` 路由调用 `MmcMetaMetricManager::GetInstance().GetSummary()`<br>2) `GetSummary()` 直接读取 `alloc/remove/get` 计数器拼装文本<br>3) 若按第一阶段目标格式输出，再补充 `config_.haEnable`、`leaderElection_` 和 `discoveryURL` 信息<br>4) 最终统一组装单行摘要返回<br>**注意**：`evict_operations` 和 `stored_keys` 当前无真实写入路径 |
+| `GET /metrics/ptracer` | 导出现有 metaservice ptracer 打点数据（**MemCache 专属扩展，非 Mooncake 对标接口**） | 已实现 | 1) `MmcMetaServiceProcess::MainForPython()` 启动时调用 `ptracer_init()` 初始化 tracer<br>2) `/metrics/ptracer` 路由调用 `ptracer_get_all_tp_string()` 获取全量 tracepoint 聚合字符串<br>3) 直接返回 ptracer 文本<br>**注意**：若 `ENABLE_PTRACER` 关闭或 `ptracer_init()` 失败，返回内容可能为空串 |
+| `GET /role` | 返回当前角色 | 可实现（需补最小状态导出 + HTTP 层接线） | **前置条件**：`isLeader_` 是 `MmcMetaServiceLeaderElection` 的 private 成员，当前无只读 getter；`MmcHttpServer` 不持有 config/HA 状态引用<br>1) `MmcMetaServiceProcess::MainForPython()` 在 `haEnable=true` 时创建并启动 `leaderElection_`<br>2) `MmcMetaServiceLeaderElection` 在 `ElectionLoop/CheckLeaderStatus/RenewLoop` 中维护 `isLeader_`<br>3) 需先为 `leaderElection_` 增加只读 getter，并将 config/HA 状态注入 `MmcHttpServer`<br>4) 再按 `haEnable + isLeader_` 映射为 `leader/standby`；**注意**：`haEnable=false -> leader` 是 MemCache 本地简化规则，非 Mooncake 源码证明的事实 |
+| `GET /ha_status` | 返回当前高可用运行状态 | 可实现（需补最小状态导出 + HTTP 层接线） | **前置条件**：同 `/role`，需为 `leaderElection_` 增加只读 getter，并将 config/HA 状态注入 `MmcHttpServer`；`service_ready` 不是现有运行时数据源，需额外机制<br>1) 复用 `MmcMetaServiceProcess` 的 `config_.haEnable` 和 `leaderElection_` 生命周期状态<br>2) 从 `MmcMetaServiceLeaderElection::isLeader_` 读取当前 leader/backup 结果<br>3) 再结合 `MmcMetaService::Start()` 和 `StartHttpServer()` 的就绪态<br>4) 映射为 `starting/serving/standby` |
+| `GET /leader` | 返回当前 leader 是否可确认及可选地址 | 部分可实现（仅最小语义 + 需 HTTP 层接线） | **前置条件**：同 `/role`，需为 `leaderElection_` 增加只读 getter，并将 config/HA 状态注入 `MmcHttpServer`<br>1) 复用 `MmcMetaServiceProcess` 中的 `config_.haEnable` 和 `leaderElection_`<br>2) 读取 `MmcMetaServiceLeaderElection::isLeader_` 作为最小 leader 判定来源<br>3) `leader_address` 近似复用 `config_.discoveryURL` 原始字符串；**注意**：`discoveryURL` 是 meta RPC 地址，不是 HTTP 地址<br>4) 在正式文档里明确标注该字段与 Mooncake 语义偏离 |
+| `GET /query_key?key=...` | 查询单个 key 的副本信息，按行输出 JSON | 已实现（需改造现有接口输出格式） | 1) 当前 `/query_key` 路由调用 `metaMetaManager_->Query(key, queryInfo)`<br>2) `MmcMetaManager::Query()` 从 `metaContainer_->Get(key, objMeta)` 取元数据对象<br>3) 读取 blob desc 填充 `MemObjQueryInfo` 的 `size/prot/numBlobs/valid/blobRanks/blobTypes`<br>4) 当前 `toJson(key).dump(4)` 返回整块 JSON 对象；第一阶段需重写 HTTP handler，改为每行一个 JSON 的行式输出，字段映射为 `size/rank/medium/valid` |
 | `GET /batch_query_keys?keys=...` | 批量查询多个 key 的副本信息 | 可实现（需新增 REST 包装） | 1) 解析 `keys` 为 key 列表<br>2) 复用内部批量查询链路：`mmc_meta_net_server.cpp::HandleBatchQuery()` → `MmcMetaMgrProxy::BatchQuery()`<br>3) `BatchQuery()` 对每个 key 复用 `MmcMetaManager::Query()`，必要时再走 `ubsIoProxy_->BatchGetLength()` 补长度<br>4) HTTP 层复用 `/query_key` 的字段映射组织批量 JSON |
 | `GET /get_all_keys` | 列出全部对象 key | 已实现（需补错误口径） | 1) 当前 `/get_all_keys` 路由调用 `metaMetaManager_->GetAllKeys(keys)`<br>2) `MmcMetaManager::GetAllKeys()` 继续调用 `metaContainer_->GetAllKeys(keys)`<br>3) HTTP 层按行拼接 key 并返回纯文本 |
-| `GET /get_all_segments` | 列出全部 segment | 已实现（需改造现有接口） | 1) 当前 `/get_all_segments` 路由调用 `metaMetaManager_->GetAllSegmentInfo()`<br>2) `MmcMetaManager::GetAllSegmentInfo()` 直接转发到 `MmcGlobalAllocator::GetAllSegmentInfo()`<br>3) `MmcGlobalAllocator` 遍历所有 allocator 并调用 `MmcBlobAllocator::GetInfo()` 得到 `rank/medium/capacity/allocatedSize`<br>4) 第一阶段再把这些条目映射成 `segment_id` 文本输出 |
+| `GET /get_all_segments` | 列出全部 segment | 已实现（需改造现有接口输出格式） | 1) 当前 `/get_all_segments` 路由调用 `metaMetaManager_->GetAllSegmentInfo()`<br>2) `MmcMetaManager::GetAllSegmentInfo()` 直接转发到 `MmcGlobalAllocator::GetAllSegmentInfo()`<br>3) `MmcGlobalAllocator` 遍历所有 allocator 并调用 `MmcBlobAllocator::GetInfo()` 得到 `rank/medium/capacity/allocatedSize`<br>4) 当前 handler 返回 `result.dump(4UL)` 即整块 JSON 数组；第一阶段需重写为逐行输出 `segment_id` 文本 |
 | `GET /query_segment?segment=...` | 查询某个 segment 的已用容量和总容量 | 部分可实现（需新增聚合逻辑） | 1) 当前代码没有单独 `/query_segment` 实现，最近邻数据源是 `MmcMetaManager::GetAllSegmentInfo()`<br>2) 由 `MmcGlobalAllocator::GetAllSegmentInfo()` 枚举全部 allocator 的 `GetInfo()` 结果<br>3) 按 `segment_id -> rank/medium` 规则匹配目标 segment<br>4) 用 `capacity` 和 `allocatedSize` 计算并输出 `Used/Capacity(bytes)` |
-| `POST /api/v1/drain_jobs` | 创建 drain job | 当前不可实现 | 1) 当前源码没有 drain job registry / scheduler / 状态存储<br>2) 最近邻能力只有 `MmcMetaManager::CopyBlob/MoveBlob/ReplicateBlob` 这类迁移原语<br>3) 需先补 job 创建、持久化、并发调度和状态回写后才能落 REST |
-| `GET /api/v1/drain_jobs/query?job_id=...` | 查询 drain job 状态 | 当前不可实现 | 1) 当前源码没有 job registry 和 job status 数据结构<br>2) 也没有按 `job_id` 查询任务状态的内部接口<br>3) 需先补齐任务状态存储和查询 API，再提供 REST 包装 |
-| `POST /api/v1/drain_jobs/cancel?job_id=...` | 取消 drain job | 当前不可实现 | 1) 当前源码没有可取消的 drain task runtime<br>2) 最近邻只有 blob copy/move 原语，没有任务级取消控制面<br>3) 需先补齐 job registry、cancel 标记和执行器协同逻辑 |
-| `GET /api/v1/segments/status?segment=...` | 查询某个 segment 当前状态 | 部分可实现（仅 `OK/UNDEFINED`） | 1) 当前源码没有 segment 生命周期状态机，最近邻来源是 `MmcMetaManager::GetAllSegmentInfo()`<br>2) 先按 `segment_id` 枚举和匹配现有 segment 条目<br>3) 仅以“是否存在”映射 `OK/UNDEFINED`<br>4) 后续 drain/unmount 状态再扩展 |
+| `POST /api/v1/drain_jobs` | 创建 drain job，把指定 segment 上的数据迁移到目标 segment | 当前不可实现（Mooncake 已确认接口；本项目缺子系统） | 1) Mooncake 源码已确认请求体包含 `segments`、`target_segments`、`max_concurrency`，成功返回 `job_id/status/error_code/error_message`<br>2) 当前源码没有 drain job registry / scheduler / 状态存储<br>3) 最近邻能力只有 `MmcMetaManager::CopyBlob/MoveBlob/ReplicateBlob` 这类迁移原语<br>4) 需先补 job 创建、持久化、并发调度和状态回写后才能落 REST |
+| `GET /api/v1/drain_jobs/query?job_id=...` | 查询 drain job 状态和统计信息 | 当前不可实现（Mooncake 已确认接口；本项目缺子系统） | 1) Mooncake 源码已确认 `job_id` 必填且需为合法 UUID，成功返回 `type/status/timestamps/segments/migrated_bytes/error_code/error_message` 等字段<br>2) 当前源码没有 job registry 和 job status 数据结构<br>3) 也没有按 `job_id` 查询任务状态的内部接口<br>4) 需先补齐任务状态存储和查询 API，再提供 REST 包装 |
+| `POST /api/v1/drain_jobs/cancel?job_id=...` | 取消 drain job | 当前不可实现（Mooncake 已确认接口；本项目缺子系统） | 1) Mooncake 源码已确认 `job_id` 必填且需为合法 UUID，成功返回 `job_id/status/error_code/error_message`<br>2) 当前源码没有可取消的 drain task runtime<br>3) 最近邻只有 blob copy/move/replicate 原语，没有任务级取消控制面<br>4) 需先补齐 job registry、cancel 标记和执行器协同逻辑 |
+| `GET /api/v1/segments/status?segment=...` | 查询某个 segment 当前状态 | 部分可实现（仅“存在返回 OK；不存在返回 404”） | 1) Mooncake 源码已确认 `segment` 必填，成功体包含 `success/segment/status/status_name/error_code/error_message`，缺失参数为 `400`、不存在或未挂载为 `404`<br>2) 当前源码没有 segment 生命周期状态机，最近邻来源是 `MmcMetaManager::GetAllSegmentInfo()`<br>3) 先按 `segment_id` 枚举和匹配现有 segment 条目<br>4) 第一阶段仅对已存在 segment 返回 `OK`；不存在改走 `404`，`DRAINING/DRAINED/UNMOUNTING` 预留后续扩展 |
 | `GET /api/v1/capacity/block_usage` | 输出 GPU/CPU Block 占用率 | 可实现（需新增 REST 聚合） | 1) 调用 `MmcGlobalAllocator::GetUsedInfo(totalSize, usedSize)` 汇总各 medium 的 total/used bytes<br>2) `GetUsedInfo()` 内部逐个读取 `MmcBlobAllocator::GetUsageInfo()` 的 `capacity_ / allocatedSize_`<br>3) 按 `MmcBlobAllocator::AllocSizeAlignUp()` 的 4096 字节规则把 bytes 换算成 blocks<br>4) 分别聚合 `MEDIA_HBM -> gpu`、`MEDIA_DRAM -> cpu` |
 | `GET /api/v1/capacity/pool_remaining` | 输出池化剩余容量 | 可实现（需新增 REST 聚合） | 1) 调用 `MmcMetaManager::GetAllSegmentInfo()` 获取全部 allocator 的 JSON 信息<br>2) 这些信息来自 `MmcGlobalAllocator::GetAllSegmentInfo()` 对 `MmcBlobAllocator::GetInfo()` 的汇总<br>3) 从每条记录读取 `rank/medium/capacity/allocatedSize`<br>4) 计算 `remaining_bytes = capacity - allocatedSize`、`remaining_ratio = remaining_bytes / capacity`，再映射为 `pool_name` |
 | `GET /api/v1/capacity/summary` | 输出容量摘要 | 可实现（需聚合前两项） | 1) 先按 `MmcGlobalAllocator::GetUsedInfo()` 生成 `block_usage` 所需统计<br>2) 再按 `MmcMetaManager::GetAllSegmentInfo()` 生成 `pool_remaining` 所需统计<br>3) 最后在 HTTP 层聚合为统一 capacity summary 结构 |
@@ -310,10 +314,10 @@ MemCache（本次冻结方案）
 | Admin | GET | `/get_all_keys` | 已存在 | 当前已是逐行文本 | A | 基本保留，补充错误口径 |
 | Admin | GET | `/get_all_segments` | 已存在 | 当前返回 JSON 数组，元素是 `rank/medium/bmAddr/capacity/allocatedSize` | A | 改成逐行文本 segment_id |
 | Admin | GET | `/query_segment?segment=...` | 不存在 | 底层已有 segment 容量信息 | B | 新增 REST 包装 |
-| Admin | POST | `/api/v1/drain_jobs` | 不存在 | 当前无 drain job 子系统 | C | 列入待讨论，未评审前不编码 |
-| Admin | GET | `/api/v1/drain_jobs/query?job_id=...` | 不存在 | 当前无 drain job 子系统 | C | 列入待讨论，未评审前不编码 |
-| Admin | POST | `/api/v1/drain_jobs/cancel?job_id=...` | 不存在 | 当前无 drain job 子系统 | C | 列入待讨论，未评审前不编码 |
-| Admin | GET | `/api/v1/segments/status?segment=...` | 不存在 | 当前无 Mooncake 式 segment 状态机，但可判断 segment 是否存在 | B | 新增 REST，先支持 `OK/UNDEFINED` |
+| Admin | POST | `/api/v1/drain_jobs` | 不存在 | Mooncake 已确认存在；当前项目无 drain job 子系统 | C | 保留目标接口契约，列为阻塞项；专项设计评审前不编码 |
+| Admin | GET | `/api/v1/drain_jobs/query?job_id=...` | 不存在 | Mooncake 已确认存在；当前项目无 drain job 子系统 | C | 保留目标接口契约，列为阻塞项；专项设计评审前不编码 |
+| Admin | POST | `/api/v1/drain_jobs/cancel?job_id=...` | 不存在 | Mooncake 已确认存在；当前项目无 drain job 子系统 | C | 保留目标接口契约，列为阻塞项；专项设计评审前不编码 |
+| Admin | GET | `/api/v1/segments/status?segment=...` | 不存在 | 当前无 Mooncake 式 segment 状态机，但可判断 segment 是否存在 | B | 新增 REST，先支持“存在返回 `OK`；不存在返回 `404`” |
 
 ### 6.2 本轮第一阶段建议交付边界
 
@@ -334,10 +338,12 @@ MemCache（本次冻结方案）
   - `/batch_query_keys`
   - `/query_segment`
   - `/api/v1/segments/status`
-- **C 类：当前无底层子系统，先列入待讨论，不允许初级开发直接进入编码**
+- **C 类：Mooncake 已确认存在，但当前无底层子系统；本轮只冻结目标接口契约和阻塞原因，不允许初级开发直接进入编码**
   - `/api/v1/drain_jobs`
   - `/api/v1/drain_jobs/query`
   - `/api/v1/drain_jobs/cancel`
+
+补充规则：C 类接口虽然本轮不进入初级开发编码，但仍属于第一阶段对标范围；正式 REST 文档必须保留其目标方法、路径、请求/响应契约和当前阻塞原因。
 
 ---
 
@@ -347,16 +353,16 @@ MemCache（本次冻结方案）
 
 | 接口 | 现有底层能力 | 当前代码依据 | 差距 | 处理方式 |
 |---|---|---|---|---|
-| `/metadata` | 有 | `MmcMetaService` 已启动 `confStore_` | 缺少 HTTP 包装；缺少 **`key contains rpc_meta`** 的重复写保护 | 直接新增 REST 包装，并补充与 Mooncake 一致的 `rpc_meta` 子串重复写检查 |
-| `/role` | 有一半 | `MmcMetaServiceLeaderElection` 内部有 `isLeader_` | 缺少外部 getter / 状态汇总 | 给 leader election 或 process 增加只读状态导出 |
-| `/ha_status` | 有一半 | 有 `haEnable` + `isLeader_` | 没有 Mooncake 那种完整状态机 | 第一阶段使用 Mooncake 状态命名，但实际只输出 `starting/serving/standby` 三种映射结果 |
+| `/metadata` | 有 | `MmcMetaService` 已启动 `confStore_` | 缺少 HTTP 包装；缺少 **`key contains rpc_meta`** 的重复写保护；**当前 `MmcHttpServer` 不持有 `confStore_`，需先注入** | 直接新增 REST 包装，并补充与 Mooncake 一致的 `rpc_meta` 子串重复写检查；同时需向 `MmcHttpServer` 注入 `StorePtr` |
+| `/role` | 有一半 | `MmcMetaServiceLeaderElection` 内部有 `isLeader_` | 缺少外部 getter / 状态汇总；**`MmcHttpServer` 不持有 config/HA 状态** | 给 leader election 或 process 增加只读 getter，并将 config/HA 状态注入 `MmcHttpServer`；`haEnable=false -> leader` 是 MemCache 本地简化规则 |
+| `/ha_status` | 有一半 | 有 `haEnable` + `isLeader_` | 没有 Mooncake 那种完整状态机；**`service_ready` 不是现有运行时数据源**；**`MmcHttpServer` 不持有 config/HA 状态** | 第一阶段使用 Mooncake 状态命名，但实际只输出 `starting/serving/standby` 三种映射结果；需额外机制保证 `service_ready` 可靠性 |
 | `/leader` | 有一半 | 能判断“自己是不是 leader” | 缺少远端 leader 地址、缺少 `view_version` | 本期先支持 `present + discoveryURL` 的最小语义，并在文档中显式标注偏离 |
-| `/query_key` | 有一半 | 只能拿到 `size/prot/numBlobs/rank/type` | 缺少真实 `buffer_address_` / `transport_endpoint_` | 本期只能冻结文本行式输出，字段映射见第 8 节；真实字段留待讨论 |
+| `/query_key` | 有一半 | 只能拿到 `size/prot/numBlobs/valid/blobRanks/blobTypes` | 缺少真实 `buffer_address_` / `transport_endpoint_`；**当前 handler 返回整块 JSON，需重写为行式输出** | 本期只能冻结文本行式输出，字段映射见第 8 节；真实字段留待讨论 |
 | `/batch_query_keys` | 有 | 内部已有 BatchQuery RPC | 输出字段依赖 `/query_key` 方案 | 与 `/query_key` 一起改 |
-| `/get_all_segments` | 有 | 当前可得 `rank/medium/bmAddr/capacity/allocatedSize` | 没有 Mooncake 风格 segment 名字 | 架构冻结：`rank + medium` 在当前项目中唯一，对外统一定义 `segment_id` 规则 |
+| `/get_all_segments` | 有 | 当前可得 `rank/medium/bmAddr/capacity/allocatedSize` | 没有 Mooncake 风格 segment 名字；**当前 handler 返回整块 JSON 数组，需重写为逐行 `segment_id` 文本** | 架构冻结：`rank + medium` 在当前项目中唯一，对外统一定义 `segment_id` 规则 |
 | `/query_segment` | 有 | 同上 | 依赖 `segment_id` 规则 | 按统一 `segment_id` 查询 |
-| `/api/v1/segments/status` | 有一半 | 可判断 segment 是否存在 | 没有 drain/unmount 生命周期状态机 | 本期只支持 `OK/UNDEFINED` |
-| `/api/v1/drain_jobs*` | 无 | 当前代码无 job registry / drain scheduler / segment migration API | 缺少完整子系统 | 列待讨论，不进入本轮编码 |
+| `/api/v1/segments/status` | 有一半 | 可判断 segment 是否存在 | 没有 drain/unmount 生命周期状态机 | 本期只支持“已存在 `segment_id` -> `OK`”；不存在或未匹配时返回 `404`，其余状态后续扩展 |
+| `/api/v1/drain_jobs*` | 无 | 当前代码无 job registry / drain scheduler / segment migration API | 缺少完整子系统 | 属于 Mooncake 已确认 Admin 接口；最近邻迁移原语为 `CopyBlob/MoveBlob/ReplicateBlob`；本轮只冻结契约和阻塞原因，不进入编码 |
 
 ---
 
@@ -373,6 +379,12 @@ MemCache（本次冻结方案）
 7. `leader_address` 的格式不做二次转换，直接沿用配置原值，例如：`tcp://127.0.0.1:5000`
 8. `/health`、`/leader`、`/metrics/summary` 中如果出现 `leader_address`，必须保持完全一致的字符串表示
 9. 第一阶段 `leader_address` 是近似字段，正式 REST 文档必须明确标注它与 Mooncake `leader_address` 语义存在偏离
+10. Mooncake 当前源码事实一律以 `@Mooncake_vLLM_LMCache_Store_REST接口源码核对报告.md` 为基线；本节如果因工程化实现做了增强、收敛或降级，必须显式写成“偏离”
+11. **HTTP 层接线前置条件**：当前 `MmcHttpServer` 构造函数只接收 `MmcMetaManagerPtr`，不持有 `ConfigStore`、`config_`、`leaderElection_` 等引用。以下接口在开发前必须先解决状态注入问题：
+    - `/metadata` GET/PUT/DELETE：需向 `MmcHttpServer` 注入/暴露 `StorePtr`
+    - `/health`、`/role`、`/ha_status`、`/leader`、`/metrics/summary`：需为 `MmcMetaServiceProcess`/`leaderElection_` 增加只读 getter，并将 config/HA 状态注入 `MmcHttpServer`
+    - `MmcMetaServiceLeaderElection::isLeader_` 当前是 private 成员，无只读 getter，需先补充
+12. **`MmcHttpServer::Start()` 可靠性**：当前 `Start()` 在 `sleep(100ms)` 后直接设 `running_=true` 返回 `true`，不检查 `httplib::Server::listen()` 是否真正绑定成功。`/health` 的 `service_ready` 依赖“HTTP server 已进入监听态”，需要额外机制保证可靠性
 
 ### 8.1 Metadata HTTP 接口组
 
@@ -489,7 +501,7 @@ MemCache（本次冻结方案）
 - **Path**：`/metrics/summary`
 - **成功状态码**：`200`
 - **Content-Type**：`text/plain; version=0.0.4`
-- **Mooncake 源码精度说明**：Mooncake 当前源码返回的一行摘要形态是 `role=..., state=..., service_ready=..., master={...}, ha={...}`，并在已观测到 leader 时追加 `leader=..., view_version=...`；本项目为可读性统一，仍冻结为本文定义的摘要格式，这属于**显式偏离**
+- **Mooncake 源码精度说明**：Mooncake 当前源码返回的一行摘要形态是 `role=..., state=..., service_ready=..., master={...}, ha={...}`，并在已观测到 leader 时追加 `leader=..., view_version=...`；它**不是**多行表格，也**不是**固定指标键值清单。本项目为可读性统一，仍冻结为本文定义的摘要格式，这属于**显式偏离**
 - **冻结格式**：必须返回单行，固定按以下键顺序输出：
   ```text
   status=<ok|degraded|error>, role=<leader|standby>, ha_state=<starting|serving|standby>, service_ready=<true|false>, alloc_operations=<n>, remove_operations=<n>, get_operations=<n>, evict_operations=<n>, stored_keys=<n>, leader_address=<discoveryURL|unknown>
@@ -557,8 +569,9 @@ MemCache（本次冻结方案）
 - **Path**：`/role`
 - **成功状态码**：`200`
 - **Content-Type**：`text/plain`
+- **Mooncake 源码精度说明**：Mooncake 当前主流程常见返回 `leader` / `standby`，另外保留极少数 fallback `unknown`；本项目第一阶段不单独暴露 `unknown`
 - **冻结规则**：
-  - `haEnable=false` -> `leader`
+  - `haEnable=false` -> `leader`（**MemCache 本地简化规则**：非 HA 模式下本实例即为唯一服务节点，直接返回 `leader`；这不是 Mooncake 源码证明的事实）
   - `haEnable=true && isLeader=true` -> `leader`
   - `haEnable=true && isLeader=false` -> `standby`
 
@@ -570,7 +583,7 @@ MemCache（本次冻结方案）
 - **Path**：`/ha_status`
 - **成功状态码**：`200`
 - **Content-Type**：`text/plain`
-- **Mooncake 源码精度说明**：Mooncake 当前源码的 runtime state 可能出现 `starting / serving / standby / candidate / recovering / catching_up / leader_warmup` 等值；本项目第一阶段只冻结前三种，属于**显式收敛**
+- **Mooncake 源码精度说明**：Mooncake 当前源码的 runtime state 可能出现 `starting / serving / standby / candidate / recovering / catching_up / leader_warmup` 等值，另外保留 fallback `unknown`；本项目第一阶段只冻结前三种，属于**显式收敛**
 - **第一阶段冻结状态范围**：
   - `starting`
   - `serving`
@@ -709,8 +722,10 @@ MemCache（本次冻结方案）
 - **Method**：`GET`
 - **Path**：`/get_all_keys`
 - **成功状态码**：`200`
-- **Content-Type**：`text/plain`
-- **成功输出要求**：每行一个 key
+- **失败状态码**：`500`、`503`
+- **Content-Type**：成功时 `text/plain; version=0.0.4`
+- **Mooncake 源码精度说明**：Mooncake 成功时按行返回 key，service plane 未激活时返回 `503` JSON，后端查询失败时返回 `500 Failed to get all keys`
+- **成功输出要求**：每行一个 key，末尾带换行
 
 #### 8.2.10 `GET /get_all_segments`
 
@@ -719,7 +734,9 @@ MemCache（本次冻结方案）
 - **Method**：`GET`
 - **Path**：`/get_all_segments`
 - **成功状态码**：`200`
-- **Content-Type**：`text/plain`
+- **失败状态码**：`500`、`503`
+- **Content-Type**：成功时 `text/plain; version=0.0.4`
+- **Mooncake 源码精度说明**：Mooncake 成功时按行返回 segment 名，service plane 未激活时返回 `503` JSON，后端查询失败时返回 `500 Failed to get all segments`；本项目第一阶段仍使用 `segment_id` 对外表示 segment
 - **第一阶段冻结规则**：
   - 由于当前代码没有 Mooncake 风格的 segment 名称，本项目定义统一 `segment_id`：
     ```text
@@ -740,6 +757,9 @@ MemCache（本次冻结方案）
 - **失败状态码**：`500`、`503`
 - **Content-Type**：`text/plain; version=0.0.4`
 - **Mooncake 源码精度说明**：Mooncake C++ Admin `/query_segment` 当前源码里**没有**单独的缺 `segment` 返回 `400` 分支；若底层查询失败，handler 返回 `500 Failed to query segment`。
+- **第一阶段冻结规则**：
+  - 本项目不额外新增缺 `segment` 的 HTTP `400`
+  - 若 `segment_id` 无法匹配到底层 allocator，按查询失败处理并返回 `500 Failed to query segment`
 - **成功示例**：
   ```text
   rank-0-dram
@@ -750,17 +770,54 @@ MemCache（本次冻结方案）
 #### 8.2.12 `POST /api/v1/drain_jobs`
 
 - **本项目现状**：当前无 REST，且无 drain job 子系统
-- **冻结结论**：列入待讨论，不进入本轮初级开发编码
+- **Mooncake 源码已确认目标契约**：
+  - Method：`POST`
+  - Path：`/api/v1/drain_jobs`
+  - 请求体：JSON，至少涉及 `segments`、`target_segments`、`max_concurrency`
+  - `segments` 必须非空；`target_segments` 可以为空；`max_concurrency` 默认值为 `4`
+  - 成功响应字段至少包括：`success`、`job_id`、`status`、`error_code`、`error_message`
+  - 常见状态码：`200`、`400`、`404`、`500`、`503`
+- **本项目差距**：
+  - 当前无 job registry / scheduler / 持久化状态存储
+  - 当前只有 blob copy/move/replicate 原语，没有任务级调度和状态回写
+- **冻结结论**：
+  - 该接口已确认属于 Mooncake Master Admin 对标范围
+  - 本轮作为 **C 类阻塞接口**，只冻结目标契约与阻塞原因
+  - 未完成专项设计评审前，不进入初级开发编码
 
 #### 8.2.13 `GET /api/v1/drain_jobs/query?job_id=...`
 
 - **本项目现状**：当前无 REST，且无 drain job 子系统
-- **冻结结论**：列入待讨论，不进入本轮初级开发编码
+- **Mooncake 源码已确认目标契约**：
+  - Method：`GET`
+  - Path：`/api/v1/drain_jobs/query`
+  - Query 参数：`job_id`
+  - `job_id` 必须存在，且必须能解析为合法 UUID
+  - 成功响应字段至少包括：`success`、`job_id`、`type`、`type_name`、`status`、`status_name`、`created_at_ms_epoch`、`last_updated_at_ms_epoch`、`segments`、`succeeded_units`、`failed_units`、`blocked_units`、`active_units`、`migrated_bytes`、`message`、`error_code`、`error_message`
+  - 常见状态码：`200`、`400`、`404`、`503`
+- **本项目差距**：
+  - 当前无 job registry、无 job status 数据结构、无按 `job_id` 查询的内部接口
+- **冻结结论**：
+  - 该接口已确认属于 Mooncake Master Admin 对标范围
+  - 本轮作为 **C 类阻塞接口**，只冻结目标契约与阻塞原因
+  - 未完成专项设计评审前，不进入初级开发编码
 
 #### 8.2.14 `POST /api/v1/drain_jobs/cancel?job_id=...`
 
 - **本项目现状**：当前无 REST，且无 drain job 子系统
-- **冻结结论**：列入待讨论，不进入本轮初级开发编码
+- **Mooncake 源码已确认目标契约**：
+  - Method：`POST`
+  - Path：`/api/v1/drain_jobs/cancel`
+  - Query 参数：`job_id`
+  - `job_id` 必须存在，且必须能解析为合法 UUID
+  - 成功响应字段至少包括：`success`、`job_id`、`status`、`error_code`、`error_message`
+  - 常见状态码：`200`、`400`、`404`、`500`、`503`
+- **本项目差距**：
+  - 当前无可取消的 drain task runtime，也没有任务级 cancel 控制面
+- **冻结结论**：
+  - 该接口已确认属于 Mooncake Master Admin 对标范围
+  - 本轮作为 **C 类阻塞接口**，只冻结目标契约与阻塞原因
+  - 未完成专项设计评审前，不进入初级开发编码
 
 #### 8.2.15 `GET /api/v1/segments/status?segment=...`
 
@@ -770,11 +827,11 @@ MemCache（本次冻结方案）
 - **Path**：`/api/v1/segments/status`
 - **参数**：`segment`
 - **成功状态码**：`200`
-- **Content-Type**：`application/json`
+- **失败状态码**：`400`、`404`、`503`
+- **Content-Type**：`application/json; charset=utf-8`
+- **Mooncake 源码精度说明**：Mooncake 当前源码要求 `segment` query 参数必须存在且非空；不存在或未挂载时返回 `404`；成功响应中的状态枚举包含 `UNDEFINED`、`OK`、`DRAINING`、`DRAINED`、`UNMOUNTING`
 - **第一阶段冻结规则**：
-  - 本期只支持：
-    - `OK`
-    - `UNDEFINED`
+  - 本期只支持成功返回 `OK`
   - JSON 响应结构固定为：
     - `success`
     - `segment`
@@ -782,12 +839,11 @@ MemCache（本次冻结方案）
     - `status_name`
     - `error_code`
     - `error_message`
-  - 状态值固定为：
-    - `UNDEFINED = 0`
-    - `OK = 1`
   - 已存在的 `segment_id` 返回 `OK`
-  - 不存在的 `segment_id` 返回 `UNDEFINED`
-  - `DRAINING` / `DRAINED` / `UNMOUNTING` 预留给后续 drain 能力
+  - 缺少 `segment`：返回 `400`
+  - 不存在或未匹配到底层 allocator 的 `segment_id`：返回 `404`
+  - 第一阶段**不允许**用 `200 + UNDEFINED` 伪装“不存在的 segment”
+  - `UNDEFINED` / `DRAINING` / `DRAINED` / `UNMOUNTING` 预留给后续真实状态源接入后再扩展
   - 已存在 `segment_id` 的成功示例：
     ```json
     {
@@ -799,17 +855,7 @@ MemCache（本次冻结方案）
       "error_message": ""
     }
     ```
-  - 不存在 `segment_id` 的成功示例：
-    ```json
-    {
-      "success": true,
-      "segment": "rank-99-dram",
-      "status": 0,
-      "status_name": "UNDEFINED",
-      "error_code": 0,
-      "error_message": ""
-    }
-    ```
+  - 失败响应保持 Mooncake 同类 JSON 形态：`success=false`，并携带 `error_code` / `error_message`；具体错误码映射在正式 REST 文档中冻结
 
 ---
 
@@ -1177,7 +1223,7 @@ HTTP 状态码建议：
 2. A/B/C 分类是否清楚
 3. A 类接口改造范围是否清楚
 4. B 类接口的底层能力是否真实存在
-5. C 类接口是否已明确列入待讨论
+5. C 类接口的目标契约和阻塞原因是否已明确写清
 6. 第二阶段接口的真实数据源或降级策略是否写清楚
 7. 验收启动方式是否明确为 `mmc_meta_service`
 
@@ -1249,7 +1295,7 @@ HTTP 状态码建议：
 1. 先验证统一 `/health`
 2. 再验证第一阶段 A 类接口
 3. 再验证第一阶段 B 类接口
-4. C 类接口只记录为待讨论，不参与本轮通过判定
+4. C 类接口不参与本轮通过判定，但必须核对正式文档是否已保留目标契约与阻塞原因
 5. 第一阶段通过后，再验证第二阶段新增接口
 
 ### 15.3 第一阶段验证项
@@ -1286,6 +1332,7 @@ HTTP 状态码建议：
 2. B 类接口全部完成
 3. `@doc/memcache_restful_api.md` 已同步更新并评审通过
 4. 通过 `mmc_meta_service` 启动后可逐项 REST 验收
+5. C 类接口的目标契约、阻塞原因和偏离说明已在正式 REST 文档中冻结
 
 ### 15.6 第二阶段通过标准
 
@@ -1311,6 +1358,8 @@ HTTP 状态码建议：
 6. 不启动 `mmc_meta_service` 就宣称 REST 验收通过
 7. 第二阶段在 `data_source_ready=false` 时返回 0 值，却不标注 `degraded=true`
 8. 把第一阶段 `leader_address=discoveryURL` 直接描述成与 Mooncake 同语义，而不标注偏离
+9. 把第一阶段 `/api/v1/segments/status` 中“不存在的 segment”写成 `200 + UNDEFINED`，而不是显式返回 `404`
+10. 因为本项目暂时缺少子系统，就把已确认属于 Mooncake 范围的 drain job 三个接口从对标清单中删除
 
 ---
 
@@ -1322,13 +1371,15 @@ HTTP 状态码建议：
    - 当前现有查询链路只有 `size/prot/numBlobs/rank/type`
    - 缺少真实 `buffer_address_`、`protocol_`、`transport_endpoint_`
 
-2. **drain job 三个接口是否纳入本期**
-   - 当前代码没有 drain scheduler / job registry / migration lifecycle
-   - 若坚持纳入，必须先给出完整子系统设计，不适合初级开发独立完成
+2. **drain job 三个接口何时进入正式实现**
+   - 最新源码核对已确认这三个接口属于 Mooncake Master Admin 接口组
+   - 当前代码仍没有 drain scheduler / job registry / migration lifecycle
+   - 若要进入编码，必须先给出完整子系统设计，不适合初级开发独立完成
 
-3. **`/api/v1/segments/status` 是否需要支持 `DRAINING/DRAINED/UNMOUNTING`**
+3. **`/api/v1/segments/status` 何时扩展到完整 Mooncake 状态集**
    - 当前项目没有对应状态机
-   - 本文档第一阶段仅冻结 `OK/UNDEFINED`
+   - 本文档第一阶段仅冻结“已存在 segment -> `OK`；不存在 -> `404`”
+   - `UNDEFINED` / `DRAINING` / `DRAINED` / `UNMOUNTING` 留待后续真实状态源接入
 
 4. **`/api/v1/efficiency/prefix_sharing` 的数据来源到底来自哪里**
    - 当前仓内没有可直接证明的前缀共享命中统计
@@ -1351,7 +1402,7 @@ HTTP 状态码建议：
 1. 先按本文档冻结“单端口、接口级兼容、`/health` 返回 JSON”的方案
 2. 先写 `@doc/memcache_restful_api.md`
 3. 第一阶段先完成 A 类接口，再完成 B 类接口
-4. C 类接口只记录待讨论，不允许初级开发越权拍板
+4. C 类接口仍保留在 Mooncake 对标清单中；本轮只冻结目标契约和阻塞原因，不允许初级开发越权拍板
 5. 第二阶段允许正式并行开发；尚无真实数据源的接口先返回 0 值结构，并附 `data_source_ready=false`、`degraded=true`
 6. 第一阶段凡使用 `leader_address=discoveryURL` 的接口，必须显式标注与 Mooncake 语义偏离
 7. 测试统一通过 `mmc_meta_service` 启动服务后进行 REST 验收，验收数据由测试人员自行准备
