@@ -282,6 +282,11 @@ curl -X PUT \
 - HTTP 200
 - Body：纯文本
 
+补充说明：
+
+- 重复写入保护的触发条件，不是“必须匹配固定前缀”
+- 按 C++ Metadata Server 源码，**只要 key 字符串中包含 `rpc_meta` 且该 key 已存在**，就会返回重复写入错误
+
 **成功示例**
 
 ```text
@@ -297,7 +302,7 @@ Duplicate rpc_meta key not allowed
 **常见状态码**
 
 - `200`：成功
-- `400`：缺少 `key` 或重复写入 `rpc_meta` 键
+- `400`：缺少 `key`，或**key 中包含 `rpc_meta` 且重复写入**
 
 ---
 
@@ -468,6 +473,8 @@ curl "http://127.0.0.1:9003/health"
 
 说明：
 
+- `status` 在当前源码实现里固定写成 `ok`
+- `service_ready` 才负责表达当前服务面是否 ready
 - `leader_address` 和 `view_version` 是**可选字段**
 - 只有当前进程已经观测到 leader 时才会出现
 
@@ -587,6 +594,12 @@ curl "http://127.0.0.1:9003/query_key?key=test_key"
 - Response：`text/plain; version=0.0.4`
 - Body：每行一个 `buffer_descriptor` JSON
 
+补充说明：
+
+- 当前 C++ Admin 源码里，**没有**对缺少 `key` 单独返回 `400`
+- 处理逻辑是直接读取 query 参数 `key`，然后调用 `GetReplicaList(std::string(key))`
+- 因此如果 `key` 缺失，实际行为取决于底层查询结果，而不是先在 HTTP 层做参数校验
+
 **成功示例**
 
 ```text
@@ -603,6 +616,14 @@ curl "http://127.0.0.1:9003/query_key?key=test_key"
   "error_message": "service plane is not active"
 }
 ```
+
+**常见状态码**
+
+- `200`：成功
+- `404`：底层查询失败，直接返回错误字符串
+- `503`：service plane 未激活
+
+注意：源码里**没有**针对缺少 `key` 的固定 `400` 分支。
 
 ---
 
@@ -728,6 +749,12 @@ curl "http://127.0.0.1:9003/query_segment?segment=segment-a"
 
 - `text/plain; version=0.0.4`
 
+补充说明：
+
+- 当前 C++ Admin 源码里，**没有**对缺少 `segment` 单独返回 `400`
+- 处理逻辑是直接读取 query 参数 `segment`，然后调用 `QuerySegmentForAdmin(std::string(segment))`
+- 如果查询失败，当前 handler 返回的是 `500 Failed to query segment`
+
 **示例**
 
 ```text
@@ -735,6 +762,12 @@ segment-a
 Used(bytes): 1073741824
 Capacity(bytes) : 4294967296
 ```
+
+**常见状态码**
+
+- `200`：成功
+- `500`：查询失败
+- `503`：service plane 未激活
 
 ---
 
@@ -898,14 +931,14 @@ curl "http://127.0.0.1:9003/api/v1/segments/status?segment=segment-a"
 3. **把 `/metadata` 写成 path 参数形式**  
    错。源码是 `?key=...`，不是 `/metadata/<key>`。
 
-4. **把 Metadata PUT 写成“必须是 JSON”**  
-   错。源码保存的是原始 body，只是常见值恰好可能是 JSON。
+4. **把 Metadata PUT 写成“必须是 JSON”，或把 `rpc_meta` 判重写成固定前缀规则**  
+   错。源码保存的是原始 body；重复写保护的触发条件是 **key 字符串中包含 `rpc_meta`**，不是只匹配某个固定前缀。
 
 5. **把 `/leader` 写成带 `role` 的 JSON**  
    错。源码只返回 `present`，以及可选的 `leader_address`、`view_version`。
 
-6. **把 `/query_key` 写成完整 JSON API**  
-   错。它返回的是 `text/plain`，每行一个 `buffer_descriptor` JSON。
+6. **把 `/query_key` / `/query_segment` 想当然写成“缺参数就一定 400”**  
+   错。当前 C++ Admin 源码里，这两个接口都没有单独的 HTTP 层缺参 `400` 校验。
 
 7. **把 `/metrics/summary` 写成多行固定指标表**  
    错。源码返回的是一行摘要字符串。

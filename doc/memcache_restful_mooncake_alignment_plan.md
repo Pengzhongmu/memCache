@@ -233,6 +233,11 @@ MemCache（本次冻结方案）
 
 不扩写 Mooncake 调研报告之外的外部 Proxy / vLLM / LMCache 自身接口。
 
+补充规则：
+
+- 本轮只修正文档中的 **Mooncake 源码精度问题**
+- **不因为全仓补搜结果而扩大第一阶段对标接口清单**
+
 ### 5.7 REST 验收必须直接启动 `mmc_meta_service`
 
 验收时必须直接启动 `mmc_meta_service`，再验证接口。
@@ -251,36 +256,36 @@ MemCache（本次冻结方案）
 
 | 接口 | 功能 | 当前项目是否可实现 | 数据来源步骤 |
 |---|---|---|---|
-| `GET /metadata?key=...` | 按 key 读取一条元数据，返回原始 value | 可实现 | 1) 从 query 取 `key`<br>2) 调用 config store `Get`<br>3) 原样返回 value |
-| `PUT /metadata?key=...` | 按 key 写入或覆盖一条元数据 | 可实现 | 1) 从 query 取 `key`<br>2) 读取原始 body<br>3) 若 key 以 `mooncake/rpc_meta/` 开头，先检查是否已存在；重复写入返回 `400`<br>4) 其他情况调用 config store `Set` |
-| `DELETE /metadata?key=...` | 按 key 删除一条元数据 | 可实现 | 1) 从 query 取 `key`<br>2) 调用 config store `Remove`<br>3) 返回纯文本结果 |
-| `GET /health` | 统一健康检查接口，兼容 Metadata/Admin 健康语义，返回 JSON | 可实现 | 1) 读取 `MmcMetaService::Start()` 启动结果<br>2) 读取 HTTP server 启动/监听状态<br>3) 读取 `haEnable/isLeader`<br>4) 按 `status=ok/degraded/error`、`ha_state=starting/serving/standby` 规则拼装 JSON |
-| `GET /metrics` | 输出完整 Prometheus 指标 | 可实现 | 1) 从 `MmcMetaMetricManager` 读取现有 Prometheus 指标<br>2) 直接输出文本结果 |
-| `GET /metrics/summary` | 输出单行人可读指标摘要 | 可实现 | 1) 读取 `MmcMetaMetricManager` 计数器/存量指标<br>2) 读取 `role/ha_status/leader_address`<br>3) 拼装单行摘要 |
-| `GET /metrics/ptracer` | 导出现有 metaservice ptracer 打点数据（当前项目已有） | 已实现 | 1) 读取 ptracer 聚合结果字符串<br>2) 直接输出文本结果 |
-| `GET /role` | 返回当前角色 | 可实现（需补最小状态导出） | 1) 读取 `haEnable`<br>2) 读取 leader election 的 `isLeader`<br>3) 映射为 `leader/standby` |
-| `GET /ha_status` | 返回当前高可用运行状态 | 可实现（需补最小状态导出） | 1) 读取 `haEnable`<br>2) 读取 `isLeader`<br>3) 结合 `service_ready` 映射为 `starting/serving/standby` |
-| `GET /leader` | 返回当前 leader 是否可确认及可选地址 | 可实现（按第一阶段最小语义） | 1) 基于 `haEnable/isLeader` 判定 `present`<br>2) 若本机是 leader，则直接取 `discoveryURL` 原始字符串作为 `leader_address`<br>3) 在正式 REST 文档中显式标注该字段与 Mooncake 语义偏离 |
-| `GET /query_key?key=...` | 查询单个 key 的副本信息，按行输出 JSON | 可实现 | 1) 调用 Query 链路得到 `mmc_data_info`<br>2) 按 `ranks/types` 展开每个 blob/replica<br>3) 映射为 `{size, rank, medium, valid}` 行式 JSON |
-| `GET /batch_query_keys?keys=...` | 批量查询多个 key 的副本信息 | 可实现 | 1) 解析 `keys` query 参数<br>2) 调用 BatchQuery RPC<br>3) 复用 `/query_key` 的字段映射规则组织 `data` |
-| `GET /get_all_keys` | 列出全部对象 key | 可实现 | 1) 调用 `GetAllKeys`<br>2) 按行输出 key |
-| `GET /get_all_segments` | 列出全部 segment | 可实现 | 1) 调用 `GetAllSegmentInfo`<br>2) 按架构冻结规则将唯一 `rank + medium` 映射为 `segment_id=rank-<rank>-<medium-lower>`<br>3) 按行输出 |
-| `GET /query_segment?segment=...` | 查询某个 segment 的已用容量和总容量 | 可实现 | 1) 解析 `segment_id`<br>2) 从 segment info 中定位目标 segment<br>3) 输出 `Used(bytes)` 和 `Capacity(bytes)` |
-| `POST /api/v1/drain_jobs` | 创建 drain job | 当前不可实现 | 当前代码缺少 job registry、drain scheduler 和 segment migration lifecycle |
-| `GET /api/v1/drain_jobs/query?job_id=...` | 查询 drain job 状态 | 当前不可实现 | 当前代码缺少 drain job 子系统和 job 状态数据源 |
-| `POST /api/v1/drain_jobs/cancel?job_id=...` | 取消 drain job | 当前不可实现 | 当前代码缺少 drain job 子系统和 cancel 能力 |
-| `GET /api/v1/segments/status?segment=...` | 查询某个 segment 当前状态 | 可实现（第一阶段仅 `OK/UNDEFINED`） | 1) 解析 `segment_id`<br>2) 判断 segment 是否存在<br>3) 映射为 `OK/UNDEFINED` 并拼装 JSON |
-| `GET /api/v1/capacity/block_usage` | 输出 GPU/CPU Block 占用率 | 可实现 | 1) 读取 allocator 的 total/used bytes<br>2) 按 4KB 对齐规则换算 total/used/free blocks<br>3) 分别聚合 HBM/DRAM |
-| `GET /api/v1/capacity/pool_remaining` | 输出池化剩余容量 | 可实现 | 1) 调用 `GetAllSegmentInfo()` / `GetFreeSpace()`<br>2) 映射为 `pool_name/medium/total_bytes/used_bytes/remaining_bytes/remaining_ratio` |
-| `GET /api/v1/capacity/summary` | 输出容量摘要 | 可实现 | 1) 聚合 `block_usage`<br>2) 聚合 `pool_remaining`<br>3) 统一输出摘要结构 |
-| `GET /api/v1/efficiency/prefix_sharing` | 输出前缀共享命中率 | 可并行开发（首版允许降级） | 当前无代码数据源；首版允许返回 0 值结构，并附 `data_source_ready=false`、`degraded=true` |
-| `GET /api/v1/efficiency/internal_fragmentation` | 输出内部碎片率统计 | 可并行开发（真实统计待补齐） | 1) 读取 allocator `allocatedSize_`<br>2) 统计活动对象 `payload_bytes` 总量（当前缺失）<br>3) 未补齐前允许返回 0 值结构，并附降级标志 |
-| `GET /api/v1/efficiency/summary` | 输出效能摘要 | 可并行开发（允许降级摘要） | 1) 聚合 `prefix_sharing`<br>2) 聚合 `internal_fragmentation`<br>3) 当前任一数据源未就绪时，允许返回带降级标志的摘要结构 |
-| `GET /api/v1/analysis/alloc_free_latency` | 输出 Allocate/Free 耗时统计 | 可并行开发（真实统计待补齐） | 1) 在 `Alloc/Release` 或等价路径增加时延埋点<br>2) 未补齐前允许返回 0 值结构，并附降级标志 |
-| `GET /api/v1/analysis/swap_bandwidth` | 输出 Swap 带宽占用 | 可并行开发（首版允许降级） | 需先冻结 swap 边界；在真实数据源未接入前，允许返回 0 值结构，并附降级标志 |
-| `GET /api/v1/analysis/transfer_latency` | 输出传输延迟统计 | 可并行开发（真实统计待补齐） | 1) 参考现有 `/metrics/ptracer`<br>2) 新增 transfer 样本聚合规则<br>3) 未补齐前允许返回 0 值结构，并附降级标志 |
-| `GET /api/v1/analysis/summary` | 输出分析摘要 | 可并行开发（允许降级摘要） | 1) 聚合 `alloc_free_latency`<br>2) 聚合 `swap_bandwidth`<br>3) 聚合 `transfer_latency`；当前任一数据源未就绪时，允许返回带降级标志的摘要结构 |
-| `GET /api/v1/observability/summary` | 统一输出容量、效能、分析三类摘要 | 可并行开发（允许降级摘要） | 1) 聚合 `capacity/summary`<br>2) 聚合 `efficiency/summary`<br>3) 聚合 `analysis/summary`；未就绪部分保持 0 值并附降级标志 |
+| `GET /metadata?key=...` | 按 key 读取一条元数据，返回原始 value | 可实现（需新增 REST 包装） | 1) `MmcMetaService::Start()` 通过 `StoreFactory::CreateStoreByUrl(configStoreURL, true)` 创建 `confStore_`<br>2) HTTP 层解析 query `key`<br>3) 调用 `ConfigStore::Get(key, value)` 读取字符串值<br>4) 原样返回 value |
+| `PUT /metadata?key=...` | 按 key 写入或覆盖一条元数据 | 可实现（需新增 REST 包装） | 1) 复用 `MmcMetaService` 中已创建的 `confStore_`<br>2) 解析 query `key` 和原始 body<br>3) 若 key 包含 `rpc_meta`，先调用 `ConfigStore::Get` 探测是否已存在<br>4) 其他场景调用 `ConfigStore::Set(key, body)` 写入并返回结果 |
+| `DELETE /metadata?key=...` | 按 key 删除一条元数据 | 可实现（需新增 REST 包装） | 1) 复用 `MmcMetaService` 中的 `confStore_`<br>2) 解析 query `key`<br>3) 调用 `ConfigStore::Remove(key)` 删除配置项<br>4) 按删除结果返回纯文本响应 |
+| `GET /health` | 统一健康检查接口，兼容 Metadata/Admin 健康语义，返回 JSON | 已实现（需改造现有 `/health`） | 1) 当前 `/health` 路由来自 `MmcHttpServer::RegisterHealthCheckEndpoint()`，现状只返回静态 `OK\n`<br>2) 统一 JSON 需补充 `MmcMetaServiceProcess::MainForPython()` 中 `MmcMetaService::Start()` 的启动结果<br>3) 再补充 `StartHttpServer()` / `MmcHttpServer::Start()` 的监听结果<br>4) 若开启 HA，再叠加 `config_.haEnable + leaderElection_` 状态组装 JSON |
+| `GET /metrics` | 输出完整 Prometheus 指标 | 已实现（需补对齐输出头） | 1) `/metrics` 路由调用 `MmcMetaMetricManager::GetPrometheusSummary()`<br>2) `GetPrometheusSummary()` 从 Prometheus `registry.Collect()` 收集指标<br>3) 通过 `prometheus::TextSerializer` 序列化为文本<br>4) 直接返回 Prometheus exposition |
+| `GET /metrics/summary` | 输出单行人可读指标摘要 | 已实现（需改造现有接口） | 1) 当前 `/metrics/summary` 路由调用 `MmcMetaMetricManager::GetInstance().GetSummary()`<br>2) `GetSummary()` 直接读取 `alloc/remove/get` 计数器拼装文本<br>3) 若按第一阶段目标格式输出，再补充 `config_.haEnable`、`leaderElection_` 和 `discoveryURL` 信息<br>4) 最终统一组装单行摘要返回 |
+| `GET /metrics/ptracer` | 导出现有 metaservice ptracer 打点数据（当前项目已有） | 已实现 | 1) `MmcMetaServiceProcess::MainForPython()` 启动时调用 `ptracer_init()` 初始化 tracer<br>2) `/metrics/ptracer` 路由调用 `ptracer_get_all_tp_string()` 获取全量 tracepoint 聚合字符串<br>3) 直接返回 ptracer 文本 |
+| `GET /role` | 返回当前角色 | 可实现（需补最小状态导出） | 1) `MmcMetaServiceProcess::MainForPython()` 在 `haEnable=true` 时创建并启动 `leaderElection_`<br>2) `MmcMetaServiceLeaderElection` 在 `ElectionLoop/CheckLeaderStatus/RenewLoop` 中维护 `isLeader_`<br>3) 需先为 `leaderElection_` 增加只读 getter<br>4) 再按 `haEnable + isLeader_` 映射为 `leader/standby` |
+| `GET /ha_status` | 返回当前高可用运行状态 | 可实现（需补最小状态导出） | 1) 复用 `MmcMetaServiceProcess` 的 `config_.haEnable` 和 `leaderElection_` 生命周期状态<br>2) 从 `MmcMetaServiceLeaderElection::isLeader_` 读取当前 leader/backup 结果<br>3) 再结合 `MmcMetaService::Start()` 和 `StartHttpServer()` 的就绪态<br>4) 映射为 `starting/serving/standby` |
+| `GET /leader` | 返回当前 leader 是否可确认及可选地址 | 部分可实现（仅最小语义） | 1) 复用 `MmcMetaServiceProcess` 中的 `config_.haEnable` 和 `leaderElection_`<br>2) 读取 `MmcMetaServiceLeaderElection::isLeader_` 作为最小 leader 判定来源<br>3) `leader_address` 近似复用 `config_.discoveryURL` 原始字符串<br>4) 在正式文档里明确标注该字段与 Mooncake 语义偏离 |
+| `GET /query_key?key=...` | 查询单个 key 的副本信息，按行输出 JSON | 已实现（需改造现有接口） | 1) 当前 `/query_key` 路由调用 `metaMetaManager_->Query(key, queryInfo)`<br>2) `MmcMetaManager::Query()` 从 `metaContainer_->Get(key, objMeta)` 取元数据对象<br>3) 读取 blob desc 填充 `MemObjQueryInfo` 的 `size/rank/type/valid`<br>4) 第一阶段在 HTTP 层把 `MemObjQueryInfo` 映射为行式 JSON 输出 |
+| `GET /batch_query_keys?keys=...` | 批量查询多个 key 的副本信息 | 可实现（需新增 REST 包装） | 1) 解析 `keys` 为 key 列表<br>2) 复用内部批量查询链路：`mmc_meta_net_server.cpp::HandleBatchQuery()` → `MmcMetaMgrProxy::BatchQuery()`<br>3) `BatchQuery()` 对每个 key 复用 `MmcMetaManager::Query()`，必要时再走 `ubsIoProxy_->BatchGetLength()` 补长度<br>4) HTTP 层复用 `/query_key` 的字段映射组织批量 JSON |
+| `GET /get_all_keys` | 列出全部对象 key | 已实现（需补错误口径） | 1) 当前 `/get_all_keys` 路由调用 `metaMetaManager_->GetAllKeys(keys)`<br>2) `MmcMetaManager::GetAllKeys()` 继续调用 `metaContainer_->GetAllKeys(keys)`<br>3) HTTP 层按行拼接 key 并返回纯文本 |
+| `GET /get_all_segments` | 列出全部 segment | 已实现（需改造现有接口） | 1) 当前 `/get_all_segments` 路由调用 `metaMetaManager_->GetAllSegmentInfo()`<br>2) `MmcMetaManager::GetAllSegmentInfo()` 直接转发到 `MmcGlobalAllocator::GetAllSegmentInfo()`<br>3) `MmcGlobalAllocator` 遍历所有 allocator 并调用 `MmcBlobAllocator::GetInfo()` 得到 `rank/medium/capacity/allocatedSize`<br>4) 第一阶段再把这些条目映射成 `segment_id` 文本输出 |
+| `GET /query_segment?segment=...` | 查询某个 segment 的已用容量和总容量 | 部分可实现（需新增聚合逻辑） | 1) 当前代码没有单独 `/query_segment` 实现，最近邻数据源是 `MmcMetaManager::GetAllSegmentInfo()`<br>2) 由 `MmcGlobalAllocator::GetAllSegmentInfo()` 枚举全部 allocator 的 `GetInfo()` 结果<br>3) 按 `segment_id -> rank/medium` 规则匹配目标 segment<br>4) 用 `capacity` 和 `allocatedSize` 计算并输出 `Used/Capacity(bytes)` |
+| `POST /api/v1/drain_jobs` | 创建 drain job | 当前不可实现 | 1) 当前源码没有 drain job registry / scheduler / 状态存储<br>2) 最近邻能力只有 `MmcMetaManager::CopyBlob/MoveBlob/ReplicateBlob` 这类迁移原语<br>3) 需先补 job 创建、持久化、并发调度和状态回写后才能落 REST |
+| `GET /api/v1/drain_jobs/query?job_id=...` | 查询 drain job 状态 | 当前不可实现 | 1) 当前源码没有 job registry 和 job status 数据结构<br>2) 也没有按 `job_id` 查询任务状态的内部接口<br>3) 需先补齐任务状态存储和查询 API，再提供 REST 包装 |
+| `POST /api/v1/drain_jobs/cancel?job_id=...` | 取消 drain job | 当前不可实现 | 1) 当前源码没有可取消的 drain task runtime<br>2) 最近邻只有 blob copy/move 原语，没有任务级取消控制面<br>3) 需先补齐 job registry、cancel 标记和执行器协同逻辑 |
+| `GET /api/v1/segments/status?segment=...` | 查询某个 segment 当前状态 | 部分可实现（仅 `OK/UNDEFINED`） | 1) 当前源码没有 segment 生命周期状态机，最近邻来源是 `MmcMetaManager::GetAllSegmentInfo()`<br>2) 先按 `segment_id` 枚举和匹配现有 segment 条目<br>3) 仅以“是否存在”映射 `OK/UNDEFINED`<br>4) 后续 drain/unmount 状态再扩展 |
+| `GET /api/v1/capacity/block_usage` | 输出 GPU/CPU Block 占用率 | 可实现（需新增 REST 聚合） | 1) 调用 `MmcGlobalAllocator::GetUsedInfo(totalSize, usedSize)` 汇总各 medium 的 total/used bytes<br>2) `GetUsedInfo()` 内部逐个读取 `MmcBlobAllocator::GetUsageInfo()` 的 `capacity_ / allocatedSize_`<br>3) 按 `MmcBlobAllocator::AllocSizeAlignUp()` 的 4096 字节规则把 bytes 换算成 blocks<br>4) 分别聚合 `MEDIA_HBM -> gpu`、`MEDIA_DRAM -> cpu` |
+| `GET /api/v1/capacity/pool_remaining` | 输出池化剩余容量 | 可实现（需新增 REST 聚合） | 1) 调用 `MmcMetaManager::GetAllSegmentInfo()` 获取全部 allocator 的 JSON 信息<br>2) 这些信息来自 `MmcGlobalAllocator::GetAllSegmentInfo()` 对 `MmcBlobAllocator::GetInfo()` 的汇总<br>3) 从每条记录读取 `rank/medium/capacity/allocatedSize`<br>4) 计算 `remaining_bytes = capacity - allocatedSize`、`remaining_ratio = remaining_bytes / capacity`，再映射为 `pool_name` |
+| `GET /api/v1/capacity/summary` | 输出容量摘要 | 可实现（需聚合前两项） | 1) 先按 `MmcGlobalAllocator::GetUsedInfo()` 生成 `block_usage` 所需统计<br>2) 再按 `MmcMetaManager::GetAllSegmentInfo()` 生成 `pool_remaining` 所需统计<br>3) 最后在 HTTP 层聚合为统一 capacity summary 结构 |
+| `GET /api/v1/efficiency/prefix_sharing` | 输出前缀共享命中率 | 仅可降级实现（无真实数据源） | 1) 当前源码没有 prefix sharing 事件、计数器或聚合器<br>2) 最近邻只有 `MmcMetaMetricManager` 和 `ptracer`，都不提供该统计<br>3) 需先在命中路径新增 `prefix_hits/total_requests` 埋点和 collector<br>4) 在数据源未接入前按降级策略返回 0 值结构 |
+| `GET /api/v1/efficiency/internal_fragmentation` | 输出内部碎片率统计 | 部分可实现（缺 `payload_bytes` 数据源） | 1) 现有 `allocated_bytes` 可由 `MmcBlobAllocator::allocatedSize_` 经 `GetUsageInfo()/GetAllSegmentInfo()` 汇总得到<br>2) 当前缺少活动对象 `payload_bytes` 总和的代码来源<br>3) 需新增 payload 统计后再计算 `fragmentation_bytes/fragmentation_ratio`<br>4) 未补齐前按降级策略返回 0 值结构 |
+| `GET /api/v1/efficiency/summary` | 输出效能摘要 | 仅可降级实现（依赖前置缺口） | 1) 汇总 `prefix_sharing` 和 `internal_fragmentation` 两个子项<br>2) 当前只有 `allocatedSize_` 部分可复用，prefix 数据源仍为空<br>3) 任一子项未就绪时保持 summary 结构不变并返回降级标志 |
+| `GET /api/v1/analysis/alloc_free_latency` | 输出 Allocate/Free 耗时统计 | 仅可降级实现（无专用指标） | 1) 当前没有专用 alloc/free latency 指标<br>2) 最近邻调用链是 `MmcMetaManager::Alloc()` / `MmcBlobAllocator::Alloc()` 和 `MmcBlobAllocator::Release()`<br>3) 需在这些路径或其上层包装增加耗时采样与窗口聚合<br>4) 未补齐前按降级策略返回 0 值结构 |
+| `GET /api/v1/analysis/swap_bandwidth` | 输出 Swap 带宽占用 | 仅可降级实现（无明确数据源） | 1) 当前没有 swap bandwidth 专用统计<br>2) 最近邻代码路径是 `MmcMetaManager::CopyBlob/MoveBlob/ReplicateBlob` 以及 `ubsIoProxy` 相关 I/O 路径<br>3) 需先冻结 swap 边界，再在这些路径统计字节数与方向<br>4) 未接入前按降级策略返回 0 值结构 |
+| `GET /api/v1/analysis/transfer_latency` | 输出传输延迟统计 | 部分可实现（需基于 ptracer 聚合） | 1) `MmcMetaServiceProcess::MainForPython()` 已调用 `ptracer_init()` 初始化 trace 系统<br>2) 现有 `/metrics/ptracer` 可导出 `mmc_ptracer.h` 中各类 `TP_MMC_*` 样本聚合文本<br>3) 需把 `TP_MMC_META_* / TP_MMC_LOCAL_* / TP_SMEM_BM_* / TP_MMC_CLIENT_*` 等样本统一归类为 transfer latency<br>4) 再计算 `avg/p50/p95/p99/max` 输出 |
+| `GET /api/v1/analysis/summary` | 输出分析摘要 | 仅可降级实现（依赖前置缺口） | 1) 聚合 `alloc_free_latency`、`swap_bandwidth`、`transfer_latency` 三类分析子项<br>2) 当前只有 ptracer 可作为 transfer 近邻来源，其余两项仍需新增采样<br>3) 任一子项未就绪时保持 summary 结构并返回降级标志 |
+| `GET /api/v1/observability/summary` | 统一输出容量、效能、分析三类摘要 | 部分可实现（容量可真、其余可降级） | 1) 聚合 `capacity/summary`、`efficiency/summary`、`analysis/summary` 三个子域结果<br>2) 容量侧可直接复用 `GetUsedInfo()/GetAllSegmentInfo()`，效能和分析侧部分依赖新埋点<br>3) 对未就绪子域保留结构并透传 `data_source_ready/degraded` 状态 |
 
 ---
 
@@ -342,7 +347,7 @@ MemCache（本次冻结方案）
 
 | 接口 | 现有底层能力 | 当前代码依据 | 差距 | 处理方式 |
 |---|---|---|---|---|
-| `/metadata` | 有 | `MmcMetaService` 已启动 `confStore_` | 缺少 HTTP 包装；缺少 `mooncake/rpc_meta/` 前缀重复写保护 | 直接新增 REST 包装，并为 `mooncake/rpc_meta/` 前缀补充重复写检查 |
+| `/metadata` | 有 | `MmcMetaService` 已启动 `confStore_` | 缺少 HTTP 包装；缺少 **`key contains rpc_meta`** 的重复写保护 | 直接新增 REST 包装，并补充与 Mooncake 一致的 `rpc_meta` 子串重复写检查 |
 | `/role` | 有一半 | `MmcMetaServiceLeaderElection` 内部有 `isLeader_` | 缺少外部 getter / 状态汇总 | 给 leader election 或 process 增加只读状态导出 |
 | `/ha_status` | 有一半 | 有 `haEnable` + `isLeader_` | 没有 Mooncake 那种完整状态机 | 第一阶段使用 Mooncake 状态命名，但实际只输出 `starting/serving/standby` 三种映射结果 |
 | `/leader` | 有一半 | 能判断“自己是不是 leader” | 缺少远端 leader 地址、缺少 `view_version` | 本期先支持 `present + discoveryURL` 的最小语义，并在文档中显式标注偏离 |
@@ -406,9 +411,10 @@ MemCache（本次冻结方案）
 - **成功状态码**：`200`
 - **失败状态码**：`400`
 - **Content-Type**：`text/plain`
+- **Mooncake 源码精度说明**：Mooncake C++ Metadata Server 触发重复写保护的条件是：**key 字符串中包含 `rpc_meta`**，不是只匹配某个固定前缀
 - **开发要求**：
-  - 若 key 以 `mooncake/rpc_meta/` 开头，则重复写入必须返回：`400` + `Duplicate rpc_meta key not allowed`
-  - 上述前缀之外的 key 仍按通用 KV 语义允许覆盖写
+  - 若 key **包含** `rpc_meta` 且目标 key 已存在，则重复写入必须返回：`400` + `Duplicate rpc_meta key not allowed`
+  - 其他 key 仍按通用 KV 语义允许覆盖写
   - 直接调用 config store 的 `Set`
   - 成功返回 `metadata updated`
   - 不在第一阶段自行发明其他业务字段校验
@@ -483,6 +489,7 @@ MemCache（本次冻结方案）
 - **Path**：`/metrics/summary`
 - **成功状态码**：`200`
 - **Content-Type**：`text/plain; version=0.0.4`
+- **Mooncake 源码精度说明**：Mooncake 当前源码返回的一行摘要形态是 `role=..., state=..., service_ready=..., master={...}, ha={...}`，并在已观测到 leader 时追加 `leader=..., view_version=...`；本项目为可读性统一，仍冻结为本文定义的摘要格式，这属于**显式偏离**
 - **冻结格式**：必须返回单行，固定按以下键顺序输出：
   ```text
   status=<ok|degraded|error>, role=<leader|standby>, ha_state=<starting|serving|standby>, service_ready=<true|false>, alloc_operations=<n>, remove_operations=<n>, get_operations=<n>, evict_operations=<n>, stored_keys=<n>, leader_address=<discoveryURL|unknown>
@@ -501,6 +508,7 @@ MemCache（本次冻结方案）
 - **Path**：`/health`
 - **状态码**：固定 `200`
 - **Content-Type**：`application/json; charset=utf-8`
+- **Mooncake 源码精度说明**：Mooncake Admin `/health` 当前源码中 `status` 固定为 `ok`，`service_ready` 单独表达就绪态；本项目统一 `/health` 为增强诊断能力，仍冻结为 `ok/degraded/error`，这属于**显式偏离**
 - **冻结字段**：
   - `status`
   - `role`
@@ -562,6 +570,7 @@ MemCache（本次冻结方案）
 - **Path**：`/ha_status`
 - **成功状态码**：`200`
 - **Content-Type**：`text/plain`
+- **Mooncake 源码精度说明**：Mooncake 当前源码的 runtime state 可能出现 `starting / serving / standby / candidate / recovering / catching_up / leader_warmup` 等值；本项目第一阶段只冻结前三种，属于**显式收敛**
 - **第一阶段冻结状态范围**：
   - `starting`
   - `serving`
@@ -582,6 +591,7 @@ MemCache（本次冻结方案）
 - **Path**：`/leader`
 - **成功状态码**：`200`
 - **Content-Type**：`application/json`
+- **Mooncake 源码精度说明**：Mooncake `/leader` 中的 `present` 表示“当前是否已观测到 leader view”，不是“本机是否 leader”
 - **冻结规则**：
   - 第一阶段 `present` 表示当前实例能够以最小语义确认 leader 信息
   - 当 `role=leader` 时返回：
@@ -610,8 +620,9 @@ MemCache（本次冻结方案）
 - **Path**：`/query_key`
 - **参数**：`key`
 - **成功状态码**：`200`
-- **失败状态码**：`400`、`404`
+- **失败状态码**：`400`、`404`、`500`、`503`
 - **Content-Type**：`text/plain; version=0.0.4`
+- **Mooncake 源码精度说明**：Mooncake C++ Admin `/query_key` 当前源码里**没有**单独的缺 `key` 返回 `400` 分支；空值也会直接进入底层查询。本项目第一阶段仍冻结 `400`，属于参数校验增强。
 - **第一阶段冻结要求**：
   - 输出改为**每行一个 JSON**
   - 每行代表一个 blob / replica
@@ -634,7 +645,8 @@ MemCache（本次冻结方案）
 - **错误冻结规则**：
   - 缺少 `key`：`400` + `Missing 'key' parameter`
   - `key` 不存在：`404` + `Key not found`
-  - 内部查询失败或服务未就绪：`500` + `Internal server error`
+  - 服务未就绪：`503`
+  - 内部查询失败：`500` + `Internal server error`
 
 #### 8.2.8 `GET /batch_query_keys?keys=...`
 
@@ -725,7 +737,9 @@ MemCache（本次冻结方案）
 - **Path**：`/query_segment`
 - **参数**：`segment`，取值使用上节冻结的 `segment_id`
 - **成功状态码**：`200`
+- **失败状态码**：`500`、`503`
 - **Content-Type**：`text/plain; version=0.0.4`
+- **Mooncake 源码精度说明**：Mooncake C++ Admin `/query_segment` 当前源码里**没有**单独的缺 `segment` 返回 `400` 分支；若底层查询失败，handler 返回 `500 Failed to query segment`。
 - **成功示例**：
   ```text
   rank-0-dram
