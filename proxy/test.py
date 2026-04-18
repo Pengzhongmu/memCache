@@ -1,5 +1,5 @@
 """
-KVCache 容量模拟器
+KVCache 容量模拟器（性能优化版）
 
 本模块模拟在给定 KVCache 容量限制下，请求轨迹的实际前缀复用率。
 
@@ -12,6 +12,10 @@ KVCache 容量模拟器
 
 3. 传递性复用：当中间节点被淘汰后，新请求可以追溯到上层可用节点进行复用，
    但复用量受限于链路上各节点的最小复用 token 数。
+
+性能优化：
+- 使用单次遍历找最小值，避免创建列表和排序
+- 优化数据结构访问
 
 数据结构：
 - 节点状态（NodeState）：记录每个请求的缓存状态
@@ -168,27 +172,23 @@ def load_trace(excel_path: Path) -> List[dict]:
     if df.shape[1] < 6:
         raise ValueError("rawData.xlsx 至少需要 6 列：节点、经过时间、Token数、复用来源、复用率、复用Token数。")
 
-    # 使用固定列索引，避免中文列名编码问题
-    col_node = df.columns[0]        # 节点 ID
-    col_time = df.columns[1]        # 经过时间
-    col_tokens = df.columns[2]      # Token 数
-    col_source = df.columns[3]      # 复用来源
-    col_reuse_tokens = df.columns[5]  # 复用 Token 数
+    col_node = df.columns[0]
+    col_time = df.columns[1]
+    col_tokens = df.columns[2]
+    col_source = df.columns[3]
+    col_reuse_tokens = df.columns[5]
 
     records: List[dict] = []
     for _, row in df.iterrows():
-        # 解析节点 ID
         node_id = parse_request_id(row[col_node])
         if node_id is None:
             continue
 
-        # 解析其他字段
         t = float(row[col_time])
         token_num = to_int(row[col_tokens])
         source_id = parse_request_id(row[col_source])
         planned_reuse = to_int(row[col_reuse_tokens])
         
-        # 确保 planned_reuse 不超过 token_num 且非负
         planned_reuse = max(0, min(planned_reuse, token_num))
 
         records.append(
@@ -201,7 +201,6 @@ def load_trace(excel_path: Path) -> List[dict]:
             }
         )
 
-    # 按时间排序；同一时间按节点 ID 排序，保证处理顺序稳定
     records.sort(key=lambda x: (x["timestamp"], x["node_id"]))
     return records
 
@@ -283,44 +282,50 @@ def propagate_eviction(nodes: Dict[int, NodeState], victim: NodeState) -> None:
     """
     
     def update_descendants(node: NodeState, parent_available_decrease: int):
-        """
-        递归更新后代节点的 actual_reuse_tokens。
-        
-        参数：
-            node: 当前要更新的节点
-            parent_available_decrease: 父节点可用量的减少值
-        """
-        # 如果减少量为 0 或负数，无需更新
         if parent_available_decrease <= 0:
             return
         
-        # 计算新的 actual_reuse_tokens
         old_actual_reuse = node.actual_reuse_tokens
         new_actual_reuse = max(0, node.actual_reuse_tokens - parent_available_decrease)
         reuse_decrease = old_actual_reuse - new_actual_reuse
         
-        # 更新节点的 actual_reuse_tokens
         if reuse_decrease > 0:
             node.actual_reuse_tokens = new_actual_reuse
         
-        # 计算本节点可用量的减少值，用于传递给后代
         old_available = old_actual_reuse + node.stored_new_tokens
         new_available = new_actual_reuse + node.stored_new_tokens
         available_decrease = old_available - new_available
         
-        # 递归更新所有后代节点
         for child_id in node.children:
             child = nodes.get(child_id)
             if child is not None:
                 update_descendants(child, available_decrease)
     
-    # 从被淘汰节点的直接子节点开始传播
-    # 传递的减少量是被淘汰节点的 stored_new_tokens
-    # （因为 actual_reuse_tokens 存储在祖先节点中，不在本节点中）
     for child_id in victim.children:
         child = nodes.get(child_id)
         if child is not None:
             update_descendants(child, victim.stored_new_tokens)
+
+
+def is_dynamic_leaf(node: NodeState, nodes: Dict[int, NodeState]) -> bool:
+    """
+    判断节点是否为动态叶子节点。
+    
+    动态叶子节点定义：
+    1. 有存储容量（stored_new_tokens > 0）
+    2. 没有子节点，或所有子节点都没有存储容量
+    """
+    if node.stored_new_tokens <= 0:
+        return False
+    
+    if not node.children:
+        return True
+    
+    for child_id in node.children:
+        child = nodes.get(child_id)
+        if child is not None and child.stored_new_tokens > 0:
+            return False
+    return True
 
 
 def pick_oldest_leaf(nodes: Dict[int, NodeState]) -> Optional[NodeState]:
@@ -348,37 +353,19 @@ def pick_oldest_leaf(nodes: Dict[int, NodeState]) -> Optional[NodeState]:
     返回：
         被选中的叶子节点，或 None（如果没有可淘汰的节点）
     """
-    def is_dynamic_leaf(node: NodeState) -> bool:
-        """
-        判断节点是否为动态叶子节点。
-        
-        动态叶子节点定义：
-        1. 有存储容量（stored_new_tokens > 0）
-        2. 没有子节点，或所有子节点都没有存储容量
-        """
-        # 没有存储容量，不是候选
-        if node.stored_new_tokens <= 0:
-            return False
-        
-        # 没有子节点且自身有存储容量 -> 是叶子
-        if not node.children:
-            return True
-        
-        # 有子节点时，只有当所有子节点都没有存储容量，才算叶子
-        for child_id in node.children:
-            child = nodes.get(child_id)
-            if child is not None and child.stored_new_tokens > 0:
-                return False
-        return True
-
-    # 筛选所有叶子节点
-    leaf_candidates = [n for n in nodes.values() if is_dynamic_leaf(n)]
-    if not leaf_candidates:
-        return None
+    min_node = None
+    min_key = None
     
-    # LRU 排序：last_access 最早优先淘汰
-    leaf_candidates.sort(key=lambda n: (n.last_access, n.timestamp, n.node_id))
-    return leaf_candidates[0]
+    for node in nodes.values():
+        if not is_dynamic_leaf(node, nodes):
+            continue
+        
+        key = (node.last_access, node.timestamp, node.node_id)
+        if min_key is None or key < min_key:
+            min_key = key
+            min_node = node
+    
+    return min_node
 
 
 def find_available_ancestor(nodes: Dict[int, NodeState], source_id: Optional[int]) -> tuple[Optional[NodeState], int]:
@@ -424,27 +411,20 @@ def find_available_ancestor(nodes: Dict[int, NodeState], source_id: Optional[int
     if source_id is None:
         return None, 0
     
-    # 记录链路上各节点的复用 token 数（作为传递限制）
     chain_reuse_limits = []
     current_id = source_id
     
     while current_id is not None:
         node = nodes.get(current_id)
         if node is None:
-            # 节点不存在，无法复用
             return None, 0
         
         if not node.is_evicted:
-            # 找到可用节点，返回该节点和链路上的最小复用限制
-            # 如果 chain_reuse_limits 为空，说明直接复用源可用，返回其全部可用量
             return node, min(chain_reuse_limits) if chain_reuse_limits else node.available_tokens
         
-        # 节点已淘汰，记录其复用 token 数作为传递限制
         chain_reuse_limits.append(node.actual_reuse_tokens)
-        # 继续向上追溯
         current_id = node.source_id
     
-    # 所有祖先都被淘汰，无法复用
     return None, 0
 
 
@@ -471,16 +451,14 @@ def simulate(trace_records: List[dict], capacity_tokens: int) -> dict:
     if capacity_tokens < 0:
         raise ValueError("capacity_tokens 必须是非负整数。")
 
-    # ========== 状态变量 ==========
-    nodes: Dict[int, NodeState] = {}  # 所有节点的字典
-    used_capacity = 0                  # 当前已用缓存容量
-    total_tokens_all = 0               # 所有请求的总 token 数
-    total_actual_reuse = 0             # 累计实际复用的 token 数
-    evicted_tokens_total = 0           # 累计淘汰的 token 数
-    missing_source_requests = 0        # 复用来源缺失的请求数
-    missing_source_tokens = 0          # 复用来源缺失的请求对应的 token 数
+    nodes: Dict[int, NodeState] = {}
+    used_capacity = 0
+    total_tokens_all = 0
+    total_actual_reuse = 0
+    evicted_tokens_total = 0
+    missing_source_requests = 0
+    missing_source_tokens = 0
 
-    # ========== 处理每个请求 ==========
     for req in trace_records:
         node_id = req["node_id"]
         timestamp = req["timestamp"]
@@ -488,26 +466,18 @@ def simulate(trace_records: List[dict], capacity_tokens: int) -> dict:
         source_id = req["source_id"]
         planned_reuse = req["planned_reuse_tokens"]
 
-        # ----- 步骤 1: 查找可用的复用来源 -----
-        # 支持传递性复用：如果直接来源被淘汰，追溯到上层可用节点
         source, max_reuse_tokens = find_available_ancestor(nodes, source_id)
         
-        # 统计复用来源缺失的情况
         if source_id is not None and source is None:
             missing_source_requests += 1
             missing_source_tokens += total_tokens
         
-        # ----- 步骤 2: 计算实际复用量 -----
-        # 实际可复用量 = min(源节点可用量, 传递性限制)
         source_available = min(source.available_tokens, max_reuse_tokens) if source is not None else 0
-        # 实际复用量 = min(计划复用量, 实际可复用量)
         actual_reuse = min(planned_reuse, source_available)
-        # 需要新存储的 token 数
         new_tokens = total_tokens - actual_reuse
         if new_tokens < 0:
             new_tokens = 0
 
-        # ----- 步骤 3: 创建节点 -----
         node = NodeState(
             node_id=node_id,
             timestamp=timestamp,
@@ -520,36 +490,27 @@ def simulate(trace_records: List[dict], capacity_tokens: int) -> dict:
         )
         nodes[node_id] = node
 
-        # ----- 步骤 4: 更新复用来源节点的状态 -----
         if source is not None:
-            # 将当前节点添加为源节点的子节点
             source.children.append(node_id)
-            # 更新源节点的最后访问时间（用于 LRU 淘汰）
             source.last_access = timestamp
 
-        # ----- 步骤 5: 更新统计信息 -----
         used_capacity += new_tokens
         total_tokens_all += total_tokens
         total_actual_reuse += actual_reuse
 
-        # ----- 步骤 6: 缓存淘汰（如果需要）-----
         while used_capacity > capacity_tokens:
-            # 选择最老的叶子节点进行淘汰
             victim = pick_oldest_leaf(nodes)
             if victim is None:
                 break
             
-            # 传播淘汰影响到后代节点
             propagate_eviction(nodes, victim)
             
-            # 执行淘汰
             freed = victim.stored_new_tokens
             victim.stored_new_tokens = 0
             victim.is_evicted = True
             used_capacity -= freed
             evicted_tokens_total += freed
 
-    # ========== 计算最终统计指标 ==========
     actual_reuse_ratio = (total_actual_reuse / total_tokens_all) if total_tokens_all else 0.0
     missing_source_token_ratio = (missing_source_tokens / total_tokens_all) if total_tokens_all else 0.0
     
@@ -562,7 +523,7 @@ def simulate(trace_records: List[dict], capacity_tokens: int) -> dict:
         "missing_source_requests": missing_source_requests,
         "missing_source_tokens": missing_source_tokens,
         "missing_source_token_ratio": missing_source_token_ratio,
-        "peak_used_capacity": None,  # 可按需扩展
+        "peak_used_capacity": None,
         "final_used_capacity": used_capacity,
         "evicted_tokens_total": evicted_tokens_total,
     }
@@ -598,7 +559,6 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # ========== 参数验证 ==========
     input_path = Path(args.excel)
     if not input_path.exists():
         raise FileNotFoundError(f"未找到文件: {input_path}")
@@ -607,19 +567,14 @@ def main() -> None:
     if args.kv_bytes_per_token <= 0:
         raise ValueError("--kv-bytes-per-token 必须是正整数。")
 
-    # ========== 执行模拟 ==========
-    # 加载轨迹数据
     if input_path.suffix.lower() in (".xlsx", ".xls"):
         trace = load_trace(input_path)
     else:
         trace = load_trace_jsonl(input_path)
-    # 转换容量单位：GB → 字节 → token 数
     capacity_bytes = int(args.capacity_gb * (1024**3))
     capacity_tokens = capacity_bytes // args.kv_bytes_per_token
-    # 运行模拟
     result = simulate(trace, capacity_tokens)
 
-    # ========== 输出结果 ==========
     print(f"输入容量(GB): {args.capacity_gb}")
     print(f"每token KVCache字节数: {args.kv_bytes_per_token}")
     print(f"折算容量(byte): {capacity_bytes}")
