@@ -213,7 +213,7 @@ curl "http://127.0.0.1:8080/metadata?key=mooncake/rpc_meta/node01"
 - 成功时：HTTP `200`
 - 成功时 Header：`Content-Type: application/json`
 - 成功时 Body：**直接返回存进去的原始值**
-- 缺少 `key` 时：HTTP `400`，Body：`Missing key parameter`
+- `key` 缺失或为空时：HTTP `400`，Body：`Missing key parameter`
 - 未找到时：HTTP `404`，Body：`metadata not found`
 
 注意：
@@ -223,20 +223,44 @@ curl "http://127.0.0.1:8080/metadata?key=mooncake/rpc_meta/node01"
 
 **成功示例**
 
-```json
-{"ip_or_host_name":"node01","rpc_port":12345}
+```text
+<此前写入该 key 的原始字符串值>
 ```
 
-**失败示例**
+**解释**
+
+| 内容 | 含义 | 来源 |
+|---|---|---|
+| 原始字符串 value | 返回指定 key 对应的原始 metadata value；handler 只负责原样返回，不会解析、校验或重组字段 | `HttpMetadataServer` 从内存 KV 中取出 `store_[key]` 并直接写回响应 |
+
+**错误示例（未找到）**
 
 ```text
 metadata not found
 ```
 
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `metadata not found` | 指定 key 不存在 | `HttpMetadataServer` 固定返回文本 |
+
+**错误示例（key 缺失或为空）**
+
+```text
+Missing key parameter
+```
+
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `Missing key parameter` | `key` query 参数缺失，或值为空（如 `?key=`） | `HttpMetadataServer` 固定返回文本 |
+
 **常见状态码**
 
 - `200`：成功
-- `400`：缺少 `key`
+- `400`：`key` 缺失或为空
 - `404`：未找到
 
 ---
@@ -259,14 +283,14 @@ metadata not found
 curl -X PUT \
   "http://127.0.0.1:8080/metadata?key=mooncake/rpc_meta/node01" \
   -H "Content-Type: application/json" \
-  --data-binary '{"ip_or_host_name":"node01","rpc_port":12345}'
+  --data-binary '{"ip_or_host_name":"node01","rpc_port":0}'
 ```
 
 **返回格式**
 
 - 成功时：HTTP `200`
 - 成功时 Body：纯文本 `metadata updated`
-- 缺少 `key` 时：HTTP `400`，Body：`Missing key parameter`
+- `key` 缺失或为空时：HTTP `400`，Body：`Missing key parameter`
 - 命中重复写入保护时：HTTP `400`，Body：`Duplicate rpc_meta key not allowed`
 
 补充说明：
@@ -281,16 +305,40 @@ curl -X PUT \
 metadata updated
 ```
 
-**失败示例**
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `metadata updated` | metadata 写入或覆盖成功 | `HttpMetadataServer` 固定返回文本 |
+
+**错误示例（重复写入）**
 
 ```text
 Duplicate rpc_meta key not allowed
 ```
 
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `Duplicate rpc_meta key not allowed` | 当 key 字符串包含 `rpc_meta` 且该 key 已存在时，拒绝重复写入 | `HttpMetadataServer` 固定返回文本 |
+
+**错误示例（key 缺失或为空）**
+
+```text
+Missing key parameter
+```
+
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `Missing key parameter` | `key` query 参数缺失，或值为空（如 `?key=`） | `HttpMetadataServer` 固定返回文本 |
+
 **常见状态码**
 
 - `200`：成功
-- `400`：缺少 `key`，或**key 中包含 `rpc_meta` 且重复写入**
+- `400`：`key` 缺失或为空，或**key 中包含 `rpc_meta` 且重复写入**
 
 ---
 
@@ -314,7 +362,7 @@ curl -X DELETE "http://127.0.0.1:8080/metadata?key=mooncake/rpc_meta/node01"
 **返回格式**
 
 - 成功时：HTTP `200`，Body：`metadata deleted`
-- 缺少 `key` 时：HTTP `400`，Body：`Missing key parameter`
+- `key` 缺失或为空时：HTTP `400`，Body：`Missing key parameter`
 - 未找到时：HTTP `404`，Body：`metadata not found`
 
 **成功示例**
@@ -323,16 +371,40 @@ curl -X DELETE "http://127.0.0.1:8080/metadata?key=mooncake/rpc_meta/node01"
 metadata deleted
 ```
 
-**失败示例**
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `metadata deleted` | metadata 删除成功 | `HttpMetadataServer` 固定返回文本 |
+
+**错误示例（未找到）**
 
 ```text
 metadata not found
 ```
 
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `metadata not found` | 指定 key 不存在，无法删除 | `HttpMetadataServer` 固定返回文本 |
+
+**错误示例（key 缺失或为空）**
+
+```text
+Missing key parameter
+```
+
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `Missing key parameter` | `key` query 参数缺失，或值为空（如 `?key=`） | `HttpMetadataServer` 固定返回文本 |
+
 **常见状态码**
 
 - `200`：成功
-- `400`：缺少 `key`
+- `400`：`key` 缺失或为空
 - `404`：未找到
 
 ---
@@ -358,11 +430,17 @@ curl "http://127.0.0.1:8080/health"
 - HTTP 200
 - Body：纯文本
 
-**示例**
+**成功示例**
 
 ```text
 OK
 ```
+
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `OK` | Metadata HTTP 服务存活 | `HttpMetadataServer` 固定返回文本 |
 
 ---
 
@@ -401,13 +479,478 @@ curl "http://127.0.0.1:9003/metrics"
 - Response：`text/plain; version=0.0.4`
 - Body：由 `MasterMetricManager` 与 `HAMetricManager` 序列化后拼接出的 Prometheus 文本
 
-**示例**
+**指标清单示意（非逐字面默认返回）**
+
+下面示例按**当前源码中已定义且会被 `/metrics` 暴露的真实指标名**展开，主要用于核对指标全集与 Prometheus 文本结构；它不是“未发生业务前”的逐字面默认返回体，示例里的数值仅作结构示意：
 
 ```text
-# HELP mooncake_requests_total Total requests
-# TYPE mooncake_requests_total counter
-mooncake_requests_total 1024
+# HELP master_allocated_bytes Total memory bytes currently allocated across all segments
+# TYPE master_allocated_bytes gauge
+master_allocated_bytes 0
+# HELP master_total_capacity_bytes Total memory capacity across all mounted segments
+# TYPE master_total_capacity_bytes gauge
+master_total_capacity_bytes 0
+# HELP segment_allocated_bytes Total memory bytes currently allocated of the segment
+# TYPE segment_allocated_bytes gauge
+segment_allocated_bytes{segment="<actual-segment-name>"} 0
+# HELP segment_total_capacity_bytes Total memory capacity of the mounted segment
+# TYPE segment_total_capacity_bytes gauge
+segment_total_capacity_bytes{segment="<actual-segment-name>"} 0
+# HELP master_allocated_file_size_bytes Total bytes currently allocated for file storage in 3fs/nfs
+# TYPE master_allocated_file_size_bytes gauge
+master_allocated_file_size_bytes 0
+# HELP master_total_file_capacity_bytes Total capacity for file storage in 3fs/nfs
+# TYPE master_total_file_capacity_bytes gauge
+master_total_file_capacity_bytes 0
+# HELP master_key_count Total number of keys managed by the master
+# TYPE master_key_count gauge
+master_key_count 0
+# HELP master_soft_pin_key_count Total number of soft-pinned keys managed by the master
+# TYPE master_soft_pin_key_count gauge
+master_soft_pin_key_count 0
+# HELP master_active_clients Total number of active clients
+# TYPE master_active_clients gauge
+master_active_clients 0
+# HELP master_value_size_bytes Distribution of object value sizes
+# TYPE master_value_size_bytes histogram
+master_value_size_bytes_bucket{le="4096.000000"} 0
+master_value_size_bytes_bucket{le="65536.000000"} 0
+master_value_size_bytes_bucket{le="262144.000000"} 0
+master_value_size_bytes_bucket{le="1048576.000000"} 0
+master_value_size_bytes_bucket{le="4194304.000000"} 0
+master_value_size_bytes_bucket{le="16777216.000000"} 0
+master_value_size_bytes_bucket{le="67108864.000000"} 0
+master_value_size_bytes_bucket{le="+Inf"} 0
+master_value_size_bytes_sum 0
+master_value_size_bytes_count 0
+# HELP master_exist_key_requests_total Total number of ExistKey requests received
+# TYPE master_exist_key_requests_total counter
+master_exist_key_requests_total 0
+# HELP master_exist_key_failures_total Total number of failed ExistKey requests
+# TYPE master_exist_key_failures_total counter
+master_exist_key_failures_total 0
+# HELP master_put_start_requests_total Total number of PutStart requests received
+# TYPE master_put_start_requests_total counter
+master_put_start_requests_total 0
+# HELP master_put_start_failures_total Total number of failed PutStart requests
+# TYPE master_put_start_failures_total counter
+master_put_start_failures_total 0
+# HELP master_put_end_requests_total Total number of PutEnd requests received
+# TYPE master_put_end_requests_total counter
+master_put_end_requests_total 0
+# HELP master_put_end_failures_total Total number of failed PutEnd requests
+# TYPE master_put_end_failures_total counter
+master_put_end_failures_total 0
+# HELP master_put_revoke_requests_total Total number of PutRevoke requests received
+# TYPE master_put_revoke_requests_total counter
+master_put_revoke_requests_total 0
+# HELP master_put_revoke_failures_total Total number of failed PutRevoke requests
+# TYPE master_put_revoke_failures_total counter
+master_put_revoke_failures_total 0
+# HELP master_get_replica_list_requests_total Total number of GetReplicaList requests received
+# TYPE master_get_replica_list_requests_total counter
+master_get_replica_list_requests_total 0
+# HELP master_get_replica_list_failures_total Total number of failed GetReplicaList requests
+# TYPE master_get_replica_list_failures_total counter
+master_get_replica_list_failures_total 0
+# HELP master_get_replica_list_by_regex_requests_total Total number of GetReplicaListByRegex requests received
+# TYPE master_get_replica_list_by_regex_requests_total counter
+master_get_replica_list_by_regex_requests_total 0
+# HELP master_get_replica_list_by_regex_failures_total Total number of failed GetReplicaListByRegex requests
+# TYPE master_get_replica_list_by_regex_failures_total counter
+master_get_replica_list_by_regex_failures_total 0
+# HELP master_remove_requests_total Total number of Remove requests received
+# TYPE master_remove_requests_total counter
+master_remove_requests_total 0
+# HELP master_remove_failures_total Total number of failed Remove requests
+# TYPE master_remove_failures_total counter
+master_remove_failures_total 0
+# HELP master_remove_by_regex_requests_total Total number of RemoveByRegex requests received
+# TYPE master_remove_by_regex_requests_total counter
+master_remove_by_regex_requests_total 0
+# HELP master_remove_by_regex_failures_total Total number of failed RemoveByRegex requests
+# TYPE master_remove_by_regex_failures_total counter
+master_remove_by_regex_failures_total 0
+# HELP master_remove_all_requests_total Total number of Remove all requests received
+# TYPE master_remove_all_requests_total counter
+master_remove_all_requests_total 0
+# HELP master_remove_all_failures_total Total number of failed Remove all requests
+# TYPE master_remove_all_failures_total counter
+master_remove_all_failures_total 0
+# HELP master_mount_segment_requests_total Total number of MountSegment requests received
+# TYPE master_mount_segment_requests_total counter
+master_mount_segment_requests_total 0
+# HELP master_mount_segment_failures_total Total number of failed MountSegment requests
+# TYPE master_mount_segment_failures_total counter
+master_mount_segment_failures_total 0
+# HELP master_unmount_segment_requests_total Total number of UnmountSegment requests received
+# TYPE master_unmount_segment_requests_total counter
+master_unmount_segment_requests_total 0
+# HELP master_unmount_segment_failures_total Total number of failed UnmountSegment requests
+# TYPE master_unmount_segment_failures_total counter
+master_unmount_segment_failures_total 0
+# HELP master_remount_segment_requests_total Total number of RemountSegment requests received
+# TYPE master_remount_segment_requests_total counter
+master_remount_segment_requests_total 0
+# HELP master_remount_segment_failures_total Total number of failed RemountSegment requests
+# TYPE master_remount_segment_failures_total counter
+master_remount_segment_failures_total 0
+# HELP master_ping_requests_total Total number of ping requests received
+# TYPE master_ping_requests_total counter
+master_ping_requests_total 0
+# HELP master_ping_failures_total Total number of failed ping requests
+# TYPE master_ping_failures_total counter
+master_ping_failures_total 0
+# HELP master_copy_start_requests_total Total number of CopyStart requests received
+# TYPE master_copy_start_requests_total counter
+master_copy_start_requests_total 0
+# HELP master_copy_start_failures_total Total number of failed CopyStart requests
+# TYPE master_copy_start_failures_total counter
+master_copy_start_failures_total 0
+# HELP master_copy_end_requests_total Total number of CopyEnd requests received
+# TYPE master_copy_end_requests_total counter
+master_copy_end_requests_total 0
+# HELP master_copy_end_failures_total Total number of failed CopyEnd requests
+# TYPE master_copy_end_failures_total counter
+master_copy_end_failures_total 0
+# HELP master_copy_revoke_requests_total Total number of CopyRevoke requests received
+# TYPE master_copy_revoke_requests_total counter
+master_copy_revoke_requests_total 0
+# HELP master_copy_revoke_failures_total Total number of failed CopyRevoke requests
+# TYPE master_copy_revoke_failures_total counter
+master_copy_revoke_failures_total 0
+# HELP master_move_start_requests_total Total number of MoveStart requests received
+# TYPE master_move_start_requests_total counter
+master_move_start_requests_total 0
+# HELP master_move_start_failures_total Total number of failed MoveStart requests
+# TYPE master_move_start_failures_total counter
+master_move_start_failures_total 0
+# HELP master_move_end_requests_total Total number of MoveEnd requests received
+# TYPE master_move_end_requests_total counter
+master_move_end_requests_total 0
+# HELP master_move_end_failures_total Total number of failed MoveEnd requests
+# TYPE master_move_end_failures_total counter
+master_move_end_failures_total 0
+# HELP master_move_revoke_requests_total Total number of MoveRevoke requests received
+# TYPE master_move_revoke_requests_total counter
+master_move_revoke_requests_total 0
+# HELP master_move_revoke_failures_total Total number of failed MoveRevoke requests
+# TYPE master_move_revoke_failures_total counter
+master_move_revoke_failures_total 0
+# HELP master_evict_disk_replica_requests_total Total number of EvictDiskReplica requests received
+# TYPE master_evict_disk_replica_requests_total counter
+master_evict_disk_replica_requests_total 0
+# HELP master_evict_disk_replica_failures_total Total number of failed EvictDiskReplica requests
+# TYPE master_evict_disk_replica_failures_total counter
+master_evict_disk_replica_failures_total 0
+# HELP master_create_copy_task_requests_total Total number of Copy requests received
+# TYPE master_create_copy_task_requests_total counter
+master_create_copy_task_requests_total 0
+# HELP master_create_copy_task_failures_total Total number of failed Copy requests
+# TYPE master_create_copy_task_failures_total counter
+master_create_copy_task_failures_total 0
+# HELP master_create_move_task_requests_total Total number of Move requests received
+# TYPE master_create_move_task_requests_total counter
+master_create_move_task_requests_total 0
+# HELP master_create_move_task_failures_total Total number of failed Move requests
+# TYPE master_create_move_task_failures_total counter
+master_create_move_task_failures_total 0
+# HELP master_update_task_requests_total Total number of MarkTaskToComplete requests received
+# TYPE master_update_task_requests_total counter
+master_update_task_requests_total 0
+# HELP master_update_task_failures_total Total number of failed MarkTaskToComplete requests
+# TYPE master_update_task_failures_total counter
+master_update_task_failures_total 0
+# HELP master_query_task_requests_total Total number of QueryTask requests received
+# TYPE master_query_task_requests_total counter
+master_query_task_requests_total 0
+# HELP master_query_task_failures_total Total number of failed QueryTask requests
+# TYPE master_query_task_failures_total counter
+master_query_task_failures_total 0
+# HELP master_fetch_tasks_requests_total Total number of FetchTasks requests received
+# TYPE master_fetch_tasks_requests_total counter
+master_fetch_tasks_requests_total 0
+# HELP master_fetch_tasks_failures_total Total number of failed FetchTasks requests
+# TYPE master_fetch_tasks_failures_total counter
+master_fetch_tasks_failures_total 0
+# HELP master_batch_exist_key_requests_total Total number of BatchExistKey requests received
+# TYPE master_batch_exist_key_requests_total counter
+master_batch_exist_key_requests_total 0
+# HELP master_batch_exist_key_failures_total Total number of failed BatchExistKey requests
+# TYPE master_batch_exist_key_failures_total counter
+master_batch_exist_key_failures_total 0
+# HELP master_batch_query_ip_requests_total Total number of BatchQueryIp requests received
+# TYPE master_batch_query_ip_requests_total counter
+master_batch_query_ip_requests_total 0
+# HELP master_batch_query_ip_failures_total Total number of failed BatchQueryIp requests
+# TYPE master_batch_query_ip_failures_total counter
+master_batch_query_ip_failures_total 0
+# HELP master_batch_replica_clear_requests_total Total number of BatchReplicaClear requests received
+# TYPE master_batch_replica_clear_requests_total counter
+master_batch_replica_clear_requests_total 0
+# HELP master_batch_replica_clear_failures_total Total number of failed BatchReplicaClear requests
+# TYPE master_batch_replica_clear_failures_total counter
+master_batch_replica_clear_failures_total 0
+# HELP master_batch_get_replica_list_requests_total Total number of BatchGetReplicaList requests received
+# TYPE master_batch_get_replica_list_requests_total counter
+master_batch_get_replica_list_requests_total 0
+# HELP master_batch_get_replica_list_failures_total Total number of failed BatchGetReplicaList requests
+# TYPE master_batch_get_replica_list_failures_total counter
+master_batch_get_replica_list_failures_total 0
+# HELP master_batch_put_start_requests_total Total number of BatchPutStart requests received
+# TYPE master_batch_put_start_requests_total counter
+master_batch_put_start_requests_total 0
+# HELP master_batch_put_start_failures_total Total number of failed BatchPutStart requests
+# TYPE master_batch_put_start_failures_total counter
+master_batch_put_start_failures_total 0
+# HELP master_batch_put_end_requests_total Total number of BatchPutEnd requests received
+# TYPE master_batch_put_end_requests_total counter
+master_batch_put_end_requests_total 0
+# HELP master_batch_put_end_failures_total Total number of failed BatchPutEnd requests
+# TYPE master_batch_put_end_failures_total counter
+master_batch_put_end_failures_total 0
+# HELP master_batch_put_revoke_requests_total Total number of BatchPutRevoke requests received
+# TYPE master_batch_put_revoke_requests_total counter
+master_batch_put_revoke_requests_total 0
+# HELP master_batch_put_revoke_failures_total Total number of failed BatchPutRevoke requests
+# TYPE master_batch_put_revoke_failures_total counter
+master_batch_put_revoke_failures_total 0
+# HELP master_successful_evictions_total Total number of successful eviction operations
+# TYPE master_successful_evictions_total counter
+master_successful_evictions_total 0
+# HELP master_attempted_evictions_total Total number of attempted eviction operations
+# TYPE master_attempted_evictions_total counter
+master_attempted_evictions_total 0
+# HELP master_evicted_key_count Total number of keys evicted
+# TYPE master_evicted_key_count counter
+master_evicted_key_count 0
+# HELP master_evicted_size_bytes Total bytes of evicted objects
+# TYPE master_evicted_size_bytes counter
+master_evicted_size_bytes 0
+# HELP master_put_start_discard_cnt Total number of discarded PutStart operations
+# TYPE master_put_start_discard_cnt counter
+master_put_start_discard_cnt 0
+# HELP master_put_start_release_cnt Total number of released PutStart operations
+# TYPE master_put_start_release_cnt counter
+master_put_start_release_cnt 0
+# HELP master_put_start_discarded_staging_size Total size of memory replicas in discarded but not yet released PutStart operations
+# TYPE master_put_start_discarded_staging_size gauge
+master_put_start_discarded_staging_size 0
+# HELP master_snapshot_duration_ms Distribution of snapshot operation durations in milliseconds
+# TYPE master_snapshot_duration_ms histogram
+master_snapshot_duration_ms_bucket{le="0.000000"} 0
+master_snapshot_duration_ms_bucket{le="500.000000"} 0
+master_snapshot_duration_ms_bucket{le="1000.000000"} 0
+master_snapshot_duration_ms_bucket{le="5000.000000"} 0
+master_snapshot_duration_ms_bucket{le="10000.000000"} 0
+master_snapshot_duration_ms_bucket{le="30000.000000"} 0
+master_snapshot_duration_ms_bucket{le="60000.000000"} 0
+master_snapshot_duration_ms_bucket{le="120000.000000"} 0
+master_snapshot_duration_ms_bucket{le="180000.000000"} 0
+master_snapshot_duration_ms_bucket{le="240000.000000"} 0
+master_snapshot_duration_ms_bucket{le="300000.000000"} 0
+master_snapshot_duration_ms_bucket{le="+Inf"} 0
+master_snapshot_duration_ms_sum 0
+master_snapshot_duration_ms_count 0
+# HELP master_snapshot_success Total number of successful snapshot operations
+# TYPE master_snapshot_success counter
+master_snapshot_success 0
+# HELP master_snapshot_fail Total number of failed snapshot operations
+# TYPE master_snapshot_fail counter
+master_snapshot_fail 0
+# HELP ha_oplog_last_sequence_id Latest OpLog sequence ID written by Primary
+# TYPE ha_oplog_last_sequence_id gauge
+ha_oplog_last_sequence_id 0
+# HELP ha_oplog_applied_sequence_id Latest OpLog sequence ID applied by Standby
+# TYPE ha_oplog_applied_sequence_id gauge
+ha_oplog_applied_sequence_id 0
+# HELP ha_oplog_standby_lag Number of OpLog entries Standby is behind Primary
+# TYPE ha_oplog_standby_lag gauge
+ha_oplog_standby_lag 0
+# HELP ha_oplog_pending_entries Number of out-of-order entries waiting in OpLogApplier
+# TYPE ha_oplog_pending_entries gauge
+ha_oplog_pending_entries 0
+# HELP ha_pending_mutation_queue_size Number of mutations pending etcd write retry
+# TYPE ha_pending_mutation_queue_size gauge
+ha_pending_mutation_queue_size 0
+# HELP ha_standby_state Current state of the Standby service (0=STOPPED, 1=CONNECTING, 2=SYNCING, 3=WATCHING, 4=RECOVERING, 5=RECONNECTING, 6=PROMOTING, 7=PROMOTED, 8=FAILED)
+# TYPE ha_standby_state gauge
+ha_standby_state 0
+# HELP ha_oplog_skipped_entries_total Total number of OpLog entries skipped due to timeout
+# TYPE ha_oplog_skipped_entries_total counter
+ha_oplog_skipped_entries_total 0
+# HELP ha_oplog_checksum_failures_total Total number of OpLog entries with checksum verification failures
+# TYPE ha_oplog_checksum_failures_total counter
+ha_oplog_checksum_failures_total 0
+# HELP ha_oplog_gap_resolve_attempts_total Total number of attempts to resolve missing OpLog entries
+# TYPE ha_oplog_gap_resolve_attempts_total counter
+ha_oplog_gap_resolve_attempts_total 0
+# HELP ha_oplog_gap_resolve_success_total Total number of successfully resolved missing OpLog entries
+# TYPE ha_oplog_gap_resolve_success_total counter
+ha_oplog_gap_resolve_success_total 0
+# HELP ha_oplog_etcd_write_failures_total Total number of failed etcd write operations
+# TYPE ha_oplog_etcd_write_failures_total counter
+ha_oplog_etcd_write_failures_total 0
+# HELP ha_oplog_etcd_write_retries_total Total number of etcd write retry attempts
+# TYPE ha_oplog_etcd_write_retries_total counter
+ha_oplog_etcd_write_retries_total 0
+# HELP ha_oplog_watch_disconnections_total Total number of OpLog watch disconnections
+# TYPE ha_oplog_watch_disconnections_total counter
+ha_oplog_watch_disconnections_total 0
+# HELP ha_oplog_applied_entries_total Total number of OpLog entries successfully applied
+# TYPE ha_oplog_applied_entries_total counter
+ha_oplog_applied_entries_total 0
+# HELP ha_state_transitions_total Total number of Standby state machine transitions
+# TYPE ha_state_transitions_total counter
+ha_state_transitions_total 0
+# HELP ha_oplog_etcd_write_latency_us Latency of etcd write operations in microseconds
+# TYPE ha_oplog_etcd_write_latency_us histogram
+ha_oplog_etcd_write_latency_us_bucket{le="100.000000"} 0
+ha_oplog_etcd_write_latency_us_bucket{le="500.000000"} 0
+ha_oplog_etcd_write_latency_us_bucket{le="1000.000000"} 0
+ha_oplog_etcd_write_latency_us_bucket{le="5000.000000"} 0
+ha_oplog_etcd_write_latency_us_bucket{le="10000.000000"} 0
+ha_oplog_etcd_write_latency_us_bucket{le="50000.000000"} 0
+ha_oplog_etcd_write_latency_us_bucket{le="100000.000000"} 0
+ha_oplog_etcd_write_latency_us_bucket{le="500000.000000"} 0
+ha_oplog_etcd_write_latency_us_bucket{le="1000000.000000"} 0
+ha_oplog_etcd_write_latency_us_bucket{le="5000000.000000"} 0
+ha_oplog_etcd_write_latency_us_bucket{le="+Inf"} 0
+ha_oplog_etcd_write_latency_us_sum 0
+ha_oplog_etcd_write_latency_us_count 0
+# HELP ha_oplog_apply_latency_us Latency of OpLog entry application in microseconds
+# TYPE ha_oplog_apply_latency_us histogram
+ha_oplog_apply_latency_us_bucket{le="10.000000"} 0
+ha_oplog_apply_latency_us_bucket{le="50.000000"} 0
+ha_oplog_apply_latency_us_bucket{le="100.000000"} 0
+ha_oplog_apply_latency_us_bucket{le="500.000000"} 0
+ha_oplog_apply_latency_us_bucket{le="1000.000000"} 0
+ha_oplog_apply_latency_us_bucket{le="5000.000000"} 0
+ha_oplog_apply_latency_us_bucket{le="10000.000000"} 0
+ha_oplog_apply_latency_us_bucket{le="50000.000000"} 0
+ha_oplog_apply_latency_us_bucket{le="100000.000000"} 0
+ha_oplog_apply_latency_us_bucket{le="+Inf"} 0
+ha_oplog_apply_latency_us_sum 0
+ha_oplog_apply_latency_us_count 0
 ```
+
+说明：
+
+- 上面示例使用的都是**真实指标名**，没有引入任何源码里不存在的指标
+- `segment_*` 是带动态 label 的指标；只有存在实际 segment 名时才会出现，对应 label 值也应以真实 segment 名为准
+- 实际运行时，某些 counter / histogram 是否已经出现在 `/metrics` 返回体里，还取决于该指标是否已经被更新、`inc` 或 `observe`
+- 这里为了便于核对指标全集，统一使用占位 label 和示意数值；例如 `master_value_size_bytes` 在源码初始化路径中已做过 `observe(0)`，因此真实初始返回体不应机械理解为“所有 histogram 一定全 0”
+
+**解释（Master 指标）**
+
+| 指标 | 类型 | 含义 | 来源 |
+|---|---|---|---|
+| `master_allocated_bytes` | gauge | 当前所有 segment 已分配的内存字节数 | `MasterMetricManager`；内存分配全局统计 |
+| `master_total_capacity_bytes` | gauge | 当前所有已挂载 segment 的总内存容量字节数 | `MasterMetricManager`；segment 容量全局统计 |
+| `segment_allocated_bytes{segment="..."}` | dynamic gauge | 指定 segment 当前已分配的内存字节数 | `MasterMetricManager`；按 segment 的内存分配统计 |
+| `segment_total_capacity_bytes{segment="..."}` | dynamic gauge | 指定 segment 的总容量字节数 | `MasterMetricManager`；按 segment 的容量统计 |
+| `master_allocated_file_size_bytes` | gauge | 当前文件存储（3fs/nfs）已分配的字节数 | `MasterMetricManager`；文件存储统计 |
+| `master_total_file_capacity_bytes` | gauge | 当前文件存储（3fs/nfs）的总容量字节数 | `MasterMetricManager`；文件存储统计 |
+| `master_key_count` | gauge | Master 当前管理的 key 总数 | `MasterMetricManager`；元数据/key 统计 |
+| `master_soft_pin_key_count` | gauge | 当前 soft-pin 状态的 key 总数 | `MasterMetricManager`；soft pin 统计 |
+| `master_active_clients` | gauge | 当前活跃 client 数量 | `MasterMetricManager`；client 活跃度统计 |
+| `master_value_size_bytes` | histogram | 对象 value 大小分布；Prometheus 会展开为 `bucket/sum/count` | `MasterMetricManager`；对象大小分布统计 |
+| `master_exist_key_requests_total` | counter | `ExistKey` 请求累计次数 | `MasterMetricManager`；`ExistKey` RPC 计数 |
+| `master_exist_key_failures_total` | counter | `ExistKey` 失败累计次数 | `MasterMetricManager`；`ExistKey` RPC 失败计数 |
+| `master_put_start_requests_total` | counter | `PutStart` 请求累计次数 | `MasterMetricManager`；`PutStart` RPC 计数 |
+| `master_put_start_failures_total` | counter | `PutStart` 失败累计次数 | `MasterMetricManager`；`PutStart` RPC 失败计数 |
+| `master_put_end_requests_total` | counter | `PutEnd` 请求累计次数 | `MasterMetricManager`；`PutEnd` RPC 计数 |
+| `master_put_end_failures_total` | counter | `PutEnd` 失败累计次数 | `MasterMetricManager`；`PutEnd` RPC 失败计数 |
+| `master_put_revoke_requests_total` | counter | `PutRevoke` 请求累计次数 | `MasterMetricManager`；`PutRevoke` RPC 计数 |
+| `master_put_revoke_failures_total` | counter | `PutRevoke` 失败累计次数 | `MasterMetricManager`；`PutRevoke` RPC 失败计数 |
+| `master_get_replica_list_requests_total` | counter | `GetReplicaList` 请求累计次数 | `MasterMetricManager`；`GetReplicaList` RPC 计数 |
+| `master_get_replica_list_failures_total` | counter | `GetReplicaList` 失败累计次数 | `MasterMetricManager`；`GetReplicaList` RPC 失败计数 |
+| `master_get_replica_list_by_regex_requests_total` | counter | `GetReplicaListByRegex` 请求累计次数 | `MasterMetricManager`；`GetReplicaListByRegex` RPC 计数 |
+| `master_get_replica_list_by_regex_failures_total` | counter | `GetReplicaListByRegex` 失败累计次数 | `MasterMetricManager`；`GetReplicaListByRegex` RPC 失败计数 |
+| `master_remove_requests_total` | counter | `Remove` 请求累计次数 | `MasterMetricManager`；`Remove` RPC 计数 |
+| `master_remove_failures_total` | counter | `Remove` 失败累计次数 | `MasterMetricManager`；`Remove` RPC 失败计数 |
+| `master_remove_by_regex_requests_total` | counter | `RemoveByRegex` 请求累计次数 | `MasterMetricManager`；`RemoveByRegex` RPC 计数 |
+| `master_remove_by_regex_failures_total` | counter | `RemoveByRegex` 失败累计次数 | `MasterMetricManager`；`RemoveByRegex` RPC 失败计数 |
+| `master_remove_all_requests_total` | counter | `RemoveAll` 请求累计次数 | `MasterMetricManager`；`RemoveAll` RPC 计数 |
+| `master_remove_all_failures_total` | counter | `RemoveAll` 失败累计次数 | `MasterMetricManager`；`RemoveAll` RPC 失败计数 |
+| `master_mount_segment_requests_total` | counter | `MountSegment` 请求累计次数 | `MasterMetricManager`；`MountSegment` RPC 计数 |
+| `master_mount_segment_failures_total` | counter | `MountSegment` 失败累计次数 | `MasterMetricManager`；`MountSegment` RPC 失败计数 |
+| `master_unmount_segment_requests_total` | counter | `UnmountSegment` 请求累计次数 | `MasterMetricManager`；`UnmountSegment` RPC 计数 |
+| `master_unmount_segment_failures_total` | counter | `UnmountSegment` 失败累计次数 | `MasterMetricManager`；`UnmountSegment` RPC 失败计数 |
+| `master_remount_segment_requests_total` | counter | `RemountSegment` 请求累计次数 | `MasterMetricManager`；`RemountSegment` RPC 计数 |
+| `master_remount_segment_failures_total` | counter | `RemountSegment` 失败累计次数 | `MasterMetricManager`；`RemountSegment` RPC 失败计数 |
+| `master_ping_requests_total` | counter | `ping` 请求累计次数 | `MasterMetricManager`；`ping` RPC 计数 |
+| `master_ping_failures_total` | counter | `ping` 失败累计次数 | `MasterMetricManager`；`ping` RPC 失败计数 |
+| `master_copy_start_requests_total` | counter | `CopyStart` 请求累计次数 | `MasterMetricManager`；`CopyStart` RPC 计数 |
+| `master_copy_start_failures_total` | counter | `CopyStart` 失败累计次数 | `MasterMetricManager`；`CopyStart` RPC 失败计数 |
+| `master_copy_end_requests_total` | counter | `CopyEnd` 请求累计次数 | `MasterMetricManager`；`CopyEnd` RPC 计数 |
+| `master_copy_end_failures_total` | counter | `CopyEnd` 失败累计次数 | `MasterMetricManager`；`CopyEnd` RPC 失败计数 |
+| `master_copy_revoke_requests_total` | counter | `CopyRevoke` 请求累计次数 | `MasterMetricManager`；`CopyRevoke` RPC 计数 |
+| `master_copy_revoke_failures_total` | counter | `CopyRevoke` 失败累计次数 | `MasterMetricManager`；`CopyRevoke` RPC 失败计数 |
+| `master_move_start_requests_total` | counter | `MoveStart` 请求累计次数 | `MasterMetricManager`；`MoveStart` RPC 计数 |
+| `master_move_start_failures_total` | counter | `MoveStart` 失败累计次数 | `MasterMetricManager`；`MoveStart` RPC 失败计数 |
+| `master_move_end_requests_total` | counter | `MoveEnd` 请求累计次数 | `MasterMetricManager`；`MoveEnd` RPC 计数 |
+| `master_move_end_failures_total` | counter | `MoveEnd` 失败累计次数 | `MasterMetricManager`；`MoveEnd` RPC 失败计数 |
+| `master_move_revoke_requests_total` | counter | `MoveRevoke` 请求累计次数 | `MasterMetricManager`；`MoveRevoke` RPC 计数 |
+| `master_move_revoke_failures_total` | counter | `MoveRevoke` 失败累计次数 | `MasterMetricManager`；`MoveRevoke` RPC 失败计数 |
+| `master_evict_disk_replica_requests_total` | counter | `EvictDiskReplica` 请求累计次数 | `MasterMetricManager`；`EvictDiskReplica` RPC 计数 |
+| `master_evict_disk_replica_failures_total` | counter | `EvictDiskReplica` 失败累计次数 | `MasterMetricManager`；`EvictDiskReplica` RPC 失败计数 |
+| `master_create_copy_task_requests_total` | counter | 创建 `Copy` 任务请求累计次数 | `MasterMetricManager`；`Copy task` 管理 RPC 计数 |
+| `master_create_copy_task_failures_total` | counter | 创建 `Copy` 任务失败累计次数 | `MasterMetricManager`；`Copy task` 管理 RPC 失败计数 |
+| `master_create_move_task_requests_total` | counter | 创建 `Move` 任务请求累计次数 | `MasterMetricManager`；`Move task` 管理 RPC 计数 |
+| `master_create_move_task_failures_total` | counter | 创建 `Move` 任务失败累计次数 | `MasterMetricManager`；`Move task` 管理 RPC 失败计数 |
+| `master_update_task_requests_total` | counter | `MarkTaskToComplete` 请求累计次数 | `MasterMetricManager`；任务状态更新 RPC 计数 |
+| `master_update_task_failures_total` | counter | `MarkTaskToComplete` 失败累计次数 | `MasterMetricManager`；任务状态更新 RPC 失败计数 |
+| `master_query_task_requests_total` | counter | `QueryTask` 请求累计次数 | `MasterMetricManager`；任务查询 RPC 计数 |
+| `master_query_task_failures_total` | counter | `QueryTask` 失败累计次数 | `MasterMetricManager`；任务查询 RPC 失败计数 |
+| `master_fetch_tasks_requests_total` | counter | `FetchTasks` 请求累计次数 | `MasterMetricManager`；任务拉取 RPC 计数 |
+| `master_fetch_tasks_failures_total` | counter | `FetchTasks` 失败累计次数 | `MasterMetricManager`；任务拉取 RPC 失败计数 |
+| `master_batch_exist_key_requests_total` | counter | `BatchExistKey` 请求累计次数 | `MasterMetricManager`；批量 `ExistKey` RPC 计数 |
+| `master_batch_exist_key_failures_total` | counter | `BatchExistKey` 失败累计次数 | `MasterMetricManager`；批量 `ExistKey` RPC 失败计数 |
+| `master_batch_query_ip_requests_total` | counter | `BatchQueryIp` 请求累计次数 | `MasterMetricManager`；批量 `QueryIp` RPC 计数 |
+| `master_batch_query_ip_failures_total` | counter | `BatchQueryIp` 失败累计次数 | `MasterMetricManager`；批量 `QueryIp` RPC 失败计数 |
+| `master_batch_replica_clear_requests_total` | counter | `BatchReplicaClear` 请求累计次数 | `MasterMetricManager`；批量 `ReplicaClear` RPC 计数 |
+| `master_batch_replica_clear_failures_total` | counter | `BatchReplicaClear` 失败累计次数 | `MasterMetricManager`；批量 `ReplicaClear` RPC 失败计数 |
+| `master_batch_get_replica_list_requests_total` | counter | `BatchGetReplicaList` 请求累计次数 | `MasterMetricManager`；批量 `GetReplicaList` RPC 计数 |
+| `master_batch_get_replica_list_failures_total` | counter | `BatchGetReplicaList` 失败累计次数 | `MasterMetricManager`；批量 `GetReplicaList` RPC 失败计数 |
+| `master_batch_put_start_requests_total` | counter | `BatchPutStart` 请求累计次数 | `MasterMetricManager`；批量 `PutStart` RPC 计数 |
+| `master_batch_put_start_failures_total` | counter | `BatchPutStart` 失败累计次数 | `MasterMetricManager`；批量 `PutStart` RPC 失败计数 |
+| `master_batch_put_end_requests_total` | counter | `BatchPutEnd` 请求累计次数 | `MasterMetricManager`；批量 `PutEnd` RPC 计数 |
+| `master_batch_put_end_failures_total` | counter | `BatchPutEnd` 失败累计次数 | `MasterMetricManager`；批量 `PutEnd` RPC 失败计数 |
+| `master_batch_put_revoke_requests_total` | counter | `BatchPutRevoke` 请求累计次数 | `MasterMetricManager`；批量 `PutRevoke` RPC 计数 |
+| `master_batch_put_revoke_failures_total` | counter | `BatchPutRevoke` 失败累计次数 | `MasterMetricManager`；批量 `PutRevoke` RPC 失败计数 |
+| `master_successful_evictions_total` | counter | 成功驱逐操作累计次数 | `MasterMetricManager`；驱逐统计 |
+| `master_attempted_evictions_total` | counter | 尝试驱逐操作累计次数 | `MasterMetricManager`；驱逐统计 |
+| `master_evicted_key_count` | counter | 累计被驱逐的 key 数量 | `MasterMetricManager`；驱逐统计 |
+| `master_evicted_size_bytes` | counter | 累计被驱逐对象字节数 | `MasterMetricManager`；驱逐统计 |
+| `master_put_start_discard_cnt` | counter | 被丢弃的 `PutStart` 累计次数 | `MasterMetricManager`；`PutStart` 丢弃统计 |
+| `master_put_start_release_cnt` | counter | 已释放的 `PutStart` 累计次数 | `MasterMetricManager`；`PutStart` 丢弃回收统计 |
+| `master_put_start_discarded_staging_size` | gauge | 已丢弃但尚未释放的内存副本总字节数 | `MasterMetricManager`；`PutStart` 丢弃暂存区统计 |
+| `master_snapshot_duration_ms` | histogram | 快照操作时延分布（毫秒）；Prometheus 会展开为 `bucket/sum/count` | `MasterMetricManager`；快照线程统计 |
+| `master_snapshot_success` | counter | 快照成功累计次数 | `MasterMetricManager`；快照线程统计 |
+| `master_snapshot_fail` | counter | 快照失败累计次数 | `MasterMetricManager`；快照线程统计 |
+
+**解释（HA 指标）**
+
+| 指标 | 类型 | 含义 | 来源 |
+|---|---|---|---|
+| `ha_oplog_last_sequence_id` | gauge | Primary 已写入的最新 `OpLog sequence ID` | `HAMetricManager`；Primary `OpLog` 写入统计 |
+| `ha_oplog_applied_sequence_id` | gauge | Standby 已应用的最新 `OpLog sequence ID` | `HAMetricManager`；Standby `OpLog` 应用统计 |
+| `ha_oplog_standby_lag` | gauge | Standby 相对 Primary 落后的 `OpLog` 条目数 | `HAMetricManager`；主从复制 lag 统计 |
+| `ha_oplog_pending_entries` | gauge | `OpLogApplier` 中等待按序应用的乱序条目数 | `HAMetricManager`；`OpLogApplier` 队列统计 |
+| `ha_pending_mutation_queue_size` | gauge | 等待重试写入 etcd 的 mutation 数量 | `HAMetricManager`；etcd 写入重试队列统计 |
+| `ha_standby_state` | gauge | `Standby` 状态机当前状态值；`0=STOPPED, 1=CONNECTING, 2=SYNCING, 3=WATCHING, 4=RECOVERING, 5=RECONNECTING, 6=PROMOTING, 7=PROMOTED, 8=FAILED` | `HAMetricManager`；`Standby` 状态机统计 |
+| `ha_oplog_skipped_entries_total` | counter | 因超时被跳过的 `OpLog` 条目累计数 | `HAMetricManager`；`OpLog` 应用异常统计 |
+| `ha_oplog_checksum_failures_total` | counter | `OpLog` 校验失败累计数 | `HAMetricManager`；`OpLog` 校验异常统计 |
+| `ha_oplog_gap_resolve_attempts_total` | counter | 缺失 `OpLog` 条目补齐尝试累计次数 | `HAMetricManager`；`gap resolve` 统计 |
+| `ha_oplog_gap_resolve_success_total` | counter | 缺失 `OpLog` 条目补齐成功累计次数 | `HAMetricManager`；`gap resolve` 统计 |
+| `ha_oplog_etcd_write_failures_total` | counter | etcd 写入失败累计次数 | `HAMetricManager`；etcd 持久化统计 |
+| `ha_oplog_etcd_write_retries_total` | counter | etcd 写入重试累计次数 | `HAMetricManager`；etcd 持久化统计 |
+| `ha_oplog_watch_disconnections_total` | counter | `OpLog watch` 断连累计次数 | `HAMetricManager`；watch 通道稳定性统计 |
+| `ha_oplog_applied_entries_total` | counter | 成功应用的 `OpLog` 条目累计数 | `HAMetricManager`；Standby 应用统计 |
+| `ha_state_transitions_total` | counter | `Standby` 状态机状态迁移累计次数 | `HAMetricManager`；`Standby` 状态机统计 |
+| `ha_oplog_etcd_write_latency_us` | histogram | etcd 写入时延分布（微秒）；Prometheus 会展开为 `bucket/sum/count` | `HAMetricManager`；etcd 持久化时延统计 |
+| `ha_oplog_apply_latency_us` | histogram | `OpLog` 应用时延分布（微秒）；Prometheus 会展开为 `bucket/sum/count` | `HAMetricManager`；`OpLog` 应用时延统计 |
 
 ---
 
@@ -427,11 +970,30 @@ curl "http://127.0.0.1:9003/metrics/summary"
 - Response：`text/plain; version=0.0.4`
 - Body：单行摘要文本
 
-**示例**
+**成功示例**
 
 ```text
-role=leader, state=serving, service_ready=true, master={...}, ha={...}, leader=127.0.0.1:50051, view_version=42
+role=standby, state=starting, service_ready=false, master={Mem Storage: 0 B / 0 B | SSD Storage: 0 B / 0 B | Keys: 0 (soft-pinned: 0) | Clients: 0 | Requests (Success/Total): PutStart=0/0, PutEnd=0/0, PutRevoke=0/0, Get=0/0, Exist=0/0, Del=0/0, DelAll=0/0, Ping=0/0, CopyStart=0/0, CopyEnd=0/0, CopyRevoke=0/0, MoveStart=0/0, MoveEnd=0/0, MoveRevoke=0/0, EvictDiskReplica=0/0 | Batch Requests (Req=Success/PartialSuccess/Total, Item=Success/Total): PutStart:(Req=0/0/0, Item=0/0), PutEnd:(Req=0/0/0, Item=0/0), PutRevoke:(Req=0/0/0, Item=0/0), Get:(Req=0/0/0, Item=0/0), ExistKey:(Req=0/0/0, Item=0/0), QueryIp:(Req=0/0/0, Item=0/0), Clear:(Req=0/0/0, Item=0/0), CreateMoveTask:(Req=0/0), CreateCopyTask:(Req=0/0), QueryTask=(Req=0/0), FetchTasks=(Req=0/0), MarkTaskToComplete= (Req=0/0),  | Eviction: Success/Attempts=0/0, keys=0, size=0 B | Discard: Released/Total=0/0, StagingSize=0 B | Snapshots: Success=0, Fail=0}, ha={HA Metrics Summary: last_seq=0, applied_seq=0, lag=0, pending=0, mutation_queue=0, batch_commits=0, sync_commits=0, skipped=0, checksum_fail=0, etcd_fail=0, watch_disconn=0, state=0}
 ```
+
+说明：
+
+- 上面是按当前源码默认状态拼出来的零值示例：`role=standby`、`state=starting`、`service_ready=false`
+- `leader` 与 `view_version` 是**可选尾字段**；只有当前进程已经观测到 leader 时才会附加到行尾
+- `master={...}` 内部是 `MasterMetricManager::get_summary_string()` 的真实字符串格式
+- `ha={...}` 内部是 `HAMetricManager::get_summary_string()` 的真实字符串格式
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `role` | 当前 Master 运行角色 | `MasterAdminServer`，来自 `MasterRuntimeRoleToString(snapshot.state)` |
+| `state` | 当前 HA 运行状态 | `MasterAdminServer`，来自 `MasterRuntimeStateToString(snapshot.state)` |
+| `service_ready` | 当前 service plane 是否已可用 | `MasterAdminServer`，来自 `snapshot.service_available` |
+| `master={...}` | Master 侧人类可读摘要，包括内存/文件容量、key 数、client 数、普通请求 `Success/Total` 统计、批量请求 `Req=Success/PartialSuccess/Total` 与 `Item=Success/Total` 统计，以及驱逐、Discard、Snapshots 等 | `MasterMetricManager::get_summary_string()` |
+| `ha={...}` | HA 侧人类可读摘要，包括 `OpLog` 序列号、lag、pending、mutation queue、batch commit、checksum 失败、watch 断连、状态值等 | `HAMetricManager::get_summary_string()` |
+| `leader` | 当前已观测到的 leader 地址 | `snapshot.leader_view->leader_address`；仅在 leader 已观测到时出现 |
+| `view_version` | 当前 leader 视图版本 | `snapshot.leader_view->view_version`；仅在 leader 已观测到时出现 |
 
 ---
 
@@ -451,7 +1013,18 @@ curl "http://127.0.0.1:9003/health"
 - Status：`200`
 - Response：`application/json; charset=utf-8`
 
-**成功示例**
+**成功示例（未观测到 leader）**
+
+```json
+{
+  "status": "ok",
+  "role": "standby",
+  "ha_state": "starting",
+  "service_ready": false
+}
+```
+
+**成功示例（已观测到 leader）**
 
 ```json
 {
@@ -460,16 +1033,28 @@ curl "http://127.0.0.1:9003/health"
   "ha_state": "serving",
   "service_ready": true,
   "leader_address": "127.0.0.1:50051",
-  "view_version": 42
+  "view_version": 1
 }
 ```
 
 说明：
 
 - `status` 在当前源码实现里固定写成 `ok`
+- `role`、`ha_state`、`service_ready` 都来自运行时 snapshot，不是固定常量
 - `service_ready` 才负责表达当前服务面是否 ready
 - `leader_address` 和 `view_version` 是**可选字段**
 - 只有当前进程已经观测到 leader 时才会出现
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `status` | 健康检查状态；当前实现固定为 `ok` | `MasterAdminServer::BuildHealthJson()` 固定写入 |
+| `role` | 当前 Master 运行角色 | `MasterRuntimeRoleToString(snapshot.state)` |
+| `ha_state` | 当前 HA 运行状态 | `MasterRuntimeStateToString(snapshot.state)` |
+| `service_ready` | 当前 service plane 是否已可用 | `snapshot.service_available` |
+| `leader_address` | 当前已观测到的 leader 地址；可选字段 | `snapshot.leader_view->leader_address` |
+| `view_version` | 当前 leader 视图版本；可选字段 | `snapshot.leader_view->view_version` |
 
 ---
 
@@ -487,15 +1072,9 @@ curl "http://127.0.0.1:9003/role"
 **返回格式**
 
 - Response：`text/plain; charset=utf-8`
-- Body：通常为 `leader` 或 `standby`
+- Body：`leader`、`standby` 或 `unknown`
 
-**示例**
-
-```text
-leader
-```
-
-或：
+**成功示例**
 
 ```text
 standby
@@ -503,8 +1082,16 @@ standby
 
 补充说明：
 
-- 按当前源码主流程，常见返回值是 `leader` 或 `standby`
-- 源码里还保留了极少数 fallback 字符串：`unknown`
+- 返回值直接来自 `MasterRuntimeRoleToString(snapshot.state)`
+- 源码里的 fallback 字符串是 `unknown`
+
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `standby` | 当 `snapshot.state` 为 `kStarting`、`kStandby`、`kCandidate`、`kRecovering`、`kCatchingUp` 时返回 | `MasterRuntimeRoleToString(snapshot.state)` |
+| `leader` | 当 `snapshot.state` 为 `kLeaderWarmup` 或 `kServing` 时返回 | `MasterRuntimeRoleToString(snapshot.state)` |
+| `unknown` | fallback 返回值 | `MasterRuntimeRoleToString(snapshot.state)` fallback |
 
 ---
 
@@ -524,10 +1111,10 @@ curl "http://127.0.0.1:9003/ha_status"
 - Response：`text/plain; charset=utf-8`
 - Body：当前 HA 状态字符串
 
-**示例**
+**成功示例**
 
 ```text
-serving
+starting
 ```
 
 也可能是：
@@ -538,10 +1125,19 @@ serving
 - `recovering`
 - `catching_up`
 - `leader_warmup`
+- `serving`
 
 补充说明：
 
 - 源码里还保留了 fallback 字符串：`unknown`
+
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `starting` | 当前 HA 运行状态为 starting | `MasterRuntimeStateToString(snapshot.state)` |
+| `standby` / `candidate` / `recovering` / `catching_up` / `leader_warmup` / `serving` | 其他可能的 HA 状态字符串 | `MasterRuntimeStateToString(snapshot.state)` |
+| `unknown` | fallback 返回值 | `MasterRuntimeStateToString(snapshot.state)` fallback |
 
 ---
 
@@ -562,7 +1158,7 @@ curl "http://127.0.0.1:9003/leader"
 - Response：`application/json; charset=utf-8`
 - Body：JSON
 
-**未观测到 leader**
+**成功示例（未观测到 leader）**
 
 ```json
 {
@@ -570,17 +1166,25 @@ curl "http://127.0.0.1:9003/leader"
 }
 ```
 
-**已观测到 leader**
+**成功示例（已观测到 leader）**
 
 ```json
 {
   "present": true,
   "leader_address": "127.0.0.1:50051",
-  "view_version": 42
+  "view_version": 1
 }
 ```
 
 注意：这个接口**没有** `role` 字段。
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `present` | 是否已经观测到 leader | `MasterAdminServer::BuildLeaderJson()` |
+| `leader_address` | 当前 leader 地址；仅 `present=true` 时出现 | `snapshot.leader_view->leader_address` |
+| `view_version` | 当前 leader 视图版本；仅 `present=true` 时出现 | `snapshot.leader_view->view_version` |
 
 ---
 
@@ -611,16 +1215,41 @@ curl "http://127.0.0.1:9003/query_key?key=test_key"
 - handler 会先检查 service plane 是否激活，再读取 query 参数 `key`
 - 当前 C++ Admin 源码里，**没有**对缺少 `key` 单独返回 `400`
 - 处理逻辑是直接读取 query 参数 `key`，然后调用 `GetReplicaList(std::string(key))`
-- 因此如果 `key` 缺失，实际行为是对空字符串做一次底层查询，而不是先在 HTTP 层做参数校验
+- 仅凭当前 handler 源码，可以确认它不会先在 HTTP 层做缺参 `400` 校验；更具体的缺参表现取决于 `req.get_query_value("key")` 的返回结果
 
 **成功示例**
 
 ```text
-{"size_":4096,"buffer_address_":140735241342976,"protocol_":"rdma","transport_endpoint_":"127.0.0.1:12345"}
-{"size_":4096,"buffer_address_":140735241347072,"protocol_":"rdma","transport_endpoint_":"127.0.0.1:12346"}
+{"size_":<size>,"buffer_address_":<address>,"protocol_":"<protocol>","transport_endpoint_":"<transport_endpoint>"}
 ```
 
-**服务未就绪示例**
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `size_` | 该 memory replica 的字节大小 | `AllocatedBuffer::Descriptor::size_` |
+| `buffer_address_` | 该 memory replica 的缓冲区地址 | `AllocatedBuffer::Descriptor::buffer_address_` |
+| `protocol_` | 访问该 replica 所使用的协议 | `AllocatedBuffer::Descriptor::protocol_` |
+| `transport_endpoint_` | 访问该 replica 的传输端点 | `AllocatedBuffer::Descriptor::transport_endpoint_` |
+
+说明：
+
+- 成功时 Body 是**逐行文本**，每一行都是一个 memory replica 的 `buffer_descriptor` JSON，handler 会在每个 JSON 后追加换行符 `\n`
+- 如果同一个 key 下存在多个 memory replica，就会返回多行
+
+**错误示例（对象不存在）**
+
+```text
+OBJECT_NOT_FOUND
+```
+
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `OBJECT_NOT_FOUND` | 底层对象不存在 | `toString(ErrorCode::OBJECT_NOT_FOUND)` |
+
+**错误示例（service plane 未激活）**
 
 ```json
 {
@@ -629,6 +1258,14 @@ curl "http://127.0.0.1:9003/query_key?key=test_key"
   "error_message": "service plane is not active"
 }
 ```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `SetServiceUnavailable()` 统一错误结构 |
+| `error_code` | 错误码；`-1011` 表示当前模式不可用 | `toInt(ErrorCode::UNAVAILABLE_IN_CURRENT_MODE)` |
+| `error_message` | 错误消息；表示当前 service plane 未激活 | `SetServiceUnavailable()` 固定返回文本 |
 
 **常见状态码**
 
@@ -653,7 +1290,7 @@ curl "http://127.0.0.1:9003/batch_query_keys?keys=key1,key2,key3"
 
 **返回格式**
 
-- Status：成功 `200` / 缺少 `keys` 时 `400` / service plane 未激活时 `503`
+- Status：成功 `200` / `keys` 未提供或解析后为空时 `400` / service plane 未激活时 `503`
 - Response：`application/json; charset=utf-8`
 - `keys` 通过 query 传入，按逗号**直接 split**；当前源码里不会自动 trim 空格
 
@@ -667,10 +1304,10 @@ curl "http://127.0.0.1:9003/batch_query_keys?keys=key1,key2,key3"
       "ok": true,
       "values": [
         {
-          "size_": 4096,
-          "buffer_address_": 140735241342976,
-          "protocol_": "rdma",
-          "transport_endpoint_": "127.0.0.1:12345"
+          "size_": 0,
+          "buffer_address_": 0,
+          "protocol_": "<protocol>",
+          "transport_endpoint_": "<transport_endpoint>"
         }
       ]
     },
@@ -686,7 +1323,21 @@ curl "http://127.0.0.1:9003/batch_query_keys?keys=key1,key2,key3"
 }
 ```
 
-**未传 `keys` 示例**
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 整个批量查询请求是否在 HTTP handler 层处理成功 | `/batch_query_keys` handler 固定结构 |
+| `data` | 以请求 key 为键的结果映射 | `/batch_query_keys` handler 逐个 key 拼接 |
+| `data.<key>.ok` | 当前 key 是否查询成功 | `/batch_query_keys` handler 固定结构 |
+| `data.<key>.values` | 当前 key 的 memory replica 描述符列表（仅包含 memory replica） | handler 遍历 `result.value().replicas`，跳过非 memory replica，并序列化 `buffer_descriptor` |
+| `data.<key>.error` | 当前 key 查询失败时的错误字符串 | `toString(result.error())` |
+| `values[].size_` | 该 memory replica 的字节大小 | `AllocatedBuffer::Descriptor::size_` |
+| `values[].buffer_address_` | 该 memory replica 的缓冲区地址 | `AllocatedBuffer::Descriptor::buffer_address_` |
+| `values[].protocol_` | 访问该 replica 所使用的协议 | `AllocatedBuffer::Descriptor::protocol_` |
+| `values[].transport_endpoint_` | 访问该 replica 的传输端点 | `AllocatedBuffer::Descriptor::transport_endpoint_` |
+
+**错误示例（缺少 keys）**
 
 ```json
 {
@@ -695,7 +1346,14 @@ curl "http://127.0.0.1:9003/batch_query_keys?keys=key1,key2,key3"
 }
 ```
 
-**service plane 未激活示例**
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `/batch_query_keys` handler 固定结构 |
+| `error` | 错误消息；表示 `keys` 为空（例如未传 `keys` 或传入 `?keys=`） | `/batch_query_keys` handler 固定返回文本 |
+
+**错误示例（service plane 未激活）**
 
 ```json
 {
@@ -703,6 +1361,13 @@ curl "http://127.0.0.1:9003/batch_query_keys?keys=key1,key2,key3"
   "error": "service plane is not active"
 }
 ```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `/batch_query_keys` handler 固定结构 |
+| `error` | 错误消息；表示当前 service plane 未激活 | `/batch_query_keys` handler 固定返回文本 |
 
 ---
 
@@ -725,15 +1390,20 @@ curl "http://127.0.0.1:9003/get_all_keys"
 - service plane 未激活时：HTTP `503`，Response：`application/json; charset=utf-8`
 - 后端查询失败时：HTTP `500`，Body：`Failed to get all keys`
 
-**示例**
+**成功示例**
 
 ```text
-key1
-key2
-key3
+<key_1>
+<key_2>
 ```
 
-**service plane 未激活示例**
+**解释**
+
+| 内容 | 含义 | 来源 |
+|---|---|---|
+| 每行一个 key | 返回 `GetAllKeysForAdmin()` 给出的 key 列表；每行一个，末尾带换行；如果列表为空则 body 也可能为空 | `GetAllKeysForAdmin()` 结果逐行拼接 |
+
+**错误示例（service plane 未激活）**
 
 ```json
 {
@@ -743,12 +1413,32 @@ key3
 }
 ```
 
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `SetServiceUnavailable()` 统一错误结构 |
+| `error_code` | 错误码；`-1011` 表示当前模式不可用 | `toInt(ErrorCode::UNAVAILABLE_IN_CURRENT_MODE)` |
+| `error_message` | 错误消息；表示当前 service plane 未激活 | `SetServiceUnavailable()` 固定返回文本 |
+
+**错误示例（后端查询失败）**
+
+```text
+Failed to get all keys
+```
+
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `Failed to get all keys` | 后端获取 key 列表失败 | `/get_all_keys` handler 固定返回文本 |
+
 ---
 
 ### 8.10 `GET /get_all_segments`
 
 **作用**  
-列出全部已挂载 segment。
+列出当前已挂载且状态为 `SegmentStatus::OK` 的 segment。
 
 **curl**
 
@@ -764,15 +1454,20 @@ curl "http://127.0.0.1:9003/get_all_segments"
 - service plane 未激活时：HTTP `503`，Response：`application/json; charset=utf-8`
 - 后端查询失败时：HTTP `500`，Body：`Failed to get all segments`
 
-**示例**
+**成功示例**
 
 ```text
-segment-a
-segment-b
-segment-c
+<segment_name_1>
+<segment_name_2>
 ```
 
-**service plane 未激活示例**
+**解释**
+
+| 内容 | 含义 | 来源 |
+|---|---|---|
+| 每行一个 segment 名 | 返回当前已挂载且 `SegmentStatus::OK` 的 segment 名；每行一个，末尾带换行；如果列表为空则 body 也可能为空 | `GetAllSegmentsForAdmin()` 结果逐行拼接 |
+
+**错误示例（service plane 未激活）**
 
 ```json
 {
@@ -781,6 +1476,26 @@ segment-c
   "error_message": "service plane is not active"
 }
 ```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `SetServiceUnavailable()` 统一错误结构 |
+| `error_code` | 错误码；`-1011` 表示当前模式不可用 | `toInt(ErrorCode::UNAVAILABLE_IN_CURRENT_MODE)` |
+| `error_message` | 错误消息；表示当前 service plane 未激活 | `SetServiceUnavailable()` 固定返回文本 |
+
+**错误示例（后端查询失败）**
+
+```text
+Failed to get all segments
+```
+
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `Failed to get all segments` | 后端获取 segment 列表失败 | `/get_all_segments` handler 固定返回文本 |
 
 ---
 
@@ -809,13 +1524,21 @@ curl "http://127.0.0.1:9003/query_segment?segment=segment-a"
 - 处理逻辑是直接读取 query 参数 `segment`，然后调用 `QuerySegmentForAdmin(std::string(segment))`
 - 如果查询失败，当前 handler 返回的是 `500 Failed to query segment`
 
-**示例**
+**成功示例**
 
 ```text
 segment-a
-Used(bytes): 1073741824
-Capacity(bytes) : 4294967296
+Used(bytes): <used>
+Capacity(bytes) : <capacity>
 ```
+
+**解释**
+
+| 行内容 | 含义 | 来源 |
+|---|---|---|
+| 第 1 行 `segment-a` | 被查询的 segment 名 | 直接来自 query 参数 `segment` |
+| 第 2 行 `Used(bytes): ...` | 当前已用容量（字节） | `QuerySegmentForAdmin()` 返回的 `used` |
+| 第 3 行 `Capacity(bytes) : ...` | 当前总容量（字节） | `QuerySegmentForAdmin()` 返回的 `capacity` |
 
 **常见状态码**
 
@@ -823,7 +1546,7 @@ Capacity(bytes) : 4294967296
 - `500`：查询失败
 - `503`：service plane 未激活
 
-**service plane 未激活示例**
+**错误示例（service plane 未激活）**
 
 ```json
 {
@@ -832,6 +1555,26 @@ Capacity(bytes) : 4294967296
   "error_message": "service plane is not active"
 }
 ```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `SetServiceUnavailable()` 统一错误结构 |
+| `error_code` | 错误码；`-1011` 表示当前模式不可用 | `toInt(ErrorCode::UNAVAILABLE_IN_CURRENT_MODE)` |
+| `error_message` | 错误消息；表示当前 service plane 未激活 | `SetServiceUnavailable()` 固定返回文本 |
+
+**错误示例（查询失败）**
+
+```text
+Failed to query segment
+```
+
+**解释**
+
+| 返回文本 | 含义 | 来源 |
+|---|---|---|
+| `Failed to query segment` | 后端查询 segment 使用量或容量失败 | `/query_segment` handler 固定返回文本 |
 
 ---
 
@@ -859,7 +1602,7 @@ curl -X POST "http://127.0.0.1:9003/api/v1/drain_jobs" \
   -H "Content-Type: application/json" \
   -d '{
     "segments": ["segment-a"],
-    "target_segments": ["segment-b"],
+    "target_segments": [],
     "max_concurrency": 4
   }'
 ```
@@ -869,22 +1612,58 @@ curl -X POST "http://127.0.0.1:9003/api/v1/drain_jobs" \
 ```json
 {
   "success": true,
-  "job_id": "4ab1f0d8-7b9d-4d1f-9f49-1ddf0d2a3b7c",
+  "job_id": "123456789-987654321",
   "status": "CREATED",
   "error_code": 0,
   "error_message": ""
 }
 ```
 
-**错误示例：JSON 不合法**
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功 | `HttpCreateDrainJobResponse` |
+| `job_id` | 新创建 drain job 的 `job_id` 字符串，格式由 `UuidToString(result.value())` 决定（形如 `<uint64>-<uint64>`） | `UuidToString(result.value())` |
+| `status` | 新建 job 的状态字符串；成功时固定为 `CREATED` | `/api/v1/drain_jobs` handler 成功分支固定写入 |
+| `error_code` | 错误码；成功时为 `0` | `HttpCreateDrainJobResponse` 默认值 / 错误响应统一结构 |
+| `error_message` | 错误消息；成功时为空字符串 | `HttpCreateDrainJobResponse` 默认值 / 错误响应统一结构 |
+
+**错误示例（service plane 未激活）**
+
+```json
+{
+  "success": false,
+  "error_code": -1011,
+  "error_message": "service plane is not active"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `SetServiceUnavailable()` 统一错误结构 |
+| `error_code` | 错误码；`-1011` 表示当前模式不可用 | `toInt(ErrorCode::UNAVAILABLE_IN_CURRENT_MODE)` |
+| `error_message` | 错误消息；表示当前 service plane 未激活 | `SetServiceUnavailable()` 固定返回文本 |
+
+**错误示例（JSON 不合法）**
 
 ```json
 {
   "success": false,
   "error_code": -600,
-  "error_message": "Invalid JSON body: ..."
+  "error_message": "Invalid JSON body: <parser detail from e.what()>"
 }
 ```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `HttpErrorResponse` |
+| `error_code` | 错误码；`-600` 表示参数非法 | `toInt(ErrorCode::INVALID_PARAMS)` |
+| `error_message` | 错误消息前缀；实际运行时会在后面拼接解析器返回的细节 | `"Invalid JSON body: " + e.what()` |
 
 补充说明：
 
@@ -903,43 +1682,119 @@ curl -X POST "http://127.0.0.1:9003/api/v1/drain_jobs" \
 **curl**
 
 ```bash
-curl "http://127.0.0.1:9003/api/v1/drain_jobs/query?job_id=4ab1f0d8-7b9d-4d1f-9f49-1ddf0d2a3b7c"
+curl "http://127.0.0.1:9003/api/v1/drain_jobs/query?job_id=123456789-987654321"
 ```
 
 **请求要求**
 
 - `job_id` 必须存在
-- `job_id` 必须能被解析成合法 UUID
+- `job_id` 必须是可被 `ParseJobId` / `StringToUuid` 解析的字符串（格式形如 `<uint64>-<uint64>`）
 
 **成功示例**
 
 ```json
 {
   "success": true,
-  "job_id": "4ab1f0d8-7b9d-4d1f-9f49-1ddf0d2a3b7c",
+  "job_id": "123456789-987654321",
   "type": 0,
   "type_name": "DRAIN",
-  "status": 2,
-  "status_name": "RUNNING",
-  "created_at_ms_epoch": 1710000000000,
-  "last_updated_at_ms_epoch": 1710000001000,
+  "status": 0,
+  "status_name": "CREATED",
+  "created_at_ms_epoch": 0,
+  "last_updated_at_ms_epoch": 0,
   "segments": ["segment-a"],
   "succeeded_units": 0,
   "failed_units": 0,
   "blocked_units": 0,
-  "active_units": 1,
-  "migrated_bytes": 1048576,
+  "active_units": 0,
+  "migrated_bytes": 0,
   "message": "",
   "error_code": 0,
   "error_message": ""
 }
 ```
 
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功 | `HttpQueryDrainJobResponse` |
+| `job_id` | 被查询 drain job 的 `job_id` 字符串，格式由 `UuidToString(job.id)` 决定（形如 `<uint64>-<uint64>`） | `UuidToString(job.id)` |
+| `type` | job 类型枚举数值；当前 drain job 为 `0` | `static_cast<int32_t>(job.type)` |
+| `type_name` | job 类型枚举字符串；当前为 `DRAIN` | `EnumToString(job.type)` |
+| `status` | job 状态枚举数值 | `static_cast<int32_t>(job.status)` |
+| `status_name` | job 状态枚举字符串 | `EnumToString(job.status)` |
+| `created_at_ms_epoch` | job 创建时间的毫秒级 Unix 时间戳 | `job.created_at_ms_epoch` |
+| `last_updated_at_ms_epoch` | job 最近更新时间的毫秒级 Unix 时间戳 | `job.last_updated_at_ms_epoch` |
+| `segments` | 当前 job 涉及的源 segment 列表 | `job.segments` |
+| `succeeded_units` | 已成功完成的迁移单元数 | `job.succeeded_units` |
+| `failed_units` | 已失败的迁移单元数 | `job.failed_units` |
+| `blocked_units` | 当前被阻塞的迁移单元数 | `job.blocked_units` |
+| `active_units` | 当前活跃中的迁移单元数 | `job.active_units` |
+| `migrated_bytes` | 当前已迁移的总字节数 | `job.migrated_bytes` |
+| `message` | job 当前附带的文本消息 | `job.message` |
+| `error_code` | 错误码；成功时为 `0` | `HttpQueryDrainJobResponse` 默认值 / 错误响应统一结构 |
+| `error_message` | 错误消息；成功时为空字符串 | `HttpQueryDrainJobResponse` 默认值 / 错误响应统一结构 |
+
+**错误示例（缺少或非法 job_id）**
+
+```json
+{
+  "success": false,
+  "error_code": -600,
+  "error_message": "Missing or invalid job_id"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `HttpErrorResponse` |
+| `error_code` | 错误码；`-600` 表示参数非法 | `ParseJobId()` 失败后返回 `ErrorCode::INVALID_PARAMS` |
+| `error_message` | 错误消息；表示 `job_id` 缺失或格式非法 | `/api/v1/drain_jobs/query` handler 固定返回文本 |
+
+**错误示例（job 不存在）**
+
+```json
+{
+  "success": false,
+  "error_code": -1402,
+  "error_message": "JOB_NOT_FOUND"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `HttpErrorResponse` |
+| `error_code` | 错误码；`-1402` 表示 job 不存在 | `toInt(ErrorCode::JOB_NOT_FOUND)` |
+| `error_message` | 错误消息；表示指定 job 未找到 | `toString(ErrorCode::JOB_NOT_FOUND)` |
+
+**错误示例（service plane 未激活）**
+
+```json
+{
+  "success": false,
+  "error_code": -1011,
+  "error_message": "service plane is not active"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `SetServiceUnavailable()` 统一错误结构 |
+| `error_code` | 错误码；`-1011` 表示当前模式不可用 | `toInt(ErrorCode::UNAVAILABLE_IN_CURRENT_MODE)` |
+| `error_message` | 错误消息；表示当前 service plane 未激活 | `SetServiceUnavailable()` 固定返回文本 |
+
 补充说明：
 
 - 响应统一是：`Content-Type: application/json; charset=utf-8`
 - 常见状态码：`200` / `400` / `404` / `503`
-- `400`：缺少 `job_id` 或 UUID 非法
+- `400`：缺少 `job_id` 或 `job_id` 字符串非法
 - `404`：job 不存在
 - `503`：service plane 未激活
 - 失败时统一返回错误体：`{"success":false,"error_code":...,"error_message":...}`
@@ -954,31 +1809,113 @@ curl "http://127.0.0.1:9003/api/v1/drain_jobs/query?job_id=4ab1f0d8-7b9d-4d1f-9f
 **curl**
 
 ```bash
-curl -X POST "http://127.0.0.1:9003/api/v1/drain_jobs/cancel?job_id=4ab1f0d8-7b9d-4d1f-9f49-1ddf0d2a3b7c"
+curl -X POST "http://127.0.0.1:9003/api/v1/drain_jobs/cancel?job_id=123456789-987654321"
 ```
 
 **请求要求**
 
 - `job_id` 必须存在
-- `job_id` 必须能被解析成合法 UUID
+- `job_id` 必须是可被 `ParseJobId` / `StringToUuid` 解析的字符串（格式形如 `<uint64>-<uint64>`）
 
 **成功示例**
 
 ```json
 {
   "success": true,
-  "job_id": "4ab1f0d8-7b9d-4d1f-9f49-1ddf0d2a3b7c",
+  "job_id": "123456789-987654321",
   "status": "CANCELED",
   "error_code": 0,
   "error_message": ""
 }
 ```
 
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功 | `HttpCancelDrainJobResponse` |
+| `job_id` | 被取消 drain job 的 `job_id` 字符串，格式由 `UuidToString(job_id_result.value())` 决定（形如 `<uint64>-<uint64>`） | `UuidToString(job_id_result.value())` |
+| `status` | 取消成功后的状态字符串；成功时固定为 `CANCELED` | `/api/v1/drain_jobs/cancel` handler 成功分支固定写入 |
+| `error_code` | 错误码；成功时为 `0` | `HttpCancelDrainJobResponse` 默认值 / 错误响应统一结构 |
+| `error_message` | 错误消息；成功时为空字符串 | `HttpCancelDrainJobResponse` 默认值 / 错误响应统一结构 |
+
+**错误示例（缺少或非法 job_id）**
+
+```json
+{
+  "success": false,
+  "error_code": -600,
+  "error_message": "Missing or invalid job_id"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `HttpErrorResponse` |
+| `error_code` | 错误码；`-600` 表示参数非法 | `ParseJobId()` 失败后返回 `ErrorCode::INVALID_PARAMS` |
+| `error_message` | 错误消息；表示 `job_id` 缺失或格式非法 | `/api/v1/drain_jobs/cancel` handler 固定返回文本 |
+
+**错误示例（job 不存在）**
+
+```json
+{
+  "success": false,
+  "error_code": -1402,
+  "error_message": "JOB_NOT_FOUND"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `HttpErrorResponse` |
+| `error_code` | 错误码；`-1402` 表示 job 不存在 | `toInt(ErrorCode::JOB_NOT_FOUND)` |
+| `error_message` | 错误消息；表示指定 job 未找到 | `toString(ErrorCode::JOB_NOT_FOUND)` |
+
+**错误示例（当前状态不可取消）**
+
+```json
+{
+  "success": false,
+  "error_code": -1010,
+  "error_message": "UNAVAILABLE_IN_CURRENT_STATUS"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `HttpErrorResponse` |
+| `error_code` | 错误码；`-1010` 表示当前状态下不可执行取消 | `toInt(ErrorCode::UNAVAILABLE_IN_CURRENT_STATUS)` |
+| `error_message` | 错误消息；表示 job 当前状态不允许取消 | `toString(ErrorCode::UNAVAILABLE_IN_CURRENT_STATUS)` |
+
+**错误示例（service plane 未激活）**
+
+```json
+{
+  "success": false,
+  "error_code": -1011,
+  "error_message": "service plane is not active"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `SetServiceUnavailable()` 统一错误结构 |
+| `error_code` | 错误码；`-1011` 表示当前模式不可用 | `toInt(ErrorCode::UNAVAILABLE_IN_CURRENT_MODE)` |
+| `error_message` | 错误消息；表示当前 service plane 未激活 | `SetServiceUnavailable()` 固定返回文本 |
+
 补充说明：
 
 - 响应统一是：`Content-Type: application/json; charset=utf-8`
 - 常见状态码：`200` / `400` / `404` / `500` / `503`
-- `400`：缺少 `job_id` 或 UUID 非法
+- `400`：缺少 `job_id` 或 `job_id` 字符串非法
 - `404`：job 不存在
 - `500`：job 当前状态不允许取消
 - `503`：service plane 未激活
@@ -1030,6 +1967,71 @@ curl "http://127.0.0.1:9003/api/v1/segments/status?segment=segment-a"
 - `404`：segment 不存在或未挂载
 - `503`：service plane 未激活
 - 失败时统一返回错误体：`{"success":false,"error_code":...,"error_message":...}`
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；成功路径这里固定为 `true` | handler 中 `payload.success = true` |
+| `segment` | 被查询的 segment 名 | query 参数 `segment` |
+| `status` | segment 状态枚举数值 | `static_cast<int32_t>(result.value())` |
+| `status_name` | segment 状态枚举字符串 | `EnumToString(result.value())` |
+| `error_code` | 成功响应中的错误码；这里固定为 `0` | `HttpSegmentStatusResponse::error_code{0}` 默认值（handler 未覆盖） |
+| `error_message` | 成功响应中的错误消息；这里为空字符串 | `HttpSegmentStatusResponse::error_message` 默认值（handler 未覆盖） |
+
+**错误示例（缺少 segment）**
+
+```json
+{
+  "success": false,
+  "error_code": -600,
+  "error_message": "Missing segment query parameter"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `HttpErrorResponse` |
+| `error_code` | 错误码；`-600` 表示参数非法 | `toInt(ErrorCode::INVALID_PARAMS)` |
+| `error_message` | 错误消息；表示缺少 `segment` query 参数 | `/api/v1/segments/status` handler 固定返回文本 |
+
+**错误示例（segment 不存在）**
+
+```json
+{
+  "success": false,
+  "error_code": -101,
+  "error_message": "SEGMENT_NOT_FOUND"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `HttpErrorResponse` |
+| `error_code` | 错误码；`-101` 表示 segment 不存在 | `toInt(ErrorCode::SEGMENT_NOT_FOUND)` |
+| `error_message` | 错误消息；表示指定 segment 未找到 | `toString(ErrorCode::SEGMENT_NOT_FOUND)` |
+
+**错误示例（service plane 未激活）**
+
+```json
+{
+  "success": false,
+  "error_code": -1011,
+  "error_message": "service plane is not active"
+}
+```
+
+**解释**
+
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 请求是否成功；这里固定为 `false` | `SetServiceUnavailable()` 统一错误结构 |
+| `error_code` | 错误码；`-1011` 表示当前模式不可用 | `toInt(ErrorCode::UNAVAILABLE_IN_CURRENT_MODE)` |
+| `error_message` | 错误消息；表示当前 service plane 未激活 | `SetServiceUnavailable()` 固定返回文本 |
 
 ---
 
