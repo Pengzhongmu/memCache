@@ -198,3 +198,14 @@ After each addition or modification of code, complete the following:
 ## Test Delegation Rules
 
 - Unit tests and examples must be run in sub-agents; running them directly in the main thread is prohibited. Return a summary on success; return full logs on failure.
+
+## Repository Map
+
+A full codemap is available at `codemap.md` in the project root.
+
+Before working on any task, read `codemap.md` to understand:
+- Project architecture and entry points
+- Directory responsibilities and design patterns
+- Data flow and integration points between modules
+
+For deep work on a specific folder, also read that folder's `codemap.md`.
