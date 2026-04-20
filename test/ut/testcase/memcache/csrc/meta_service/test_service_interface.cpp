@@ -337,7 +337,6 @@ TEST_F(TestMmcServiceInterface, testPutInvalidParam)
 TEST_F(TestMmcServiceInterface, testBatchOperationsEdgeCases)
 {
     int32_t results[2];
-    mmc_data_info info[2];
 
     int32_t ret = mmcc_batch_remove(nullptr, 0, results, 0);
     ASSERT_EQ(ret, ock::mmc::MMC_INVALID_PARAM);
@@ -353,8 +352,6 @@ TEST_F(TestMmcServiceInterface, testBatchOperationsEdgeCases)
 TEST_F(TestMmcServiceInterface, testBatchQueryInvalidKeys)
 {
     const char *keys[] = {"validKey1", "", nullptr, "invalid*&^%key", "validKey2"};
-    const uint32_t keyCount = sizeof(keys) / sizeof(keys[0]);
-    mmc_data_info info[keyCount];
 
     bool exists1 = mmcc_exist(keys[1], 0) == ock::mmc::MMC_OK;
     ASSERT_FALSE(exists1);
