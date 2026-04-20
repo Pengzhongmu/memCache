@@ -27,6 +27,14 @@ class TokenReuseAnalyzer:
         try:
             return datetime.fromisoformat(timestamp_str)
         except (ValueError, TypeError):
+            pass
+        
+        try:
+            ts = int(timestamp_str)
+            if ts > 10**12:
+                ts = ts / 1000
+            return datetime.fromtimestamp(ts)
+        except (ValueError, TypeError):
             return None
     
     def calculate_elapsed_seconds(self, timestamp_str: str) -> float:
