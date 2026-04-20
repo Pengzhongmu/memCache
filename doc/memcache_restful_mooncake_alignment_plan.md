@@ -158,410 +158,1874 @@ Mooncake 对标事实统一以 `@Mooncake_vLLM_LMCache_Store_REST接口源码核
 
 ### 3.1 `GET /metadata?key=...`
 
-- **所属/开发属性**：Metadata HTTP；新增 REST 包装。
-- **当前现状**：无 REST；`MmcMetaService` 已启动 `confStore_`。
-- **目标行为**：按 key 读取一条元数据，成功时原样返回 value；`NOT_EXIST` 返回 `404`。
-- **数据来源与依赖**：`ConfigStore::Get(key, value, 0)`；需要把 `StorePtr` 注入或暴露给 `MmcHttpServer`。
-- **开发计划**：
-  1. 给 HTTP 层补 `confStore_` 注入能力。
-  2. 在 handler 中解析 query 参数 `key`。
-  3. 调用 `ConfigStore::Get`，成功直接返回原始 value。
-  4. 统一错误映射：缺 `key` -> `400`，不存在 -> `404`，其余异常 -> `500`。
-  5. 在 `@doc/memcache_restful_api.md` 同步成功/失败示例。
-- **验收重点**：返回体不重新包装 JSON；值是什么就返回什么。
-- **偏离/风险**：无显式偏离；主要风险是当前 HTTP 层未持有 `confStore_`。
+##### 接口URL
+```
+GET /metadata?key=...
+```
+
+##### 功能描述
+- 读取 metadata key 对应的原始元数据值并原样返回。
+- 所属/开发属性：Metadata HTTP；新增 REST 包装。
+- 当前现状：当前 MemCache 未提供该 REST；Mooncake 侧为原样返回元数据 value。
+
+##### 请求方法
+GET
+
+##### 请求参数
+| 参数名 | 类型 | 必填 | 描述 |
+|---|---|---|---|
+| key | string | 是 | 元数据 key（来源：请求 query） |
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| 原始 value | 直接返回存入的元数据原文，不重组 JSON | Mooncake `HttpMetadataServer`；本计划复用 `ConfigStore::Get()` 原样输出 |
+| `metadata not found` | 指定 key 不存在 | Mooncake 固定文本 |
+| `Missing key parameter` | `key` 缺失或为空 | Mooncake 固定文本 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/metadata?key=mooncake/rpc_meta/node01"
+```
+【备注】示例使用文档中的样例参数值。
+
+##### 返回格式
+- 成功：原样返回元数据 value；现有示例为一段 JSON 文本。
+- 失败：`metadata not found`、`Missing key parameter`。
+- 状态码：计划对齐 400/404/500。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+{"ip_or_host_name":"node01","rpc_port":0}
+```
+
+##### 返回失败示例
+```text
+metadata not found
+```
+```text
+Missing key parameter
+```
+
+##### 和 Mooncake 对比
+- 接口级兼容，保持原样 value 返回。
+- 当前 MemCache 无现成 REST，需要补 HTTP 层 `confStore_` 持有。
+- 不重新包装返回体。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`ConfigStore::Get(key, value, 0)`；HTTP 层需要持有 `StorePtr`。
+- 开发步骤：补 `confStore_` 注入、解析 `key`、原样返回 value、对齐 400/404/500。
+- 验收重点：不重新包装返回体，成功态保持原文。
 
 ### 3.2 `PUT /metadata?key=...`
 
-- **所属/开发属性**：Metadata HTTP；新增 REST 包装。
-- **当前现状**：无 REST；底层已有 `ConfigStore::Set`。
-- **目标行为**：按原始 body 写入或覆盖元数据；当 key **包含** `rpc_meta` 且目标 key 已存在时，返回 `400` + `Duplicate rpc_meta key not allowed`。
-- **数据来源与依赖**：`ConfigStore::Get` + `ConfigStore::Set`；同样需要 HTTP 层持有 `StorePtr`。
-- **开发计划**：
-  1. 复用 `/metadata` 的 `confStore_` 注入方案。
-  2. 解析 `key` 和原始 body。
-  3. 若 `key` 包含 `rpc_meta`，先 `Get` 检查是否已存在。
-  4. 满足重复写条件时返回固定错误；其他场景直接 `Set`。
-  5. 成功返回 `metadata updated`。
-- **验收重点**：重复写保护是“包含 `rpc_meta`”，不是固定前缀匹配。
-- **偏离/风险**：无；但必须按 Mooncake 核对报告修正文档精度。
+##### 接口URL
+```
+PUT /metadata?key=...
+```
+
+##### 功能描述
+- 写入或覆盖 metadata 值，并对 `rpc_meta` 相关重复 key 做保护。
+- 所属/开发属性：Metadata HTTP；新增 REST 包装。
+- 当前现状：当前 MemCache 未提供该 REST；Mooncake 侧允许原始 body 写入，并对包含 `rpc_meta` 的重复 key 做保护。
+
+##### 请求方法
+PUT
+
+##### 请求参数
+| 参数名 | 类型 | 必填 | 描述 |
+|---|---|---|---|
+| key | string | 是 | 元数据 key（来源：请求 query） |
+| body | JSON/string | 是 | 原始写入内容（来源：请求 body） |
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `metadata updated` | 写入或覆盖成功 | Mooncake 固定文本 |
+| `Duplicate rpc_meta key not allowed` | key 字符串包含 `rpc_meta` 且该 key 已存在时拒绝重复写入 | Mooncake 固定文本；重复保护是“包含”而非前缀 |
+| `Missing key parameter` | `key` 缺失或为空 | Mooncake 固定文本 |
+
+##### CURL请求示例
+```bash
+curl -X PUT "http://127.0.0.1:8000/metadata?key=mooncake/rpc_meta/node01" \
+  -H "Content-Type: application/json" \
+  --data-binary '{"ip_or_host_name":"node01","rpc_port":0}'
+```
+【备注】示例使用文档中的样例参数值。
+
+##### 返回格式
+- 成功：固定文本 `metadata updated`。
+- 失败：`Duplicate rpc_meta key not allowed`、`Missing key parameter`。
+- 状态码：计划对齐 400/404/500。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+metadata updated
+```
+
+##### 返回失败示例
+```text
+Duplicate rpc_meta key not allowed
+```
+```text
+Missing key parameter
+```
+
+##### 和 Mooncake 对比
+- 需要与 Mooncake 语义保持一致，特别是 `rpc_meta` 的 substring 重复保护。
+- 当前 MemCache 无现成实现，需复用 `/metadata` 注入方案。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`ConfigStore::Get` + `ConfigStore::Set`；HTTP 层需持有 `StorePtr`。
+- 开发步骤：复用 `/metadata` 注入方案，按包含 `rpc_meta` 的条件做重复保护。
+- 验收重点：重复保护必须是 substring contains `rpc_meta`。
 
 ### 3.3 `DELETE /metadata?key=...`
 
-- **所属/开发属性**：Metadata HTTP；新增 REST 包装。
-- **当前现状**：无 REST；底层已有 `ConfigStore::Remove`。
-- **目标行为**：按 key 删除元数据；成功返回 `metadata deleted`，不存在返回 `404`。
-- **数据来源与依赖**：`ConfigStore::Remove(key)`；需要 HTTP 层持有 `StorePtr`。
-- **开发计划**：
-  1. 复用 `/metadata` 系列的 `StorePtr` 注入方案。
-  2. 解析 query `key`。
-  3. 调用 `Remove` 并做状态码映射：`SUCCESS -> 200`，`NOT_EXIST -> 404`，其他 -> `500`。
-  4. 同步正式 REST 文档中的文本响应示例。
-- **验收重点**：删除成功和不存在的文本响应要固定。
-- **偏离/风险**：无。
+##### 接口URL
+```
+DELETE /metadata?key=...
+```
+
+##### 功能描述
+- 按 key 删除 metadata，并返回固定文本结果。
+- 所属/开发属性：Metadata HTTP；新增 REST 包装。
+- 当前现状：当前 MemCache 未提供该 REST；Mooncake 侧为按 key 删除并返回固定文本。
+
+##### 请求方法
+DELETE
+
+##### 请求参数
+| 参数名 | 类型 | 必填 | 描述 |
+|---|---|---|---|
+| key | string | 是 | 元数据 key（来源：请求 query） |
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `metadata deleted` | 删除成功 | Mooncake 固定文本 |
+| `metadata not found` | 指定 key 不存在 | Mooncake 固定文本 |
+| `Missing key parameter` | `key` 缺失或为空 | Mooncake 固定文本 |
+
+##### CURL请求示例
+```bash
+curl -X DELETE "http://127.0.0.1:8000/metadata?key=mooncake/rpc_meta/node01"
+```
+【备注】示例使用文档中的样例参数值。
+
+##### 返回格式
+- 成功：固定文本 `metadata deleted`。
+- 失败：`metadata not found`、`Missing key parameter`。
+- 状态码：计划对齐 200/404/500。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+metadata deleted
+```
+
+##### 返回失败示例
+```text
+metadata not found
+```
+```text
+Missing key parameter
+```
+
+##### 和 Mooncake 对比
+- 需与 Mooncake 的删除语义保持一致。
+- 当前无现成 REST，需要补 `/metadata` 注入方案。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`ConfigStore::Remove(key)`；HTTP 层需要持有 `StorePtr`。
+- 开发步骤：复用 `/metadata` 注入方案，映射 200/404/500。
+- 验收重点：成功/不存在的文本响应要固定。
 
 ### 3.4 `GET /health`
 
-- **所属/开发属性**：Metadata/Admin 统一接口；改造现有接口。
-- **当前现状**：已存在，但返回纯文本 `OK\n`。
-- **目标行为**：统一返回 JSON，字段至少包含 `status`、`role`、`ha_state`、`service_ready`，可选返回 `leader_address`、`view_version`。
-- **数据来源与依赖**：`MmcMetaService::Start()` 结果、`StartHttpServer()` 结果、HTTP server 监听态、`config_.haEnable`、`leaderElection_`、`discoveryURL`。
-- **开发计划**：
-  1. 为 `MmcMetaServiceProcess` / `MmcMetaServiceLeaderElection` 增加只读 getter。
-  2. 向 `MmcHttpServer` 注入 config、HA 状态和 service ready 信息。
-  3. 修正 `MmcHttpServer::Start()` 可靠性问题，避免只 sleep 后就宣称 ready。
-  4. 按冻结规则映射：`service_ready=true -> status=ok`，未就绪但无内部错误 -> `degraded`，内部错误 -> `error`。
-  5. 统一 `role` / `ha_state` / `leader_address` 的计算逻辑。
-- **验收重点**：`GET /health` 只有一个物理接口；返回 JSON，不再保留纯文本版本。
-- **偏离/风险**：相对 Mooncake，`status=ok/degraded/error` 属于本项目增强；`leader_address` 当前使用 `discoveryURL` 原值，语义有偏离。
+##### 接口URL
+```
+GET /health
+```
+
+##### 功能描述
+- 提供统一健康检查，融合 Metadata 与 Admin 的健康语义。
+- 所属/开发属性：Metadata/Admin 统一接口；改造现有接口。
+- 当前现状：当前 MemCache 物理上只有一个 `/health`，但实现仍是纯文本 `OK\n`；计划目标是单端口统一 JSON。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `status` | 健康状态，冻结为 `ok` / `degraded` / `error` | 本计划统一 JSON 健康口径 |
+| `role` | 本机角色，基于 HA 状态导出 | `haEnable` + `isLeader_` |
+| `ha_state` | HA 运行态 | `leaderElection_` / service ready |
+| `service_ready` | HTTP 与服务是否就绪 | `MmcMetaService::Start()` / `StartHttpServer()` |
+| `leader_address` | leader 地址；当前计划以 `discoveryURL` 近似 | `discoveryURL` |
+| `view_version` | 视图版本；保留/可选，当前 MemCache 数据源缺失 | 未来只读 getter / 领导视图 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/health"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功/失败：统一 JSON。
+- 状态码：待按实现冻结；目前计划以统一 JSON 健康口径输出。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{
+  "status": "ok",
+  "role": "leader",
+  "ha_state": "serving",
+  "service_ready": true,
+  "leader_address": "127.0.0.1:50051"
+}
+```
+
+##### 返回失败示例
+```json
+{
+  "status": "error",
+  "role": "standby",
+  "ha_state": "starting",
+  "service_ready": false
+}
+```
+
+##### 和 Mooncake 对比
+- 只保留一个物理 `/health`，并放弃 Mooncake Metadata 纯文本 `OK` 版本。
+- `service_ready` 合并 Metadata 健康语义。
+- 当前实现仍是纯文本，存在明确偏离。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`MmcMetaService::Start()`、`StartHttpServer()`、HTTP server 监听态、`config_.haEnable`、`leaderElection_`、`discoveryURL`。
+- 开发步骤：补只读 getter、注入 HA/config/ready 信息、修正 ready 判定。
+- 验收重点：只保留一个物理 `/health`，并切换为统一 JSON。
 
 ### 3.5 `GET /metrics`
 
-- **所属/开发属性**：Master Admin HTTP；保留并补齐说明。
-- **当前现状**：已存在，可输出 Prometheus 文本。
-- **目标行为**：保留 Prometheus exposition，`Content-Type` 对齐为 `text/plain; version=0.0.4`。
-- **数据来源与依赖**：`MmcMetaMetricManager::GetPrometheusSummary()`。
-- **开发计划**：
-  1. 保持当前指标导出逻辑。
-  2. 补齐 HTTP header 和文档说明。
-  3. 在正式文档中说明当前已注册但可能暂无真实写入路径的指标。
-- **验收重点**：至少仍能看到 `memcache_alloc_operations_total`、`memcache_remove_operations_total`、`memcache_get_operations_total`、`memcache_evict_operations_total`、`memcache_stored_keys`。
-- **偏离/风险**：无功能偏离；风险在于部分指标当前仅注册未真实更新，文档必须说明。
+##### 接口URL
+```
+GET /metrics
+```
+
+##### 功能描述
+- 暴露 Prometheus 文本指标，保留现有抓取方式。
+- 所属/开发属性：Master Admin HTTP；保留并补齐说明。
+- 当前现状：当前 MemCache 已暴露 Prometheus 文本；当前指标名包含 `memcache_alloc_operations_total`、`memcache_remove_operations_total`、`memcache_get_operations_total`、`memcache_evict_operations_total`、`memcache_stored_keys`。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `memcache_alloc_operations_total` | 分配次数 | `MmcMetaMetricManager::allocCounter_` |
+| `memcache_remove_operations_total` | 删除次数 | `removeCounter_` |
+| `memcache_get_operations_total` | 查询次数 | `getCounter_` |
+| `memcache_evict_operations_total` | 驱逐次数 | `evictCounter_` |
+| `memcache_stored_keys` | 当前 key 数 | `keyCountGauge_` |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/metrics"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：Prometheus exposition 文本。
+- 失败：`Internal server error`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+# HELP memcache_alloc_operations_total Total number of allocation operations
+# TYPE memcache_alloc_operations_total counter
+memcache_alloc_operations_total 68
+# HELP memcache_remove_operations_total Total number of remove operations
+# TYPE memcache_remove_operations_total counter
+memcache_remove_operations_total 0
+```
+
+##### 返回失败示例
+```text
+Internal server error
+```
+
+##### 和 Mooncake 对比
+- 保留现有能力，不做功能性偏离。
+- 需说明部分指标可能仅注册未真实更新。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`MmcMetaMetricManager::GetPrometheusSummary()`。
+- 开发步骤：保留 Prometheus exposition，补齐 header 和说明。
+- 验收重点：Prometheus 文本仍可直接抓取。
 
 ### 3.6 `GET /metrics/summary`
 
-- **所属/开发属性**：Master Admin HTTP；改造现有接口。
-- **当前现状**：已存在，但当前是多行文本。
-- **目标行为**：返回固定单行摘要：`status=..., role=..., ha_state=..., service_ready=..., alloc_operations=..., remove_operations=..., get_operations=..., evict_operations=..., stored_keys=..., leader_address=...`。
-- **数据来源与依赖**：`MmcMetaMetricManager::GetSummary()`、`config_.haEnable`、`leaderElection_`、`discoveryURL`、service ready 状态。
-- **开发计划**：
-  1. 重写现有 handler，不再返回多行文本。
-  2. 补齐 HA/config 注入能力。
-  3. 统一 `leader_address` 取值规则：优先 `discoveryURL`，否则 `unknown`。
-  4. 与 `/health` 保持同一套角色和就绪态映射。
-- **验收重点**：必须单行、固定键顺序、可直接用于人工排障。
-- **偏离/风险**：与 Mooncake 当前 `master={...}, ha={...}` 形态不同，属于显式偏离。
+##### 接口URL
+```
+GET /metrics/summary
+```
+
+##### 功能描述
+- 输出固定单行摘要，方便排障。
+- 所属/开发属性：Master Admin HTTP；改造现有接口。
+- 当前现状：当前 MemCache 仍是多行文本；计划目标改为固定单行摘要，方便排障。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `status` | 单行摘要状态 | 本计划统一摘要口径 |
+| `role` | 当前角色 | `haEnable` + `isLeader_` |
+| `ha_state` | HA 运行态 | `leaderElection_` / service ready |
+| `service_ready` | 服务是否就绪 | `MmcMetaService::Start()` / `StartHttpServer()` |
+| `alloc_operations` | 分配次数 | `MmcMetaMetricManager::GetSummary()` |
+| `remove_operations` | 删除次数 | 同上 |
+| `get_operations` | 查询次数 | 同上 |
+| `evict_operations` | 驱逐次数 | 同上 |
+| `stored_keys` | 当前 key 数 | `keyCountGauge_` |
+| `leader_address` | leader 地址 | `discoveryURL` |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/metrics/summary"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：单行文本摘要。
+- 失败：`Internal server error`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+status=ok role=leader ha_state=serving service_ready=true alloc_operations=68 remove_operations=0 get_operations=68 evict_operations=0 stored_keys=0 leader_address=127.0.0.1:50051
+```
+
+##### 返回失败示例
+```text
+Internal server error
+```
+
+##### 和 Mooncake 对比
+- 与 Mooncake `master={...}, ha={...}` 形态不同，属于显式偏离。
+- 仍保留 HA/metrics 核心信息，但压缩为单行。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`MmcMetaMetricManager::GetSummary()`、HA/config、service ready 状态。
+- 开发步骤：改为单行输出，键顺序固定，与 `/health` 共用状态映射。
+- 验收重点：必须单行、固定键顺序。
 
 ### 3.7 `GET /metrics/ptracer`
 
-- **所属/开发属性**：MemCache 专属扩展；保留现有接口。
-- **当前现状**：已存在。
-- **目标行为**：保留当前 ptracer 文本导出能力，作为 `transfer_latency` 的潜在数据来源之一。
-- **数据来源与依赖**：`ptracer_init()`、`ptracer_get_all_tp_string()`。
-- **开发计划**：
-  1. 保持现有接口不回退。
-  2. 在文档中明确它不是 Mooncake 对标接口。
-  3. 给分析类接口注明可复用关系。
-- **验收重点**：在 `ENABLE_PTRACER` 打开且初始化成功时能返回聚合字符串。
-- **偏离/风险**：若 ptracer 未启用或初始化失败，返回可能为空串，文档需注明。
+##### 接口URL
+```
+GET /metrics/ptracer
+```
+
+##### 功能描述
+- 输出 ptracer 文本，作为 MemCache 专属扩展保留。
+- 所属/开发属性：MemCache 专属扩展；保留现有接口。
+- 当前现状：当前 MemCache 已存在，输出 ptracer 文本。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `TIME` | 打点时间 | `ptracer_get_all_tp_string()` 输出 |
+| `NAME` | 打点名称 | 同上 |
+| `BEGIN/GOOD_END/BAD_END/ON_FLY` | 打点计数 | 同上 |
+| `MIN(us)` / `MAX(us)` / `AVG(us)` / `TOTAL(us)` | 耗时统计 | 同上 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/metrics/ptracer"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：ptracer 聚合文本。
+- 失败：`Internal server error`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+TIME                   NAME                                    BEGIN          GOOD_END       BAD_END        ON_FLY         MIN(us)        MAX(us)        AVG(us)        TOTAL(us)
+2026-01-05 14:57:03    TP_MMC_META_GET                         8              8              0              0              14.820         62.020         31.398         251.180
+```
+
+##### 返回失败示例
+```text
+Internal server error
+```
+
+##### 和 Mooncake 对比
+- 这是 MemCache 专属扩展，不做 Mooncake 对齐。
+- `ptracer` 可供后续 `transfer_latency` 复用。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`ptracer_init()`、`ptracer_get_all_tp_string()`。
+- 开发步骤：保持现有导出能力，并说明可供 `transfer_latency` 复用。
+- 验收重点：`ENABLE_PTRACER` 打开且初始化成功时可返回聚合字符串。
 
 ### 3.8 `GET /role`
 
-- **所属/开发属性**：Master Admin HTTP；新增 REST 包装。
-- **当前现状**：无 REST；底层有 `haEnable` 和 `isLeader_`。
-- **目标行为**：返回 `leader` 或 `standby`。
-- **数据来源与依赖**：`config_.haEnable`、`MmcMetaServiceLeaderElection::isLeader_`；需要新增只读 getter。
-- **开发计划**：
-  1. 为 `leaderElection_` 增加 `isLeader` getter。
-  2. 向 HTTP 层注入 HA 状态。
-  3. 按冻结规则映射：`haEnable=false -> leader`；`haEnable=true && isLeader=true -> leader`；否则 `standby`。
-  4. 同步文档说明非 HA 模式返回 `leader` 是 MemCache 本地简化规则。
-- **验收重点**：文本响应固定，不引入 `unknown`。
-- **偏离/风险**：`haEnable=false -> leader` 不是 Mooncake 源码事实，而是本地简化规则。
+##### 接口URL
+```
+GET /role
+```
+
+##### 功能描述
+- 导出本机 HA 角色，固定为 leader / standby。
+- 所属/开发属性：Master Admin HTTP；新增 REST 包装。
+- 当前现状：当前 MemCache 无该 REST；底层仅有 `haEnable` 和 `isLeader_`。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `leader` | HA 关闭或本机为 leader 时的角色输出 | `haEnable` + `isLeader_` |
+| `standby` | HA 开启且本机非 leader 时的角色输出 | 同上 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/role"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：单行文本 `leader` 或 `standby`。
+- 失败：`Internal server error`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+leader
+```
+```text
+standby
+```
+
+##### 返回失败示例
+```text
+Internal server error
+```
+
+##### 和 Mooncake 对比
+- 本地简化规则为 `haEnable=false -> leader`，不是 Mooncake 原生角色语义。
+- 不引入 `unknown`。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`config_.haEnable`、`MmcMetaServiceLeaderElection::isLeader_`；需新增只读 getter。
+- 开发步骤：导出 HA 状态并固定映射，不引入 `unknown`。
+- 验收重点：文本响应固定。
 
 ### 3.9 `GET /ha_status`
 
-- **所属/开发属性**：Master Admin HTTP；新增 REST 包装。
-- **当前现状**：无 REST；底层有 HA 状态，但没有完整状态机。
-- **目标行为**：当前只输出 `starting`、`serving`、`standby`。
-- **数据来源与依赖**：`haEnable`、`isLeader_`、service ready 状态。
-- **开发计划**：
-  1. 复用 `/role` 的状态导出能力。
-  2. 将 `service_ready=false` 映射为 `starting`。
-  3. `service_ready=true && role=leader -> serving`；`service_ready=true && role=standby -> standby`。
-  4. 在正式 REST 文档中明确这是对 Mooncake 完整状态集的收敛实现。
-- **验收重点**：不要伪造 `candidate/recovering/catching_up/leader_warmup` 等状态。
-- **偏离/风险**：显式收敛到三种状态。
+##### 接口URL
+```
+GET /ha_status
+```
+
+##### 功能描述
+- 输出收敛后的 HA 状态三态：starting / serving / standby。
+- 所属/开发属性：Master Admin HTTP；新增 REST 包装。
+- 当前现状：当前 MemCache 无该 REST；目标只保留收敛后的三态。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `starting` | 服务未就绪 | `service_ready=false` |
+| `serving` | 服务已就绪且角色为 leader | `service_ready=true && role=leader` |
+| `standby` | 服务已就绪且角色为 standby | `service_ready=true && role=standby` |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/ha_status"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：单行文本三态之一。
+- 失败：`Internal server error`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+starting
+```
+```text
+serving
+```
+```text
+standby
+```
+
+##### 返回失败示例
+```text
+Internal server error
+```
+
+##### 和 Mooncake 对比
+- 显式收敛到三种状态。
+- 不伪造 `candidate/recovering/catching_up/leader_warmup`。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`haEnable`、`isLeader_`、service ready 状态。
+- 开发步骤：复用 `/role` 的状态导出能力并收敛到三态。
+- 验收重点：不伪造 `candidate/recovering/catching_up/leader_warmup`。
 
 ### 3.10 `GET /leader`
 
-- **所属/开发属性**：Master Admin HTTP；新增最小语义接口。
-- **当前现状**：无 REST；只能判断本机是否 leader，没有可靠的远端 leader 地址源。
-- **目标行为**：返回最小语义 JSON：可确认 leader 时 `present=true`，并返回 `leader_address`；否则 `present=false`。
-- **数据来源与依赖**：`haEnable`、`isLeader_`、`discoveryURL`。
-- **开发计划**：
-  1. 复用 `/role` 的状态判断。
-  2. 当 `role=leader` 时返回 `present=true` 且 `leader_address=discoveryURL`。
-  3. 当 `role=standby` 且无可靠 leader 地址源时返回 `{ "present": false }`。
-  4. 当前不强制返回 `view_version`。
-- **验收重点**：响应中**不能出现 `role` 字段**；`leader_address` 必须直接使用 `discoveryURL` 原值。
-- **偏离/风险**：与 Mooncake 的“已观测到 leader view”语义不同，必须显式标注偏离。
+##### 接口URL
+```
+GET /leader
+```
+
+##### 功能描述
+- 输出 leader 观测结果的最小语义接口。
+- 所属/开发属性：Master Admin HTTP；新增最小语义接口。
+- 当前现状：当前 MemCache 无该 REST；Mooncake 侧没有 `role` 字段，只有 leader 观测结果。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `present` | 是否已观测到 leader | `BuildLeaderJson()` / 本计划 leader 观测结果 |
+| `leader_address` | leader 地址；仅 `present=true` 时出现 | `discoveryURL` 或 leader view |
+| `view_version` | leader 视图版本；可选 | leader view |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/leader"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON，对应 `present=false` 或 `present=true` 两种形态。
+- 失败：`Internal server error`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"present": false}
+```
+```json
+{"present": true, "leader_address": "127.0.0.1:50051", "view_version": 1}
+```
+
+##### 返回失败示例
+```text
+Internal server error
+```
+
+##### 和 Mooncake 对比
+- 语义上仅能近似 leader view，和 Mooncake 的“观测到 leader view”不完全一致。
+- 响应中不能出现 `role` 字段。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`haEnable`、`isLeader_`、`discoveryURL`。
+- 开发步骤：复用角色判断，leader 时返回地址；未观测到则只返回 `present=false`。
+- 验收重点：响应中不能出现 `role` 字段。
 
 ### 3.11 `GET /query_key?key=...`
 
-- **所属/开发属性**：Master Admin HTTP；改造现有接口。
-- **当前现状**：已存在，但当前返回整块 JSON 对象。
-- **目标行为**：改为**每行一个 JSON**，每行代表一个 blob/replica，字段固定为 `size`、`rank`、`medium`、`valid`。
-- **数据来源与依赖**：`MmcMetaManager::Query()`。
-- **开发计划**：
-  1. 保留底层查询链路。
-  2. 重写 HTTP handler，把整块 JSON 改成行式输出。
-  3. 固定字段映射：`size <- mmc_data_info.size`，`rank <- ranks[i]`，`medium <- types[i]`，`valid <- valid`。
-  4. 明确当前**不输出** `buffer_address_`、`protocol_`、`transport_endpoint_`。
-  5. 统一错误口径：缺 `key` -> `400`，不存在 -> `404`，服务未就绪 -> `503`，内部失败 -> `500`。
-- **验收重点**：输出形态对齐优先于字段语义完全一致。
-- **偏离/风险**：相对 Mooncake，字段语义是降级映射而不是完整 `buffer_descriptor`。
+##### 接口URL
+```
+GET /query_key?key=...
+```
+
+##### 功能描述
+- 查询单个 key，并改为行式输出的降级结果。
+- 所属/开发属性：Master Admin HTTP；改造现有接口。
+- 当前现状：当前 MemCache 已存在，但返回整块 JSON 且会在缺 `key` 时返回 `400 Missing 'key' parameter`；Mooncake 当前 handler 不做 HTTP 层缺参 400。
+
+##### 请求方法
+GET
+
+##### 请求参数
+| 参数名 | 类型 | 必填 | 描述 |
+|---|---|---|---|
+| key | string | 是 | 待查询 key（来源：请求 query） |
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `size` | 对象大小 | `MemObjQueryInfo::size_` |
+| `rank` | 副本所在 rank | `blobRanks_[]` |
+| `medium` | 介质类型 | `blobTypes_[] -> MediumTypeToString()` |
+| `valid` | 查询结果是否有效 | `MemObjQueryInfo::valid_` |
+| `Key not found` | key 不存在 | 当前查询链路的 404 文本 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/query_key?key=key_a"
+```
+【备注】示例使用文档中的样例参数值。
+
+##### 返回格式
+- 成功：逐行文本输出（当前目标为行式输出）。
+- 失败：`Key not found`、`Internal server error`、`service plane is not active`。
+- 状态码：按 Mooncake 口径去掉 HTTP 层缺参 400；其余待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+{"size":100,"rank":0,"medium":"HBM","valid":true}
+{"size":100,"rank":1,"medium":"DRAM","valid":true}
+```
+
+##### 返回失败示例
+```text
+Key not found
+```
+```text
+Internal server error
+```
+```text
+service plane is not active
+```
+
+##### 和 Mooncake 对比
+- 需要把当前 MemCache 的整块 JSON 改为逐行输出，属于明确降级映射。
+- 不输出 `buffer_address_`、`protocol_`、`transport_endpoint_`。
+- 需按 Mooncake 口径去掉 HTTP 层缺参 400。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`MmcMetaManager::Query()`；`MemObjQueryInfo`。
+- 开发步骤：把整块 JSON 改为逐行输出，仅保留降级字段；不输出 `buffer_address_`、`protocol_`、`transport_endpoint_`。
+- 验收重点：行式输出优先；按 Mooncake 口径去掉 HTTP 层缺参 400。
 
 ### 3.12 `GET /batch_query_keys?keys=...`
 
-- **所属/开发属性**：Master Admin HTTP；新增 REST 包装。
-- **当前现状**：无 REST，但内部已有 BatchQuery RPC。
-- **目标行为**：返回 `success + data` 结构；每个 key 的 `values` 复用 `/query_key` 的映射格式。
-- **数据来源与依赖**：`HandleBatchQuery()` -> `MmcMetaMgrProxy::BatchQuery()` -> `MmcMetaManager::Query()`。
-- **开发计划**：
-  1. 新增 HTTP handler，解析 `keys=key1,key2,...`。
-  2. 复用现有 batch query RPC。
-  3. 将单 key 结果按 `/query_key` 同样规则映射到 `values`。
-  4. 冻结当前限制：key 本身不允许包含逗号。
-  5. 固定错误响应：缺 `keys`、key 含逗号、batch query 失败。
-- **验收重点**：字段格式与 `/query_key` 保持一致。
-- **偏离/风险**：逗号限制是当前工程化约束，需要在正式文档中说明。
+##### 接口URL
+```
+GET /batch_query_keys?keys=...
+```
+
+##### 功能描述
+- 批量查询多个 key，复用 BatchQuery RPC。
+- 所属/开发属性：Master Admin HTTP；新增 REST 包装。
+- 当前现状：当前 MemCache 无该 REST，但已有 BatchQuery RPC。
+
+##### 请求方法
+GET
+
+##### 请求参数
+| 参数名 | 类型 | 必填 | 描述 |
+|---|---|---|---|
+| keys | string | 是 | 逗号分隔的 key 列表（来源：请求 query） |
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 批量查询是否成功 | 统一错误结构 |
+| `data{}` | 按 key 映射的查询结果对象 | BatchQuery RPC |
+| `ok` | 单 key 查询是否成功 | BatchQuery RPC |
+| `values[]` | 单 key 的行式结果，字段降级为 `/query_key` 口径 | `/query_key` 映射 |
+| `size` / `rank` / `medium` / `valid` | 单 key 的降级字段集 | `/query_key` 口径 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/batch_query_keys?keys=key_a,key_b"
+```
+【备注】示例使用文档中的样例参数值。
+
+##### 返回格式
+- 成功：JSON，包含 `success=true` 和 `data` 映射。
+- 失败：`Missing keys parameter`、`key contains comma`、`batch query failed`。
+- 状态码：`400` / `500` 已在现有示例中体现。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{
+  "success": true,
+  "data": {
+    "key_a": {"ok": true, "values": [{"size": 100, "rank": 0, "medium": "HBM", "valid": true}]},
+    "key_b": {"ok": false, "values": [{"size": 0, "rank": 0, "medium": "DRAM", "valid": false}]}
+  }
+}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": 400, "error_message": "Missing keys parameter"}
+```
+```json
+{"success": false, "error_code": 400, "error_message": "key contains comma"}
+```
+```json
+{"success": false, "error_code": 500, "error_message": "batch query failed"}
+```
+
+##### 和 Mooncake 对比
+- 通过 BatchQuery RPC 实现，输出与 `/query_key` 同源的降级字段。
+- `key` 中含逗号是工程化限制，需要冻结。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`HandleBatchQuery()` -> `MmcMetaMgrProxy::BatchQuery()` -> `MmcMetaManager::Query()`。
+- 开发步骤：新增 HTTP handler，复用 batch query RPC，输出与 `/query_key` 同源的降级字段。
+- 验收重点：每个 key 的 `values` 形态要与 `/query_key` 保持一致。
 
 ### 3.13 `GET /get_all_keys`
 
-- **所属/开发属性**：Master Admin HTTP；保留并补错误口径。
-- **当前现状**：已存在，基本兼容。
-- **目标行为**：成功时每行一个 key，末尾带换行；补齐错误口径。
-- **数据来源与依赖**：`MmcMetaManager::GetAllKeys()`。
-- **开发计划**：
-  1. 保持当前逐行文本输出。
-  2. 补齐 `503` / `500` 的处理和文档描述。
-  3. 对齐成功/失败时的 `Content-Type` 和返回文案。
-- **验收重点**：不要回退成 JSON 数组。
-- **偏离/风险**：无明显偏离。
+##### 接口URL
+```
+GET /get_all_keys
+```
+
+##### 功能描述
+- 返回当前全部 key 列表，保持逐行文本输出。
+- 所属/开发属性：Master Admin HTTP；保留并补错误口径。
+- 当前现状：当前 MemCache 已存在，且基本就是逐行文本输出。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| 每行一个 key | 返回当前全部 key 列表 | `MmcMetaManager::GetAllKeys()` |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/get_all_keys"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：逐行文本 key 列表。
+- 失败：`Internal server error`。
+- 状态码：计划补齐 500/503 口径说明。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+key_2
+key_1
+```
+
+##### 返回失败示例
+```text
+Internal server error
+```
+
+##### 和 Mooncake 对比
+- 基本兼容，无明显偏离。
+- 不要回退成 JSON 数组。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`MmcMetaManager::GetAllKeys()`。
+- 开发步骤：保持逐行文本输出，并补齐 500/503 的口径说明。
+- 验收重点：不要回退成 JSON 数组。
 
 ### 3.14 `GET /get_all_segments`
 
-- **所属/开发属性**：Master Admin HTTP；改造现有接口。
-- **当前现状**：已存在，但返回 JSON 数组。
-- **目标行为**：改为逐行输出 `segment_id`，规则固定为 `rank-<rank>-<medium-lower>`。
-- **数据来源与依赖**：`MmcMetaManager::GetAllSegmentInfo()` -> `MmcGlobalAllocator::GetAllSegmentInfo()`。
-- **开发计划**：
-  1. 保留现有底层枚举逻辑。
-  2. 重写 handler，将 JSON 数组输出改为文本行式输出。
-  3. 冻结并复用统一 `segment_id` 规则。
-  4. 补齐 `503` / `500` 错误口径。
-- **验收重点**：每行一个 `segment_id`，不能再返回完整 JSON 数组。
-- **偏离/风险**：当前项目无 Mooncake 风格 segment 名称，`segment_id` 属于本项目定义。
+##### 接口URL
+```
+GET /get_all_segments
+```
+
+##### 功能描述
+- 枚举所有 segment，并改为逐行 `segment_id` 输出。
+- 所属/开发属性：Master Admin HTTP；改造现有接口。
+- 当前现状：当前 MemCache 返回 JSON 数组；目标改为逐行 `segment_id`。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| 每行一个 `segment_id` | 逐行输出段标识 | `MmcMetaManager::GetAllSegmentInfo()` -> `MmcGlobalAllocator::GetAllSegmentInfo()` |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/get_all_segments"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：逐行文本 `segment_id`。
+- 失败：`service plane is not active`、`Failed to get all segments`。
+- 状态码：`503` 已在失败示例中体现。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+rank-0-hbm
+rank-1-hbm
+rank-0-dram
+rank-1-dram
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": 503, "error_message": "service plane is not active"}
+```
+```text
+Failed to get all segments
+```
+
+##### 和 Mooncake 对比
+- `segment_id` 是本项目定义，需与当前 JSON 输出明确区分。
+- 不能再返回完整 JSON 数组。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`MmcMetaManager::GetAllSegmentInfo()` -> `MmcGlobalAllocator::GetAllSegmentInfo()`。
+- 开发步骤：保留底层枚举逻辑，重写 handler 为文本行式输出。
+- 验收重点：不能再返回完整 JSON 数组。
 
 ### 3.15 `GET /query_segment?segment=...`
 
-- **所属/开发属性**：Master Admin HTTP；新增 REST 包装。
-- **当前现状**：无 REST，但已有 `capacity` / `allocatedSize` 数据源。
-- **目标行为**：根据 `segment_id` 返回指定 segment 的已用容量和总容量。
-- **数据来源与依赖**：`GetAllSegmentInfo()`；依赖统一 `segment_id` 规则。
-- **开发计划**：
-  1. 新增 handler，解析 query `segment`。
-  2. 枚举全部 segment 信息并按 `segment_id` 匹配。
-  3. 输出 `Used(bytes)` 和 `Capacity(bytes)`。
-  4. 按冻结规则处理异常：不额外新增缺参 `400`；匹配失败或查询失败走 `500 Failed to query segment`。
-- **验收重点**：查询参数和输出文本形态要固定。
-- **偏离/风险**：相对 Mooncake，此处沿用本项目 `segment_id` 语义。
+##### 接口URL
+```
+GET /query_segment?segment=...
+```
+
+##### 功能描述
+- 查询单个 segment 的容量信息，并按文本行输出。
+- 所属/开发属性：Master Admin HTTP；新增 REST 包装。
+- 当前现状：当前 MemCache 无该 REST；Mooncake 侧没有 HTTP 层缺参 400，直接按 query `segment` 查询。
+
+##### 请求方法
+GET
+
+##### 请求参数
+| 参数名 | 类型 | 必填 | 描述 |
+|---|---|---|---|
+| segment | string | 是 | segment 标识（来源：请求 query） |
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| 第 1 行 `segment-id` | 被查询的 segment 标识 | 请求参数 `segment` |
+| `Used(bytes)` | 已用容量 | `GetAllSegmentInfo()` 匹配结果 |
+| `Capacity(bytes)` | 总容量 | `GetAllSegmentInfo()` 匹配结果 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/query_segment?segment=rank-0-hbm"
+```
+【备注】示例使用文档中的样例参数值。
+
+##### 返回格式
+- 成功：逐行文本。
+- 失败：`Failed to query segment`、`Internal server error`。
+- 状态码：不额外引入缺参 `400`。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```text
+rank-0-hbm
+Used(bytes): 368640
+Capacity(bytes): 5368709120
+```
+
+##### 返回失败示例
+```text
+Failed to query segment
+```
+```text
+Internal server error
+```
+
+##### 和 Mooncake 对比
+- 当前项目仍沿用 `segment_id` 语义，与 Mooncake 线下 segment 名可能不同。
+- 不额外引入缺参 `400`。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`GetAllSegmentInfo()`；按统一 `segment_id` 规则匹配。
+- 开发步骤：枚举全部 segment 信息并输出文本行，错误时返回固定文案。
+- 验收重点：不额外引入缺参 `400`。
 
 ### 3.16 `POST /api/v1/drain_jobs`
 
-- **所属/开发属性**：Master Admin HTTP；冻结契约与阻塞原因。
-- **当前现状**：无 REST；无 drain job registry / scheduler / 持久化状态存储。
-- **目标行为**：只冻结 Mooncake 已确认契约，不进入编码。
-- **目标契约关键点**：请求体至少包括 `segments`、`target_segments`、`max_concurrency`；成功响应至少包含 `success`、`job_id`、`status`、`error_code`、`error_message`。
-- **开发计划**：
-  1. 在正式 REST 文档中保留完整方法、路径、请求/响应契约。
-  2. 明确阻塞原因：当前仅有 `CopyBlob/MoveBlob/ReplicateBlob` 原语，没有任务级控制面。
-  3. 在专项设计评审前，不允许初级开发直接编码 REST 外壳。
-- **验收重点**：本轮不以接口可调用为通过标准，但必须检查文档中契约和阻塞原因是否完整。
-- **偏离/风险**：风险是被误删出对标清单；文档中不得删除。
+##### 接口URL
+```
+POST /api/v1/drain_jobs
+```
+
+##### 功能描述
+- 创建 drain job；当前只冻结契约，不进入实现。
+- 所属/开发属性：Master Admin HTTP；冻结契约与阻塞原因。
+- 当前现状：当前 MemCache 无 drain job registry / scheduler / 持久化状态存储。
+
+##### 请求方法
+POST
+
+##### 请求参数
+| 参数名 | 类型 | 必填 | 描述 |
+|---|---|---|---|
+| segments | array[string] | 是 | 源 segment 列表（来源：Mooncake 已确认契约） |
+| target_segments | array[string] | 是 | 目标 segment 列表（来源：Mooncake 已确认契约） |
+| max_concurrency | integer | 是 | 并发度（来源：Mooncake 已确认契约） |
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `success` | 创建是否成功 | `HttpCreateDrainJobResponse` |
+| `job_id` | 新建 job 的 UUID 字符串 | `UuidToString(result.value())` |
+| `status` | 新建 job 状态 | 成功时固定 `CREATED` |
+| `error_code` / `error_message` | 统一错误体 | 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl -X POST "http://127.0.0.1:8000/api/v1/drain_jobs" \
+  -H "Content-Type: application/json" \
+  -d '{"segments":["segment-a"],"target_segments":[],"max_concurrency":4}'
+```
+【备注】示例使用文档中的样例参数值。
+
+##### 返回格式
+- 成功：JSON。
+- 失败：`service plane is not active`、`Invalid JSON body: <parser detail>`。
+- 状态码：`-1011`、`-600` 已在失败示例中体现；其余待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"success": true, "job_id": "123456789-987654321", "status": "CREATED", "error_code": 0, "error_message": ""}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": -1011, "error_message": "service plane is not active"}
+```
+```json
+{"success": false, "error_code": -600, "error_message": "Invalid JSON body: <parser detail>"}
+```
+
+##### 和 Mooncake 对比
+- 当前仅有 `CopyBlob/MoveBlob/ReplicateBlob` 原语，缺任务级控制面。
+- 当前 MemCache 无对应子系统，先冻结契约。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：scheduler / registry / 持久化，当前均缺失。
+- 开发步骤：先冻结完整契约与阻塞原因，不进入实现。
+- 验收重点：文档中必须保留完整方法、路径和字段。
 
 ### 3.17 `GET /api/v1/drain_jobs/query?job_id=...`
 
-- **所属/开发属性**：Master Admin HTTP；冻结契约与阻塞原因。
-- **当前现状**：无 REST；无 job registry、无 job status 数据结构、无按 `job_id` 查询能力。
-- **目标行为**：只冻结 Mooncake 已确认契约，不进入编码。
-- **目标契约关键点**：`job_id` 必填且需是合法 UUID；成功响应至少包含 `success`、`job_id`、`type`、`type_name`、`status`、`status_name`、`created_at_ms_epoch`、`last_updated_at_ms_epoch`、`segments`、`succeeded_units`、`failed_units`、`blocked_units`、`active_units`、`migrated_bytes`、`message`、`error_code`、`error_message`。
-- **开发计划**：
-  1. 在正式 REST 文档中冻结字段清单和状态码范围。
-  2. 明确阻塞点是缺少任务状态存储与查询 API。
-  3. 等专项设计补齐后再进入编码。
-- **验收重点**：文档中必须保留完整字段，而不是只留一个简略占位。
-- **偏离/风险**：无实现，仅文档冻结。
+##### 接口URL
+```
+GET /api/v1/drain_jobs/query?job_id=...
+```
+
+##### 功能描述
+- 查询 drain job 状态；当前只冻结契约。
+- 所属/开发属性：Master Admin HTTP；冻结契约与阻塞原因。
+- 当前现状：当前 MemCache 无 job registry / status 存储 / 查询 API。
+
+##### 请求方法
+GET
+
+##### 请求参数
+| 参数名 | 类型 | 必填 | 描述 |
+|---|---|---|---|
+| job_id | string | 是 | 目标 job ID（来源：请求 query） |
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `job_id` | 被查询 job 的 ID | `UuidToString(job.id)` |
+| `type` / `type_name` | job 类型 | `job.type` / `EnumToString(job.type)` |
+| `status` / `status_name` | job 状态 | `job.status` / `EnumToString(job.status)` |
+| `created_at_ms_epoch` | 创建时间 | `job.created_at_ms_epoch` |
+| `last_updated_at_ms_epoch` | 最近更新时间 | `job.last_updated_at_ms_epoch` |
+| `segments` | 关联源 segment 列表 | `job.segments` |
+| `succeeded_units` / `failed_units` / `blocked_units` / `active_units` | 迁移单元计数 | `job.*_units` |
+| `migrated_bytes` | 已迁移字节数 | `job.migrated_bytes` |
+| `message` | job 文本消息 | `job.message` |
+| `error_code` / `error_message` | 统一错误体 | 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/drain_jobs/query?job_id=123456789-987654321"
+```
+【备注】示例使用文档中的样例参数值。
+
+##### 返回格式
+- 成功：JSON。
+- 失败：`Missing or invalid job_id`、`JOB_NOT_FOUND`、`service plane is not active`。
+- 状态码：`-600`、`-1402`、`-1011` 已在失败示例中体现；其余待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"success": true, "job_id": "123456789-987654321", "type": 0, "type_name": "DRAIN", "status": 0, "status_name": "CREATED", "created_at_ms_epoch": 0, "last_updated_at_ms_epoch": 0, "segments": ["segment-a"], "succeeded_units": 0, "failed_units": 0, "blocked_units": 0, "active_units": 0, "migrated_bytes": 0, "message": "", "error_code": 0, "error_message": ""}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": -600, "error_message": "Missing or invalid job_id"}
+```
+```json
+{"success": false, "error_code": -1402, "error_message": "JOB_NOT_FOUND"}
+```
+```json
+{"success": false, "error_code": -1011, "error_message": "service plane is not active"}
+```
+
+##### 和 Mooncake 对比
+- 当前仅文档冻结，无实现。
+- 需要保留完整字段，不可简略占位。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：job status 存储与查询 API，当前缺失。
+- 开发步骤：冻结字段清单和状态码范围，待专项设计补齐后再编码。
+- 验收重点：必须保留完整字段，而不是简略占位。
 
 ### 3.18 `POST /api/v1/drain_jobs/cancel?job_id=...`
 
-- **所属/开发属性**：Master Admin HTTP；冻结契约与阻塞原因。
-- **当前现状**：无 REST；无可取消任务 runtime，也无 cancel 控制面。
-- **目标行为**：只冻结 Mooncake 已确认契约，不进入编码。
-- **目标契约关键点**：`job_id` 必填且需是合法 UUID；成功响应至少包含 `success`、`job_id`、`status`、`error_code`、`error_message`。
-- **开发计划**：
-  1. 在正式 REST 文档中保留目标契约。
-  2. 标明缺失项：job registry、cancel 标记、执行器协同。
-  3. 未通过专项评审前，不进入实现。
-- **验收重点**：检查文档完整性，而不是接口可用性。
-- **偏离/风险**：无实现，仅冻结阻塞原因。
+##### 接口URL
+```
+POST /api/v1/drain_jobs/cancel?job_id=...
+```
+
+##### 功能描述
+- 取消 drain job；当前只冻结契约。
+- 所属/开发属性：Master Admin HTTP；冻结契约与阻塞原因。
+- 当前现状：当前 MemCache 无可取消 runtime，也无 cancel 控制面。
+
+##### 请求方法
+POST
+
+##### 请求参数
+| 参数名 | 类型 | 必填 | 描述 |
+|---|---|---|---|
+| job_id | string | 是 | 待取消 job ID（来源：请求 query） |
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `job_id` | 被取消 job 的 ID | `UuidToString(job_id)` |
+| `status` | 取消后的状态 | 成功时固定 `CANCELED` |
+| `error_code` / `error_message` | 统一错误体 | 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl -X POST "http://127.0.0.1:8000/api/v1/drain_jobs/cancel?job_id=123456789-987654321"
+```
+【备注】示例使用文档中的样例参数值。
+
+##### 返回格式
+- 成功：JSON。
+- 失败：`Missing or invalid job_id`、`JOB_NOT_FOUND`、`UNAVAILABLE_IN_CURRENT_STATUS`。
+- 状态码：`-600`、`-1402`、`-1010` 已在失败示例中体现；其余待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"success": true, "job_id": "123456789-987654321", "status": "CANCELED", "error_code": 0, "error_message": ""}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": -600, "error_message": "Missing or invalid job_id"}
+```
+```json
+{"success": false, "error_code": -1402, "error_message": "JOB_NOT_FOUND"}
+```
+```json
+{"success": false, "error_code": -1010, "error_message": "UNAVAILABLE_IN_CURRENT_STATUS"}
+```
+
+##### 和 Mooncake 对比
+- 无实现，仅冻结阻塞原因。
+- 需要 job registry / cancel 标记 / 执行器协同。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：job registry / cancel 标记 / 执行器协同，当前均缺失。
+- 开发步骤：冻结契约、标明缺失项，未通过专项评审前不实现。
+- 验收重点：检查文档完整性，而不是接口可用性。
 
 ### 3.19 `GET /api/v1/segments/status?segment=...`
 
-- **所属/开发属性**：Master Admin HTTP；新增最小状态接口。
-- **当前现状**：无 REST；可判断 segment 是否存在，但无 Mooncake 风格生命周期状态机。
-- **目标行为**：当前仅支持“存在返回 `OK`；不存在返回 `404`”。
-- **数据来源与依赖**：`GetAllSegmentInfo()` + `segment_id` 匹配。
-- **开发计划**：
-  1. 新增 handler，参数 `segment` 必填。
-  2. 成功响应固定为 `success`、`segment`、`status`、`status_name`、`error_code`、`error_message`。
-  3. 已存在的 `segment_id` 返回 `OK`；不存在或未匹配返回 `404`。
-  4. 预留 `UNDEFINED` / `DRAINING` / `DRAINED` / `UNMOUNTING` 给后续真实状态机。
-- **验收重点**：**不允许**用 `200 + UNDEFINED` 伪装不存在的 segment。
-- **偏离/风险**：当前只实现最小状态集。
+##### 接口URL
+```
+GET /api/v1/segments/status?segment=...
+```
+
+##### 功能描述
+- 查询 segment 最小状态集，先实现存在性判断。
+- 所属/开发属性：Master Admin HTTP；新增最小状态接口。
+- 当前现状：当前 MemCache 无该 REST；但可复用 `GetAllSegmentInfo()` 判断存在性。
+
+##### 请求方法
+GET
+
+##### 请求参数
+| 参数名 | 类型 | 必填 | 描述 |
+|---|---|---|---|
+| segment | string | 是 | 待查询 segment（来源：请求 query） |
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `segment` | 被查询的 segment | 请求参数 |
+| `status` / `status_name` | segment 生命周期状态 | `GetAllSegmentInfo()` 与后续状态机 |
+| `success` | 是否成功 | 统一错误结构 |
+| `error_code` / `error_message` | 失败原因 | 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/segments/status?segment=rank-0-hbm"
+```
+【备注】示例使用文档中的样例参数值。
+
+##### 返回格式
+- 成功：JSON。
+- 失败：`Missing segment query parameter`、`SEGMENT_NOT_FOUND`。
+- 状态码：`INVALID_PARAMS`、`SEGMENT_NOT_FOUND` 已在失败示例中体现；其余待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"success": true, "segment": "rank-0-hbm", "status": 1, "status_name": "OK", "error_code": 0, "error_message": ""}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INVALID_PARAMS", "error_message": "Missing segment query parameter"}
+```
+```json
+{"success": false, "error_code": "SEGMENT_NOT_FOUND", "error_message": "SEGMENT_NOT_FOUND"}
+```
+
+##### 和 Mooncake 对比
+- 当前只实现最小状态集。
+- 不允许用 `200 + UNDEFINED` 伪装不存在的 segment。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`GetAllSegmentInfo()` + `segment_id` 匹配。
+- 开发步骤：先做存在性判断，再逐步接入更完整状态机。
+- 验收重点：不允许用 `200 + UNDEFINED` 伪装不存在的 segment。
 
 ### 3.20 `GET /api/v1/capacity/block_usage`
 
-- **所属/开发属性**：MemCache 扩展；新增统计接口。
-- **当前现状**：无 REST；底层 total/used bytes 已可获得。
-- **目标行为**：输出 GPU/CPU block 使用情况。
-- **数据来源与依赖**：`MmcGlobalAllocator::GetUsedInfo(totalSize, usedSize)`；4KB 对齐规则。
-- **开发计划**：
-  1. 读取 HBM/DRAM 的 total/used bytes。
-  2. 按 `block_size_bytes=4096` 换算 `total_blocks`、`used_blocks`、`free_blocks`、`usage_ratio`。
-  3. 映射 `HBM -> gpu`、`DRAM -> cpu`。
-  4. 若某类介质不存在，则对应字段返回 0，不报错。
-- **验收重点**：字段齐全，单位明确，空介质场景不报错。
-- **偏离/风险**：block 概念是 MemCache 当前 allocator 规则，不是 Mooncake 原生概念。
+##### 接口URL
+```
+GET /api/v1/capacity/block_usage
+```
+
+##### 功能描述
+- 统计 HBM/DRAM 的 block 使用情况。
+- 所属/开发属性：MemCache 扩展；新增统计接口。
+- 当前现状：当前 MemCache 无该 REST，但底层 `GetUsedInfo()` 已可取 total/used bytes。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `gpu` / `cpu` | 分介质 block 使用情况 | `HBM -> gpu`、`DRAM -> cpu` |
+| `total_blocks` | 总 block 数 | `GetUsedInfo()` + `block_size_bytes=4096` |
+| `used_blocks` | 已用 block 数 | 同上 |
+| `free_blocks` | 剩余 block 数 | 同上 |
+| `usage_ratio` | 使用率 | 同上 |
+| `data_source_ready` | 数据源是否就绪 | 本计划统一统计口径 |
+| `degraded` | 是否降级 | 本计划统一统计口径 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+| `timestamp` | 统一错误体时间戳 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/capacity/block_usage"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON。
+- 失败：`block usage data source unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": true, "degraded": false, "gpu": {"total_blocks": 0, "used_blocks": 0, "free_blocks": 0, "usage_ratio": 0}, "cpu": {"total_blocks": 0, "used_blocks": 0, "free_blocks": 0, "usage_ratio": 0}}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "block usage data source unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- `block` 概念是 MemCache allocator 规则，不是 Mooncake 原生概念。
+- 空介质返回 0，不报错。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`MmcGlobalAllocator::GetUsedInfo(totalSize, usedSize)`；4KB 对齐规则。
+- 开发步骤：读取 HBM/DRAM 容量并换算 block 统计，空介质返回 0 不报错。
+- 验收重点：字段齐全、单位明确、空介质场景不报错。
 
 ### 3.21 `GET /api/v1/capacity/pool_remaining`
 
-- **所属/开发属性**：MemCache 扩展；新增统计接口。
-- **当前现状**：无 REST；已有 per-segment `capacity/allocatedSize`。
-- **目标行为**：输出每个 pool 的总量、已用量、剩余量和剩余比例。
-- **数据来源与依赖**：`GetAllSegmentInfo()`；`pool_name = segment_id = rank-<rank>-<medium-lower>`。
-- **开发计划**：
-  1. 枚举全部 segment 信息。
-  2. 计算 `remaining_bytes = capacity - allocatedSize`、`remaining_ratio = remaining_bytes / capacity`。
-  3. 生成 `pools[]`，其中包含 `pool_name`、`medium`、`total_bytes`、`used_bytes`、`remaining_bytes`、`remaining_ratio`。
-- **验收重点**：`pool_name` 与 `/get_all_segments` 中定义的 `segment_id` 规则保持一致。
-- **偏离/风险**：无明显偏离。
+##### 接口URL
+```
+GET /api/v1/capacity/pool_remaining
+```
+
+##### 功能描述
+- 统计每个 pool 的剩余容量。
+- 所属/开发属性：MemCache 扩展；新增统计接口。
+- 当前现状：当前 MemCache 无该 REST，但已有 per-segment `capacity/allocatedSize`。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `pools[]` | 每个 pool 的剩余统计 | `GetAllSegmentInfo()` |
+| `pool_name` | pool 名 | `segment_id = rank-<rank>-<medium-lower>` |
+| `medium` | 介质类型 | `GetAllSegmentInfo()` |
+| `total_bytes` / `used_bytes` / `remaining_bytes` | 容量统计 | `capacity` / `allocatedSize` |
+| `remaining_ratio` | 剩余比例 | 计算值 |
+| `data_source_ready` / `degraded` | 数据源与降级状态 | 本计划统一统计口径 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+| `timestamp` | 统一错误体时间戳 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/capacity/pool_remaining"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON。
+- 失败：`pool remaining data source unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": true, "degraded": false, "pools": [{"pool_name": "rank-0-hbm", "medium": "HBM", "total_bytes": 0, "used_bytes": 0, "remaining_bytes": 0, "remaining_ratio": 0}]}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "pool remaining data source unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- `pool_name` 与 `/get_all_segments` 的 `segment_id` 规则一致。
+- 无明显偏离。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`GetAllSegmentInfo()`；`pool_name = segment_id = rank-<rank>-<medium-lower>`。
+- 开发步骤：枚举全部 segment 并计算剩余量与比例。
+- 验收重点：`pool_name` 与 `/get_all_segments` 的 `segment_id` 规则一致。
 
 ### 3.22 `GET /api/v1/capacity/summary`
 
-- **所属/开发属性**：MemCache 扩展；聚合摘要接口。
-- **当前现状**：无 REST。
-- **目标行为**：聚合输出 `block_usage` 和 `pool_remaining`。
-- **数据来源与依赖**：依赖 `capacity/block_usage` 与 `capacity/pool_remaining`。
-- **开发计划**：
-  1. 先完成两个明细接口。
-  2. 在 summary 中复用而不是重复实现核心聚合逻辑。
-  3. 统一输出 `timestamp`、`block_usage`、`pool_remaining`。
-- **验收重点**：先做明细，再做 summary。
-- **偏离/风险**：无。
+##### 接口URL
+```
+GET /api/v1/capacity/summary
+```
+
+##### 功能描述
+- 聚合 capacity 两个明细接口的摘要。
+- 所属/开发属性：MemCache 扩展；聚合摘要接口。
+- 当前现状：当前 MemCache 无该 REST。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `timestamp` | 采样时间 | 本计划统一统计口径 |
+| `block_usage` | block 使用汇总 | `capacity/block_usage` |
+| `pool_remaining` | pool 剩余汇总 | `capacity/pool_remaining` |
+| `data_source_ready` / `degraded` | 汇总可用性 | 子接口状态 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/capacity/summary"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON。
+- 失败：`capacity summary unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": true, "degraded": false, "block_usage": {...}, "pool_remaining": {...}}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "capacity summary unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- 无。
+- 复用明细接口，不重复造数。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：依赖 `capacity/block_usage` 与 `capacity/pool_remaining`。
+- 开发步骤：优先完成两个明细接口，summary 复用而不重复造数。
+- 验收重点：先做明细，再做 summary。
 
 ### 3.23 `GET /api/v1/efficiency/prefix_sharing`
 
-- **所属/开发属性**：MemCache 扩展；新增统计接口。
-- **当前现状**：无 REST；当前仓内没有真实数据源。
-- **目标行为**：输出 `total_requests`、`prefix_hits`、`hit_rate`；数据源未就绪时允许返回 0 值结构。
-- **数据来源与依赖**：需要上游 LMCache / vLLM 事件，或本项目新增前缀命中埋点。
-- **开发计划**：
-  1. 先冻结最终 schema。
-  2. 若数据源未接入，落地 0 值结构并返回 `data_source_ready=false`、`degraded=true`。
-  3. 后续有真实来源后切换到真实统计，不改 schema。
-- **验收重点**：不得把占位值写成真实命中率。
-- **偏离/风险**：当前最大风险是数据源来源未决，需要后续专项确认。
+##### 接口URL
+```
+GET /api/v1/efficiency/prefix_sharing
+```
+
+##### 功能描述
+- 统计前缀共享命中情况，当前仅可先降级落地。
+- 所属/开发属性：MemCache 扩展；新增统计接口。
+- 当前现状：当前 MemCache 无该 REST，且仓内无真实数据源。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `total_requests` | 前缀请求总数 | 上游 LMCache / vLLM 事件或本项目埋点 |
+| `prefix_hits` | 命中数 | 同上 |
+| `hit_rate` | 命中率 | 计算值 |
+| `data_source_ready` | 数据源是否就绪 | 本计划统一统计口径 |
+| `degraded` | 是否降级 | 本计划统一统计口径 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+| `timestamp` | 统一错误体时间戳 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/efficiency/prefix_sharing"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON，先允许 0 值降级结构。
+- 失败：`prefix sharing data source unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": false, "degraded": true, "total_requests": 0, "prefix_hits": 0, "hit_rate": 0}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "prefix sharing data source unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- 数据源来源未决。
+- 未接入数据源前只返回 0 值降级结构，不能写成真实命中率。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：需要上游 LMCache / vLLM 事件或新增前缀命中埋点。
+- 开发步骤：先冻结 schema，未接入数据源前返回 0 值降级结构。
+- 验收重点：不得把占位值写成真实命中率。
 
 ### 3.24 `GET /api/v1/efficiency/internal_fragmentation`
 
-- **所属/开发属性**：MemCache 扩展；新增统计接口。
-- **当前现状**：无 REST；当前只有 `allocatedSize_`，缺 `payload_bytes` 总和。
-- **目标行为**：输出 `allocated_bytes`、`payload_bytes`、`fragmentation_bytes`、`fragmentation_ratio`。
-- **数据来源与依赖**：现有 `allocated_bytes` 可取自 allocator；`payload_bytes` 需要新增统计来源。
-- **开发计划**：
-  1. 先冻结字段和计算口径。
-  2. 在未补齐 `payload_bytes` 前，按降级策略返回 0 值结构。
-  3. 数据源补齐后，按 `fragmentation_bytes = max(allocated_bytes - payload_bytes, 0)` 计算。
-- **验收重点**：文档里必须写清当前缺口是 `payload_bytes`。
-- **偏离/风险**：当前只能部分实现。
+##### 接口URL
+```
+GET /api/v1/efficiency/internal_fragmentation
+```
+
+##### 功能描述
+- 统计内部碎片率，当前只能部分实现。
+- 所属/开发属性：MemCache 扩展；新增统计接口。
+- 当前现状：当前 MemCache 无该 REST；已有 `allocatedSize_`，缺 `payload_bytes`。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `allocated_bytes` | 已分配字节数 | allocator |
+| `payload_bytes` | 有效载荷字节数 | 需新增统计来源 |
+| `fragmentation_bytes` | 碎片字节数 | 计算值 |
+| `fragmentation_ratio` | 碎片率 | 计算值 |
+| `data_source_ready` / `degraded` | 数据源与降级状态 | 本计划统一统计口径 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+| `timestamp` | 统一错误体时间戳 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/efficiency/internal_fragmentation"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON，先允许降级结构。
+- 失败：`internal fragmentation data source unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": false, "degraded": true, "allocated_bytes": 0, "payload_bytes": 0, "fragmentation_bytes": 0, "fragmentation_ratio": 0}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "internal fragmentation data source unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- 当前只能部分实现。
+- 必须写清当前缺口是 `payload_bytes`。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`allocated_bytes` 可取自 allocator；`payload_bytes` 需要新增统计来源。
+- 开发步骤：先冻结字段和口径，未补齐 `payload_bytes` 前返回降级结构。
+- 验收重点：必须写清当前缺口是 `payload_bytes`。
 
 ### 3.25 `GET /api/v1/efficiency/summary`
 
-- **所属/开发属性**：MemCache 扩展；聚合摘要接口。
-- **当前现状**：无 REST。
-- **目标行为**：聚合 `prefix_sharing` 和 `internal_fragmentation`。
-- **数据来源与依赖**：依赖两个 efficiency 明细接口。
-- **开发计划**：
-  1. 明细接口优先。
-  2. summary 透传子项的 `data_source_ready` / `degraded` 状态。
-  3. 任一子项未就绪时，summary 自身也要能表达降级状态。
-- **验收重点**：summary 不是单独造数，必须复用明细口径。
-- **偏离/风险**：依赖前置数据源缺口。
+##### 接口URL
+```
+GET /api/v1/efficiency/summary
+```
+
+##### 功能描述
+- 聚合 efficiency 两个明细接口的摘要。
+- 所属/开发属性：MemCache 扩展；聚合摘要接口。
+- 当前现状：当前 MemCache 无该 REST。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `prefix_sharing` | 前缀共享摘要 | `prefix_sharing` 明细接口 |
+| `internal_fragmentation` | 内部碎片摘要 | `internal_fragmentation` 明细接口 |
+| `data_source_ready` / `degraded` | 汇总可用性 | 子接口状态 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+| `timestamp` | 统一错误体时间戳 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/efficiency/summary"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON。
+- 失败：`efficiency summary unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": false, "degraded": true, "prefix_sharing": {...}, "internal_fragmentation": {...}}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "efficiency summary unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- 依赖两个 efficiency 明细接口。
+- summary 必须复用明细口径。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：依赖两个 efficiency 明细接口。
+- 开发步骤：summary 透传子项状态，任一子项未就绪时也要可审计。
+- 验收重点：summary 必须复用明细口径。
 
 ### 3.26 `GET /api/v1/analysis/alloc_free_latency`
 
-- **所属/开发属性**：MemCache 扩展；新增统计接口。
-- **当前现状**：无 REST；无 dedicated alloc/free latency 指标。
-- **目标行为**：输出 allocate/free 的 `avg/p50/p95/p99/max`。
-- **数据来源与依赖**：需要在 `MmcBlobAllocator::Alloc/Release` 或等价路径新增耗时采样与窗口聚合。
-- **开发计划**：
-  1. 先冻结最终 schema。
-  2. 在未接入真实采样前，返回 0 值结构和降级标志。
-  3. 后续补窗口聚合与 percentile 计算。
-- **验收重点**：字段层级和单位 `us` 必须固定。
-- **偏离/风险**：当前完全缺数据源。
+##### 接口URL
+```
+GET /api/v1/analysis/alloc_free_latency
+```
+
+##### 功能描述
+- 统计 allocate/free 延迟分布，当前无专用数据源。
+- 所属/开发属性：MemCache 扩展；新增统计接口。
+- 当前现状：当前 MemCache 无该 REST，且无 dedicated alloc/free latency 指标。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `allocate` / `free` | allocate/free 两类延迟汇总 | `MmcBlobAllocator::Alloc/Release` 采样 |
+| `avg_us` / `p50_us` / `p95_us` / `p99_us` / `max_us` | 延迟统计值 | 窗口聚合 |
+| `data_source_ready` / `degraded` | 数据源与降级状态 | 本计划统一统计口径 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+| `timestamp` | 统一错误体时间戳 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/analysis/alloc_free_latency"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON，先返回 0 值降级结构。
+- 失败：`alloc/free latency data source unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": false, "degraded": true, "allocate": {"avg_us": 0, "p50_us": 0, "p95_us": 0, "p99_us": 0, "max_us": 0}, "free": {"avg_us": 0, "p50_us": 0, "p95_us": 0, "p99_us": 0, "max_us": 0}}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "alloc/free latency data source unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- 当前完全缺数据源。
+- 字段层级和单位 `us` 必须固定。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：需要在 `MmcBlobAllocator::Alloc/Release` 或等价路径新增采样与聚合。
+- 开发步骤：先冻结 schema，未接入真实采样前返回 0 值降级结构。
+- 验收重点：字段层级和单位 `us` 必须固定。
 
 ### 3.27 `GET /api/v1/analysis/swap_bandwidth`
 
-- **所属/开发属性**：MemCache 扩展；新增统计接口。
-- **当前现状**：无 REST；无明确 swap bandwidth 数据源。
-- **目标行为**：输出 `swap_in_bytes_per_sec`、`swap_out_bytes_per_sec`、`peak_bytes_per_sec`。
-- **数据来源与依赖**：需要先冻结 swap 边界，再在 BM copy / UBS IO / tier 迁移路径统计字节数与方向。
-- **开发计划**：
-  1. 先冻结 schema 和带宽单位。
-  2. 数据源未决前，返回 0 值结构和降级标志。
-  3. 待定义完成后再接入真实统计。
-- **验收重点**：正式文档里必须写明这是“边界未冻结的占位接口”。
-- **偏离/风险**：当前主要风险是“swap”定义未达成一致。
+##### 接口URL
+```
+GET /api/v1/analysis/swap_bandwidth
+```
+
+##### 功能描述
+- 统计 swap 带宽，当前为占位接口。
+- 所属/开发属性：MemCache 扩展；新增统计接口。
+- 当前现状：当前 MemCache 无该 REST，且无明确 swap bandwidth 数据源。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `swap_in_bytes_per_sec` | swap 进入带宽 | 迁移/IO 埋点 |
+| `swap_out_bytes_per_sec` | swap 流出带宽 | 迁移/IO 埋点 |
+| `peak_bytes_per_sec` | 峰值带宽 | 计算值 |
+| `data_source_ready` / `degraded` | 数据源与降级状态 | 本计划统一统计口径 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+| `timestamp` | 统一错误体时间戳 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/analysis/swap_bandwidth"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON，先返回降级结构。
+- 失败：`swap bandwidth data source unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": false, "degraded": true, "swap_in_bytes_per_sec": 0, "swap_out_bytes_per_sec": 0, "peak_bytes_per_sec": 0}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "swap bandwidth data source unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- swap 定义未达成一致。
+- 当前为占位接口，需先冻结边界。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：需先冻结 swap 边界，再在 copy / IO / tier 迁移路径统计。
+- 开发步骤：先冻结 schema 和带宽单位，数据源未决前返回降级结构。
+- 验收重点：文档里必须写明这是占位接口。
 
 ### 3.28 `GET /api/v1/analysis/transfer_latency`
 
-- **所属/开发属性**：MemCache 扩展；新增统计接口。
-- **当前现状**：无 REST；ptracer 可作为部分近邻来源。
-- **目标行为**：输出 `avg_us`、`p50_us`、`p95_us`、`p99_us`、`max_us`。
-- **数据来源与依赖**：`ptracer` 中 `TP_MMC_META_*`、`TP_MMC_LOCAL_*`、`TP_SMEM_BM_*`、`TP_MMC_CLIENT_*` 等样本的统一归类与聚合。
-- **开发计划**：
-  1. 先冻结 schema。
-  2. 初始版本可先按降级策略落地。
-  3. 后续基于 ptracer 做统一 transfer 样本聚合。
-  4. 明确 transfer 样本边界后再切换到真实统计。
-- **验收重点**：不要直接把 `/metrics/ptracer` 原始文本透传成最终接口。
-- **偏离/风险**：当前样本集合边界仍待补充设计。
+##### 接口URL
+```
+GET /api/v1/analysis/transfer_latency
+```
+
+##### 功能描述
+- 统计传输延迟，基于 ptracer 做聚合。
+- 所属/开发属性：MemCache 扩展；新增统计接口。
+- 当前现状：当前 MemCache 无该 REST；ptracer 可作为部分近邻来源。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `avg_us` / `p50_us` / `p95_us` / `p99_us` / `max_us` | 传输延迟统计 | ptracer 聚合 |
+| `data_source_ready` / `degraded` | 数据源与降级状态 | 本计划统一统计口径 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+| `timestamp` | 统一错误体时间戳 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/analysis/transfer_latency"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON，先返回降级结构。
+- 失败：`transfer latency data source unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": false, "degraded": true, "avg_us": 0, "p50_us": 0, "p95_us": 0, "p99_us": 0, "max_us": 0}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "transfer latency data source unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- 不要把 `/metrics/ptracer` 原始文本透传成最终接口。
+- 样本边界仍待补充设计。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：`ptracer` 中 `TP_MMC_META_*`、`TP_MMC_LOCAL_*`、`TP_SMEM_BM_*`、`TP_MMC_CLIENT_*` 等样本的统一归类与聚合。
+- 开发步骤：先冻结 schema，后续基于 ptracer 做统一 transfer 样本聚合。
+- 验收重点：不要把 `/metrics/ptracer` 原始文本透传成最终接口。
 
 ### 3.29 `GET /api/v1/analysis/summary`
 
-- **所属/开发属性**：MemCache 扩展；聚合摘要接口。
-- **当前现状**：无 REST。
-- **目标行为**：聚合 `alloc_free_latency`、`swap_bandwidth`、`transfer_latency` 三类分析结果。
-- **数据来源与依赖**：依赖三个 analysis 明细接口。
-- **开发计划**：
-  1. 明细接口全部先完成 schema 冻结。
-  2. summary 统一透传各子项数据和降级状态。
-  3. 任一子项未就绪时，summary 也必须可审计地表达未就绪原因。
-- **验收重点**：summary 必须复用子接口口径，不得自定义另一套统计。
-- **偏离/风险**：受 alloc/free 和 swap 数据源缺口影响较大。
+##### 接口URL
+```
+GET /api/v1/analysis/summary
+```
+
+##### 功能描述
+- 聚合三个 analysis 明细接口的摘要。
+- 所属/开发属性：MemCache 扩展；聚合摘要接口。
+- 当前现状：当前 MemCache 无该 REST。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `alloc_free_latency` | alloc/free 延迟摘要 | `analysis/alloc_free_latency` |
+| `swap_bandwidth` | swap 带宽摘要 | `analysis/swap_bandwidth` |
+| `transfer_latency` | transfer 延迟摘要 | `analysis/transfer_latency` |
+| `data_source_ready` / `degraded` | 汇总可用性 | 子接口状态 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+| `timestamp` | 统一错误体时间戳 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/analysis/summary"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON。
+- 失败：`analysis summary unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": false, "degraded": true, "alloc_free_latency": {...}, "swap_bandwidth": {...}, "transfer_latency": {...}}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "analysis summary unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- 依赖三个 analysis 明细接口。
+- summary 必须复用子接口口径。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：依赖三个 analysis 明细接口。
+- 开发步骤：明细接口先完成 schema 冻结，summary 透传各子项数据和状态。
+- 验收重点：summary 必须复用子接口口径。
 
 ### 3.30 `GET /api/v1/observability/summary`
 
-- **所属/开发属性**：MemCache 扩展；聚合摘要接口，且必须最后实现。
-- **当前现状**：无 REST。
-- **目标行为**：统一输出 `capacity`、`efficiency`、`analysis` 三类摘要。
-- **数据来源与依赖**：依赖 `capacity/summary`、`efficiency/summary`、`analysis/summary`。
-- **开发计划**：
-  1. 严格放在三个子域 summary 完成之后。
-  2. 聚合输出 `timestamp`、`capacity`、`efficiency`、`analysis`。
-  3. 对未就绪子域保留结构，并透传 `data_source_ready` / `degraded` 状态。
-- **验收重点**：不能跳过前置接口直接先做总摘要。
-- **偏离/风险**：如果前置 summary 没有统一 schema，这个接口会失控，因此必须最后实现。
+##### 接口URL
+```
+GET /api/v1/observability/summary
+```
+
+##### 功能描述
+- 聚合 capacity / efficiency / analysis 三个域的总摘要，必须最后实现。
+- 所属/开发属性：MemCache 扩展；聚合摘要接口，且必须最后实现。
+- 当前现状：当前 MemCache 无该 REST。
+
+##### 请求方法
+GET
+
+##### 请求参数
+无
+
+##### 返回字段解释
+| 字段 | 含义 | 来源 |
+|---|---|---|
+| `capacity` | 容量摘要 | `capacity/summary` |
+| `efficiency` | 效率摘要 | `efficiency/summary` |
+| `analysis` | 分析摘要 | `analysis/summary` |
+| `timestamp` | 采样时间 | 本计划统一统计口径 |
+| `data_source_ready` / `degraded` | 总摘要可用性 | 子域状态 |
+| `success` | 统一错误体成功标记 | 1.4.1 统一错误结构 |
+| `error_code` | 统一错误码 | 1.4.1 统一错误结构 |
+| `error_message` | 统一错误信息 | 1.4.1 统一错误结构 |
+
+##### CURL请求示例
+```bash
+curl "http://127.0.0.1:8000/api/v1/observability/summary"
+```
+【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
+
+##### 返回格式
+- 成功：JSON。
+- 失败：`observability summary unavailable`。
+- 状态码：待按实现冻结。
+- Content-Type：待按实现冻结。
+
+##### 返回成功示例
+```json
+{"timestamp": 0, "data_source_ready": false, "degraded": true, "capacity": {...}, "efficiency": {...}, "analysis": {...}}
+```
+
+##### 返回失败示例
+```json
+{"success": false, "error_code": "INTERNAL_ERROR", "error_message": "observability summary unavailable", "timestamp": 0}
+```
+
+##### 和 Mooncake 对比
+- 依赖 `capacity/summary`、`efficiency/summary`、`analysis/summary`。
+- 必须最后实现，不能跳过前置接口直接先做总摘要。
+
+##### 数据来源和开发步骤
+- 数据来源/依赖：依赖 `capacity/summary`、`efficiency/summary`、`analysis/summary`。
+- 开发步骤：必须最后实现，且只在三个子域 summary 完成后聚合。
+- 验收重点：不能跳过前置接口直接先做总摘要。
