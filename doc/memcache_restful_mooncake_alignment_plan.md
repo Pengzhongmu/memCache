@@ -83,17 +83,18 @@ Mooncake 对标事实统一以 `@Mooncake_vLLM_LMCache_Store_REST接口源码核
 - Segment 容量信息已存在：可用于 `/query_segment`
 - HA leader election 内部状态已存在：可用于 `/role` / `/ha_status` / `/leader`
 - Ptracer 已存在：可用于分析类指标
+- Meta -> local 的现有 RPC 通道已存在：可用于按需/短周期拉取 local ptracer snapshot 并汇总到 `/metrics/ptracer`
 
 #### 1.3.5 当前已确认缺口
 
 - drain job registry / scheduler / query / cancel 子系统
 - Mooncake 风格 segment 生命周期状态机
-- prefix sharing 命中率数据源
-- swap 带宽数据源
+- key 命中率数据源
+- swap 带宽所需的 local bytes 级打点与 telemetry snapshot 聚合能力
 - `query_key` 需要的真实 `buffer_address_` / `transport_endpoint_`
 - `view_version` 数据源
-- `payload_bytes` 聚合来源
-- alloc/free latency 专用统计
+- alloc/free latency 的 ptracer 打点尚未补齐
+- local ptracer snapshot 拉取协议、meta 侧缓存与 `/metrics/ptracer` 汇总逻辑尚未落地
 
 ### 1.4 统一字段、统计与验收口径
 
@@ -105,8 +106,7 @@ Mooncake 对标事实统一以 `@Mooncake_vLLM_LMCache_Store_REST接口源码核
 - `window_seconds` 仅出现在确实采用滑动时间窗口聚合的统计接口；未使用时间窗口的接口不强行携带该字段
 - 比例类字段范围：`[0, 1]`
 - 单位：容量 `bytes`，延迟 `us`，带宽 `bytes_per_sec`
-- `block_size_bytes` 冻结为 `4096`，依据 `MmcBlobAllocator::AllocSizeAlignUp()`
-- `pool_name` 与 `segment_id` 统一为：`rank-<rank>-<medium-lower>`
+- `segment_name` 与 `segment_id` 统一为：`rank-<rank>-<medium-lower>`
 - 分位点 `p50/p95/p99` 使用 nearest-rank；无样本返回 `0`
 - Mooncake 风格行式文本成功响应统一使用 `text/plain; version=0.0.4`
 - JSON 管理/统计接口成功响应统一使用 `application/json; charset=utf-8`
@@ -123,7 +123,7 @@ Mooncake 对标事实统一以 `@Mooncake_vLLM_LMCache_Store_REST接口源码核
 | Metadata/Admin | GET | `/health` | 改造现有接口 | 已存在，但返回纯文本 `OK\n` | 改为统一 JSON 健康接口 | service ready 状态导出 |
 | Admin | GET | `/metrics` | 保留并补齐说明 | 已存在 | 保留并补对齐 header/说明 | `MmcMetaMetricManager` |
 | Admin | GET | `/metrics/summary` | 改造现有接口 | 已存在，多行文本 | 改为 Mooncake 风格单行摘要 | metric + HA/config 状态 |
-| MemCache 扩展 | GET | `/metrics/ptracer` | 现有扩展 | 已存在 | 保留现状 | `ptracer_get_all_tp_string()` |
+| MemCache 扩展 | GET | `/metrics/ptracer` | 现有扩展 | 已存在，仅输出 meta 自身打点 | 保留并扩展为 meta + local 统一打点出口 | `ptracer_get_all_tp_string()` + meta->local ptracer 拉取 |
 | Admin | GET | `/role` | 新增 REST 包装 | 无 REST，有 `haEnable` 和 `isLeader_` | 新增 REST 包装，保留 `unknown` fallback | `leaderElection_` getter |
 | Admin | GET | `/ha_status` | 新增 REST 包装 | 无 REST，有 HA 状态 | 新增 REST 包装，保留完整状态文本 | `leaderElection_` + service ready |
 | Admin | GET | `/leader` | 新增最小语义接口 | 无 REST，只有本机 leader 认知 | 新增最小语义 REST | `discoveryURL` 近似 leader_address |
@@ -136,15 +136,14 @@ Mooncake 对标事实统一以 `@Mooncake_vLLM_LMCache_Store_REST接口源码核
 | Admin | GET | `/api/v1/drain_jobs/query?job_id=...` | 当前不支持，直接返回 JSON 错误 | 无 REST，无 job status 数据 | 当前不支持 | job query 子系统 |
 | Admin | POST | `/api/v1/drain_jobs/cancel?job_id=...` | 当前不支持，直接返回 JSON 错误 | 无 REST，无 cancel 控制面 | 当前不支持 | cancel 控制面 |
 | Admin | GET | `/api/v1/segments/status?segment=...` | 新增最小状态接口 | 无 REST，可判断存在性 | 新增最小状态接口 | `segment_id` 匹配 |
-| MemCache 扩展 | GET | `/api/v1/capacity/block_usage` | 新增统计接口 | 无 REST，数据源存在 | 可开发 | `MmcGlobalAllocator::GetUsedInfo()` |
-| MemCache 扩展 | GET | `/api/v1/capacity/pool_remaining` | 新增统计接口 | 无 REST，数据源存在 | 可开发 | `GetAllSegmentInfo()` |
-| MemCache 扩展 | GET | `/api/v1/capacity/summary` | 聚合摘要接口 | 无 REST | 聚合前两项 | `block_usage` + `pool_remaining` |
-| MemCache 扩展 | GET | `/api/v1/efficiency/prefix_sharing` | 新增统计接口 | 无 REST，无真实数据源 | 可先按降级策略落地 | 新埋点或外部来源 |
-| MemCache 扩展 | GET | `/api/v1/efficiency/internal_fragmentation` | 新增统计接口 | 无 REST，仅有部分数据源 | 可先按降级策略落地 | `allocatedSize_` + `payload_bytes` |
-| MemCache 扩展 | GET | `/api/v1/efficiency/summary` | 聚合摘要接口 | 无 REST | 聚合前两项 | efficiency 子接口 |
-| MemCache 扩展 | GET | `/api/v1/analysis/alloc_free_latency` | 新增统计接口 | 无 REST，无专用指标 | 可先按降级策略落地 | alloc/free 采样 |
-| MemCache 扩展 | GET | `/api/v1/analysis/swap_bandwidth` | 新增统计接口 | 无 REST，无明确数据源 | 可先按降级策略落地 | swap 统计埋点 |
-| MemCache 扩展 | GET | `/api/v1/analysis/transfer_latency` | 新增统计接口 | 无 REST，ptracer 可部分复用 | 可先按降级策略落地 | ptracer 聚合 |
+| MemCache 扩展 | GET | `/api/v1/capacity/usage` | 新增统计接口 | 无 REST，数据源存在 | 可开发 | `MmcGlobalAllocator::GetUsedInfo()` |
+| MemCache 扩展 | GET | `/api/v1/capacity/segment_remaining` | 新增统计接口 | 无 REST，数据源存在 | 可开发 | `GetAllSegmentInfo()` |
+| MemCache 扩展 | GET | `/api/v1/capacity/summary` | 聚合摘要接口 | 无 REST | 聚合前两项 | `usage` + `segment_remaining` |
+| MemCache 扩展 | GET | `/api/v1/efficiency/key_hit_rate` | 新增统计接口 | 无 REST，无真实数据源 | 可先按降级策略落地 | 新埋点或外部来源 |
+| MemCache 扩展 | GET | `/api/v1/efficiency/summary` | 聚合摘要接口 | 无 REST | 聚合当前一项 | `key_hit_rate` |
+| MemCache 扩展 | GET | `/api/v1/analysis/alloc_free_latency` | 新增统计接口 | 无 REST，需补 alloc/free 打点并汇总到 `/metrics/ptracer` | 可先按降级策略落地 | `/metrics/ptracer` + alloc/free 打点 |
+| MemCache 扩展 | GET | `/api/v1/analysis/swap_bandwidth` | 新增统计接口 | 无 REST，local 打点在 local server，需汇总到 `/metrics/ptracer` | 可先按降级策略落地 | `/metrics/ptracer` + swap bytes 打点 |
+| MemCache 扩展 | GET | `/api/v1/analysis/transfer_latency` | 新增统计接口 | 无 REST，local 打点在 local server，需汇总到 `/metrics/ptracer` | 可先按降级策略落地 | `/metrics/ptracer` |
 | MemCache 扩展 | GET | `/api/v1/analysis/summary` | 聚合摘要接口 | 无 REST | 聚合三项 analysis 指标 | analysis 子接口 |
 | MemCache 扩展 | GET | `/api/v1/observability/summary` | 聚合摘要接口 | 无 REST | 最后实现的总摘要接口 | capacity + efficiency + analysis |
 
@@ -627,9 +626,9 @@ GET /metrics/ptracer
 ```
 
 ##### 功能描述
-- 输出 ptracer 文本，作为 MemCache 专属扩展保留。
+- 输出统一 ptracer 文本，既包含 meta 自身打点，也包含从 local server 获取的打点。
 - 所属/开发属性：MemCache 专属扩展；保留现有接口。
-- 当前现状：当前 MemCache 已存在，输出 ptracer 文本。
+- 当前现状：当前 MemCache 已存在，但当前只输出 meta server 进程内 ptracer 文本；尚未汇总 local server 打点。
 
 ##### 请求方法
 GET
@@ -640,6 +639,7 @@ GET
 ##### 返回字段解释
 | 字段 | 含义 | 来源 |
 |---|---|---|
+| `SOURCE` | 打点来源，`meta` 或 `rank-<rank>` | meta 自身 / local server snapshot |
 | `TIME` | 打点时间 | `ptracer_get_all_tp_string()` 输出 |
 | `NAME` | 打点名称 | 同上 |
 | `BEGIN/GOOD_END/BAD_END/ON_FLY` | 打点计数 | 同上 |
@@ -659,8 +659,9 @@ curl "http://127.0.0.1:8000/metrics/ptracer"
 
 ##### 返回成功示例
 ```text
-TIME                   NAME                                    BEGIN          GOOD_END       BAD_END        ON_FLY         MIN(us)        MAX(us)        AVG(us)        TOTAL(us)
-2026-01-05 14:57:03    TP_MMC_META_GET                         8              8              0              0              14.820         62.020         31.398         251.180
+SOURCE      TIME                   NAME                                    BEGIN          GOOD_END       BAD_END        ON_FLY         MIN(us)        MAX(us)        AVG(us)        TOTAL(us)
+meta        2026-01-05 14:57:03    TP_MMC_META_GET                         8              8              0              0              14.820         62.020         31.398         251.180
+rank-0      2026-01-05 14:57:03    TP_MMC_LOCAL_BATCH_GET                  16             16             0              0              22.100         95.600         41.200         659.200
 ```
 
 ##### 返回失败示例
@@ -670,11 +671,11 @@ TIME                   NAME                                    BEGIN          GO
 
 ##### 和 Mooncake 对比
 - 这是 MemCache 专属扩展，不做 Mooncake 对齐。
-- `ptracer` 可供后续 `transfer_latency` 复用。
+- `/metrics/ptracer` 是 analysis 类指标的统一原始数据出口；`alloc_free_latency` / `swap_bandwidth` / `transfer_latency` 都从该接口结果计算。
 
 ##### 数据来源和开发步骤
-- 数据来源/依赖：`ptracer_init()`、`ptracer_get_all_tp_string()`。
-- 开发步骤：保持现有导出能力，并说明可供 `transfer_latency` 复用。
+- 数据来源/依赖：meta 自身 `ptracer_init()`、`ptracer_get_all_tp_string()`，以及通过现有 meta -> local RPC 通道拉取 local ptracer snapshot。
+- 开发步骤：保持 meta 自身导出能力，并新增 local ptracer 拉取与汇总逻辑；meta server 按需/短周期获取 local server 打点后，按统一文本格式合并到 `/metrics/ptracer` 返回中；`alloc_free_latency` / `swap_bandwidth` / `transfer_latency` 统一从该接口结果计算。
 - 验收重点：`ENABLE_PTRACER` 打开且初始化成功时可返回聚合字符串。
 
 ### 3.8 `GET /role`
@@ -1440,15 +1441,15 @@ curl "http://127.0.0.1:8000/api/v1/segments/status?segment=rank-0-hbm"
 - 开发步骤：先做存在性判断，再逐步接入更完整状态机。
 - 验收重点：不允许用 `200 + UNDEFINED` 伪装不存在的 segment。
 
-### 3.20 `GET /api/v1/capacity/block_usage`
+### 3.20 `GET /api/v1/capacity/usage`
 
 ##### 接口URL
 ```
-GET /api/v1/capacity/block_usage
+GET /api/v1/capacity/usage
 ```
 
 ##### 功能描述
-- 统计 HBM/DRAM 的 block 使用情况。
+- 统计 HBM/DRAM 的容量使用情况。
 - 所属/开发属性：MemCache 扩展；新增统计接口。
 - 当前现状：当前 MemCache 无该 REST，但底层 `GetUsedInfo()` 已可取 total/used bytes。
 
@@ -1461,10 +1462,10 @@ GET
 ##### 返回字段解释
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `gpu` / `cpu` | 分介质 block 使用情况 | `HBM -> gpu`、`DRAM -> cpu` |
-| `total_blocks` | 总 block 数 | `GetUsedInfo()` + `block_size_bytes=4096` |
-| `used_blocks` | 已用 block 数 | 同上 |
-| `free_blocks` | 剩余 block 数 | 同上 |
+| `gpu` / `cpu` | 分介质容量使用情况 | `HBM -> gpu`、`DRAM -> cpu` |
+| `total_bytes` | 总容量字节数 | `GetUsedInfo()` |
+| `used_bytes` | 已用容量字节数 | 同上 |
+| `free_bytes` | 剩余容量字节数 | 同上 |
 | `usage_ratio` | 使用率 | 同上 |
 | `data_source_ready` | 数据源是否就绪 | 本计划统一统计口径 |
 | `degraded` | 是否降级 | 本计划统一统计口径 |
@@ -1472,44 +1473,44 @@ GET
 
 ##### CURL请求示例
 ```bash
-curl "http://127.0.0.1:8000/api/v1/capacity/block_usage"
+curl "http://127.0.0.1:8000/api/v1/capacity/usage"
 ```
 【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
 
 ##### 返回格式
 - 成功：JSON。
-- 失败：`block usage data source unavailable`。
+- 失败：`capacity usage data source unavailable`。
 - 状态码：成功 `200`；失败 `500`。
 - Content-Type：`application/json; charset=utf-8`。
 
 ##### 返回成功示例
 ```json
-{"timestamp": 0, "data_source_ready": true, "degraded": false, "gpu": {"total_blocks": 0, "used_blocks": 0, "free_blocks": 0, "usage_ratio": 0}, "cpu": {"total_blocks": 0, "used_blocks": 0, "free_blocks": 0, "usage_ratio": 0}}
+{"timestamp": 0, "data_source_ready": true, "degraded": false, "gpu": {"total_bytes": 0, "used_bytes": 0, "free_bytes": 0, "usage_ratio": 0}, "cpu": {"total_bytes": 0, "used_bytes": 0, "free_bytes": 0, "usage_ratio": 0}}
 ```
 
 ##### 返回失败示例
 ```json
-{"success": false, "error_code": 500, "error_message": "block usage data source unavailable", "timestamp": 0}
+{"success": false, "error_code": 500, "error_message": "capacity usage data source unavailable", "timestamp": 0}
 ```
 
 ##### 和 Mooncake 对比
-- `block` 概念是 MemCache allocator 规则，不是 Mooncake 原生概念。
+- 当前项目对外不暴露 `block` 概念，统一按容量字节口径输出。
 - 空介质返回 0，不报错。
 
 ##### 数据来源和开发步骤
-- 数据来源/依赖：`MmcGlobalAllocator::GetUsedInfo(totalSize, usedSize)`；4KB 对齐规则。
-- 开发步骤：读取 HBM/DRAM 容量并换算 block 统计，空介质返回 0 不报错。
+- 数据来源/依赖：`MmcGlobalAllocator::GetUsedInfo(totalSize, usedSize)`。
+- 开发步骤：读取 HBM/DRAM 总量与已用量，直接输出容量字节统计，空介质返回 0 不报错。
 - 验收重点：字段齐全、单位明确、空介质场景不报错。
 
-### 3.21 `GET /api/v1/capacity/pool_remaining`
+### 3.21 `GET /api/v1/capacity/segment_remaining`
 
 ##### 接口URL
 ```
-GET /api/v1/capacity/pool_remaining
+GET /api/v1/capacity/segment_remaining
 ```
 
 ##### 功能描述
-- 统计每个 pool 的剩余容量。
+- 统计每个 segment 的剩余容量。
 - 所属/开发属性：MemCache 扩展；新增统计接口。
 - 当前现状：当前 MemCache 无该 REST，但已有 per-segment `capacity/allocatedSize`。
 
@@ -1522,8 +1523,8 @@ GET
 ##### 返回字段解释
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `pools[]` | 每个 pool 的剩余统计 | `GetAllSegmentInfo()` |
-| `pool_name` | pool 名 | `segment_id = rank-<rank>-<medium-lower>` |
+| `segments[]` | 每个 segment 的剩余统计 | `GetAllSegmentInfo()` |
+| `segment_name` | segment 名 | `segment_id = rank-<rank>-<medium-lower>` |
 | `medium` | 介质类型 | `GetAllSegmentInfo()` |
 | `total_bytes` / `used_bytes` / `remaining_bytes` | 容量统计 | `capacity` / `allocatedSize` |
 | `remaining_ratio` | 剩余比例 | 计算值 |
@@ -1532,34 +1533,34 @@ GET
 
 ##### CURL请求示例
 ```bash
-curl "http://127.0.0.1:8000/api/v1/capacity/pool_remaining"
+curl "http://127.0.0.1:8000/api/v1/capacity/segment_remaining"
 ```
 【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
 
 ##### 返回格式
 - 成功：JSON。
-- 失败：`pool remaining data source unavailable`。
+- 失败：`segment remaining data source unavailable`。
 - 状态码：成功 `200`；失败 `500`。
 - Content-Type：`application/json; charset=utf-8`。
 
 ##### 返回成功示例
 ```json
-{"timestamp": 0, "data_source_ready": true, "degraded": false, "pools": [{"pool_name": "rank-0-hbm", "medium": "HBM", "total_bytes": 0, "used_bytes": 0, "remaining_bytes": 0, "remaining_ratio": 0}]}
+{"timestamp": 0, "data_source_ready": true, "degraded": false, "segments": [{"segment_name": "rank-0-hbm", "medium": "HBM", "total_bytes": 0, "used_bytes": 0, "remaining_bytes": 0, "remaining_ratio": 0}]}
 ```
 
 ##### 返回失败示例
 ```json
-{"success": false, "error_code": 500, "error_message": "pool remaining data source unavailable", "timestamp": 0}
+{"success": false, "error_code": 500, "error_message": "segment remaining data source unavailable", "timestamp": 0}
 ```
 
 ##### 和 Mooncake 对比
-- `pool_name` 与 `/get_all_segments` 的 `segment_id` 规则一致。
+- `segment_name` 与 `/get_all_segments` 的 `segment_id` 规则一致。
 - 无明显偏离。
 
 ##### 数据来源和开发步骤
-- 数据来源/依赖：`GetAllSegmentInfo()`；`pool_name = segment_id = rank-<rank>-<medium-lower>`。
+- 数据来源/依赖：`GetAllSegmentInfo()`；`segment_name = segment_id = rank-<rank>-<medium-lower>`。
 - 开发步骤：枚举全部 segment 并计算剩余量与比例。
-- 验收重点：`pool_name` 与 `/get_all_segments` 的 `segment_id` 规则一致。
+- 验收重点：`segment_name` 与 `/get_all_segments` 的 `segment_id` 规则一致。
 
 ### 3.22 `GET /api/v1/capacity/summary`
 
@@ -1583,8 +1584,8 @@ GET
 | 字段 | 含义 | 来源 |
 |---|---|---|
 | `timestamp` | 采样时间 | 本计划统一统计口径 |
-| `block_usage` | block 使用汇总 | `capacity/block_usage` |
-| `pool_remaining` | pool 剩余汇总 | `capacity/pool_remaining` |
+| `usage` | 容量使用汇总 | `capacity/usage` |
+| `segment_remaining` | segment 剩余汇总 | `capacity/segment_remaining` |
 | `data_source_ready` / `degraded` | 汇总可用性 | 子接口状态 |
 
 ##### CURL请求示例
@@ -1601,7 +1602,7 @@ curl "http://127.0.0.1:8000/api/v1/capacity/summary"
 
 ##### 返回成功示例
 ```json
-{"timestamp": 0, "data_source_ready": true, "degraded": false, "block_usage": {...}, "pool_remaining": {...}}
+{"timestamp": 0, "data_source_ready": true, "degraded": false, "usage": {...}, "segment_remaining": {...}}
 ```
 
 ##### 返回失败示例
@@ -1614,19 +1615,19 @@ curl "http://127.0.0.1:8000/api/v1/capacity/summary"
 - 复用明细接口，不重复造数。
 
 ##### 数据来源和开发步骤
-- 数据来源/依赖：依赖 `capacity/block_usage` 与 `capacity/pool_remaining`。
+- 数据来源/依赖：依赖 `capacity/usage` 与 `capacity/segment_remaining`。
 - 开发步骤：优先完成两个明细接口，summary 复用而不重复造数。
 - 验收重点：先做明细，再做 summary。
 
-### 3.23 `GET /api/v1/efficiency/prefix_sharing`
+### 3.23 `GET /api/v1/efficiency/key_hit_rate`
 
 ##### 接口URL
 ```
-GET /api/v1/efficiency/prefix_sharing
+GET /api/v1/efficiency/key_hit_rate
 ```
 
 ##### 功能描述
-- 统计前缀共享命中情况，当前仅可先降级落地。
+- 统计 key 命中率，定义为 `get key 成功次数 / get key 总次数`，当前仅可先降级落地。
 - 所属/开发属性：MemCache 扩展；新增统计接口。
 - 当前现状：当前 MemCache 无该 REST，且仓内无真实数据源。
 
@@ -1639,104 +1640,46 @@ GET
 ##### 返回字段解释
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `total_requests` | 前缀请求总数 | 上游 LMCache / vLLM 事件或本项目埋点 |
-| `prefix_hits` | 命中数 | 同上 |
-| `hit_rate` | 命中率 | 计算值 |
+| `total_get_keys` | get key 总次数；batch get 按 key 数量累计 | 单 key get + batch get key 级统计 |
+| `hit_get_keys` | get key 成功次数；batch get 按命中 key 数量累计 | 单 key get + batch get key 级统计 |
+| `hit_rate` | key 命中率 | `hit_get_keys / total_get_keys` |
 | `data_source_ready` | 数据源是否就绪 | 本计划统一统计口径 |
 | `degraded` | 是否降级 | 本计划统一统计口径 |
 | `timestamp` | 采样时间 | 本计划统一统计口径 |
 
 ##### CURL请求示例
 ```bash
-curl "http://127.0.0.1:8000/api/v1/efficiency/prefix_sharing"
+curl "http://127.0.0.1:8000/api/v1/efficiency/key_hit_rate"
 ```
 【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
 
 ##### 返回格式
 - 成功：JSON，先允许 0 值降级结构。
-- 失败：`prefix sharing data source unavailable`。
+- 失败：`key hit rate data source unavailable`。
 - 状态码：成功 `200`；失败 `500`。
 - Content-Type：`application/json; charset=utf-8`。
 
 ##### 返回成功示例
 ```json
-{"timestamp": 0, "data_source_ready": false, "degraded": true, "total_requests": 0, "prefix_hits": 0, "hit_rate": 0}
+{"timestamp": 0, "data_source_ready": false, "degraded": true, "total_get_keys": 0, "hit_get_keys": 0, "hit_rate": 0}
 ```
 
 ##### 返回失败示例
 ```json
-{"success": false, "error_code": 500, "error_message": "prefix sharing data source unavailable", "timestamp": 0}
+{"success": false, "error_code": 500, "error_message": "key hit rate data source unavailable", "timestamp": 0}
 ```
 
 ##### 和 Mooncake 对比
-- 数据源来源未决。
+- 统计口径已改为 key 命中率，不再使用前缀共享语义。
+- batch get 必须按 key 数量累计，不能按请求数累计。
 - 未接入数据源前只返回 0 值降级结构，不能写成真实命中率。
 
 ##### 数据来源和开发步骤
-- 数据来源/依赖：需要上游 LMCache / vLLM 事件或新增前缀命中埋点。
-- 开发步骤：先冻结 schema，未接入数据源前返回 0 值降级结构。
+- 数据来源/依赖：需要单 key get 与 batch get 的 key 级命中统计埋点或等价聚合来源。
+- 开发步骤：先冻结 schema 和 key 级统计口径；batch get 按 key 数量累计，未接入数据源前返回 0 值降级结构。
 - 验收重点：不得把占位值写成真实命中率。
 
-### 3.24 `GET /api/v1/efficiency/internal_fragmentation`
-
-##### 接口URL
-```
-GET /api/v1/efficiency/internal_fragmentation
-```
-
-##### 功能描述
-- 统计内部碎片率，当前只能部分实现。
-- 所属/开发属性：MemCache 扩展；新增统计接口。
-- 当前现状：当前 MemCache 无该 REST；已有 `allocatedSize_`，缺 `payload_bytes`。
-
-##### 请求方法
-GET
-
-##### 请求参数
-无
-
-##### 返回字段解释
-| 字段 | 含义 | 来源 |
-|---|---|---|
-| `allocated_bytes` | 已分配字节数 | allocator |
-| `payload_bytes` | 有效载荷字节数 | 需新增统计来源 |
-| `fragmentation_bytes` | 碎片字节数 | 计算值 |
-| `fragmentation_ratio` | 碎片率 | 计算值 |
-| `data_source_ready` / `degraded` | 数据源与降级状态 | 本计划统一统计口径 |
-| `timestamp` | 采样时间 | 本计划统一统计口径 |
-
-##### CURL请求示例
-```bash
-curl "http://127.0.0.1:8000/api/v1/efficiency/internal_fragmentation"
-```
-【备注】示例使用文档中给出的本地默认监听地址 `http://127.0.0.1:8000`。
-
-##### 返回格式
-- 成功：JSON，先允许降级结构。
-- 失败：`internal fragmentation data source unavailable`。
-- 状态码：成功 `200`；失败 `500`。
-- Content-Type：`application/json; charset=utf-8`。
-
-##### 返回成功示例
-```json
-{"timestamp": 0, "data_source_ready": false, "degraded": true, "allocated_bytes": 0, "payload_bytes": 0, "fragmentation_bytes": 0, "fragmentation_ratio": 0}
-```
-
-##### 返回失败示例
-```json
-{"success": false, "error_code": 500, "error_message": "internal fragmentation data source unavailable", "timestamp": 0}
-```
-
-##### 和 Mooncake 对比
-- 当前只能部分实现。
-- 必须写清当前缺口是 `payload_bytes`。
-
-##### 数据来源和开发步骤
-- 数据来源/依赖：`allocated_bytes` 可取自 allocator；`payload_bytes` 需要新增统计来源。
-- 开发步骤：先冻结字段和口径，未补齐 `payload_bytes` 前返回降级结构。
-- 验收重点：必须写清当前缺口是 `payload_bytes`。
-
-### 3.25 `GET /api/v1/efficiency/summary`
+### 3.24 `GET /api/v1/efficiency/summary`
 
 ##### 接口URL
 ```
@@ -1744,7 +1687,7 @@ GET /api/v1/efficiency/summary
 ```
 
 ##### 功能描述
-- 聚合 efficiency 两个明细接口的摘要。
+- 聚合 efficiency 域当前可落地明细接口的摘要。
 - 所属/开发属性：MemCache 扩展；聚合摘要接口。
 - 当前现状：当前 MemCache 无该 REST。
 
@@ -1757,8 +1700,7 @@ GET
 ##### 返回字段解释
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `prefix_sharing` | 前缀共享摘要 | `prefix_sharing` 明细接口 |
-| `internal_fragmentation` | 内部碎片摘要 | `internal_fragmentation` 明细接口 |
+| `key_hit_rate` | key 命中率摘要 | `key_hit_rate` 明细接口 |
 | `data_source_ready` / `degraded` | 汇总可用性 | 子接口状态 |
 | `timestamp` | 采样时间 | 本计划统一统计口径 |
 
@@ -1776,7 +1718,7 @@ curl "http://127.0.0.1:8000/api/v1/efficiency/summary"
 
 ##### 返回成功示例
 ```json
-{"timestamp": 0, "data_source_ready": false, "degraded": true, "prefix_sharing": {...}, "internal_fragmentation": {...}}
+{"timestamp": 0, "data_source_ready": false, "degraded": true, "key_hit_rate": {...}}
 ```
 
 ##### 返回失败示例
@@ -1785,15 +1727,15 @@ curl "http://127.0.0.1:8000/api/v1/efficiency/summary"
 ```
 
 ##### 和 Mooncake 对比
-- 依赖两个 efficiency 明细接口。
+- 当前仅依赖 `key_hit_rate` 明细接口。
 - summary 必须复用明细口径。
 
 ##### 数据来源和开发步骤
-- 数据来源/依赖：依赖两个 efficiency 明细接口。
+- 数据来源/依赖：依赖 `key_hit_rate` 明细接口。
 - 开发步骤：summary 透传子项状态，任一子项未就绪时也要可审计。
 - 验收重点：summary 必须复用明细口径。
 
-### 3.26 `GET /api/v1/analysis/alloc_free_latency`
+### 3.25 `GET /api/v1/analysis/alloc_free_latency`
 
 ##### 接口URL
 ```
@@ -1801,9 +1743,9 @@ GET /api/v1/analysis/alloc_free_latency
 ```
 
 ##### 功能描述
-- 统计 allocate/free 延迟分布，当前无专用数据源。
+- 统计 allocate/free 延迟分布，数据来源为 ptracer 聚合，并补充必要的 alloc/free 打点。
 - 所属/开发属性：MemCache 扩展；新增统计接口。
-- 当前现状：当前 MemCache 无该 REST，且无 dedicated alloc/free latency 指标。
+- 当前现状：当前 MemCache 无该 REST；已有 `/metrics/ptracer`，但当前结果尚未包含 local server 打点，且 alloc/free 对应打点尚未补齐。
 
 ##### 请求方法
 GET
@@ -1814,7 +1756,7 @@ GET
 ##### 返回字段解释
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `allocate` / `free` | allocate/free 两类延迟汇总 | `MmcBlobAllocator::Alloc/Release` 采样 |
+| `allocate` / `free` | allocate/free 两类延迟汇总 | 从 `/metrics/ptracer` 结果解析并聚合（新增 alloc/free 打点） |
 | `avg_us` / `p50_us` / `p95_us` / `p99_us` / `max_us` | 延迟统计值 | 窗口聚合 |
 | `data_source_ready` / `degraded` | 数据源与降级状态 | 本计划统一统计口径 |
 | `timestamp` | 采样时间 | 本计划统一统计口径 |
@@ -1842,15 +1784,15 @@ curl "http://127.0.0.1:8000/api/v1/analysis/alloc_free_latency"
 ```
 
 ##### 和 Mooncake 对比
-- 当前完全缺数据源。
+- 数据源路径已明确为 `/metrics/ptracer` 聚合结果，但 alloc/free 对应样本尚未补齐。
 - 字段层级和单位 `us` 必须固定。
 
 ##### 数据来源和开发步骤
-- 数据来源/依赖：需要在 `MmcBlobAllocator::Alloc/Release` 或等价路径新增采样与聚合。
-- 开发步骤：先冻结 schema，未接入真实采样前返回 0 值降级结构。
-- 验收重点：字段层级和单位 `us` 必须固定。
+- 数据来源/依赖：依赖 `/metrics/ptracer` 聚合结果；需要在 `MmcBlobAllocator::Alloc/Release` 或等价路径新增 alloc/free 打点，并确保 local server 打点已汇总到 `/metrics/ptracer`。
+- 开发步骤：先冻结 schema；补齐 alloc/free 打点，并完成 `/metrics/ptracer` 的 meta + local 汇总后，从 `/metrics/ptracer` 结果解析并计算 `allocate/free` 延迟，未接入真实样本前返回 0 值降级结构。
+- 验收重点：analysis 返回必须由 `/metrics/ptracer` 结果计算，字段层级和单位 `us` 必须固定。
 
-### 3.27 `GET /api/v1/analysis/swap_bandwidth`
+### 3.26 `GET /api/v1/analysis/swap_bandwidth`
 
 ##### 接口URL
 ```
@@ -1860,7 +1802,7 @@ GET /api/v1/analysis/swap_bandwidth
 ##### 功能描述
 - 统计 swap 带宽，当前为占位接口。
 - 所属/开发属性：MemCache 扩展；新增统计接口。
-- 当前现状：当前 MemCache 无该 REST，且无明确 swap bandwidth 数据源。
+- 当前现状：当前 MemCache 无该 REST；相关 copy / IO / tier 迁移打点主要在 local server，且当前 `/metrics/ptracer` 尚未覆盖这些 local 打点。
 
 ##### 请求方法
 GET
@@ -1871,8 +1813,8 @@ GET
 ##### 返回字段解释
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `swap_in_bytes_per_sec` | swap 进入带宽 | 迁移/IO 埋点 |
-| `swap_out_bytes_per_sec` | swap 流出带宽 | 迁移/IO 埋点 |
+| `swap_in_bytes_per_sec` | swap 进入带宽 | 从 `/metrics/ptracer` 结果计算（swap in bytes 打点） |
+| `swap_out_bytes_per_sec` | swap 流出带宽 | 从 `/metrics/ptracer` 结果计算（swap out bytes 打点） |
 | `peak_bytes_per_sec` | 峰值带宽 | 计算值 |
 | `data_source_ready` / `degraded` | 数据源与降级状态 | 本计划统一统计口径 |
 | `timestamp` | 采样时间 | 本计划统一统计口径 |
@@ -1901,14 +1843,14 @@ curl "http://127.0.0.1:8000/api/v1/analysis/swap_bandwidth"
 
 ##### 和 Mooncake 对比
 - swap 定义未达成一致。
-- 当前为占位接口，需先冻结边界。
+- 当前为占位接口，需先冻结边界，并先把 local 侧 swap 打点汇总到 `/metrics/ptracer`。
 
 ##### 数据来源和开发步骤
-- 数据来源/依赖：需先冻结 swap 边界，再在 copy / IO / tier 迁移路径统计。
-- 开发步骤：先冻结 schema 和带宽单位，数据源未决前返回降级结构。
-- 验收重点：文档里必须写明这是占位接口。
+- 数据来源/依赖：依赖 `/metrics/ptracer` 聚合结果；需先冻结 swap 边界，再在 copy / IO / tier 迁移路径补齐 bytes 级打点，并把相关 local 打点汇总到 `/metrics/ptracer`。
+- 开发步骤：先冻结 schema 和带宽单位；完成 local ptracer 拉取、`/metrics/ptracer` 汇总与窗口 delta 计算逻辑后，再从 `/metrics/ptracer` 结果计算带宽，数据源未决前返回降级结构。
+- 验收重点：文档里必须写明这是占位接口；analysis 返回必须从 `/metrics/ptracer` 结果计算。
 
-### 3.28 `GET /api/v1/analysis/transfer_latency`
+### 3.27 `GET /api/v1/analysis/transfer_latency`
 
 ##### 接口URL
 ```
@@ -1918,7 +1860,7 @@ GET /api/v1/analysis/transfer_latency
 ##### 功能描述
 - 统计传输延迟，基于 ptracer 做聚合。
 - 所属/开发属性：MemCache 扩展；新增统计接口。
-- 当前现状：当前 MemCache 无该 REST；ptracer 可作为部分近邻来源。
+- 当前现状：当前 MemCache 无该 REST；相关传输打点主要位于 local server，且当前 `/metrics/ptracer` 尚未覆盖这些 local 打点。
 
 ##### 请求方法
 GET
@@ -1929,7 +1871,7 @@ GET
 ##### 返回字段解释
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `avg_us` / `p50_us` / `p95_us` / `p99_us` / `max_us` | 传输延迟统计 | ptracer 聚合 |
+| `avg_us` / `p50_us` / `p95_us` / `p99_us` / `max_us` | 传输延迟统计 | 从 `/metrics/ptracer` 结果解析并聚合 |
 | `data_source_ready` / `degraded` | 数据源与降级状态 | 本计划统一统计口径 |
 | `timestamp` | 采样时间 | 本计划统一统计口径 |
 
@@ -1960,11 +1902,11 @@ curl "http://127.0.0.1:8000/api/v1/analysis/transfer_latency"
 - 样本边界仍待补充设计。
 
 ##### 数据来源和开发步骤
-- 数据来源/依赖：`ptracer` 中 `TP_MMC_META_*`、`TP_MMC_LOCAL_*`、`TP_SMEM_BM_*`、`TP_MMC_CLIENT_*` 等样本的统一归类与聚合。
-- 开发步骤：先冻结 schema，后续基于 ptracer 做统一 transfer 样本聚合。
-- 验收重点：不要把 `/metrics/ptracer` 原始文本透传成最终接口。
+- 数据来源/依赖：依赖 `/metrics/ptracer` 聚合结果；需要把 local server 中与传输相关的 `TP_MMC_LOCAL_*`、`TP_SMEM_BM_*`、`TP_MMC_CLIENT_*` 等样本汇总到 `/metrics/ptracer`，再做统一归类与聚合。
+- 开发步骤：先冻结 schema；完成 local ptracer 拉取与 `/metrics/ptracer` 汇总后，从 `/metrics/ptracer` 结果解析 transfer 样本并计算延迟统计。
+- 验收重点：不要把 local ptracer 原始快照直接绕过 `/metrics/ptracer` 供 analysis 使用；analysis 数据必须来自 `/metrics/ptracer` 结果。
 
-### 3.29 `GET /api/v1/analysis/summary`
+### 3.28 `GET /api/v1/analysis/summary`
 
 ##### 接口URL
 ```
@@ -2022,7 +1964,7 @@ curl "http://127.0.0.1:8000/api/v1/analysis/summary"
 - 开发步骤：明细接口先完成 schema 冻结，summary 透传各子项数据和状态。
 - 验收重点：summary 必须复用子接口口径。
 
-### 3.30 `GET /api/v1/observability/summary`
+### 3.29 `GET /api/v1/observability/summary`
 
 ##### 接口URL
 ```
