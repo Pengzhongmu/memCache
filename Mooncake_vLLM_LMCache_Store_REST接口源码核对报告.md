@@ -44,23 +44,6 @@
 
 > **同一个进程里，放了两套不同职责的 HTTP 服务面。**
 
-### 2.3 这份仓库源码不能直接证明 **LMCache 那条启动链**
-
-按源码搜索结果，当前仓库里：
-
-- 没有 LMCache 仓里的 `disagg_vllm_launcher.sh`
-- 没有 LMCache 仓里的 `disagg_proxy_server.py`
-- 没有 `mooncakestore://` 这类 URL 的配置解析实现
-
-但需要特别说明：
-
-- 仓内**存在另一条不同集成路线**，即 `MooncakeConnector` 路线
-- 这条路线里可以找到 `vllm_v1_proxy_server.py` 等实现
-- 只是它**不属于本文讨论的 LMCache + Mooncake Store 这条主路径**
-
-因此，如果只按源码求真，能直接写清楚的，是 **Mooncake 侧如何提供服务**；
-而 **LMCache 这条链路**里的 **Prefill vLLM / Decode vLLM / Proxy** 三类角色，在本文里仍按外部集成角色处理，本文不伪造它们的启动命令。
-
 ---
 
 ## 3. 这套场景里，实际该怎么看进程
@@ -72,9 +55,6 @@
 | `mooncake_master` | 是 | 是 | Mooncake 侧核心进程 |
 | Metadata HTTP 服务 | 是 | 通常不是 | 通常内嵌在 `mooncake_master` 中 |
 | Master Admin HTTP 服务 | 是 | 通常不是 | 同样由 `mooncake_master` 提供 |
-| Prefill vLLM | 否 | 外部角色 | 属于集成方运行组件，不是本仓源码入口 |
-| Decode vLLM | 否 | 外部角色 | 属于集成方运行组件，不是本仓源码入口 |
-| Proxy | 否（就 LMCache 链路而言） | 外部角色 | 当前场景指 LMCache 提供的 proxy；本仓另有 `MooncakeConnector` 路线 proxy 实现，但不在本文范围 |
 
 所以在你当前限定的这套模式里，如果只看 Mooncake 自己：
 
@@ -114,12 +94,6 @@ mooncake_master \
 - RPC 服务监听 `50051`
 - 管理 HTTP 监听 `9003`
 - 内嵌 metadata HTTP 监听 `8080`
-
-补充说明：
-
-- 源码里确实存在 `--http_metadata_server_host` 这个配置项，默认值是 `0.0.0.0`
-- 但按当前 C++ `HttpMetadataServer` 实现，创建 HTTP server 时源码里**显式传入的是 port**
-- 因此，本文不把 `http_metadata_server_host` 的**实际 bind 行为**写成已经被源码直接证明的事实
 
 ### 4.3 为什么说是“一进程、两套 HTTP 服务面”
 
@@ -190,26 +164,6 @@ mooncake_master \
 
 1. **Metadata HTTP 接口**
 2. **Master Admin HTTP 接口**
-
-需要额外说明的是，仓内还存在其他 HTTP / REST 实现，例如：
-
-- Python metadata server：`mooncake_http_metadata_server`
-- 独立 Store Service REST：`mc_store_rest_server`
-- `MooncakeConnector` 路线的 `vllm_v1_proxy_server.py`
-
-这些实现并不是不存在；只是**不属于本文选定的 C++ `mooncake_master` + metadata/admin 主路径**。
-
-下面这些内容不写进最终接口表：
-
-- 直连 MooncakeConnector 模式的接口
-- 独立 Store Service REST 接口
-- 独立 Client HTTP 接口
-- 其他独立指标服务接口
-- 外部 Proxy 自己的接口
-
-原因不是它们不存在，而是：
-
-> **它们不属于你当前限定的主路径，或者不属于本仓源码可直接确认的 vLLM + LMCache + Mooncake Store 主体接口面。**
 
 ---
 
