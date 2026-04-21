@@ -114,7 +114,7 @@ def load_trace(excel_path: Path) -> List[dict]:
     return records
 
 
-def load_trace_jsonl(jsonl_path: Path) -> List[dict]:
+def load_trace_jsonl_format(jsonl_path: Path) -> List[dict]:
     import json as _json
 
     records: List[dict] = []
@@ -132,6 +132,40 @@ def load_trace_jsonl(jsonl_path: Path) -> List[dict]:
             token_num = to_int(data.get("token_count", 0))
             source_id = parse_request_id(data.get("reused_from"))
             planned_reuse = to_int(data.get("reused_token_count", 0))
+            planned_reuse = max(0, min(planned_reuse, token_num))
+
+            records.append(
+                {
+                    "node_id": node_id,
+                    "timestamp": t,
+                    "tokens": token_num,
+                    "source_id": source_id,
+                    "planned_reuse_tokens": planned_reuse,
+                }
+            )
+
+    records.sort(key=lambda x: (x["timestamp"], x["node_id"]))
+    return records
+
+
+def load_trace_jsonl_xlsx_format(jsonl_path: Path) -> List[dict]:
+    import json as _json
+
+    records: List[dict] = []
+    with open(jsonl_path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            data = _json.loads(line)
+
+            node_id = parse_request_id(data.get("节点") or data.get("node") or data.get("id"))
+            if node_id is None:
+                continue
+            t = float(data.get("经过时间(s)") or data.get("elapsed_seconds") or data.get("timestamp") or 0)
+            token_num = to_int(data.get("Token数") or data.get("token_count") or data.get("tokens") or 0)
+            source_id = parse_request_id(data.get("复用来源") or data.get("reused_from") or data.get("source"))
+            planned_reuse = to_int(data.get("复用Token数") or data.get("reused_token_count") or 0)
             planned_reuse = max(0, min(planned_reuse, token_num))
 
             records.append(
@@ -339,25 +373,44 @@ def main() -> None:
         help="每个token对应的KVCache大小（单位：byte，默认507904）",
     )
     parser.add_argument(
-        "--excel",
+        "--xlsx",
         type=str,
-        default="rawData.xlsx",
-        help="trace 文件路径，支持 xlsx/jsonl 格式（默认：rawData.xlsx）",
+        default=None,
+        help="trace 文件路径，支持 xlsx 格式或与 xlsx 相同格式的 jsonl 文件",
+    )
+    parser.add_argument(
+        "--jsonl",
+        type=str,
+        default=None,
+        help="trace 文件路径，读取 reuse_analyzer.py 生成的 jsonl 格式文件",
     )
     args = parser.parse_args()
 
-    input_path = Path(args.excel)
-    if not input_path.exists():
-        raise FileNotFoundError(f"未找到文件: {input_path}")
+    if args.xlsx is None and args.jsonl is None:
+        parser.error("必须指定 --xlsx 或 --jsonl 参数")
+
+    if args.xlsx is not None and args.jsonl is not None:
+        parser.error("--xlsx 和 --jsonl 参数不能同时使用")
+
     if args.capacity_gb < 0:
         raise ValueError("--capacity-gb 必须是非负数。")
     if args.kv_bytes_per_token <= 0:
         raise ValueError("--kv-bytes-per-token 必须是正整数。")
 
-    if input_path.suffix.lower() in (".xlsx", ".xls"):
-        trace = load_trace(input_path)
+    if args.xlsx:
+        input_path = Path(args.xlsx)
+        if not input_path.exists():
+            raise FileNotFoundError(f"未找到文件: {input_path}")
+        if input_path.suffix.lower() in (".xlsx", ".xls"):
+            trace = load_trace(input_path)
+        else:
+            trace = load_trace_jsonl_xlsx_format(input_path)
     else:
-        trace = load_trace_jsonl(input_path)
+        input_path = Path(args.jsonl)
+        if not input_path.exists():
+            raise FileNotFoundError(f"未找到文件: {input_path}")
+        trace = load_trace_jsonl_format(input_path)
+
     capacity_bytes = int(args.capacity_gb * (1024**3))
     capacity_tokens = capacity_bytes // args.kv_bytes_per_token
     result = simulate(trace, capacity_tokens)
