@@ -185,8 +185,8 @@
 - `MmcMemBlobDesc` 虽包含 `gva_`，但当前 `Query` / HTTP 链路并未向外透出 `buffer_address_`
 - `protocol_` 已拍板目标来源为 `ock.mmc.local_service.protocol`，当前仍未在查询输出链路中接通
 - `transport_endpoint_` 已拍板目标来源为 `rpc_meta` 链路，当前仍未在查询输出链路中接通
-- `/metrics/ptracer` 尚未完成 meta + local 聚合
-- key hit rate / alloc-free / swap / transfer 真实统计链路未完成
+- `/metrics/ptracer` 本轮保持现状，不采集 local 数据
+- alloc-free 真实统计链路未完成
 - drain job 子系统不存在
 
 ### 1.6 统一约定
@@ -250,7 +250,7 @@
 | Admin | GET | `/health` | 统一 JSON 健康接口 | P1 | readiness + HA snapshot |
 | Admin | GET | `/metrics` | MemCache 原生 Prometheus 契约 | P1 | metric snapshot |
 | Admin | GET | `/metrics/summary` | 单行文本摘要 | P1 | metric snapshot + HA snapshot |
-| Extension | GET | `/metrics/ptracer` | 扩展为 meta + local 聚合 | P2 | ptracer snapshot 聚合 |
+| Extension | GET | `/metrics/ptracer` | 保持现状，不采集 local 数据 | P2 | ptracer 当前输出 |
 | Admin | GET | `/role` | 新增，文本角色输出 | P1 | HA snapshot |
 | Admin | GET | `/ha_status` | 新增，文本状态输出 | P1 | HA snapshot |
 | Admin | GET | `/leader` | 新增，JSON leader 观测结果 | P1 | HA snapshot |
@@ -265,14 +265,7 @@
 | Admin | GET | `/api/v1/segments/status?segment=...` | 最小可用版，仅 `OK`/`404` | P3 | `GetAllSegmentInfo()` |
 | Extension | GET | `/api/v1/capacity/usage` | 新增，真实统计 | P1 | `GetUsedInfo()` |
 | Extension | GET | `/api/v1/capacity/segment_remaining` | 新增，真实统计 | P1 | `GetAllSegmentInfo()` |
-| Extension | GET | `/api/v1/capacity/summary` | 新增，聚合前两项 | P1 | capacity 子接口 |
-| Extension | GET | `/api/v1/efficiency/key_hit_rate` | 新增，先降级 | P3 | key 级命中统计 |
-| Extension | GET | `/api/v1/efficiency/summary` | 新增，聚合 `key_hit_rate` | P3 | efficiency 子接口 |
 | Extension | GET | `/api/v1/analysis/alloc_free_latency` | 新增，先降级 | P2 | ptracer + alloc/free 打点 |
-| Extension | GET | `/api/v1/analysis/swap_bandwidth` | 新增，先降级 | P3 | ptracer + bytes 级打点 |
-| Extension | GET | `/api/v1/analysis/transfer_latency` | 新增，先降级 | P3 | ptracer 聚合 |
-| Extension | GET | `/api/v1/analysis/summary` | 新增，聚合 analysis 子接口 | P3 | analysis 子接口 |
-| Extension | GET | `/api/v1/observability/summary` | 新增，最后实现 | P3 | 三个 summary 子域 |
 
 ---
 
@@ -402,12 +395,12 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 
 ### 3.7 `GET /metrics/ptracer`
 
-- **成功体**：meta + local 聚合后的 ptracer 文本。
+- **成功体**：保持当前 ptracer 文本输出。
 - **成功码**：`200`
 - **失败码**：`500`
 - **Content-Type**：`text/plain; charset=utf-8`
-- **拍板结论**：该接口是 MemCache 扩展原始观测出口，不做 Mooncake 对齐。
-- **实现要点**：analysis 类接口一律从其聚合结果计算；聚合未闭环时允许 local-only 或 partial 聚合，但必须标注 degraded。
+- **拍板结论**：该接口本轮保持现状，不做 Mooncake 对齐，不采集 local 数据。
+- **实现要点**：analysis 类接口只允许基于当前 ptracer 输出做计算，不新增 local 侧采集与聚合链路。
 
 ### 3.8 `GET /role`
 
@@ -632,27 +625,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 
 - **拍板结论**：`segment_name` 与 `segment_id` 规则保持一致。
 
-### 3.22 `GET /api/v1/capacity/summary`
-
-- **成功体**：聚合 `capacity/usage` 与 `capacity/segment_remaining`
-- **拍板结论**：只复用子接口结果，不重复造数。
-
-### 3.23 `GET /api/v1/efficiency/key_hit_rate`
-
-- **成功体**：在数据源未就绪时返回：
-
-```json
-{"timestamp": 0, "data_source_ready": false, "degraded": true, "total_get_keys": 0, "hit_get_keys": 0, "hit_rate": 0}
-```
-
-- **拍板结论**：统计口径固定为 `hit_get_keys / total_get_keys`；batch get 按 key 数累计，不按请求数累计。
-
-### 3.24 `GET /api/v1/efficiency/summary`
-
-- **成功体**：聚合 `key_hit_rate`
-- **拍板结论**：透传子接口 `data_source_ready/degraded` 状态。
-
-### 3.25 `GET /api/v1/analysis/alloc_free_latency`
+### 3.22 `GET /api/v1/analysis/alloc_free_latency`
 
 - **成功体**：未接入真实样本前返回降级 JSON：
 
@@ -668,27 +641,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 
 - **拍板结论**：结果必须来自 `/metrics/ptracer` 聚合，不允许单独旁路实现。
 
-### 3.26 `GET /api/v1/analysis/swap_bandwidth`
-
-- **成功体**：未接入真实样本前返回降级 JSON
-- **拍板结论**：本轮先冻结 schema；swap 边界与 bytes 级打点接入后再切真实统计。
-
-### 3.27 `GET /api/v1/analysis/transfer_latency`
-
-- **成功体**：未接入真实样本前返回降级 JSON
-- **拍板结论**：只允许从 `/metrics/ptracer` 聚合结果计算。
-
-### 3.28 `GET /api/v1/analysis/summary`
-
-- **成功体**：聚合三个 analysis 子接口
-- **拍板结论**：严格复用子接口结果与状态。
-
-### 3.29 `GET /api/v1/observability/summary`
-
-- **成功体**：聚合 `capacity`、`efficiency`、`analysis` 三个 summary
-- **拍板结论**：必须最后实现，不允许跳过前置子域直接先做总摘要。
-
-### 3.30 推荐实施顺序
+### 3.23 推荐实施顺序
 
 #### P1：先打通管理主链路
 
@@ -697,7 +650,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 3. `/metadata`、`/health`、`/role`、`/ha_status`、`/leader`
 4. `/get_all_keys`、`/get_all_segments`、`/query_segment`
 5. `/metrics`、`/metrics/summary`
-6. `capacity/*`
+6. `/api/v1/capacity/usage`、`/api/v1/capacity/segment_remaining`
 7. `drain_jobs*` 固定 `501`
 
 #### P2：完成查询对齐与 ptracer 聚合
@@ -711,13 +664,8 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 #### P3：完成扩展观测域
 
 1. `/api/v1/segments/status`
-2. `efficiency/*`
-3. `analysis/swap_bandwidth`
-4. `analysis/transfer_latency`
-5. `analysis/summary`
-6. `observability/summary`
 
-### 3.31 最终验收口径
+### 3.24 最终验收口径
 
 - API 文档与计划文档描述一致
 - 相对 Mooncake 的明确偏离项已在文档中单独列清，且对外说明与实现保持一致

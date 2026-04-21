@@ -459,7 +459,7 @@ rank-1-dram
 
 ### 5.1 `GET /metrics/ptracer`
 
-导出 meta + local 聚合后的 ptracer 文本。
+保持当前 ptracer 文本输出。
 
 - 成功：`200`
 - 失败：`500`
@@ -467,8 +467,8 @@ rank-1-dram
 
 说明：
 
-- 聚合未闭环时，允许 local-only 或 partial 聚合
-- 此时必须在实现说明中标注 `degraded`
+- 本轮不采集 local 数据
+- 不新增 meta + local 聚合链路
 
 ### 5.2 `GET /api/v1/capacity/usage`
 
@@ -516,37 +516,7 @@ rank-1-dram
 }
 ```
 
-### 5.4 `GET /api/v1/capacity/summary`
-
-聚合 `capacity/usage` 与 `capacity/segment_remaining`。
-
-- 成功：`200`
-- 失败：`500`
-- Content-Type：`application/json; charset=utf-8`
-
-### 5.5 `GET /api/v1/efficiency/key_hit_rate`
-
-key 命中率统计。
-
-- 成功：`200`
-- 失败：`500`
-- Content-Type：`application/json; charset=utf-8`
-
-数据源未接入时：
-
-```json
-{"timestamp": 0, "data_source_ready": false, "degraded": true, "total_get_keys": 0, "hit_get_keys": 0, "hit_rate": 0}
-```
-
-### 5.6 `GET /api/v1/efficiency/summary`
-
-聚合 efficiency 域摘要。
-
-- 成功：`200`
-- 失败：`500`
-- Content-Type：`application/json; charset=utf-8`
-
-### 5.7 `GET /api/v1/analysis/alloc_free_latency`
+### 5.4 `GET /api/v1/analysis/alloc_free_latency`
 
 alloc/free 延迟统计。
 
@@ -565,47 +535,3 @@ alloc/free 延迟统计。
   "free": {"avg_us": 0, "p50_us": 0, "p95_us": 0, "p99_us": 0, "max_us": 0}
 }
 ```
-
-### 5.8 `GET /api/v1/analysis/swap_bandwidth`
-
-swap 带宽统计。
-
-- 成功：`200`
-- 失败：`500`
-- Content-Type：`application/json; charset=utf-8`
-
-数据源未接入时：
-
-```json
-{"timestamp": 0, "data_source_ready": false, "degraded": true, "swap_in_bytes_per_sec": 0, "swap_out_bytes_per_sec": 0, "peak_bytes_per_sec": 0}
-```
-
-### 5.9 `GET /api/v1/analysis/transfer_latency`
-
-传输延迟统计。
-
-- 成功：`200`
-- 失败：`500`
-- Content-Type：`application/json; charset=utf-8`
-
-数据源未接入时：
-
-```json
-{"timestamp": 0, "data_source_ready": false, "degraded": true, "avg_us": 0, "p50_us": 0, "p95_us": 0, "p99_us": 0, "max_us": 0}
-```
-
-### 5.10 `GET /api/v1/analysis/summary`
-
-聚合 analysis 域摘要。
-
-- 成功：`200`
-- 失败：`500`
-- Content-Type：`application/json; charset=utf-8`
-
-### 5.11 `GET /api/v1/observability/summary`
-
-聚合 capacity / efficiency / analysis 三个域的总摘要。
-
-- 成功：`200`
-- 失败：`500`
-- Content-Type：`application/json; charset=utf-8`
