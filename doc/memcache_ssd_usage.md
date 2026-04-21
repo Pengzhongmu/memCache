@@ -36,13 +36,13 @@ MemCache的SSD功能基于UBS_IO（Unified Block Storage IO）子系统实现，
 └────────┬────────┘
          │
 ┌────────▼────────┐
-│ DFC接口层       │
-│ (DlDfcApi)      │
+│ UBSIO接口层     │
+│ (DlUbsioApi)    │
 └────────┬────────┘
          │
 ┌────────▼────────┐
 │ 存储层          │
-│ (DFC库 + SSD)   │
+│ (UBSIO库 + SSD) │
 └─────────────────┘
 ```
 
@@ -51,14 +51,14 @@ MemCache的SSD功能基于UBS_IO（Unified Block Storage IO）子系统实现，
 | 组件 | 职责 | 实现文件 |
 |------|------|---------|
 | MmcUbsIoProxy | UBS IO代理，提供统一的存储接口 | src/memcache/csrc/under_api/ubs_io/mmc_ubs_io_proxy.h/cpp |
-| DlDfcApi | 动态加载DFC库的接口封装 | src/memcache/csrc/under_api/ubs_io/dl_dfc_api.h/cpp |
-| DFC库 | 分布式文件缓存库，处理SSD存储操作 | 外部依赖：libdfc_client.so |
+| DlUbsioApi | 动态加载UBSIO库的接口封装 | src/memcache/csrc/under_api/ubs_io/dl_ubsio_api.h/cpp |
+| UBSIO库 | KV缓存存储库，处理SSD存储操作 | 外部依赖：libubsio_kvc.so |
 
 ### 2.3 数据流向
 
-1. **写入路径**：应用 → MemCache API → 内存池 → (淘汰) → UBS_IO代理 → DFC库 → SSD
+1. **写入路径**：应用 → MemCache API → 内存池 → (淘汰) → UBS_IO代理 → UBSIO库 → SSD
 2. **读取路径**：应用 → MemCache API → 内存池(命中) → 返回
-   - 未命中：应用 → MemCache API → 内存池 → UBS_IO代理 → DFC库 → SSD → 内存池 → 返回
+   - 未命中：应用 → MemCache API → 内存池 → UBS_IO代理 → UBSIO库 → SSD → 内存池 → 返回
 
 ## 3. 环境准备
 
@@ -69,9 +69,9 @@ MemCache的SSD功能基于UBS_IO（Unified Block Storage IO）子系统实现，
 
 ### 3.2 软件依赖
 
-- **DFC库**：需要安装Distributed File Cache (DFC)库
+- **UBSIO库**：需要安装UBSIO KV缓存库
   - 安装方法：参考[UBS IO](https://gitcode.com/UBSCore/DistFileCache)
-  - 库文件：libdfc_client.so
+  - 库文件：libubsio_kvc.so
 
 - **MemCache**：确保使用支持SSD功能的版本
   - 从[MemCache](https://gitcode.com/Ascend/memcache)仓库获取最新代码
@@ -80,7 +80,7 @@ MemCache的SSD功能基于UBS_IO（Unified Block Storage IO）子系统实现，
 
 在启用SSD功能前，确保：
 1. SSD已正确安装并挂载
-2. DFC库已正确安装且可被系统找到
+2. UBSIO库已正确安装且可被系统找到
 3. MemCache已正确编译和安装
 
 ## 4. 配置说明
@@ -169,7 +169,7 @@ SSD功能同样支持批量操作，使用方式与原逻辑完全一致，系�
 
 | 问题 | 可能原因 | 解决方案 |
 |------|----------|----------|
-| SSD写入失败 | DFC库未正确安装 | 检查DFC库安装情况，确保libdfc_client.so可被找到 |
+| SSD写入失败 | UBSIO库未正确安装 | 检查UBSIO库安装情况，确保libubsio_kvc.so可被找到 |
 | 性能下降 | 内存配置过小 | 增加DRAM内存池大小，减少SSD访问频率 |
 | 数据丢失 | SSD故障 | 确保SSD健康状态良好，考虑使用RAID配置 |
 | 初始化失败 | 配置错误 | 检查配置文件中`ock.mmc.ubs_io.enable`是否正确设置 |
@@ -179,7 +179,7 @@ SSD功能同样支持批量操作，使用方式与原逻辑完全一致，系�
 1. **功能状态**：SSD功能目前处于"支持中"状态，可能存在一些功能限制
 2. **性能差异**：SSD的读写性能比内存低，主要用于存储冷数据
 3. **数据一致性**：系统确保数据一致性，但在极端情况下可能需要额外的数据备份策略
-4. **依赖管理**：确保DFC库版本与MemCache版本兼容
+4. **依赖管理**：确保UBSIO库版本与MemCache版本兼容
 5. **配置同步**：LocalService和MetaService的配置需要保持一致，特别是UBS_IO相关配置
 
 ## 9. 总结
