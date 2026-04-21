@@ -23,14 +23,8 @@
 namespace ock {
 namespace mmc {
 
-// 定义 dfc.h 中的类型，因为不会包含 dfc.h
-enum class kv_worker_mode {
-    KV_CONVERGENCE,
-    KV_SEPARATES
-};
-
 // 定义函数指针类型
-using dfc_client_initFunc = int32_t (*)(kv_worker_mode, int32_t);
+using dfc_client_initFunc = int32_t (*)(int32_t);
 using dfc_putFunc = int32_t (*)(const char *, void *, size_t, uint32_t);
 using dfc_getFunc = int32_t (*)(const char *, void *, size_t, uint32_t);
 using dfc_existFunc = bool (*)(const char *, uint32_t);
@@ -50,12 +44,12 @@ public:
     static Result LoadLibrary();
     static void CleanupLibrary();
 
-    static inline Result DfcClientInit(kv_worker_mode mode, int32_t deviceId)
+    static inline Result DfcClientInit(int32_t deviceId)
     {
         if (pDfcClientInit == nullptr) {
             return MMC_NOT_INITIALIZED;
         }
-        return pDfcClientInit(mode, deviceId);
+        return pDfcClientInit(deviceId);
     }
 
     static inline Result DfcPut(const char *key, void *buf, size_t length, uint32_t flags)

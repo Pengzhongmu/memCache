@@ -20,7 +20,7 @@ namespace mmc {
 bool DlDfcApi::gLoaded = false;
 std::mutex DlDfcApi::gMutex;
 void *DlDfcApi::dfcHandle = nullptr;
-const std::string DlDfcApi::gDfcLibName = "libdfc_client.so";
+const std::string DlDfcApi::gDfcLibName = "libubsio_kvc.so";
 
 dfc_client_initFunc DlDfcApi::pDfcClientInit = nullptr;
 dfc_putFunc DlDfcApi::pDfcPut = nullptr;
@@ -51,19 +51,19 @@ Result DlDfcApi::LoadLibrary()
     }
 
     /* load sym */
-    DL_LOAD_SYM(pDfcClientInit, dfc_client_initFunc, dfcHandle, "DfcClientInit");
-    DL_LOAD_SYM(pDfcPut, dfc_putFunc, dfcHandle, "DfcPut");
-    DL_LOAD_SYM(pDfcGet, dfc_getFunc, dfcHandle, "DfcGet");
-    DL_LOAD_SYM(pDfcExist, dfc_existFunc, dfcHandle, "DfcExist");
-    DL_LOAD_SYM(pDfcDelete, dfc_deleteFunc, dfcHandle, "DfcDelete");
-    DL_LOAD_SYM(pDfcGetLength, dfc_get_lengthFunc, dfcHandle, "DfcGetLength");
-    DL_LOAD_SYM(pDfcBatchPut, dfc_batch_putFunc, dfcHandle,  "DfcBatchPut");
-    DL_LOAD_SYM(pDfcBatchGet, dfc_batch_getFunc, dfcHandle,  "DfcBatchGet");
-    DL_LOAD_SYM(pDfcBatchGetWithHBM, dfc_batch_get_hbmFunc, dfcHandle,  "DfcBatchGetWithHBM");
-    DL_LOAD_SYM(pDfcBatchExist, dfc_batch_existFunc, dfcHandle,  "DfcBatchExist");
-    DL_LOAD_SYM(pDfcBatchDelete, dfc_batch_deleteFunc, dfcHandle,  "DfcBatchDelete");
-    DL_LOAD_SYM(pDfcBatchGetLength, dfc_batch_get_lengthFunc, dfcHandle,  "DfcBatchGetLength");
-    DL_LOAD_SYM(pDfcBatchFreeAddress, dfc_batch_free_addressFunc, dfcHandle,  "DfcBatchFreeAddress");
+    DL_LOAD_SYM(pDfcClientInit, dfc_client_initFunc, dfcHandle, "UbsioKvCacheInit");
+    DL_LOAD_SYM(pDfcPut, dfc_putFunc, dfcHandle, "UbsioKvCachePut");
+    DL_LOAD_SYM(pDfcGet, dfc_getFunc, dfcHandle, "UbsioKvCacheGet");
+    DL_LOAD_SYM(pDfcExist, dfc_existFunc, dfcHandle, "UbsioKvCacheExist");
+    DL_LOAD_SYM(pDfcDelete, dfc_deleteFunc, dfcHandle, "UbsioKvCacheDelete");
+    DL_LOAD_SYM(pDfcGetLength, dfc_get_lengthFunc, dfcHandle, "UbsioKvCacheGetLength");
+    DL_LOAD_SYM(pDfcBatchPut, dfc_batch_putFunc, dfcHandle,  "UbsioKvCacheBatchPut");
+    DL_LOAD_SYM(pDfcBatchGet, dfc_batch_getFunc, dfcHandle,  "UbsioKvCacheBatchGet");
+    DL_LOAD_SYM(pDfcBatchGetWithHBM, dfc_batch_get_hbmFunc, dfcHandle,  "UbsioKvCacheBatchGetDirect");
+    DL_LOAD_SYM(pDfcBatchExist, dfc_batch_existFunc, dfcHandle,  "UbsioKvCacheBatchExist");
+    DL_LOAD_SYM(pDfcBatchDelete, dfc_batch_deleteFunc, dfcHandle,  "UbsioKvCacheBatchDelete");
+    DL_LOAD_SYM(pDfcBatchGetLength, dfc_batch_get_lengthFunc, dfcHandle,  "UbsioKvCacheBatchGetLength");
+    DL_LOAD_SYM(pDfcBatchFreeAddress, dfc_batch_free_addressFunc, dfcHandle,  "UbsioKvCacheBatchFreeAddress");
 
     gLoaded = true;
     return MMC_OK;

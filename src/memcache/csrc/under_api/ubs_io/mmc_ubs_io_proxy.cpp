@@ -37,9 +37,7 @@ Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId)
         MMC_LOG_ERROR("Failed to load dfc library, error: " << result);
         return result;
     }
-
-    kv_worker_mode mode = kv_worker_mode::KV_CONVERGENCE;
-    result = DlDfcApi::DfcClientInit(mode, deviceId);
+    result = DlDfcApi::DfcClientInit(deviceId);
     if (result != MMC_OK) {
         MMC_LOG_ERROR("Failed to init dfc, error: " << result);
         DlDfcApi::CleanupLibrary();
