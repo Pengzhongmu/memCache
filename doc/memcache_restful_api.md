@@ -1,13 +1,14 @@
 # MemCache Hybrid RESTful API 文档
 
-本文档说明 MemCache Hybrid 当前版本的 REST 接口契约。
+本文档定义 MemCache Hybrid REST 接口的目标契约；如某接口当前未实现，会在对应条目标注状态。
 
 - 默认 HTTP 地址来自配置项 `ock.mmc.meta_service.metrics_url`
 - 默认值：`http://127.0.0.1:8000`
 - 成功响应的 `Content-Type` 由各接口单独约定
-- 所有接口在任意错误场景下均返回 `HTTP 200`
-- 错误返回仅统一 JSON 格式，不统一 `error_message` 的具体内容
+- 业务错误也返回 `HTTP 200`；客户端需通过响应体中的 `success` 字段判断是否成功
+- 错误返回统一使用 JSON 格式；`error_message` 会随具体错误场景变化
 - `error_message` 返回实际错误原因；未实现接口等场景可返回 `Not supported`
+- 若成功响应包含 `timestamp`，其含义由对应接口定义；错误响应中的 `timestamp` 表示错误响应生成时间，示例中的 `0` 仅为占位值
 
 ### 1 `GET /metadata?key=...`
 
@@ -82,6 +83,8 @@ curl -X PUT "http://127.0.0.1:8000/metadata?key=demo_key" \
 #### 请求体
 
 `key` 对应的原始文本；服务端按收到的 body 原样写入，不做 schema 校验。
+
+请求体建议使用 `Content-Type: text/plain; charset=utf-8`。
 
 #### 成功示例
 
@@ -351,6 +354,8 @@ memcache_query_segment_failures_total 1
 #### 作用  
 返回固定字段顺序的单行文本摘要。属于统计汇总接口，当前无法提供的字段允许按降级策略返回占位值。
 
+返回格式为单行文本，使用空格分隔的 `key=value` 片段组成；字段顺序固定，不换行，不做 JSON 包装。
+
 #### curl
 
 ```bash
@@ -374,6 +379,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 | 内容 | 含义 | 来源 |
 |---|---|---|
 | 单行文本 | 成功时必须为单行，不能换行拆分 | 接口成功返回约定 |
+| 格式 | 以空格分隔的 `key=value` 串，字段顺序固定 | 统计摘要接口契约 |
 | 成功示例字段 | 成功示例应包含当前约定的全部 21 个字段 | 统计摘要接口契约 |
 | 字段顺序固定 | 依次为 `role`、`state`、`service_ready`、`degraded`、`keys`、`hbm_used`、`dram_used`、`alloc`、`get`、`remove`、`evict`、`query_key_req`、`query_key_fail`、`batch_query_req`、`batch_query_fail`、`get_all_keys_req`、`get_all_keys_fail`、`get_all_segments_req`、`get_all_segments_fail`、`query_segment_req`、`query_segment_fail` | 统计摘要接口契约 |
 | 占位值策略 | 当前无法提供真实值的字段仍保留在成功体中，可使用 `0`、`0/0` 或空值占位 | 降级规则 |
@@ -682,8 +688,6 @@ curl "http://127.0.0.1:8000/query_key?key=key_a"
 #### 作用  
 批量查询多个 key 的元数据信息；单个 key 的字段定义与 `/query_key` 保持一致。
 
-> 注：当前修改仅统一文档字段定义；源码中尚未注册 `/batch_query_keys` 这一 REST 路由。
-
 #### curl
 
 ```bash
@@ -933,7 +937,7 @@ curl "http://127.0.0.1:8000/query_segment?segment=rank-0-hbm"
 ### 16 `POST /api/v1/drain_jobs`
 
 #### 作用  
-当前版本不实现该接口；返回统一错误格式，实际 `error_message` 为 `Not supported`。
+目标契约为返回固定字段顺序的单行文本摘要；当前源码尚未按该契约实现。
 
 #### curl
 
@@ -972,7 +976,8 @@ curl -X POST "http://127.0.0.1:8000/api/v1/drain_jobs"
 ### 17 `GET /api/v1/drain_jobs/query?job_id=...`
 
 #### 作用  
-当前版本不实现该接口；返回统一错误格式，实际 `error_message` 为 `Not supported`。
+目标契约为返回固定字段顺序的单行文本摘要；当前源码尚未按该契约实现。
+
 
 #### curl
 
@@ -1153,7 +1158,7 @@ curl "http://127.0.0.1:8000/api/v1/capacity/usage"
 
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `timestamp` | 观测接口时间戳 | 扩展接口通用字段 |
+| `timestamp` | 成功响应时间戳；示例中的 `0` 为占位值，错误响应中同名字段表示错误响应生成时间 | 扩展接口通用字段 |
 | `data_source_ready` | 底层数据源是否已准备就绪 | 统计接口降级规则 |
 | `degraded` | 当前是否为降级返回 | 统计接口降级规则 |
 | `npu` | HBM 维度容量统计 | `HBM -> npu` 映射规则 |
@@ -1222,7 +1227,7 @@ curl "http://127.0.0.1:8000/api/v1/capacity/segment_remaining"
 
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `timestamp` | 观测接口时间戳 | 扩展接口通用字段 |
+| `timestamp` | 成功响应时间戳；示例中的 `0` 为占位值，错误响应中同名字段表示错误响应生成时间 | 扩展接口通用字段 |
 | `data_source_ready` | 底层数据源是否已准备就绪 | 统计接口降级规则 |
 | `degraded` | 当前是否为降级返回 | 统计接口降级规则 |
 | `segments` | segment 剩余容量列表 | 接口成功返回约定 |
