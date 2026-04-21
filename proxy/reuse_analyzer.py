@@ -72,10 +72,10 @@ class TokenReuseAnalyzer:
     def add_request(self, request_id: int, tokens: List[int], timestamp: str):
         self.request_history.append((request_id, tokens, timestamp))
     
-    def analyze_jsonl(self, jsonl_path: str, exclude_chat: bool = False) -> List[dict]:
+    def analyze_jsonl(self, jsonl_path: str, system_only: bool = False) -> List[dict]:
         print(f"Reading and analyzing: {jsonl_path}")
-        if exclude_chat:
-            print("Excluding requests starting with '[user]:'")
+        if system_only:
+            print("Only analyzing requests starting with '[system]:' (excluding '[user]:' requests)")
         results = []
         skipped_count = 0
         
@@ -88,7 +88,7 @@ class TokenReuseAnalyzer:
                 timestamp = data.get("timestamp", "")
                 input_text = data.get("input", "")
                 
-                if exclude_chat and input_text.startswith("[user]:"):
+                if system_only and input_text.startswith("[user]:"):
                     skipped_count += 1
                     continue
                 
@@ -128,7 +128,7 @@ class TokenReuseAnalyzer:
                 })
         
         if skipped_count > 0:
-            print(f"Skipped {skipped_count} chat requests (starting with '[user]:')")
+            print(f"Skipped {skipped_count} '[user]:' requests, analyzed '[system]:' requests only")
         
         return results
     
@@ -190,9 +190,9 @@ Examples:
     )
     
     parser.add_argument(
-        "--exclude-chat",
+        "--system-only",
         action="store_true",
-        help="Exclude requests where input starts with '[user]:' (chat completions)"
+        help="Only analyze requests where input starts with '[system]:' (exclude '[user]:' requests)"
     )
     
     return parser.parse_args()
@@ -205,10 +205,10 @@ def main():
     print(f"  Input: {args.input}")
     print(f"  Output: {args.output}")
     print(f"  Tokenizer: {args.tokenizer}")
-    print(f"  Exclude chat: {args.exclude_chat}\n")
+    print(f"  System only: {args.system_only}\n")
     
     analyzer = TokenReuseAnalyzer(tokenizer_name=args.tokenizer)
-    results = analyzer.analyze_jsonl(args.input, exclude_chat=args.exclude_chat)
+    results = analyzer.analyze_jsonl(args.input, system_only=args.system_only)
     
     analyzer.print_results(results)
     

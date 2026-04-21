@@ -181,7 +181,7 @@ python reuse_analyzer.py -i trace_records_20250310_103000.jsonl
 | `-i, --input` | 输入 JSONL 文件路径 | - | 是 |
 | `-o, --output` | 输出结果 JSONL 文件路径 | None | 否 |
 | `--tokenizer` | HuggingFace tokenizer 模型名称 | `meta-llama/Llama-3.1-8B` | 否 |
-| `--exclude-chat` | 排除输入以 `[user]:` 开头的请求（chat completions） | False | 否 |
+| `--system-only` | 只分析输入以 `[system]:` 开头的请求（排除 `[user]:` 请求） | False | 否 |
 
 ### 使用示例
 
@@ -189,8 +189,8 @@ python reuse_analyzer.py -i trace_records_20250310_103000.jsonl
 # 基本用法
 python reuse_analyzer.py -i trace_records_20250310_103000.jsonl
 
-# 排除 chat completions 请求，只分析 completions 请求
-python reuse_analyzer.py -i trace_records_20250310_103000.jsonl --exclude-chat
+# 只分析 [system]: 开头的请求，排除 [user]: 请求
+python reuse_analyzer.py -i trace_records_20250310_103000.jsonl --system-only
 
 # 指定输出文件和 tokenizer
 python reuse_analyzer.py -i trace.jsonl -o results.jsonl --tokenizer meta-llama/Llama-3.1-8B
