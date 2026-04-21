@@ -60,30 +60,40 @@
 - **当前明确不做的接口**：直接返回 `501` + 统一 JSON 错误体。
 - 不允许把占位结果写成“真实统计已完成”。
 
+#### 1.3.7 推进口径
+
+- 允许进入全量编码推进。
+- 但所有未闭环能力必须在文档中明确标注为 `partial alignment`、`degraded` 或 `source pending`。
+- 不允许把半对齐结果写成“已完成 Mooncake 对齐”。
+
 ### 1.4 已冻结技术决策
 
-#### 1.4.1 HTTP 运行时上下文
+#### 1.4.1 HTTP 依赖注入方式
 
-`MmcHttpServer` 不能继续只持有 `MmcMetaManagerPtr`。本轮直接拍板：新增只读 HTTP 运行时上下文，至少向 HTTP 层暴露以下能力：
+`MmcHttpServer` 不能继续只持有 `MmcMetaManagerPtr`。本轮直接拍板：**直接扩展 `MmcHttpServer` 构造参数**，向 HTTP 层显式注入以下只读依赖：
 
 - `MmcMetaManagerPtr`
 - `ock::smem::StorePtr`
 - Meta 配置快照（至少包含 `haEnable`、`discoveryURL`、`httpURL`）
-- HA 快照
-- 服务就绪态
+- HA 状态读取能力
+- 服务就绪态读取能力
 
-目标是一次性解开 `/metadata`、`/health`、`/role`、`/ha_status`、`/leader`、`/metrics/summary` 的依赖问题。
+不单独新增中间 RuntimeContext 对象；由启动链路直接把所需依赖传入 `MmcHttpServer`。
 
 #### 1.4.2 HA 快照模型
 
 本轮直接拍板：新增只读 HA 快照导出能力，最少包含：
 
 - `role`: `leader | standby | unknown`
-- `ha_state`: `starting | standby | candidate | recovering | catching_up | leader_warmup | serving | unknown`
-- `leader_address`：可选
-- `view_version`：可选
+- `ha_state`: `starting | standby | serving | unknown`
+- `leader_address`
+- `view_version`
 
-若当前 leader election 只能提供 `isLeader_`，则必须补出显式状态模型；**不得** 只靠 `haEnable + isLeader_` 二值化伪装完整 `/ha_status`。
+冻结规则：
+
+- 当前无法稳定映射到上述三种真实状态的内部状态，一律映射为 `unknown`
+- `leader_address` 无稳定来源时，固定返回 `unknown`
+- `view_version` 无稳定来源时，固定返回 `0`
 
 #### 1.4.3 服务就绪态
 
@@ -91,7 +101,7 @@
 
 - MetaService 已成功启动
 - HTTP listen 已成功建立
-- HTTP 运行时上下文已注入完成
+- HTTP 依赖注入已完成
 
 `/health` 使用该状态填充 `service_ready`；其余依赖 service plane 的接口可在未 ready 时返回 `503`。
 
@@ -108,11 +118,11 @@
 
 其中：
 
-- `buffer_address_` 必须来自可审计底层地址源
-- `protocol_` 不能直接复用现有 `prot_`
-- `transport_endpoint_` 必须来自真实可访问端点
+- `buffer_address_` 优先沿 `MmcMemBlobDesc.gva_` 链路打通，并形成可审计映射
+- `protocol_` 冻结映射为配置项 `ock.mmc.local_service.protocol`，不能直接复用现有 `prot_`
+- `transport_endpoint_` 目标来源为 `rpc_meta` 链路解析结果
 
-在上述字段没有真实来源前，`/query_key` 与 `/batch_query_keys` **不算完成对齐**。
+在上述字段没有真实来源前，允许按 **partial alignment** 方式推进实现，但必须明确标注 `source pending`，且不得对外宣称已完成对齐。
 
 #### 1.4.5 Segment 状态接口
 
@@ -130,6 +140,22 @@
 - `POST /api/v1/drain_jobs`
 - `GET /api/v1/drain_jobs/query`
 - `POST /api/v1/drain_jobs/cancel`
+
+#### 1.4.7 完整对齐前置条件
+
+以下事项在进入对应接口**完整对齐验收**前必须先完成：
+
+- `MmcHttpServer` 构造注入扩展完成
+- `StorePtr`、HA 快照、`service_ready` 可被 HTTP 层只读访问
+
+未完成前，以下接口允许编码推进，但只能以 `partial` / `source pending` 状态推进，不能宣称完成对齐：
+
+- `/metadata`
+- `/health`
+- `/role`
+- `/ha_status`
+- `/leader`
+- `/metrics/summary`
 
 ### 1.5 当前代码事实基线
 
@@ -154,7 +180,10 @@
 
 - HTTP 层无法直接访问 `confStore_`
 - HTTP 层无法直接访问 HA 快照与就绪态
-- `/query_key` 缺 `buffer_address_` / `protocol_` / `transport_endpoint_` 真正来源
+- `/query_key` 与 `/batch_query_keys` 当前源码链路只稳定提供 `size_`、`prot_`、`numBlobs_`、`valid_`、`blobRanks_`、`blobTypes_`
+- `MmcMemBlobDesc` 虽包含 `gva_`，但当前 `Query` / HTTP 链路并未向外透出 `buffer_address_`
+- `protocol_` 已拍板目标来源为 `ock.mmc.local_service.protocol`，当前仍未在查询输出链路中接通
+- `transport_endpoint_` 已拍板目标来源为 `rpc_meta` 链路，当前仍未在查询输出链路中接通
 - `/metrics/ptracer` 尚未完成 meta + local 聚合
 - key hit rate / alloc-free / swap / transfer 真实统计链路未完成
 - drain job 子系统不存在
@@ -195,6 +224,18 @@
 - **P1：核心管理接口**
 - **P2：查询对齐与 ptracer 汇总**
 - **P3：扩展统计与最终汇总**
+
+### 1.7 相对 Mooncake 的明确偏离项
+
+以下差异属于本轮明确拍板的**有意偏离**，不是遗漏，也不是待确认项：
+
+1. 采用**单端口**，不复制 Mooncake Metadata/Admin 双端口模型。
+2. 只保留一个 JSON `/health`，不保留 Metadata 纯文本 `OK` 健康检查。
+3. `/metrics` 与 `/metrics/summary` 采用 MemCache 原生契约，不克隆 Mooncake `master_*` 指标全集及其 summary 结构。
+4. 所有必填 query 参数缺失或为空统一返回 `400`，不复制 Mooncake 在部分接口上的历史宽松行为。
+5. `/query_segment` 采用 JSON 成功体，不沿用 Mooncake 文本三行格式。
+6. `drain_jobs` 三个接口本轮固定返回 `501`，不实现 Mooncake drain job 子系统。
+7. `/api/v1/segments/status` 本轮只交付最小可用版：存在即 `OK`，不存在即 `404 SEGMENT_NOT_FOUND`。
 
 ---
 
@@ -241,8 +282,8 @@
 - **成功体**：原样返回 metadata value，不重组 JSON。
 - **成功码**：`200`
 - **失败码**：`400 Missing key parameter`、`404 metadata not found`、`500 Internal server error`
-- **Content-Type**：成功/失败均为 `text/plain; charset=utf-8`
-- **拍板结论**：按 config store 原文透传；即使 value 本身是 JSON，也不额外包装。
+- **Content-Type**：成功为 `application/json`；失败为 `text/plain; charset=utf-8`
+- **拍板结论**：保持与 Mooncake 一致：成功时 Header 为 `application/json`，但 Body 仍按 config store 原文透传；错误保持纯文本，不额外包装 JSON 错误体。
 - **实现要点**：HTTP 层必须直接持有 `StorePtr`。
 
 ### 3.2 `PUT /metadata?key=...`
@@ -272,8 +313,8 @@
   "role": "leader",
   "ha_state": "serving",
   "service_ready": true,
-  "leader_address": "127.0.0.1:50051",
-  "view_version": 1
+  "leader_address": "unknown",
+  "view_version": 0
 }
 ```
 
@@ -281,7 +322,7 @@
 - **失败码**：仅异常路径返回 `500`
 - **Content-Type**：`application/json; charset=utf-8`
 - **拍板结论**：`/health` 永远只保留 JSON；未 ready 不返回纯文本 `OK`。
-- **实现要点**：`leader_address`、`view_version` 为可选字段；没有真实来源时省略，不造假。
+- **实现要点**：`leader_address`、`view_version` 无稳定来源时，固定返回 `unknown`、`0`。
 
 ### 3.5 `GET /metrics`
 
@@ -305,14 +346,14 @@
 - **成功体**：固定单行文本，例如：
 
 ```text
-role=leader state=serving service_ready=true keys=2 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc=68 get=68 remove=0 evict=0
+role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc=68 get=68 remove=0 evict=0
 ```
 
 - **成功码**：`200`
 - **失败码**：`500`
 - **Content-Type**：`text/plain; version=0.0.4`
 - **拍板结论**：采用 MemCache 单行摘要，不再输出旧多行文本。
-- **实现要点**：字段顺序固定；仅使用真实指标与 HA 快照，不补虚构值。
+- **实现要点**：字段顺序固定；字段缺少真实来源时允许按 `0/false` 降级填充，并增加 `degraded=true` 标识。
 
 ### 3.7 `GET /metrics/ptracer`
 
@@ -321,7 +362,7 @@ role=leader state=serving service_ready=true keys=2 hbm_used=368640/5368709120 d
 - **失败码**：`500`
 - **Content-Type**：`text/plain; charset=utf-8`
 - **拍板结论**：该接口是 MemCache 扩展原始观测出口，不做 Mooncake 对齐。
-- **实现要点**：analysis 类接口一律从其聚合结果计算，不能绕过它直接消费 local 原始快照。
+- **实现要点**：analysis 类接口一律从其聚合结果计算；聚合未闭环时允许 local-only 或 partial 聚合，但必须标注 degraded。
 
 ### 3.8 `GET /role`
 
@@ -339,16 +380,12 @@ role=leader state=serving service_ready=true keys=2 hbm_used=368640/5368709120 d
 - **成功体**：
   - `starting`
   - `standby`
-  - `candidate`
-  - `recovering`
-  - `catching_up`
-  - `leader_warmup`
   - `serving`
   - `unknown`
 - **成功码**：`200`
 - **失败码**：`500`
 - **Content-Type**：`text/plain; charset=utf-8`
-- **拍板结论**：必须导出完整状态字符串，不允许压缩成三态。
+- **拍板结论**：当前只冻结最小状态集；无法稳定映射的内部状态统一返回 `unknown`。
 
 ### 3.10 `GET /leader`
 
@@ -361,14 +398,14 @@ role=leader state=serving service_ready=true keys=2 hbm_used=368640/5368709120 d
 或：
 
 ```json
-{"present": true, "leader_address": "127.0.0.1:50051", "view_version": 1}
+{"present": true, "leader_address": "unknown", "view_version": 0}
 ```
 
 - **成功码**：`200`
 - **失败码**：`500`
 - **Content-Type**：`application/json; charset=utf-8`
 - **拍板结论**：响应中不能出现 `role` 字段。
-- **实现要点**：`view_version` 无数据源时省略。
+- **实现要点**：`leader_address` 无稳定来源时固定为 `unknown`；`view_version` 无稳定来源时固定为 `0`。
 
 ### 3.11 `GET /query_key?key=...`
 
@@ -387,8 +424,13 @@ role=leader state=serving service_ready=true keys=2 hbm_used=368640/5368709120 d
   - `503` 统一 JSON 错误体（service plane inactive）
   - `500` 统一 JSON 错误体
 - **Content-Type**：成功与 `400/404` 为 `text/plain; version=0.0.4`；`503/500` 为 `application/json; charset=utf-8`
-- **拍板结论**：缺参统一 `400`；只有字段真实来源补齐后才允许切换到最终契约。
-- **实现要点**：扩展 query 模型，不得用 `rank/medium/prot/valid` 冒充目标字段。
+- **拍板结论**：保留 Mooncake 风格 `buffer_descriptor` 结构；字段来源以本项目源码为准。允许先做半对齐实现，但必须明确为 `partial alignment`。
+- **实现要点**：
+  - 当前源码已可稳定证明：`size_` 来自 `objMeta->Size()`；`MemObjQueryInfo` 当前只承载 `size_ / prot_ / numBlobs_ / valid_ / blobRanks_ / blobTypes_`
+  - `buffer_address_` 目标沿 `MmcMemBlobDesc.gva_` 链路打通；未闭环前标注 `source pending`
+  - `protocol_` 冻结映射为 `ock.mmc.local_service.protocol`
+  - `transport_endpoint_` 目标来自 `rpc_meta` 链路解析结果
+  - 未闭环字段允许阶段性缺失，但不得用 `rank/medium/prot/valid` 冒充目标字段已打通
 
 ### 3.12 `GET /batch_query_keys?keys=...`
 
@@ -415,8 +457,12 @@ role=leader state=serving service_ready=true keys=2 hbm_used=368640/5368709120 d
 - **成功码**：`200`
 - **失败码**：`400 No keys provided`、`503`、`500`
 - **Content-Type**：`application/json; charset=utf-8`
-- **拍板结论**：每个 key 只能二选一返回 `values` 或 `error`。
-- **实现要点**：需扩展 batch query 响应模型，支持 per-key `error`。
+- **失败体风格**：保持 Mooncake 风格：`{"success": false, "error": "..."}`
+- **拍板结论**：每个 key 只能二选一返回 `values` 或 `error`；顶层失败分支沿用 Mooncake `success + error` 风格，不改成通用 `error_code + error_message`；允许先做半对齐实现，但必须明确为 `partial alignment`。
+- **实现要点**：
+  - 需扩展 batch query 响应模型，支持 per-key `error`
+  - per-key 错误至少区分 `OBJECT_NOT_FOUND`、`REPLICA_IS_NOT_READY`、`INTERNAL_ERROR`
+  - `buffer_address_ / protocol_ / transport_endpoint_` 未闭环时，允许阶段性缺失并标注 `source pending`
 
 ### 3.13 `GET /get_all_keys`
 
@@ -469,11 +515,23 @@ role=leader state=serving service_ready=true keys=2 hbm_used=368640/5368709120 d
 ### 3.17 `GET /api/v1/drain_jobs/query?job_id=...`
 
 - **返回**：固定 `501`
+- **响应体**：
+
+```json
+{"success": false, "error_code": -501, "error_message": "Not supported", "timestamp": 0}
+```
+
 - **拍板结论**：同上。
 
 ### 3.18 `POST /api/v1/drain_jobs/cancel?job_id=...`
 
 - **返回**：固定 `501`
+- **响应体**：
+
+```json
+{"success": false, "error_code": -501, "error_message": "Not supported", "timestamp": 0}
+```
+
 - **拍板结论**：同上。
 
 ### 3.19 `GET /api/v1/segments/status?segment=...`
@@ -589,7 +647,7 @@ role=leader state=serving service_ready=true keys=2 hbm_used=368640/5368709120 d
 
 #### P1：先打通管理主链路
 
-1. HTTP 运行时上下文注入
+1. 扩展 `MmcHttpServer` 构造注入
 2. readiness 与 HA snapshot 导出
 3. `/metadata`、`/health`、`/role`、`/ha_status`、`/leader`
 4. `/get_all_keys`、`/get_all_segments`、`/query_segment`
@@ -617,10 +675,11 @@ role=leader state=serving service_ready=true keys=2 hbm_used=368640/5368709120 d
 ### 3.31 最终验收口径
 
 - API 文档与计划文档描述一致
+- 相对 Mooncake 的明确偏离项已在文档中单独列清，且对外说明与实现保持一致
 - 同路径已有接口已被直接改造，无近似替代接口
 - 所有必填 query 参数缺失统一 `400`
 - 未实现子系统固定 `501`
 - 统计占位结果必须携带 `data_source_ready=false`、`degraded=true`
-- `/query_key`、`/batch_query_keys` 在关键字段真实来源补齐前不得对外宣称完成对齐
+- `/query_key`、`/batch_query_keys` 需保持 Mooncake 风格结构；允许以 `partial alignment` 方式推进实现，但字段来源未闭环前不得对外宣称完成对齐
 - `/metrics/summary` 必须为单行
 - `/get_all_segments` 必须返回逐行 `segment_id`

@@ -40,6 +40,25 @@
 - 容量单位：`bytes`
 - 延迟单位：`us`
 - 带宽单位：`bytes_per_sec`
+- ratio 类字段范围：`[0,1]`，不使用百分比 `0~100`
+
+### 2.5 推进口径
+
+- 允许进入全量编码推进
+- 但所有未闭环能力必须明确标注为 `partial alignment`、`degraded` 或 `source pending`
+- 未闭环不等于已完成 Mooncake 对齐
+
+### 2.6 相对 Mooncake 的明确偏离项
+
+以下差异是当前文档明确冻结的**有意偏离**：
+
+1. 单端口，不复制 Mooncake Metadata/Admin 双端口。
+2. 只保留一个 JSON `/health`，不保留 Metadata 纯文本 `OK` 健康检查。
+3. `/metrics` 与 `/metrics/summary` 采用 MemCache 原生契约，不克隆 Mooncake `master_*` 指标全集及其 summary 结构。
+4. 所有必填 query 参数缺失或为空统一返回 `400`。
+5. `/query_segment` 采用 JSON 成功体。
+6. `drain_jobs` 三个接口固定 `501`。
+7. `/api/v1/segments/status` 当前只交付最小可用版。
 
 ## 3. Metadata 接口
 
@@ -49,7 +68,12 @@
 
 - 成功：`200`
 - 失败：`400 Missing key parameter`、`404 metadata not found`、`500 Internal server error`
-- Content-Type：`text/plain; charset=utf-8`
+- Content-Type：成功为 `application/json`；失败为 `text/plain; charset=utf-8`
+
+说明：
+
+- 成功路径保持与 Mooncake 一致：Header 为 `application/json`，但 Body 仍是写入时的原始 value，不做 JSON 重组
+- 错误路径保持纯文本风格，不使用 JSON 错误体
 
 示例：
 
@@ -108,15 +132,16 @@ curl -X PUT "http://127.0.0.1:8000/metadata?key=mooncake/rpc_meta/node01" \
   "role": "leader",
   "ha_state": "serving",
   "service_ready": true,
-  "leader_address": "127.0.0.1:50051",
-  "view_version": 1
+  "leader_address": "unknown",
+  "view_version": 0
 }
 ```
 
 说明：
 
-- `leader_address`、`view_version` 为可选字段
 - 服务未就绪时也优先返回 `200`，通过 `service_ready=false` 表达
+- `leader_address` 无稳定来源时固定返回 `unknown`
+- `view_version` 无稳定来源时固定返回 `0`
 
 ### 4.2 `GET /metrics`
 
@@ -159,8 +184,13 @@ memcache_segment_capacity_bytes{segment="rank-0-hbm"} 5368709120
 示例：
 
 ```text
-role=leader state=serving service_ready=true keys=2 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc=68 get=68 remove=0 evict=0
+role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc=68 get=68 remove=0 evict=0
 ```
+
+说明：
+
+- 字段顺序固定
+- 若部分字段无真实来源，允许以 `0/false` 降级填充，并带 `degraded=true`
 
 ### 4.4 `GET /role`
 
@@ -190,10 +220,6 @@ leader
 
 - `starting`
 - `standby`
-- `candidate`
-- `recovering`
-- `catching_up`
-- `leader_warmup`
 - `serving`
 - `unknown`
 
@@ -214,7 +240,7 @@ leader
 或：
 
 ```json
-{"present": true, "leader_address": "127.0.0.1:50051", "view_version": 1}
+{"present": true, "leader_address": "unknown", "view_version": 0}
 ```
 
 ### 4.7 `GET /query_key?key=...`
@@ -232,6 +258,16 @@ leader
   - 成功与 `400/404`：`text/plain; version=0.0.4`
   - `503/500`：`application/json; charset=utf-8`
 
+说明：
+
+- 文档保持 Mooncake 风格 `buffer_descriptor` 结构
+- 字段来源以本项目源码为准
+- 当前源码链路已稳定证明的字段主要是 `size_`，以及内部查询模型中的 `prot_ / numBlobs_ / valid_ / blobRanks_ / blobTypes_`
+- `buffer_address_` 目标沿 `MmcMemBlobDesc.gva_` 链路打通；未闭环前标注 `source pending`
+- `protocol_` 冻结映射为 `ock.mmc.local_service.protocol`
+- `transport_endpoint_` 目标来自 `rpc_meta` 链路解析结果
+- 当前允许先做 `partial alignment`，未闭环字段可阶段性缺失，但不能对外宣称 fully aligned
+
 成功响应示例：
 
 ```text
@@ -246,6 +282,8 @@ leader
 - 成功：`200`
 - 失败：`400 No keys provided`、`503`、`500`
 - Content-Type：`application/json; charset=utf-8`
+
+失败响应风格：保持 Mooncake `{"success": false, "error": "..."}`。
 
 成功响应示例：
 
@@ -266,6 +304,26 @@ leader
   }
 }
 ```
+
+失败响应示例（缺少 keys）：
+
+```json
+{"success": false, "error": "No keys provided. Use ?keys=key1,key2,..."}
+```
+
+失败响应示例（service plane 未激活）：
+
+```json
+{"success": false, "error": "service plane is not active"}
+```
+
+说明：
+
+- 文档保持 Mooncake 风格结构
+- 字段来源以本项目源码为准
+- `buffer_address_` 目标沿 `MmcMemBlobDesc.gva_` 链路打通；`protocol_` 冻结映射为 `ock.mmc.local_service.protocol`；`transport_endpoint_` 目标来自 `rpc_meta` 链路解析结果
+- 允许先做 `partial alignment`；未闭环字段可阶段性缺失并标注 `source pending`
+- per-key 错误至少区分 `OBJECT_NOT_FOUND`、`REPLICA_IS_NOT_READY`、`INTERNAL_ERROR`
 
 ### 4.9 `GET /get_all_keys`
 
@@ -342,12 +400,20 @@ rank-1-dram
 - 状态码：`501`
 - Content-Type：`application/json; charset=utf-8`
 
+```json
+{"success": false, "error_code": -501, "error_message": "Not supported", "timestamp": 0}
+```
+
 ### 4.14 `POST /api/v1/drain_jobs/cancel?job_id=...`
 
 当前版本固定不支持。
 
 - 状态码：`501`
 - Content-Type：`application/json; charset=utf-8`
+
+```json
+{"success": false, "error_code": -501, "error_message": "Not supported", "timestamp": 0}
+```
 
 ### 4.15 `GET /api/v1/segments/status?segment=...`
 
@@ -372,6 +438,11 @@ rank-1-dram
 - 成功：`200`
 - 失败：`500`
 - Content-Type：`text/plain; charset=utf-8`
+
+说明：
+
+- 聚合未闭环时，允许 local-only 或 partial 聚合
+- 此时必须在实现说明中标注 `degraded`
 
 ### 5.2 `GET /api/v1/capacity/usage`
 
