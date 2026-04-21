@@ -100,19 +100,23 @@ metadata updated
 
 #### 错误示例
 
-`text/plain; charset=utf-8`：
+`application/json; charset=utf-8`：
 
-```text
-Missing 'key' parameter
+```json
+{
+  "success": false,
+  "error_message": "actual error reason",
+  "timestamp": 0
+}
 ```
 
 **解释**
 
-| 内容 | 含义 | 来源 |
+| 字段 | 含义 | 来源 |
 |---|---|---|
-| `Missing 'key' parameter` | 缺少 `key` 参数时返回的错误文本 | HTTP 接口当前行为 |
-| `Key not found` | key 不存在时返回的错误文本 | HTTP 接口当前行为 |
-| `Internal server error` | 服务内部错误时返回的错误文本 | HTTP 接口当前行为 |
+| `success` | 请求是否成功；错误场景固定为 `false` | 全局统一错误返回规则 |
+| `error_message` | 实际错误原因；此处仅为格式示例 | 全局错误返回格式规则 |
+| `timestamp` | 错误返回格式中的时间戳字段 | 全局错误返回格式规则 |
 
 ### 3 `DELETE /metadata?key=...`
 
@@ -655,19 +659,23 @@ curl "http://127.0.0.1:8000/query_key?key=key_a"
 
 #### 错误示例
 
-`text/plain; charset=utf-8`：
+`application/json; charset=utf-8`：
 
-```text
-Missing 'key' parameter
+```json
+{
+  "success": false,
+  "error_message": "actual error reason",
+  "timestamp": 0
+}
 ```
 
 **解释**
 
-| 内容 | 含义 | 来源 |
+| 字段 | 含义 | 来源 |
 |---|---|---|
-| `Missing 'key' parameter` | 缺少 `key` 参数时返回的错误文本 | HTTP 接口当前行为 |
-| `Key not found` | key 不存在时返回的错误文本 | HTTP 接口当前行为 |
-| `Internal server error` | 服务内部错误时返回的错误文本 | HTTP 接口当前行为 |
+| `success` | 请求是否成功；错误场景固定为 `false` | 全局统一错误返回规则 |
+| `error_message` | 实际错误原因；此处仅为格式示例 | 全局错误返回格式规则 |
+| `timestamp` | 错误返回格式中的时间戳字段 | 全局错误返回格式规则 |
 
 ### 12 `GET /batch_query_keys?keys=...`
 
