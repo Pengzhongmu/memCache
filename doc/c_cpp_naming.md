@@ -3,9 +3,8 @@
 ## 文件命名
 
 - 文件名使用 `snake_case`
-- C 源文件使用 `.c`
-- C++ 源文件使用 `.cc` 或 `.cpp`
-- 头文件使用 `.h`、`.hh` 或 `.hpp`
+- 只使用 `.h` 和 `.cpp` 两种文件后缀
+- 当 C++ 文件主要承载单个类时，文件名应按该类命名，保持同一语义单元一致，不要求字符级完全相同
 
 示例：
 
@@ -106,6 +105,7 @@
 ### 局部变量
 
 - 局部变量使用 `lowerCamelCase`
+- 字符串优先使用 `std::string`，不使用 `char*` 表示字符串
 
 示例：
 
@@ -156,6 +156,8 @@
 
 - 非局部常量统一使用 `k` 前缀 + `UpperCamelCase`
 - 包括全局常量、命名空间常量、类静态常量、跨函数复用常量
+- 所有具有独立语义的字面量都应提取为命名常量，避免魔法数字
+- 测试代码同样适用，尤其是端口、重试次数、等待次数、超时时间、倍率和阈值
 
 示例：
 
@@ -163,6 +165,12 @@
 - `kDramSizeAlignment`
 - `kHbmSizeAlignment`
 - `kReturnOk`
+- `kHttpTestPortBase`
+- `kHttpTestRetryCount`
+- `kHttpTestRetryIntervalMs`
+- `kLogRotationFileSize`
+- `kEvictThresholdHigh`
+- `kEvictThresholdLow`
 
 ### 局部常量
 
@@ -187,6 +195,11 @@
 - `MMC_ASSERT`
 - `TP_TRACE_BEGIN`
 - `LOG_ERROR`
+
+### 智能指针
+
+- 使用 `std::make_unique` 创建 `std::unique_ptr`
+- 避免直接使用 `new` 构造 `std::unique_ptr`
 
 ## 枚举命名
 
