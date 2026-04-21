@@ -1,9 +1,10 @@
 # MemCache Hybrid RESTful API 文档
 
-本文档对外说明 MemCache Hybrid 当前 REST 接口契约。
+本文档说明 MemCache Hybrid 当前版本的 REST 接口契约。
 
 - 默认 HTTP 地址来自配置项 `ock.mmc.meta_service.metrics_url`
 - 默认值：`http://127.0.0.1:8000`
+- 成功响应的 `Content-Type` 由各接口单独约定
 - 所有接口在任意错误场景下均返回 `HTTP 200`
 - 错误返回仅统一 JSON 格式，不统一 `error_message` 的具体内容
 - `error_message` 返回实际错误原因；未实现接口等场景可返回 `Not supported`
@@ -11,7 +12,7 @@
 ### 1 `GET /metadata?key=...`
 
 #### 作用  
-按原样读取指定 metadata value；成功时不额外包装 JSON。要求 HTTP 层直接持有 `StorePtr`。
+按原样读取指定 metadata value；成功时直接返回原始内容，不额外包装 JSON。
 
 #### curl
 
@@ -37,8 +38,8 @@ demo metadata value
 
 | 内容 | 含义 | 来源 |
 |---|---|---|
-| 原样返回 value | 成功时直接返回 metadata value，不重组外层 JSON | `StorePtr` 中保存的原始 value |
-| 成功 `Content-Type` | 返回 `text/plain; charset=utf-8` | 按 value 实际内容决定 |
+| 原样返回 value | 成功时直接返回 metadata value，不重组外层 JSON | 接口契约 |
+| 成功 `Content-Type` | 本文示例使用 `text/plain; charset=utf-8` | 示例约定 |
 
 #### 错误示例
 
@@ -69,7 +70,7 @@ demo metadata value
 
 ```bash
 curl -X PUT "http://127.0.0.1:8000/metadata?key=demo_key" \
-  --data '{"a":1}'
+  --data 'demo metadata value'
 ```
 
 #### 请求参数
@@ -80,7 +81,7 @@ curl -X PUT "http://127.0.0.1:8000/metadata?key=demo_key" \
 
 #### 请求体
 
-key对应的原始文本；HTTP 层按收到的 body 原样写入。
+`key` 对应的原始文本；服务端按收到的 body 原样写入，不做 schema 校验。
 
 #### 成功示例
 
@@ -92,10 +93,10 @@ metadata updated
 
 **解释**
 
-| 内容 | 含义 | 来源               |
-|---|---|------------------|
-| `metadata updated` | metadata 写入成功后的固定文本 | 接口成功返回约定         |
-| 原样写入 | 请求体不做 schema 校验 | 更新config store模块 |
+| 内容 | 含义 | 来源 |
+|---|---|---|
+| `metadata updated` | metadata 写入成功后的固定文本 | 接口成功返回约定 |
+| 原样写入 | 请求体不做 schema 校验，按原文保存 | 接口契约 |
 
 #### 错误示例
 
@@ -171,8 +172,7 @@ metadata deleted
 ### 4 `GET /health`
 
 #### 作用  
-返回 HTTP 服务健康状态、HA 状态和服务就绪态。`role`、`ha_state` 由 `LeaderElection` 主导，
-`service_ready` 由 `MmcHttpServer` 自身维护。
+返回 HTTP 服务健康状态、HA 状态和服务就绪状态。
 
 #### curl
 
@@ -204,11 +204,11 @@ curl "http://127.0.0.1:8000/health"
 | 字段 | 含义 | 来源 |
 |---|---|---|
 | `status` | 健康状态；成功时固定为 `ok` | 接口成功返回约定 |
-| `role` | 当前角色，取值 `leader / standby / unknown` | `LeaderElection` 导出的 HA 快照 |
-| `ha_state` | 当前 HA 状态，取值 `starting / standby / serving / unknown` | `LeaderElection` 导出的 HA 快照 |
-| `service_ready` | HTTP 服务是否已成功建立监听 | `MmcHttpServer` 自维护只读状态 |
-| `leader_address` | leader 地址；无稳定来源时固定 `unknown` | HA 快照 |
-| `view_version` | 视图版本；无稳定来源时固定 `0` | HA 快照 |
+| `role` | 当前角色，取值 `leader / standby / unknown` | HA 状态快照 |
+| `ha_state` | 当前 HA 状态，取值 `starting / standby / serving / unknown` | HA 状态快照 |
+| `service_ready` | HTTP 服务是否已准备就绪 | 服务运行状态 |
+| `leader_address` | leader 地址；无稳定来源时固定 `unknown` | HA 状态快照 |
+| `view_version` | 视图版本；无稳定来源时固定 `0` | HA 状态快照 |
 
 #### 错误示例
 
@@ -233,7 +233,7 @@ curl "http://127.0.0.1:8000/health"
 ### 5 `GET /metrics`
 
 #### 作用  
-以 Prometheus 文本格式导出 MemCache 监控指标。无法实现的字段允许以 `0/false` 占位值导出。
+以 Prometheus 文本格式导出 MemCache 监控指标。当前无法提供的字段允许以 `0` 或 `false` 等占位值导出。
 
 #### curl
 
@@ -263,11 +263,11 @@ memcache_service_ready 1
 
 **解释**
 
-| 内容 | 含义 | 来源                                            |
-|---|---|-----------------------------------------------|
-| Prometheus 文本 | 成功时返回 Prometheus exposition 文本 | 接口成功返回约定                                      |
-| 第 1 批指标族 | 至少覆盖 `memcache_alloc_operations_total`、`memcache_remove_operations_total`、`memcache_get_operations_total`、`memcache_evict_operations_total`、`memcache_stored_keys`、`memcache_segment_capacity_bytes{segment="..."}`、`memcache_segment_allocated_bytes{segment="..."}`、`memcache_service_ready` | meta服务元数据和ptrace打点统计                          |
-| 第 2 批指标族 | 至少覆盖 `memcache_total_capacity_bytes{medium="hbm| dram"}`、`memcache_allocated_bytes{medium="hbm |dram"}`、`memcache_query_key_requests_total`、`memcache_query_key_failures_total`、`memcache_batch_query_keys_requests_total`、`memcache_batch_query_keys_failures_total`、`memcache_get_all_keys_requests_total`、`memcache_get_all_keys_failures_total`、`memcache_get_all_segments_requests_total`、`memcache_get_all_segments_failures_total`、`memcache_query_segment_requests_total`、`memcache_query_segment_failures_total` | meta服务元数据和ptrace打点统计    |
+| 内容 | 含义 | 来源 |
+|---|---|---|
+| Prometheus 文本 | 成功时返回 Prometheus exposition 文本 | 接口成功返回约定 |
+| 第 1 批指标族 | 至少覆盖 `memcache_alloc_operations_total`、`memcache_remove_operations_total`、`memcache_get_operations_total`、`memcache_evict_operations_total`、`memcache_stored_keys`、`memcache_segment_capacity_bytes{segment="..."}`、`memcache_segment_allocated_bytes{segment="..."}`、`memcache_service_ready` | 监控指标契约 |
+| 第 2 批指标族 | 至少覆盖 `memcache_total_capacity_bytes{medium="hbm|dram"}`、`memcache_allocated_bytes{medium="hbm|dram"}`、`memcache_query_key_requests_total`、`memcache_query_key_failures_total`、`memcache_batch_query_keys_requests_total`、`memcache_batch_query_keys_failures_total`、`memcache_get_all_keys_requests_total`、`memcache_get_all_keys_failures_total`、`memcache_get_all_segments_requests_total`、`memcache_get_all_segments_failures_total`、`memcache_query_segment_requests_total`、`memcache_query_segment_failures_total` | 监控指标契约 |
 
 #### 错误示例
 
@@ -292,7 +292,7 @@ memcache_service_ready 1
 ### 6 `GET /metrics/summary`
 
 #### 作用  
-返回固定字段顺序的单行文本摘要。属于统计汇总接口，本项目无法实现的字段允许按降级口径返回占位值。
+返回固定字段顺序的单行文本摘要。属于统计汇总接口，当前无法提供的字段允许按降级策略返回占位值。
 
 #### curl
 
@@ -316,8 +316,8 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 
 | 内容 | 含义 | 来源 |
 |---|---|---|
-| 单行文本 | 成功时必须为单行，不能换行拆分 | meta服务元数据和ptrace打点统计 |
-| 字段顺序固定 | 依次为 `role`、`state`、`service_ready`、`degraded`、`keys`、`hbm_used`、`dram_used`、`alloc`、`get`、`remove`、`evict`、`query_key_req`、`query_key_fail`、`batch_query_req`、`batch_query_fail`、`get_all_keys_req`、`get_all_keys_fail`、`get_all_segments_req`、`get_all_segments_fail`、`query_segment_req`、`query_segment_fail` | meta服务元数据和ptrace打点统计 |
+| 单行文本 | 成功时必须为单行，不能换行拆分 | 接口成功返回约定 |
+| 字段顺序固定 | 依次为 `role`、`state`、`service_ready`、`degraded`、`keys`、`hbm_used`、`dram_used`、`alloc`、`get`、`remove`、`evict`、`query_key_req`、`query_key_fail`、`batch_query_req`、`batch_query_fail`、`get_all_keys_req`、`get_all_keys_fail`、`get_all_segments_req`、`get_all_segments_fail`、`query_segment_req`、`query_segment_fail` | 统计摘要接口契约 |
 
 #### 错误示例
 
@@ -342,7 +342,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 ### 7 `GET /metrics/ptracer`
 
 #### 作用  
-导出当前 ptracer 文本输出。保持现状，analysis 类接口只允许基于该输出计算。
+导出当前 ptracer 原始文本输出。
 
 #### curl
 
@@ -356,7 +356,7 @@ curl "http://127.0.0.1:8000/metrics/ptracer"
 
 #### 成功示例
 
-`text/plain; version=0.0.4`：
+`text/plain; charset=utf-8`：
 
 ```text
 TIME                   NAME                                    BEGIN          GOOD_END       BAD_END        ON_FLY         MIN(us)        MAX(us)        AVG(us)        TOTAL(us)
@@ -366,10 +366,10 @@ TIME                   NAME                                    BEGIN          GO
 
 **解释**
 
-| 内容 | 含义 | 来源         |
-|---|---|------------|
-| ptracer 文本 | 成功时保持当前 ptracer 输出形态不变 | 保持现状       |
-| alloc/free 打点 | 可以补 alloc/free 打点，但仍需通过该接口暴露 | 增加ptrace打点 |
+| 内容 | 含义 | 来源 |
+|---|---|---|
+| ptracer 文本 | 成功时保持当前 ptracer 文本输出格式 | 接口成功返回约定 |
+| alloc/free 打点 | 如新增 alloc/free 打点，也通过该接口暴露 | ptracer 输出范围 |
 
 #### 错误示例
 
@@ -418,7 +418,7 @@ leader
 
 | 内容 | 含义 | 来源 |
 |---|---|---|
-| `leader` / `standby` / `unknown` | 当前角色文本 | `LeaderElection` 映射结果 |
+| `leader` / `standby` / `unknown` | 当前角色文本 | HA 状态映射结果 |
 
 #### 错误示例
 
@@ -443,7 +443,7 @@ leader
 ### 9 `GET /ha_status`
 
 #### 作用  
-返回当前 HA 状态文本。由 `LeaderElection` 主导，无法稳定映射时返回 `unknown`。
+返回当前 HA 状态文本。无法稳定映射时返回 `unknown`。
 
 #### curl
 
@@ -467,7 +467,7 @@ serving
 
 | 内容 | 含义 | 来源 |
 |---|---|---|
-| `starting` / `standby` / `serving` / `unknown` | 当前 HA 状态文本 | `LeaderElection` 导出的 HA 快照 |
+| `starting` / `standby` / `serving` / `unknown` | 当前 HA 状态文本 | HA 状态快照 |
 
 #### 错误示例
 
@@ -492,7 +492,7 @@ serving
 ### 10 `GET /leader`
 
 #### 作用  
-返回 leader 是否存在及其地址/视图版本。响应中不能出现 `role` 字段，当前无法实现的字段允许先返回默认值
+返回 leader 是否存在及其地址和视图版本。响应中不包含 `role` 字段；当前无法提供稳定值的字段允许返回默认值。
 
 #### curl
 
@@ -520,9 +520,9 @@ curl "http://127.0.0.1:8000/leader"
 
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `present` | 当前是否能确认 leader 存在 | HA 快照导出结果 |
-| `leader_address` | leader 地址；无稳定来源时固定 `unknown` | HA 快照 |
-| `view_version` | 视图版本；无稳定来源时固定 `0` | HA 快照 |
+| `present` | 当前是否能确认 leader 存在 | HA 状态快照 |
+| `leader_address` | leader 地址；无稳定来源时固定 `unknown` | HA 状态快照 |
+| `view_version` | 视图版本；无稳定来源时固定 `0` | HA 状态快照 |
 
 #### 错误示例
 
@@ -547,7 +547,7 @@ curl "http://127.0.0.1:8000/leader"
 ### 11 `GET /query_key?key=...`
 
 #### 作用  
-查询单个 key 的 buffer descriptor 列表。`buffer_address_` 的真实来源目标沿 `gva_` 打通。
+查询单个 key 的 buffer descriptor 列表。成功响应为逐行文本，每行一个 JSON 对象。
 
 #### curl
 
@@ -575,11 +575,11 @@ curl "http://127.0.0.1:8000/query_key?key=key_a"
 | 内容 | 含义 | 来源 |
 |---|---|---|
 | 每行一个 `buffer_descriptor` JSON | 成功时按逐行文本返回多个 descriptor | 固定成功体形态 |
-| `size_` | 对应对象大小 | 当前源码链路可稳定提供 |
-| `buffer_address_` | 目标字段；最终沿 `MmcMemBlobDesc.gva_` 链路打通 | 冻结决策 |
-| `protocol_` | 当前阶段固定返回 `0` | 冻结决策 |
-| `transport_endpoint_` | 当前阶段固定返回空字符串 | 冻结决策 |
-| 不返回的字段 | `ready_`、`error_text_` 仅为内部模型字段，不进入当前成功体 | 冻结决策 |
+| `size_` | 对应对象大小 | descriptor 字段定义 |
+| `buffer_address_` | descriptor 中的 buffer 地址 | descriptor 字段定义 |
+| `protocol_` | 当前版本固定返回 `0` | 当前接口行为 |
+| `transport_endpoint_` | 当前版本固定返回空字符串 | 当前接口行为 |
+| 不返回的字段 | `ready_`、`error_text_` 等内部字段不进入当前成功响应 | 当前接口行为 |
 
 #### 错误示例
 
@@ -604,7 +604,7 @@ curl "http://127.0.0.1:8000/query_key?key=key_a"
 ### 12 `GET /batch_query_keys?keys=...`
 
 #### 作用  
-批量查询多个 key 的 descriptor 信息。per-key 结果只能二选一返回 `values` 或 `error`。
+批量查询多个 key 的 descriptor 信息。每个 key 的结果只会返回 `values` 或 `error` 二者之一。
 
 #### curl
 
@@ -651,11 +651,11 @@ curl "http://127.0.0.1:8000/batch_query_keys?keys=key_a,key_b"
 |---|---|---|
 | `success` | 接口级调用是否成功；成功示例中为 `true` | 成功体契约 |
 | `data` | 每个 key 对应一个查询结果对象 | 成功体契约 |
-| `ok` | 当前 key 是否查询成功 | per-key 查询结果 |
+| `ok` | 当前 key 是否查询成功 | 单个 key 的查询结果 |
 | `values` | 当前 key 成功时的 descriptor 列表 | 每个 key 只能在成功时返回 |
 | `error` | 当前 key 失败时的错误码 | 每个 key 只能在失败时返回 |
-| per-key 错误码 | 至少区分 `OBJECT_NOT_FOUND` | 固定要求 |
-| descriptor 固定字段 | `protocol_` 当前固定 `0`，`transport_endpoint_` 当前固定空字符串，`ready_` 与 `error_text_` 不进入成功体 | 冻结决策 |
+| 单个 key 错误码 | 至少区分 `OBJECT_NOT_FOUND` | 固定要求 |
+| descriptor 固定字段 | `protocol_` 当前固定 `0`，`transport_endpoint_` 当前固定空字符串，`ready_` 与 `error_text_` 不进入成功体 | 当前接口行为 |
 
 #### 错误示例
 
@@ -680,7 +680,7 @@ curl "http://127.0.0.1:8000/batch_query_keys?keys=key_a,key_b"
 ### 13 `GET /get_all_keys`
 
 #### 作用  
-列出全部对象 key。
+列出全部对象 key 列表。
 
 #### curl
 
@@ -730,7 +730,7 @@ key_2
 ### 14 `GET /get_all_segments`
 
 #### 作用  
-列出全部 `segment_id`。本轮不再返回完整 JSON 数组，而是改为逐行文本。
+列出全部 `segment_id`。当前版本逐行返回文本，不返回 JSON 数组。
 
 #### curl
 
@@ -783,7 +783,7 @@ rank-1-dram
 ### 15 `GET /query_segment?segment=...`
 
 #### 作用  
-查询指定 segment 的容量占用信息。通过 `GetAllSegmentInfo()` 枚举匹配目标 segment。
+查询指定 segment 的容量占用信息。
 
 #### curl
 
@@ -817,7 +817,7 @@ curl "http://127.0.0.1:8000/query_segment?segment=rank-0-hbm"
 | 字段 | 含义 | 来源 |
 |---|---|---|
 | `segment` | 查询到的 `segment_id` | 接口成功返回约定 |
-| `medium` | segment 介质类型，示例为 `HBM` 或 `DRAM` | `GetAllSegmentInfo()` 枚举结果 |
+| `medium` | segment 介质类型，示例为 `HBM` 或 `DRAM` | segment 信息 |
 | `total_bytes` | segment 总容量，单位 `bytes` | segment 信息 |
 | `used_bytes` | 已使用容量，单位 `bytes` | segment 信息 |
 | `remaining_bytes` | 剩余容量，单位 `bytes` | 由总量与已用量计算 |
@@ -846,7 +846,7 @@ curl "http://127.0.0.1:8000/query_segment?segment=rank-0-hbm"
 ### 16 `POST /api/v1/drain_jobs`
 
 #### 作用  
-但本轮不实现；返回统一错误格式，实际 `error_message` 为 `Not supported`。
+当前版本不实现该接口；返回统一错误格式，实际 `error_message` 为 `Not supported`。
 
 #### curl
 
@@ -860,7 +860,7 @@ curl -X POST "http://127.0.0.1:8000/api/v1/drain_jobs"
 
 #### 成功示例
 
-无；该接口本轮不提供成功返回。
+无；该接口当前版本不提供成功返回。
 
 #### 错误示例
 
@@ -885,7 +885,7 @@ curl -X POST "http://127.0.0.1:8000/api/v1/drain_jobs"
 ### 17 `GET /api/v1/drain_jobs/query?job_id=...`
 
 #### 作用  
-但本轮不实现；返回统一错误格式，实际 `error_message` 为 `Not supported`。
+当前版本不实现该接口；返回统一错误格式，实际 `error_message` 为 `Not supported`。
 
 #### curl
 
@@ -901,7 +901,7 @@ curl "http://127.0.0.1:8000/api/v1/drain_jobs/query?job_id=job_1"
 
 #### 成功示例
 
-无；该接口本轮不提供成功返回。
+无；该接口当前版本不提供成功返回。
 
 #### 错误示例
 
@@ -926,7 +926,7 @@ curl "http://127.0.0.1:8000/api/v1/drain_jobs/query?job_id=job_1"
 ### 18 `POST /api/v1/drain_jobs/cancel?job_id=...`
 
 #### 作用  
-但本轮不实现；返回统一错误格式，实际 `error_message` 为 `Not supported`。
+当前版本不实现该接口；返回统一错误格式，实际 `error_message` 为 `Not supported`。
 
 #### curl
 
@@ -942,7 +942,7 @@ curl -X POST "http://127.0.0.1:8000/api/v1/drain_jobs/cancel?job_id=job_1"
 
 #### 成功示例
 
-无；该接口本轮不提供成功返回。
+无；该接口当前版本不提供成功返回。
 
 #### 错误示例
 
@@ -967,7 +967,7 @@ curl -X POST "http://127.0.0.1:8000/api/v1/drain_jobs/cancel?job_id=job_1"
 ### 19 `GET /api/v1/segments/status?segment=...`
 
 #### 作用  
-查询指定 segment 的状态。本轮为最小可用版，当前只产出 `OK`。
+查询指定 segment 的状态。当前版本仅返回 `OK`。
 
 #### curl
 
@@ -1000,8 +1000,8 @@ curl "http://127.0.0.1:8000/api/v1/segments/status?segment=rank-0-hbm"
 |---|---|---|
 | `success` | 接口调用成功标记；成功时为 `true` | 成功体契约 |
 | `segment` | 查询到的 `segment_id` | 请求参数回显 |
-| `status` | 当前状态码；本轮最小实现固定为 `1` | 最小可用版契约 |
-| `status_name` | 当前状态名称；本轮固定为 `OK` | 最小可用版契约 |
+| `status` | 当前状态码；当前版本固定为 `1` | 当前接口行为 |
+| `status_name` | 当前状态名称；当前版本固定为 `OK` | 当前接口行为 |
 
 #### 错误示例
 
@@ -1026,7 +1026,7 @@ curl "http://127.0.0.1:8000/api/v1/segments/status?segment=rank-0-hbm"
 ### 20 `GET /api/v1/capacity/usage`
 
 #### 作用  
-返回整体容量使用情况。；`HBM -> npu`，`DRAM -> cpu`，无对应介质时返回 0，不报错。
+返回整体容量使用情况。介质映射关系为 `HBM -> npu`、`DRAM -> cpu`；无对应介质时返回 `0`，不视为错误。
 
 #### curl
 
@@ -1066,7 +1066,7 @@ curl "http://127.0.0.1:8000/api/v1/capacity/usage"
 
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `timestamp` | 观测接口时间戳 | Extension 接口通用字段 |
+| `timestamp` | 观测接口时间戳 | 扩展接口通用字段 |
 | `data_source_ready` | 底层数据源是否已准备就绪 | 统计接口降级规则 |
 | `degraded` | 当前是否为降级返回 | 统计接口降级规则 |
 | `npu` | HBM 维度容量统计 | `HBM -> npu` 映射规则 |
@@ -1135,7 +1135,7 @@ curl "http://127.0.0.1:8000/api/v1/capacity/segment_remaining"
 
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `timestamp` | 观测接口时间戳 | Extension 接口通用字段 |
+| `timestamp` | 观测接口时间戳 | 扩展接口通用字段 |
 | `data_source_ready` | 底层数据源是否已准备就绪 | 统计接口降级规则 |
 | `degraded` | 当前是否为降级返回 | 统计接口降级规则 |
 | `segments` | segment 剩余容量列表 | 接口成功返回约定 |
@@ -1166,7 +1166,7 @@ curl "http://127.0.0.1:8000/api/v1/capacity/segment_remaining"
 ### 22 `GET /api/v1/analysis/alloc_free_latency`
 
 #### 作用  
-返回 alloc/free 延迟分析结果。开发路径固定为“先补 ptrace 打点，再查询 `/metrics/ptracer`，最后在本接口完成聚合计算”，不允许旁路读取其他统计源。
+返回 alloc/free 延迟相关的 ptracer 文本结果。该接口展示 alloc/free 相关统计行，数据来源与 `/metrics/ptracer` 保持一致。
 
 #### curl
 
@@ -1180,8 +1180,7 @@ curl "http://127.0.0.1:8000/api/v1/analysis/alloc_free_latency"
 
 #### 成功示例
 
-
-`text/plain; version=0.0.4`：
+`text/plain; charset=utf-8`：
 
 ```text
 TIME                   NAME                                    BEGIN          GOOD_END       BAD_END        ON_FLY         MIN(us)        MAX(us)        AVG(us)        TOTAL(us)
@@ -1191,9 +1190,11 @@ TIME                   NAME                                    BEGIN          GO
 
 **解释**
 
-| 字段                              | 含义 | 来源 |
-|---------------------------------|---|---|
-| `TP_MMC_META_ALLOC` / ptrac打点名称 | 单位均为 `us` | ptrac打点 |
+| 内容 | 含义 | 来源 |
+|---|---|---|
+| alloc/free 相关 ptracer 行 | 返回 alloc/free 相关统计行，文本格式与 ptracer 输出保持一致 | 接口成功返回约定 |
+| `TP_MMC_META_ALLOC` / `TP_MMC_META_FREE` | 示例中的 ptracer 打点名称 | ptracer 输出 |
+| `MIN(us)` / `MAX(us)` / `AVG(us)` / `TOTAL(us)` | 延迟统计字段，单位均为 `us` | ptracer 输出 |
 
 #### 错误示例
 
