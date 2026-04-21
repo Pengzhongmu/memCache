@@ -100,23 +100,19 @@ metadata updated
 
 #### 错误示例
 
-`application/json; charset=utf-8`：
+`text/plain; charset=utf-8`：
 
-```json
-{
-  "success": false,
-  "error_message": "actual error reason",
-  "timestamp": 0
-}
+```text
+Missing 'key' parameter
 ```
 
 **解释**
 
-| 字段 | 含义 | 来源 |
+| 内容 | 含义 | 来源 |
 |---|---|---|
-| `success` | 请求是否成功；错误场景固定为 `false` | 全局统一错误返回规则 |
-| `error_message` | 实际错误原因；此处仅为格式示例 | 全局错误返回格式规则 |
-| `timestamp` | 错误返回格式中的时间戳字段 | 全局错误返回格式规则 |
+| `Missing 'key' parameter` | 缺少 `key` 参数时返回的错误文本 | HTTP 接口当前行为 |
+| `Key not found` | key 不存在时返回的错误文本 | HTTP 接口当前行为 |
+| `Internal server error` | 服务内部错误时返回的错误文本 | HTTP 接口当前行为 |
 
 ### 3 `DELETE /metadata?key=...`
 
@@ -606,7 +602,7 @@ curl "http://127.0.0.1:8000/leader"
 ### 11 `GET /query_key?key=...`
 
 #### 作用  
-查询单个 key 的 buffer descriptor 列表。成功响应为逐行文本，每行一个 JSON 对象。
+查询单个 key 的元数据信息，包括对象大小、访问属性和 blob 分布信息。
 
 #### curl
 
@@ -622,33 +618,25 @@ curl "http://127.0.0.1:8000/query_key?key=key_a"
 
 #### 成功示例
 
-`text/plain; charset=utf-8`：
-
-```text
-{"size_":100,"buffer_address_":4096,"protocol_":0,"transport_endpoint_":""}
-{"size_":100,"buffer_address_":8192,"protocol_":0,"transport_endpoint_":""}
-```
-
-**解释**
-
-| 内容 | 含义 | 来源 |
-|---|---|---|
-| 每行一个 `buffer_descriptor` JSON | 成功时按逐行文本返回多个 descriptor | 固定成功体形态 |
-| `size_` | 对应对象大小 | descriptor 字段定义 |
-| `buffer_address_` | descriptor 中的 buffer 地址 | descriptor 字段定义 |
-| `protocol_` | 当前版本固定返回 `0` | 当前接口行为 |
-| `transport_endpoint_` | 当前版本固定返回空字符串 | 当前接口行为 |
-| 不返回的字段 | `ready_`、`error_text_` 等内部字段不进入当前成功响应 | 当前接口行为 |
-
-#### 错误示例
-
 `application/json; charset=utf-8`：
 
 ```json
 {
-  "success": false,
-  "error_message": "actual error reason",
-  "timestamp": 0
+  "key": "key_a",
+  "size": 100,
+  "prot": 0,
+  "numBlobs": 2,
+  "valid": true,
+  "blobs": [
+    {
+      "rank": 0,
+      "medium": "HBM"
+    },
+    {
+      "rank": 1,
+      "medium": "DRAM"
+    }
+  ]
 }
 ```
 
@@ -656,14 +644,37 @@ curl "http://127.0.0.1:8000/query_key?key=key_a"
 
 | 字段 | 含义 | 来源 |
 |---|---|---|
-| `success` | 请求是否成功；错误场景固定为 `false` | 全局统一错误返回规则 |
-| `error_message` | 实际错误原因；此处仅为格式示例 | 全局错误返回格式规则 |
-| `timestamp` | 错误返回格式中的时间戳字段 | 全局错误返回格式规则 |
+| `key` | 当前查询的 key | HTTP 接口返回字段 |
+| `size` | 对象总大小 | `MemObjQueryInfo::size_` |
+| `prot` | 对象访问属性 | `MemObjQueryInfo::prot_` |
+| `numBlobs` | 当前对象对应的 blob 数量 | `MemObjQueryInfo::numBlobs_` |
+| `valid` | 当前 key 是否有效 | `MemObjQueryInfo::valid_` |
+| `blobs` | blob 位置信息列表 | HTTP 接口返回字段 |
+| `blobs[].rank` | blob 所在 rank | `MemObjQueryInfo::blobRanks_` |
+| `blobs[].medium` | blob 所在介质类型字符串 | `MemObjQueryInfo::blobTypes_` |
+
+#### 错误示例
+
+`text/plain; charset=utf-8`：
+
+```text
+Missing 'key' parameter
+```
+
+**解释**
+
+| 内容 | 含义 | 来源 |
+|---|---|---|
+| `Missing 'key' parameter` | 缺少 `key` 参数时返回的错误文本 | HTTP 接口当前行为 |
+| `Key not found` | key 不存在时返回的错误文本 | HTTP 接口当前行为 |
+| `Internal server error` | 服务内部错误时返回的错误文本 | HTTP 接口当前行为 |
 
 ### 12 `GET /batch_query_keys?keys=...`
 
 #### 作用  
-批量查询多个 key 的 descriptor 信息。每个 key 的结果只会返回 `values` 或 `error` 二者之一。
+批量查询多个 key 的元数据信息；单个 key 的字段定义与 `/query_key` 保持一致。
+
+> 注：当前修改仅统一文档字段定义；源码中尚未注册 `/batch_query_keys` 这一 REST 路由。
 
 #### curl
 
@@ -684,23 +695,29 @@ curl "http://127.0.0.1:8000/batch_query_keys?keys=key_a,key_b"
 ```json
 {
   "success": true,
-  "data": {
-    "key_a": {
-      "ok": true,
-      "values": [
+  "data": [
+    {
+      "key": "key_a",
+      "size": 100,
+      "prot": 0,
+      "numBlobs": 1,
+      "valid": true,
+      "blobs": [
         {
-          "size_": 100,
-          "buffer_address_": 4096,
-          "protocol_": 0,
-          "transport_endpoint_": ""
+          "rank": 0,
+          "medium": "HBM"
         }
       ]
     },
-    "key_b": {
-      "ok": false,
-      "error": "OBJECT_NOT_FOUND"
+    {
+      "key": "key_b",
+      "size": 0,
+      "prot": 0,
+      "numBlobs": 0,
+      "valid": false,
+      "blobs": []
     }
-  }
+  ]
 }
 ```
 
@@ -709,12 +726,15 @@ curl "http://127.0.0.1:8000/batch_query_keys?keys=key_a,key_b"
 | 字段 | 含义 | 来源 |
 |---|---|---|
 | `success` | 接口级调用是否成功；成功示例中为 `true` | 成功体契约 |
-| `data` | 每个 key 对应一个查询结果对象 | 成功体契约 |
-| `ok` | 当前 key 是否查询成功 | 单个 key 的查询结果 |
-| `values` | 当前 key 成功时的 descriptor 列表 | 每个 key 只能在成功时返回 |
-| `error` | 当前 key 失败时的错误码 | 每个 key 只能在失败时返回 |
-| 单个 key 错误码 | 至少区分 `OBJECT_NOT_FOUND` | 固定要求 |
-| descriptor 固定字段 | `protocol_` 当前固定 `0`，`transport_endpoint_` 当前固定空字符串，`ready_` 与 `error_text_` 不进入成功体 | 当前接口行为 |
+| `data` | 按请求顺序返回的查询结果数组 | 成功体契约 |
+| `data[].key` | 当前结果对应的 key | 与 `/query_key` 保持一致 |
+| `data[].size` | 对象总大小 | 与 `/query_key` 保持一致 |
+| `data[].prot` | 对象访问属性 | 与 `/query_key` 保持一致 |
+| `data[].numBlobs` | 当前对象对应的 blob 数量 | 与 `/query_key` 保持一致 |
+| `data[].valid` | 当前 key 是否有效 | 与 `/query_key` 保持一致 |
+| `data[].blobs` | blob 位置信息列表 | 与 `/query_key` 保持一致 |
+| `data[].blobs[].rank` | blob 所在 rank | 与 `/query_key` 保持一致 |
+| `data[].blobs[].medium` | blob 所在介质类型字符串 | 与 `/query_key` 保持一致 |
 
 #### 错误示例
 
