@@ -47,6 +47,7 @@
 
 - `/metrics` 采用 **MemCache 原生 Prometheus 契约**。
 - 本轮 **不再要求** 克隆 Mooncake `master_*` 指标全集。
+- 本轮明确迁移 **第1批 + 第2批** 可落地字段，并同步收口 `/metrics/summary`。
 - `/metrics/summary` 采用 MemCache 单行摘要格式，不再沿用旧多行格式。
 
 #### 1.3.5 文档优先
@@ -331,7 +332,8 @@
 - **失败码**：`500`
 - **Content-Type**：`text/plain; version=0.0.4`
 - **拍板结论**：本轮冻结为 MemCache 原生指标契约，不再强制克隆 Mooncake `master_*` 全集。
-- **最低必备指标族**：
+- **本轮必须覆盖的指标族**：
+  - **第1批（直接迁移）**
   - `memcache_alloc_operations_total`
   - `memcache_remove_operations_total`
   - `memcache_get_operations_total`
@@ -340,20 +342,63 @@
   - `memcache_segment_capacity_bytes{segment="..."}`
   - `memcache_segment_allocated_bytes{segment="..."}`
   - `memcache_service_ready`
+  - **第2批（适配迁移）**
+  - `memcache_total_capacity_bytes{medium="hbm|dram"}`
+  - `memcache_allocated_bytes{medium="hbm|dram"}`
+  - `memcache_query_key_requests_total`
+  - `memcache_query_key_failures_total`
+  - `memcache_batch_query_keys_requests_total`
+  - `memcache_batch_query_keys_failures_total`
+  - `memcache_get_all_keys_requests_total`
+  - `memcache_get_all_keys_failures_total`
+  - `memcache_get_all_segments_requests_total`
+  - `memcache_get_all_segments_failures_total`
+  - `memcache_query_segment_requests_total`
+  - `memcache_query_segment_failures_total`
+- **命名约定**：
+  - Prometheus 指标仍使用 `memcache_*`
+  - 语义上对齐 Mooncake 的 key count / capacity / allocated / request / failure 能力
+  - 不直接引入 Mooncake `master_*`、`ha_*`、`file_storage_*` 原名族
 
 ### 3.6 `GET /metrics/summary`
 
 - **成功体**：固定单行文本，例如：
 
 ```text
-role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc=68 get=68 remove=0 evict=0
+role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc=68 get=68 remove=0 evict=0 query_key_req=12 query_key_fail=1 batch_query_req=3 batch_query_fail=0 get_all_keys_req=4 get_all_keys_fail=0 get_all_segments_req=2 get_all_segments_fail=0 query_segment_req=5 query_segment_fail=1
 ```
 
 - **成功码**：`200`
 - **失败码**：`500`
 - **Content-Type**：`text/plain; version=0.0.4`
 - **拍板结论**：采用 MemCache 单行摘要，不再输出旧多行文本。
-- **实现要点**：字段顺序固定；字段缺少真实来源时允许按 `0/false` 降级填充，并增加 `degraded=true` 标识。
+- **字段顺序固定**：
+  1. `role`
+  2. `state`
+  3. `service_ready`
+  4. `degraded`
+  5. `keys`
+  6. `hbm_used`
+  7. `dram_used`
+  8. `alloc`
+  9. `get`
+  10. `remove`
+  11. `evict`
+  12. `query_key_req`
+  13. `query_key_fail`
+  14. `batch_query_req`
+  15. `batch_query_fail`
+  16. `get_all_keys_req`
+  17. `get_all_keys_fail`
+  18. `get_all_segments_req`
+  19. `get_all_segments_fail`
+  20. `query_segment_req`
+  21. `query_segment_fail`
+- **实现要点**：
+  - 第1批与第2批字段全部进入摘要
+  - `hbm_used` / `dram_used` 格式固定为 `<used>/<total>`
+  - 字段缺少真实来源时允许按 `0/false` 降级填充，并增加 `degraded=true` 标识
+  - 不引入 Mooncake 的大块 `master={...}` / `ha={...}` 嵌套摘要结构
 
 ### 3.7 `GET /metrics/ptracer`
 

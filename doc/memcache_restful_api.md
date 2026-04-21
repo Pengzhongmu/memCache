@@ -151,8 +151,9 @@ Prometheus 指标导出接口。
 - 失败：`500`
 - Content-Type：`text/plain; version=0.0.4`
 
-最低必备指标族：
+本轮必须覆盖的指标族：
 
+- 第1批（直接迁移）
 - `memcache_alloc_operations_total`
 - `memcache_remove_operations_total`
 - `memcache_get_operations_total`
@@ -161,6 +162,25 @@ Prometheus 指标导出接口。
 - `memcache_segment_capacity_bytes{segment="..."}`
 - `memcache_segment_allocated_bytes{segment="..."}`
 - `memcache_service_ready`
+- 第2批（适配迁移）
+- `memcache_total_capacity_bytes{medium="hbm|dram"}`
+- `memcache_allocated_bytes{medium="hbm|dram"}`
+- `memcache_query_key_requests_total`
+- `memcache_query_key_failures_total`
+- `memcache_batch_query_keys_requests_total`
+- `memcache_batch_query_keys_failures_total`
+- `memcache_get_all_keys_requests_total`
+- `memcache_get_all_keys_failures_total`
+- `memcache_get_all_segments_requests_total`
+- `memcache_get_all_segments_failures_total`
+- `memcache_query_segment_requests_total`
+- `memcache_query_segment_failures_total`
+
+说明：
+
+- 指标命名保持 `memcache_*`
+- 语义上对齐 Mooncake 的 key count / capacity / allocated / request / failure 能力
+- 不直接引入 Mooncake `master_*`、`ha_*`、`file_storage_*` 原名族
 
 示例：
 
@@ -171,6 +191,9 @@ memcache_alloc_operations_total 68
 # HELP memcache_segment_capacity_bytes Segment total capacity in bytes
 # TYPE memcache_segment_capacity_bytes gauge
 memcache_segment_capacity_bytes{segment="rank-0-hbm"} 5368709120
+# HELP memcache_query_key_requests_total Total number of query_key requests
+# TYPE memcache_query_key_requests_total counter
+memcache_query_key_requests_total 12
 ```
 
 ### 4.3 `GET /metrics/summary`
@@ -184,13 +207,16 @@ memcache_segment_capacity_bytes{segment="rank-0-hbm"} 5368709120
 示例：
 
 ```text
-role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc=68 get=68 remove=0 evict=0
+role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc=68 get=68 remove=0 evict=0 query_key_req=12 query_key_fail=1 batch_query_req=3 batch_query_fail=0 get_all_keys_req=4 get_all_keys_fail=0 get_all_segments_req=2 get_all_segments_fail=0 query_segment_req=5 query_segment_fail=1
 ```
 
 说明：
 
 - 字段顺序固定
+- 本轮同步纳入第1批 + 第2批摘要字段
+- `hbm_used` / `dram_used` 固定为 `<used>/<total>`
 - 若部分字段无真实来源，允许以 `0/false` 降级填充，并带 `degraded=true`
+- 不引入 Mooncake 的 `master={...}` / `ha={...}` 嵌套摘要结构
 
 ### 4.4 `GET /role`
 
