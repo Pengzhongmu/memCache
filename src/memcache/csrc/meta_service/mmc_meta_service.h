@@ -42,6 +42,14 @@ public:
 
     const MmcMetaMgrProxyPtr &GetMetaMgrProxy() const;
 
+    bool IsConfigStoreReady() const;
+
+    Result GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs = 0) const;
+
+    Result PutMetadata(const std::string &key, const std::string &value) const;
+
+    Result DeleteMetadata(const std::string &key) const;
+
 private:
     MetaNetServerPtr metaNetServer_;
     MmcMetaMgrProxyPtr metaMgrProxy_;
@@ -54,6 +62,7 @@ private:
     mmc_meta_service_config_t options_;
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
     ock::smem::StorePtr confStore_ = nullptr;
+    ock::smem::StorePtr metadataStore_ = nullptr;
 };
 inline const std::string &MmcMetaService::Name() const
 {
@@ -68,6 +77,11 @@ inline const mmc_meta_service_config_t &MmcMetaService::Options() const
 inline const MmcMetaMgrProxyPtr &MmcMetaService::GetMetaMgrProxy() const
 {
     return metaMgrProxy_;
+}
+
+inline bool MmcMetaService::IsConfigStoreReady() const
+{
+    return metadataStore_ != nullptr;
 }
 
 using MmcMetaServiceDefaultPtr = MmcRef<MmcMetaService>;

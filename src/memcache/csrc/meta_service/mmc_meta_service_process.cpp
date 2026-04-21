@@ -319,7 +319,24 @@ int MmcMetaServiceProcess::StartHttpServer()
     MMC_LOG_INFO("Starting HTTP server on " << host << ":" << port);
 
     try {
-        httpServer_ = new MmcHttpServer(host, port, metaManagerPtr);
+        const auto haSnapshotProvider = [this]() {
+            RestHaSnapshot snapshot;
+            if (leaderElection_ == nullptr) {
+                return snapshot;
+            }
+
+            const MmcHaSnapshot haSnapshot = leaderElection_->GetSnapshot();
+            snapshot.role = haSnapshot.role;
+            snapshot.haState = haSnapshot.haState;
+            snapshot.leaderPresent = haSnapshot.leaderPresent;
+            snapshot.leaderAddress = haSnapshot.leaderAddress;
+            snapshot.viewVersion = haSnapshot.viewVersion;
+            return snapshot;
+        };
+        MmcRestApiFacadePtr restApiFacade =
+            MmcMakeRef<MmcRestApiFacade>(metaService_, metaMgrProxyPtr, haSnapshotProvider).Get();
+        MMC_VALIDATE_RETURN(restApiFacade != nullptr, "rest api facade is nullptr", MMC_ERROR);
+        httpServer_ = new MmcHttpServer(host, port, restApiFacade);
         httpServer_->Start();
         return MMC_OK;
     } catch (const std::exception &e) {

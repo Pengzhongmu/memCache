@@ -21,6 +21,9 @@
 
 namespace ock {
 namespace mmc {
+
+constexpr char REST_METADATA_STORE_PREFIX[] = "/mmc_rest_metadata/";
+
 Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 {
     const int threadCountBase = 4;
@@ -72,6 +75,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     smem::StoreFactory::SetTlsInfo(MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig));
     confStore_ = ock::smem::StoreFactory::CreateStoreByUrl(options_.configStoreURL, true);
     MMC_VALIDATE_RETURN(confStore_ != nullptr, "Failed to start config store server", MMC_ERROR);
+    metadataStore_ = ock::smem::StoreFactory::PrefixStore(confStore_, REST_METADATA_STORE_PREFIX);
+    MMC_VALIDATE_RETURN(metadataStore_ != nullptr, "Failed to create metadata prefix store", MMC_ERROR);
 
     started_ = true;
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
@@ -177,8 +182,29 @@ void MmcMetaService::Stop()
         ubsIoProxyPtr_->DestroyUbsIo();
         ubsIoProxyPtr_ = nullptr;
     }
+    metadataStore_ = nullptr;
+    confStore_ = nullptr;
+    ock::smem::StoreFactory::DestroyStore(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
     started_ = false;
+}
+
+Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs) const
+{
+    MMC_VALIDATE_RETURN(metadataStore_ != nullptr, "metadata store not initialized", MMC_NOT_INITIALIZED);
+    return metadataStore_->Get(key, value, timeoutMs);
+}
+
+Result MmcMetaService::PutMetadata(const std::string &key, const std::string &value) const
+{
+    MMC_VALIDATE_RETURN(metadataStore_ != nullptr, "metadata store not initialized", MMC_NOT_INITIALIZED);
+    return metadataStore_->Set(key, value);
+}
+
+Result MmcMetaService::DeleteMetadata(const std::string &key) const
+{
+    MMC_VALIDATE_RETURN(metadataStore_ != nullptr, "metadata store not initialized", MMC_NOT_INITIALIZED);
+    return metadataStore_->Remove(key);
 }
 
 } // namespace mmc
