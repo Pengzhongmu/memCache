@@ -42,9 +42,9 @@
 | Admin | GET | `/get_all_keys` | 保留 | P1 |
 | Admin | GET | `/get_all_segments` | 改为逐行 `segment_id` | P1 |
 | Admin | GET | `/query_segment?segment=...` | 新增 | P1 |
-| Admin | POST | `/api/v1/drain_jobs` | 不实现，统一错误体 | P1 |
-| Admin | GET | `/api/v1/drain_jobs/query?job_id=...` | 不实现，统一错误体 | P1 |
-| Admin | POST | `/api/v1/drain_jobs/cancel?job_id=...` | 不实现，统一错误体 | P1 |
+| Admin | POST | `/api/v1/drain_jobs` | 不实现，返回统一错误格式 | P1 |
+| Admin | GET | `/api/v1/drain_jobs/query?job_id=...` | 不实现，返回统一错误格式 | P1 |
+| Admin | POST | `/api/v1/drain_jobs/cancel?job_id=...` | 不实现，返回统一错误格式 | P1 |
 | Admin | GET | `/api/v1/segments/status?segment=...` | 最小可用版 | P3 |
 | Extension | GET | `/api/v1/capacity/usage` | 新增 | P1 |
 | Extension | GET | `/api/v1/capacity/segment_remaining` | 新增 | P1 |
@@ -60,20 +60,23 @@
 - 配置：`ock.mmc.meta_service.metrics_url`
 - 默认值：`http://127.0.0.1:8000`
 
-### 3.2 错误返回统一规则
+### 3.2 错误返回格式统一规则
 
 所有接口在**任意错误场景**下：
 
 - HTTP 状态码固定返回 `200`
-- 错误体固定为：
+- 错误返回 JSON 格式固定为：
 
 ```json
 {
   "success": false,
-  "error_message": "Not supported",
+  "error_message": "actual error reason",
   "timestamp": 0
 }
 ```
+
+- `error_message` 必须返回实际错误原因，不是固定值
+- `Not supported` 仅用于未实现接口等真实错误原因场景
 
 ### 3.3 成功返回规则
 
@@ -95,11 +98,11 @@
 - 一般文本成功体：`text/plain; charset=utf-8`
 - JSON 成功体：`application/json; charset=utf-8`
 - Prometheus 指标成功体：`text/plain; version=0.0.4`
-- 所有错误体：`application/json; charset=utf-8`
+- 所有错误返回 `Content-Type`：`application/json; charset=utf-8`
 
 ### 3.6 通用字段与单位
 
-- `timestamp` 仅用于 Extension 观测接口成功体及统一错误体
+- `timestamp` 仅用于 Extension 观测接口成功体及统一错误返回格式
 - `segment_id` / `segment_name`：`rank-<rank>-<medium-lower>`
 - 容量单位：`bytes`
 - 延迟单位：`us`
@@ -204,14 +207,14 @@
 - 成功 `Content-Type`：按 value 实际内容决定
   - value 是 JSON → `application/json; charset=utf-8`
   - 否则 → `text/plain; charset=utf-8`
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 要点：HTTP 层必须直接持有 `StorePtr`
 
 #### `PUT /metadata?key=...`
 
 - 成功体：`metadata updated`
 - 成功 `Content-Type`：`text/plain; charset=utf-8`
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 要点：
   - 保留 `rpc_meta` substring 重复保护
   - 请求体按原始文本写入，不做 schema 校验
@@ -220,7 +223,7 @@
 
 - 成功体：`metadata deleted`
 - 成功 `Content-Type`：`text/plain; charset=utf-8`
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 
 ### 5.2 Admin 核心接口
 
@@ -240,7 +243,7 @@
 ```
 
 - 成功体：JSON
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 要点：
   - `role`、`ha_state` 由 `LeaderElection` 主导
   - `service_ready` 由 `MmcHttpServer` 自身维护
@@ -248,7 +251,7 @@
 #### `GET /metrics`
 
 - 成功体：Prometheus 文本
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 指标族至少覆盖：
 
 **第1批（直接迁移）**
@@ -282,7 +285,7 @@
 #### `GET /metrics/summary`
 
 - 成功体：固定单行文本
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 示例：
 
 ```text
@@ -315,7 +318,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 #### `GET /metrics/ptracer`
 
 - 成功体：保持当前 ptracer 文本输出
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 规则：
   - 不采集 local 数据
   - 路径与输出形态保持不变
@@ -325,7 +328,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 #### `GET /role`
 
 - 成功体：`leader` / `standby` / `unknown`
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 映射：
   - `leader_warmup`、`serving` → `leader`
   - `starting`、`standby`、`candidate`、`recovering`、`catching_up` → `standby`
@@ -334,7 +337,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 #### `GET /ha_status`
 
 - 成功体：`starting` / `standby` / `serving` / `unknown`
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 来源：`LeaderElection` 主导；无法稳定映射时返回 `unknown`
 
 #### `GET /leader`
@@ -352,7 +355,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 ```
 
 - 成功体：JSON
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 约束：响应中不能出现 `role`
 
 ### 5.3 Query 与枚举类接口
@@ -367,7 +370,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 ```
 
 - 成功体：逐行 `buffer_descriptor` JSON
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 要点：
   - `size_` 当前可稳定由源码证明
   - `buffer_address_` 目标沿 `gva_` 打通；未闭环前按文档声明 `source pending`
@@ -399,7 +402,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 ```
 
 - 成功体：JSON
-- 接口级错误：统一 `200 + JSON 错误体`
+- 接口级错误：统一 `200 + JSON 错误格式`
 - 要点：
   - 每个 key 只能二选一返回 `values` 或 `error`
   - per-key 错误至少区分：`OBJECT_NOT_FOUND`、`REPLICA_IS_NOT_READY`、`INTERNAL_ERROR`
@@ -410,12 +413,12 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 #### `GET /get_all_keys`
 
 - 成功体：逐行文本，每行一个 key
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 
 #### `GET /get_all_segments`
 
 - 成功体：逐行文本，每行一个 `segment_id`
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 规则：不再返回完整 JSON 数组
 
 #### `GET /query_segment?segment=...`
@@ -434,7 +437,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 ```
 
 - 成功体：JSON
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 要点：通过 `GetAllSegmentInfo()` 枚举匹配
 
 ### 5.4 不实现或最小实现接口
@@ -443,7 +446,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 #### `GET /api/v1/drain_jobs/query?job_id=...`
 #### `POST /api/v1/drain_jobs/cancel?job_id=...`
 
-- 统一返回错误体：
+- 统一返回错误格式；该未实现子系统的实际 `error_message` 为 `Not supported`：
 
 ```json
 {"success": false, "error_message": "Not supported", "timestamp": 0}
@@ -458,7 +461,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 ```
 
 - 成功体：JSON
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 本轮只产出 `OK`
 
 ### 5.5 Extension 接口
@@ -478,7 +481,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 ```
 
 - 成功体：JSON
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 规则：`HBM -> gpu`，`DRAM -> cpu`；无对应介质时返回 0，不报错
 
 #### `GET /api/v1/capacity/segment_remaining`
@@ -504,7 +507,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 ```
 
 - 成功体：JSON
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 
 #### `GET /api/v1/analysis/alloc_free_latency`
 
@@ -521,7 +524,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 ```
 
 - 成功体：JSON
-- 错误：统一 `200 + JSON 错误体`
+- 错误：统一 `200 + JSON 错误格式`
 - 开发路径固定为：
   1. 先补 alloc/free 所需 ptrace 打点
   2. 再查询 `/metrics/ptracer`
@@ -540,7 +543,7 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 4. 完成 `/get_all_keys`、`/get_all_segments`、`/query_segment`
 5. 完成 `/metrics`、`/metrics/summary`
 6. 完成 `/api/v1/capacity/usage`、`/api/v1/capacity/segment_remaining`
-7. `drain_jobs*` 返回统一错误体
+7. `drain_jobs*` 返回统一错误格式
 
 ### P2
 
@@ -560,8 +563,8 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 
 - API 文档与计划文档描述一致
 - 同路径已有接口必须直接改造，不新增近似替代接口
-- 所有错误场景统一返回固定 JSON 错误体
-- 未实现子系统也返回统一错误体
+- 所有错误场景统一返回固定 JSON 错误格式，但 `error_message` 必须为实际错误原因
+- 未实现子系统也返回同一错误格式；`error_message` 可为 `Not supported`
 - 统计占位结果必须携带 `data_source_ready=false`、`degraded=true`
 - `/query_key`、`/batch_query_keys` 允许按 `partial alignment` 推进，但相关声明只存在于文档与验收口径，不进入响应体
 - `/metrics/summary` 必须为单行
