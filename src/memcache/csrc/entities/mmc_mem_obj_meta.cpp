@@ -72,7 +72,6 @@ Result MmcMemObjMeta::FreeBlobs(const std::string &key, MmcGlobalAllocatorPtr &a
         if (doBackupRemove) {
             ret = blobs[i]->BackupRemove(key);
             if (ret != MMC_OK) {
-                // TODO 此处失败怎么处理？？
                 MMC_LOG_ERROR("remove backup failed:" << ret << " for blob:" << blobs[i]->GetDesc()
                                                       << " for key:" << key);
             }
