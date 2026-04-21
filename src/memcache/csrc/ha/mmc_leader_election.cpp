@@ -18,6 +18,15 @@ namespace ock {
 namespace mmc {
 std::string g_leaderElectionModule = "memcache_hybrid.meta_service_leader_election";
 constexpr uint32_t LEASE_RETRY_PERIOD = 3;
+constexpr char HA_ROLE_LEADER[] = "leader";
+constexpr char HA_ROLE_STANDBY[] = "standby";
+constexpr char HA_ROLE_UNKNOWN[] = "unknown";
+constexpr char HA_STATE_STARTING[] = "starting";
+constexpr char HA_STATE_STANDBY[] = "standby";
+constexpr char HA_STATE_SERVING[] = "serving";
+constexpr char HA_STATE_UNKNOWN[] = "unknown";
+constexpr char UNKNOWN_LEADER_ADDRESS[] = "unknown";
+constexpr char NO_LEADER_NAME[] = "None";
 
 MmcMetaServiceLeaderElection::MmcMetaServiceLeaderElection(const std::string &name, const std::string &pod,
                                                            const std::string &ns, const std::string &lease)
@@ -60,6 +69,12 @@ Result MmcMetaServiceLeaderElection::Start(const mmc_meta_service_config_t &opti
         pybind11::gil_scoped_release release;
 
         MMC_LOG_INFO("Start leader election 0");
+        {
+            std::lock_guard<std::mutex> guard(mutex_);
+            leaderPresent_ = false;
+            haState_ = HA_STATE_STARTING;
+            currentLeaderName_.clear();
+        }
         running_ = true;
         this->electionThread_ = std::thread(std::bind(&MmcMetaServiceLeaderElection::ElectionLoop, this));
         this->renewThread_ = std::thread(std::bind(&MmcMetaServiceLeaderElection::RenewLoop, this));
@@ -105,6 +120,12 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
     pybind11::object leaderResult = leaderElection_.attr("check_leader_status")();
     std::string currentLeader = leaderResult.cast<std::string>();
     if (currentLeader == this->podName_) {
+        {
+            std::lock_guard<std::mutex> guard(mutex_);
+            leaderPresent_ = true;
+            haState_ = HA_STATE_SERVING;
+            currentLeaderName_ = currentLeader;
+        }
         if (!this->isLeader_) {
             MMC_LOG_WARN("Pod " << this->podName_ << " became the leader");
             this->isLeader_ = true;
@@ -112,6 +133,12 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
         }
     } else {
         if (this->isLeader_) {
+            {
+                std::lock_guard<std::mutex> guard(mutex_);
+                leaderPresent_ = currentLeader != NO_LEADER_NAME;
+                haState_ = currentLeader != NO_LEADER_NAME ? HA_STATE_STANDBY : HA_STATE_STARTING;
+                currentLeaderName_ = currentLeader != NO_LEADER_NAME ? currentLeader : std::string();
+            }
             MMC_LOG_WARN("Pod " << this->podName_ << " became a backup");
             this->isLeader_ = false;
             OnStopLeading();
@@ -119,13 +146,30 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
             pybind11::object result = leaderElection_.attr("update_lease")(false);
             bool success = result.cast<bool>();
             if (success) {
+                {
+                    std::lock_guard<std::mutex> guard(mutex_);
+                    leaderPresent_ = true;
+                    haState_ = HA_STATE_SERVING;
+                    currentLeaderName_ = podName_;
+                }
                 MMC_LOG_WARN("Pod " << this->podName_ << " became the leader");
                 this->isLeader_ = true;
                 OnStartLeading();
-            } else if (currentLeader != "None") {
+            } else if (currentLeader != NO_LEADER_NAME) {
+                {
+                    std::lock_guard<std::mutex> guard(mutex_);
+                    leaderPresent_ = true;
+                    haState_ = HA_STATE_STANDBY;
+                    currentLeaderName_ = currentLeader;
+                }
                 MMC_LOG_DEBUG("Pod " << this->podName_ << " is a backup");
                 this->isLeader_ = false;
                 OnStopLeading();
+            } else {
+                std::lock_guard<std::mutex> guard(mutex_);
+                leaderPresent_ = false;
+                haState_ = HA_STATE_STARTING;
+                currentLeaderName_.clear();
             }
         }
     }
@@ -153,6 +197,12 @@ void MmcMetaServiceLeaderElection::RenewLoop()
             if (!success && this->isLeader_) {
                 MMC_LOG_ERROR("Failed in renewing lease and became a backup, pod=" << this->podName_);
                 this->isLeader_ = false;
+                {
+                    std::lock_guard<std::mutex> guard(mutex_);
+                    leaderPresent_ = false;
+                    haState_ = HA_STATE_STARTING;
+                    currentLeaderName_.clear();
+                }
                 OnStopLeading();
             }
 
@@ -189,7 +239,39 @@ void MmcMetaServiceLeaderElection::Stop()
     if (this->renewThread_.joinable()) {
         this->renewThread_.join();
     }
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        leaderPresent_ = false;
+        haState_ = HA_STATE_UNKNOWN;
+        currentLeaderName_.clear();
+    }
     MMC_LOG_INFO("Stop leader election");
+}
+
+MmcHaSnapshot MmcMetaServiceLeaderElection::GetSnapshot() const
+{
+    MmcHaSnapshot snapshot;
+    snapshot.leaderAddress = UNKNOWN_LEADER_ADDRESS;
+    snapshot.viewVersion = 0;
+
+    if (!running_) {
+        snapshot.role = HA_ROLE_UNKNOWN;
+        snapshot.haState = HA_STATE_UNKNOWN;
+        snapshot.leaderPresent = false;
+        return snapshot;
+    }
+
+    std::lock_guard<std::mutex> guard(mutex_);
+    snapshot.leaderPresent = leaderPresent_;
+    snapshot.haState = haState_;
+    if (snapshot.haState == HA_STATE_SERVING && isLeader_) {
+        snapshot.role = HA_ROLE_LEADER;
+    } else if (snapshot.haState == HA_STATE_STANDBY && snapshot.leaderPresent) {
+        snapshot.role = HA_ROLE_STANDBY;
+    } else {
+        snapshot.role = HA_ROLE_UNKNOWN;
+    }
+    return snapshot;
 }
 
 MmcMetaServiceLeaderElection::~MmcMetaServiceLeaderElection()

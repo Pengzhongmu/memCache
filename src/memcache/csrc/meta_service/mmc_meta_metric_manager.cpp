@@ -10,11 +10,6 @@
  * See the Mulan PSL v2 for more details.
  */
 
-#include <sstream>
-#include <iomanip>
-
-#include "prometheus/text_serializer.h"
-
 #include "mmc_meta_metric_manager.h"
 
 namespace prometheus {
@@ -24,8 +19,6 @@ Registry &registry = *registry_ptr;
 } // namespace simpleapi
 } // namespace prometheus
 
-constexpr int FP_OUTPUT_PRECISION = 2;
-
 namespace ock {
 namespace mmc {
 
@@ -34,29 +27,88 @@ MmcMetaMetricManager::MmcMetaMetricManager()
       removeCounter_("memcache_remove_operations_total", "Total number of remove operations"),
       getCounter_("memcache_get_operations_total", "Total number of get operations"),
       evictCounter_("memcache_evict_operations_total", "Total number of eviction operations"),
-      keyCountGauge_("memcache_stored_keys", "Current number of stored keys")
+      keyCountGauge_("memcache_stored_keys", "Current number of stored keys"),
+      queryKeyRequestCounter_("memcache_query_key_requests_total", "Total number of query_key requests"),
+      queryKeyFailureCounter_("memcache_query_key_failures_total", "Total number of query_key failures"),
+      batchQueryKeysRequestCounter_("memcache_batch_query_keys_requests_total",
+                                    "Total number of batch_query_keys requests"),
+      batchQueryKeysFailureCounter_("memcache_batch_query_keys_failures_total",
+                                    "Total number of batch_query_keys failures"),
+      getAllKeysRequestCounter_("memcache_get_all_keys_requests_total", "Total number of get_all_keys requests"),
+      getAllKeysFailureCounter_("memcache_get_all_keys_failures_total", "Total number of get_all_keys failures"),
+      getAllSegmentsRequestCounter_("memcache_get_all_segments_requests_total",
+                                    "Total number of get_all_segments requests"),
+      getAllSegmentsFailureCounter_("memcache_get_all_segments_failures_total",
+                                    "Total number of get_all_segments failures"),
+      querySegmentRequestCounter_("memcache_query_segment_requests_total", "Total number of query_segment requests"),
+      querySegmentFailureCounter_("memcache_query_segment_failures_total", "Total number of query_segment failures")
 {}
 
-std::string MmcMetaMetricManager::GetSummary() const
+MmcMetaMetricSnapshot MmcMetaMetricManager::GetSnapshot() const
 {
-    std::ostringstream oss;
-
-    oss << "=== MemCache Metrics Summary ===" << std::endl;
-    oss << std::fixed << std::setprecision(FP_OUTPUT_PRECISION);
-
-    oss << "Allocation Operations: " << allocCounter_.value() << std::endl;
-    oss << "Remove Operations: " << removeCounter_.value() << std::endl;
-    oss << "Get Operations: " << getCounter_.value() << std::endl;
-
-    return oss.str();
+    MmcMetaMetricSnapshot snapshot;
+    snapshot.allocCount = static_cast<uint64_t>(allocCounter_.value());
+    snapshot.removeCount = static_cast<uint64_t>(removeCounter_.value());
+    snapshot.getCount = static_cast<uint64_t>(getCounter_.value());
+    snapshot.evictCount = static_cast<uint64_t>(evictCounter_.value());
+    snapshot.keyCount = static_cast<uint64_t>(keyCountGauge_.value());
+    snapshot.queryKeyRequestCount = static_cast<uint64_t>(queryKeyRequestCounter_.value());
+    snapshot.queryKeyFailureCount = static_cast<uint64_t>(queryKeyFailureCounter_.value());
+    snapshot.batchQueryKeysRequestCount = static_cast<uint64_t>(batchQueryKeysRequestCounter_.value());
+    snapshot.batchQueryKeysFailureCount = static_cast<uint64_t>(batchQueryKeysFailureCounter_.value());
+    snapshot.getAllKeysRequestCount = static_cast<uint64_t>(getAllKeysRequestCounter_.value());
+    snapshot.getAllKeysFailureCount = static_cast<uint64_t>(getAllKeysFailureCounter_.value());
+    snapshot.getAllSegmentsRequestCount = static_cast<uint64_t>(getAllSegmentsRequestCounter_.value());
+    snapshot.getAllSegmentsFailureCount = static_cast<uint64_t>(getAllSegmentsFailureCounter_.value());
+    snapshot.querySegmentRequestCount = static_cast<uint64_t>(querySegmentRequestCounter_.value());
+    snapshot.querySegmentFailureCount = static_cast<uint64_t>(querySegmentFailureCounter_.value());
+    return snapshot;
 }
 
-std::string MmcMetaMetricManager::GetPrometheusSummary()
+void MmcMetaMetricManager::IncrementRequestCounter(RestMetricType type)
 {
-    auto metrics = prometheus::simpleapi::registry.Collect();
-    std::ostringstream ss;
-    prometheus::TextSerializer::Serialize(ss, metrics);
-    return ss.str();
+    switch (type) {
+        case RestMetricType::QUERY_KEY:
+            queryKeyRequestCounter_++;
+            return;
+        case RestMetricType::BATCH_QUERY_KEYS:
+            batchQueryKeysRequestCounter_++;
+            return;
+        case RestMetricType::GET_ALL_KEYS:
+            getAllKeysRequestCounter_++;
+            return;
+        case RestMetricType::GET_ALL_SEGMENTS:
+            getAllSegmentsRequestCounter_++;
+            return;
+        case RestMetricType::QUERY_SEGMENT:
+            querySegmentRequestCounter_++;
+            return;
+        default:
+            return;
+    }
+}
+
+void MmcMetaMetricManager::IncrementFailureCounter(RestMetricType type)
+{
+    switch (type) {
+        case RestMetricType::QUERY_KEY:
+            queryKeyFailureCounter_++;
+            return;
+        case RestMetricType::BATCH_QUERY_KEYS:
+            batchQueryKeysFailureCounter_++;
+            return;
+        case RestMetricType::GET_ALL_KEYS:
+            getAllKeysFailureCounter_++;
+            return;
+        case RestMetricType::GET_ALL_SEGMENTS:
+            getAllSegmentsFailureCounter_++;
+            return;
+        case RestMetricType::QUERY_SEGMENT:
+            querySegmentFailureCounter_++;
+            return;
+        default:
+            return;
+    }
 }
 
 } // namespace mmc
