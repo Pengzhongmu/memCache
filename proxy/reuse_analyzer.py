@@ -72,9 +72,12 @@ class TokenReuseAnalyzer:
     def add_request(self, request_id: int, tokens: List[int], timestamp: str):
         self.request_history.append((request_id, tokens, timestamp))
     
-    def analyze_jsonl(self, jsonl_path: str) -> List[dict]:
+    def analyze_jsonl(self, jsonl_path: str, exclude_chat: bool = False) -> List[dict]:
         print(f"Reading and analyzing: {jsonl_path}")
+        if exclude_chat:
+            print("Excluding requests starting with '[user]:'")
         results = []
+        skipped_count = 0
         
         with open(jsonl_path, "r", encoding="utf-8") as f:
             lines = f.readlines()
@@ -85,7 +88,11 @@ class TokenReuseAnalyzer:
                 timestamp = data.get("timestamp", "")
                 input_text = data.get("input", "")
                 
-                if idx == 0:
+                if exclude_chat and input_text.startswith("[user]:"):
+                    skipped_count += 1
+                    continue
+                
+                if self.start_time is None:
                     self.start_time = self.parse_timestamp(timestamp)
                 
                 elapsed_seconds = self.calculate_elapsed_seconds(timestamp)
@@ -96,7 +103,7 @@ class TokenReuseAnalyzer:
                 match_id, match_len, reuse_rate = self.find_longest_prefix_match(tokens)
                 
                 result = {
-                    "id": idx + 1,
+                    "id": len(results) + 1,
                     "timestamp": timestamp,
                     "elapsed_seconds": round(elapsed_seconds, 2),
                     "token_count": token_count,
@@ -106,12 +113,12 @@ class TokenReuseAnalyzer:
                 }
                 results.append(result)
                 
-                self.add_request(idx, tokens, timestamp)
+                self.add_request(len(results) - 1, tokens, timestamp)
                 
             except json.JSONDecodeError as e:
                 print(f"Warning: Failed to parse line {idx}: {e}")
                 results.append({
-                    "id": idx + 1,
+                    "id": len(results) + 1,
                     "timestamp": "ERROR",
                     "elapsed_seconds": 0.0,
                     "token_count": 0,
@@ -119,6 +126,9 @@ class TokenReuseAnalyzer:
                     "reuse_rate": "0.00%",
                     "reused_token_count": 0
                 })
+        
+        if skipped_count > 0:
+            print(f"Skipped {skipped_count} chat requests (starting with '[user]:')")
         
         return results
     
@@ -179,6 +189,12 @@ Examples:
         help=f"HuggingFace tokenizer model name (default: {DEFAULT_TOKENIZER})"
     )
     
+    parser.add_argument(
+        "--exclude-chat",
+        action="store_true",
+        help="Exclude requests where input starts with '[user]:' (chat completions)"
+    )
+    
     return parser.parse_args()
 
 
@@ -188,10 +204,11 @@ def main():
     print("Configuration:")
     print(f"  Input: {args.input}")
     print(f"  Output: {args.output}")
-    print(f"  Tokenizer: {args.tokenizer}\n")
+    print(f"  Tokenizer: {args.tokenizer}")
+    print(f"  Exclude chat: {args.exclude_chat}\n")
     
     analyzer = TokenReuseAnalyzer(tokenizer_name=args.tokenizer)
-    results = analyzer.analyze_jsonl(args.input)
+    results = analyzer.analyze_jsonl(args.input, exclude_chat=args.exclude_chat)
     
     analyzer.print_results(results)
     
