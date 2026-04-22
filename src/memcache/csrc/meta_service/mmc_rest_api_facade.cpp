@@ -42,11 +42,6 @@ std::string ToLower(std::string value)
     return value;
 }
 
-std::string BoolToString(bool value)
-{
-    return value ? "true" : "false";
-}
-
 void AppendMetricHeader(std::ostringstream &oss, const std::string &metricName, const std::string &help,
                         const std::string &type)
 {
@@ -68,6 +63,17 @@ void AppendLabeledMetricValue(std::ostringstream &oss, const std::string &metric
 std::string BuildUsedText(const ock::mmc::RestUsageSnapshot &usage)
 {
     return std::to_string(usage.usedBytes) + "/" + std::to_string(usage.totalBytes);
+}
+
+void AppendRequestFailureMetrics(std::ostringstream &oss, const std::string &metricName, const std::string &helpName,
+                                 uint64_t requestCount, uint64_t failureCount)
+{
+    const std::string requestMetricName = "memcache_" + metricName + "_requests_total";
+    const std::string failureMetricName = "memcache_" + metricName + "_failures_total";
+    AppendMetricHeader(oss, requestMetricName, "Total number of " + helpName + " requests", "counter");
+    AppendMetricValue(oss, requestMetricName, requestCount);
+    AppendMetricHeader(oss, failureMetricName, "Total number of " + helpName + " failures", "counter");
+    AppendMetricValue(oss, failureMetricName, failureCount);
 }
 
 } // namespace
@@ -182,7 +188,8 @@ Result MmcRestApiFacade::GetAllKeys(std::vector<std::string> &keys) const
 Result MmcRestApiFacade::GetAllKeysText(std::string &result) const
 {
     std::vector<std::string> keys;
-    Result ret = GetAllKeys(keys);
+    MMC_VALIDATE_RETURN(metaMgrProxy_ != nullptr, "meta manager proxy is nullptr", MMC_NOT_INITIALIZED);
+    Result ret = metaMgrProxy_->GetAllKeys(keys);
     if (ret != MMC_OK) {
         return ret;
     }
@@ -232,16 +239,29 @@ Result MmcRestApiFacade::GetAllSegmentSnapshots(std::vector<RestSegmentSnapshot>
 
 Result MmcRestApiFacade::GetAllSegmentsText(std::string &result) const
 {
-    std::vector<RestSegmentSnapshot> segments;
-    Result ret = GetAllSegmentSnapshots(segments);
+    MMC_VALIDATE_RETURN(metaMgrProxy_ != nullptr, "meta manager proxy is nullptr", MMC_NOT_INITIALIZED);
+    nlohmann::json segmentInfo;
+    Result ret = metaMgrProxy_->GetAllSegmentInfo(segmentInfo);
     if (ret != MMC_OK) {
         return ret;
     }
 
+    if (!segmentInfo.is_array()) {
+        MMC_LOG_ERROR("Segment info is not an array");
+        return MMC_ERROR;
+    }
+
     std::vector<std::string> segmentNames;
-    segmentNames.reserve(segments.size());
-    for (size_t i = 0; i < segments.size(); ++i) {
-        segmentNames.push_back(segments[i].segmentName);
+    segmentNames.reserve(segmentInfo.size());
+    for (size_t i = 0; i < segmentInfo.size(); ++i) {
+        const nlohmann::json &item = segmentInfo.at(i);
+        if (!item.is_object()) {
+            MMC_LOG_ERROR("Segment info item is not an object, index=" << i);
+            return MMC_ERROR;
+        }
+        const uint32_t rank = item.value("rank", UINT32_MAX);
+        const std::string medium = item.value("medium", std::string(kUnknownValue));
+        segmentNames.push_back(BuildSegmentId(rank, medium));
     }
     result = JoinLines(segmentNames);
     return MMC_OK;
@@ -249,19 +269,28 @@ Result MmcRestApiFacade::GetAllSegmentsText(std::string &result) const
 
 Result MmcRestApiFacade::QuerySegment(const std::string &segmentId, RestSegmentSnapshot &segment) const
 {
-    std::vector<RestSegmentSnapshot> segments;
-    Result ret = GetAllSegmentSnapshots(segments);
+    MMC_VALIDATE_RETURN(metaMgrProxy_ != nullptr, "meta manager proxy is nullptr", MMC_NOT_INITIALIZED);
+    nlohmann::json segmentInfo;
+    Result ret = metaMgrProxy_->QuerySegment(segmentId, segmentInfo);
     if (ret != MMC_OK) {
         return ret;
     }
 
-    for (size_t i = 0; i < segments.size(); ++i) {
-        if (segments[i].segmentName == segmentId) {
-            segment = segments[i];
-            return MMC_OK;
-        }
+    if (!segmentInfo.is_object()) {
+        MMC_LOG_ERROR("Segment info item is not an object");
+        return MMC_ERROR;
     }
-    return MMC_UNMATCHED_KEY;
+
+    const uint32_t rank = segmentInfo.value("rank", UINT32_MAX);
+    const std::string medium = segmentInfo.value("medium", std::string(kUnknownValue));
+    segment.segmentName = BuildSegmentId(rank, medium);
+    segment.medium = medium;
+    segment.totalBytes = segmentInfo.value("capacity", static_cast<uint64_t>(0));
+    segment.usedBytes = segmentInfo.value("allocatedSize", static_cast<uint64_t>(0));
+    segment.remainingBytes = segment.totalBytes >= segment.usedBytes ? (segment.totalBytes - segment.usedBytes) : 0;
+    segment.remainingRatio =
+        segment.totalBytes == 0 ? 0.0 : static_cast<double>(segment.remainingBytes) / segment.totalBytes;
+    return MMC_OK;
 }
 
 nlohmann::json MmcRestApiFacade::BuildSegment(const RestSegmentSnapshot &segment) const
@@ -278,10 +307,23 @@ nlohmann::json MmcRestApiFacade::BuildSegment(const RestSegmentSnapshot &segment
 
 Result MmcRestApiFacade::BuildSegmentStatus(const std::string &segmentId, nlohmann::json &result) const
 {
-    RestSegmentSnapshot segment;
-    Result ret = QuerySegment(segmentId, segment);
+    std::vector<RestSegmentSnapshot> segments;
+    Result ret = GetAllSegmentSnapshots(segments);
     if (ret != MMC_OK) {
         return ret;
+    }
+
+    RestSegmentSnapshot segment;
+    bool found = false;
+    for (size_t i = 0; i < segments.size(); ++i) {
+        if (segments[i].segmentName == segmentId) {
+            segment = segments[i];
+            found = true;
+            break;
+        }
+    }
+    if (!found) {
+        return MMC_UNMATCHED_KEY;
     }
 
     result["success"] = true;
@@ -357,6 +399,7 @@ Result MmcRestApiFacade::BuildSegmentRemaining(nlohmann::json &result) const
 
 Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &result) const
 {
+    (void)serviceReady;
     std::vector<RestSegmentSnapshot> segments;
     Result ret = GetAllSegmentSnapshots(segments);
     if (ret != MMC_OK) {
@@ -372,8 +415,6 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
     metricManager.SetKeyCount(keys.size());
     const MmcMetaMetricSnapshot metricSnapshot = metricManager.GetSnapshot();
-    const RestHaSnapshot haSnapshot = GetHaSnapshot();
-
     RestUsageSnapshot hbmUsage;
     RestUsageSnapshot dramUsage;
     ret = BuildUsageFromMedium(segments, kLowerMediumHbm, hbmUsage);
@@ -386,27 +427,42 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
     }
 
     std::ostringstream oss;
-    oss << "role=" << haSnapshot.role << " state=" << haSnapshot.haState
-        << " service_ready=" << BoolToString(serviceReady) << " degraded=false" << " keys=" << keys.size()
-        << " hbm_used=" << BuildUsedText(hbmUsage) << " dram_used=" << BuildUsedText(dramUsage)
-        << " alloc=" << metricSnapshot.allocCount << " get=" << metricSnapshot.getCount
-        << " remove=" << metricSnapshot.removeCount << " evict=" << metricSnapshot.evictCount
-        << " query_key_req=" << metricSnapshot.queryKeyRequestCount
-        << " query_key_fail=" << metricSnapshot.queryKeyFailureCount
-        << " batch_query_req=" << metricSnapshot.batchQueryKeysRequestCount
-        << " batch_query_fail=" << metricSnapshot.batchQueryKeysFailureCount
+    oss << "keys=" << keys.size() << " evict=" << metricSnapshot.evictCount << " hbm_used=" << BuildUsedText(hbmUsage)
+        << " dram_used=" << BuildUsedText(dramUsage) << " alloc_req=" << metricSnapshot.allocRequestCount
+        << " alloc_fail=" << metricSnapshot.allocFailureCount
+        << " batch_alloc_req=" << metricSnapshot.batchAllocRequestCount
+        << " batch_alloc_fail=" << metricSnapshot.batchAllocFailureCount
+        << " get_req=" << metricSnapshot.getRequestCount << " get_fail=" << metricSnapshot.getFailureCount
+        << " batch_get_req=" << metricSnapshot.batchGetRequestCount
+        << " batch_get_fail=" << metricSnapshot.batchGetFailureCount
+        << " remove_req=" << metricSnapshot.removeRequestCount << " remove_fail=" << metricSnapshot.removeFailureCount
+        << " batch_remove_req=" << metricSnapshot.batchRemoveRequestCount
+        << " batch_remove_fail=" << metricSnapshot.batchRemoveFailureCount
+        << " remove_all_req=" << metricSnapshot.removeAllRequestCount
+        << " remove_all_fail=" << metricSnapshot.removeAllFailureCount
+        << " update_state_req=" << metricSnapshot.updateStateRequestCount
+        << " update_state_fail=" << metricSnapshot.updateStateFailureCount
+        << " batch_update_state_req=" << metricSnapshot.batchUpdateStateRequestCount
+        << " batch_update_state_fail=" << metricSnapshot.batchUpdateStateFailureCount
+        << " query_req=" << metricSnapshot.queryRequestCount << " query_fail=" << metricSnapshot.queryFailureCount
+        << " batch_query_req=" << metricSnapshot.batchQueryRequestCount
+        << " batch_query_fail=" << metricSnapshot.batchQueryFailureCount
         << " get_all_keys_req=" << metricSnapshot.getAllKeysRequestCount
         << " get_all_keys_fail=" << metricSnapshot.getAllKeysFailureCount
-        << " get_all_segments_req=" << metricSnapshot.getAllSegmentsRequestCount
-        << " get_all_segments_fail=" << metricSnapshot.getAllSegmentsFailureCount
-        << " query_segment_req=" << metricSnapshot.querySegmentRequestCount
-        << " query_segment_fail=" << metricSnapshot.querySegmentFailureCount;
+        << " exist_key_req=" << metricSnapshot.existKeyRequestCount
+        << " exist_key_fail=" << metricSnapshot.existKeyFailureCount
+        << " batch_exist_key_req=" << metricSnapshot.batchExistKeyRequestCount
+        << " batch_exist_key_fail=" << metricSnapshot.batchExistKeyFailureCount
+        << " mount_req=" << metricSnapshot.mountRequestCount << " mount_fail=" << metricSnapshot.mountFailureCount
+        << " unmount_req=" << metricSnapshot.unmountRequestCount
+        << " unmount_fail=" << metricSnapshot.unmountFailureCount;
     result = oss.str();
     return MMC_OK;
 }
 
 Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &result) const
 {
+    (void)serviceReady;
     std::vector<RestSegmentSnapshot> segments;
     Result ret = GetAllSegmentSnapshots(segments);
     if (ret != MMC_OK) {
@@ -440,12 +496,38 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     }
 
     std::ostringstream oss;
-    AppendMetricHeader(oss, "memcache_alloc_operations_total", "Total number of allocation operations", "counter");
-    AppendMetricValue(oss, "memcache_alloc_operations_total", metricSnapshot.allocCount);
-    AppendMetricHeader(oss, "memcache_get_operations_total", "Total number of get operations", "counter");
-    AppendMetricValue(oss, "memcache_get_operations_total", metricSnapshot.getCount);
-    AppendMetricHeader(oss, "memcache_remove_operations_total", "Total number of remove operations", "counter");
-    AppendMetricValue(oss, "memcache_remove_operations_total", metricSnapshot.removeCount);
+    AppendRequestFailureMetrics(oss, "alloc", "Alloc", metricSnapshot.allocRequestCount,
+                                metricSnapshot.allocFailureCount);
+    AppendRequestFailureMetrics(oss, "batch_alloc", "BatchAlloc", metricSnapshot.batchAllocRequestCount,
+                                metricSnapshot.batchAllocFailureCount);
+    AppendRequestFailureMetrics(oss, "get", "Get", metricSnapshot.getRequestCount, metricSnapshot.getFailureCount);
+    AppendRequestFailureMetrics(oss, "batch_get", "BatchGet", metricSnapshot.batchGetRequestCount,
+                                metricSnapshot.batchGetFailureCount);
+    AppendRequestFailureMetrics(oss, "remove", "Remove", metricSnapshot.removeRequestCount,
+                                metricSnapshot.removeFailureCount);
+    AppendRequestFailureMetrics(oss, "batch_remove", "BatchRemove", metricSnapshot.batchRemoveRequestCount,
+                                metricSnapshot.batchRemoveFailureCount);
+    AppendRequestFailureMetrics(oss, "remove_all", "RemoveAll", metricSnapshot.removeAllRequestCount,
+                                metricSnapshot.removeAllFailureCount);
+    AppendRequestFailureMetrics(oss, "update_state", "UpdateState", metricSnapshot.updateStateRequestCount,
+                                metricSnapshot.updateStateFailureCount);
+    AppendRequestFailureMetrics(oss, "batch_update_state", "BatchUpdateState",
+                                metricSnapshot.batchUpdateStateRequestCount,
+                                metricSnapshot.batchUpdateStateFailureCount);
+    AppendRequestFailureMetrics(oss, "query", "Query", metricSnapshot.queryRequestCount,
+                                metricSnapshot.queryFailureCount);
+    AppendRequestFailureMetrics(oss, "batch_query", "BatchQuery", metricSnapshot.batchQueryRequestCount,
+                                metricSnapshot.batchQueryFailureCount);
+    AppendRequestFailureMetrics(oss, "get_all_keys", "GetAllKeys", metricSnapshot.getAllKeysRequestCount,
+                                metricSnapshot.getAllKeysFailureCount);
+    AppendRequestFailureMetrics(oss, "exist_key", "ExistKey", metricSnapshot.existKeyRequestCount,
+                                metricSnapshot.existKeyFailureCount);
+    AppendRequestFailureMetrics(oss, "batch_exist_key", "BatchExistKey", metricSnapshot.batchExistKeyRequestCount,
+                                metricSnapshot.batchExistKeyFailureCount);
+    AppendRequestFailureMetrics(oss, "mount", "Mount", metricSnapshot.mountRequestCount,
+                                metricSnapshot.mountFailureCount);
+    AppendRequestFailureMetrics(oss, "unmount", "Unmount", metricSnapshot.unmountRequestCount,
+                                metricSnapshot.unmountFailureCount);
     AppendMetricHeader(oss, "memcache_evict_operations_total", "Total number of evict operations", "counter");
     AppendMetricValue(oss, "memcache_evict_operations_total", metricSnapshot.evictCount);
     AppendMetricHeader(oss, "memcache_stored_keys", "Total number of stored keys", "gauge");
@@ -462,9 +544,6 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
                                  segments[i].usedBytes);
     }
 
-    AppendMetricHeader(oss, "memcache_service_ready", "HTTP service readiness", "gauge");
-    AppendMetricValue(oss, "memcache_service_ready", serviceReady ? 1 : 0);
-
     AppendMetricHeader(oss, "memcache_total_capacity_bytes", "Total capacity by medium in bytes", "gauge");
     AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", kLowerMediumHbm, hbmUsage.totalBytes);
     AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", kLowerMediumDram, dramUsage.totalBytes);
@@ -478,37 +557,6 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     if (ssdUsage.totalBytes > 0 || ssdUsage.usedBytes > 0) {
         AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumSsd, ssdUsage.usedBytes);
     }
-
-    AppendMetricHeader(oss, "memcache_query_key_requests_total", "Total number of query_key requests", "counter");
-    AppendMetricValue(oss, "memcache_query_key_requests_total", metricSnapshot.queryKeyRequestCount);
-    AppendMetricHeader(oss, "memcache_query_key_failures_total", "Total number of query_key failures", "counter");
-    AppendMetricValue(oss, "memcache_query_key_failures_total", metricSnapshot.queryKeyFailureCount);
-
-    AppendMetricHeader(oss, "memcache_batch_query_keys_requests_total", "Total number of batch_query_keys requests",
-                       "counter");
-    AppendMetricValue(oss, "memcache_batch_query_keys_requests_total", metricSnapshot.batchQueryKeysRequestCount);
-    AppendMetricHeader(oss, "memcache_batch_query_keys_failures_total", "Total number of batch_query_keys failures",
-                       "counter");
-    AppendMetricValue(oss, "memcache_batch_query_keys_failures_total", metricSnapshot.batchQueryKeysFailureCount);
-
-    AppendMetricHeader(oss, "memcache_get_all_keys_requests_total", "Total number of get_all_keys requests", "counter");
-    AppendMetricValue(oss, "memcache_get_all_keys_requests_total", metricSnapshot.getAllKeysRequestCount);
-    AppendMetricHeader(oss, "memcache_get_all_keys_failures_total", "Total number of get_all_keys failures", "counter");
-    AppendMetricValue(oss, "memcache_get_all_keys_failures_total", metricSnapshot.getAllKeysFailureCount);
-
-    AppendMetricHeader(oss, "memcache_get_all_segments_requests_total", "Total number of get_all_segments requests",
-                       "counter");
-    AppendMetricValue(oss, "memcache_get_all_segments_requests_total", metricSnapshot.getAllSegmentsRequestCount);
-    AppendMetricHeader(oss, "memcache_get_all_segments_failures_total", "Total number of get_all_segments failures",
-                       "counter");
-    AppendMetricValue(oss, "memcache_get_all_segments_failures_total", metricSnapshot.getAllSegmentsFailureCount);
-
-    AppendMetricHeader(oss, "memcache_query_segment_requests_total", "Total number of query_segment requests",
-                       "counter");
-    AppendMetricValue(oss, "memcache_query_segment_requests_total", metricSnapshot.querySegmentRequestCount);
-    AppendMetricHeader(oss, "memcache_query_segment_failures_total", "Total number of query_segment failures",
-                       "counter");
-    AppendMetricValue(oss, "memcache_query_segment_failures_total", metricSnapshot.querySegmentFailureCount);
 
     result = oss.str();
     return MMC_OK;

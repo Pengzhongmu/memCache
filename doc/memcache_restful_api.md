@@ -253,15 +253,102 @@ curl "http://127.0.0.1:8000/metrics"
 `text/plain; version=0.0.4`：
 
 ```text
-# HELP memcache_alloc_operations_total Total number of allocation operations
-# TYPE memcache_alloc_operations_total counter
-memcache_alloc_operations_total 68
-# HELP memcache_get_operations_total Total number of get operations
-# TYPE memcache_get_operations_total counter
-memcache_get_operations_total 68
-# HELP memcache_remove_operations_total Total number of remove operations
-# TYPE memcache_remove_operations_total counter
-memcache_remove_operations_total 0
+# HELP memcache_alloc_requests_total Total number of Alloc requests
+# TYPE memcache_alloc_requests_total counter
+memcache_alloc_requests_total 68
+# HELP memcache_alloc_failures_total Total number of Alloc failures
+# TYPE memcache_alloc_failures_total counter
+memcache_alloc_failures_total 0
+# HELP memcache_batch_alloc_requests_total Total number of BatchAlloc requests
+# TYPE memcache_batch_alloc_requests_total counter
+memcache_batch_alloc_requests_total 0
+# HELP memcache_batch_alloc_failures_total Total number of BatchAlloc failures
+# TYPE memcache_batch_alloc_failures_total counter
+memcache_batch_alloc_failures_total 0
+# HELP memcache_get_requests_total Total number of Get requests
+# TYPE memcache_get_requests_total counter
+memcache_get_requests_total 68
+# HELP memcache_get_failures_total Total number of Get failures
+# TYPE memcache_get_failures_total counter
+memcache_get_failures_total 0
+# HELP memcache_batch_get_requests_total Total number of BatchGet requests
+# TYPE memcache_batch_get_requests_total counter
+memcache_batch_get_requests_total 0
+# HELP memcache_batch_get_failures_total Total number of BatchGet failures
+# TYPE memcache_batch_get_failures_total counter
+memcache_batch_get_failures_total 0
+# HELP memcache_remove_requests_total Total number of Remove requests
+# TYPE memcache_remove_requests_total counter
+memcache_remove_requests_total 0
+# HELP memcache_remove_failures_total Total number of Remove failures
+# TYPE memcache_remove_failures_total counter
+memcache_remove_failures_total 0
+# HELP memcache_batch_remove_requests_total Total number of BatchRemove requests
+# TYPE memcache_batch_remove_requests_total counter
+memcache_batch_remove_requests_total 0
+# HELP memcache_batch_remove_failures_total Total number of BatchRemove failures
+# TYPE memcache_batch_remove_failures_total counter
+memcache_batch_remove_failures_total 0
+# HELP memcache_remove_all_requests_total Total number of RemoveAll requests
+# TYPE memcache_remove_all_requests_total counter
+memcache_remove_all_requests_total 0
+# HELP memcache_remove_all_failures_total Total number of RemoveAll failures
+# TYPE memcache_remove_all_failures_total counter
+memcache_remove_all_failures_total 0
+# HELP memcache_update_state_requests_total Total number of UpdateState requests
+# TYPE memcache_update_state_requests_total counter
+memcache_update_state_requests_total 0
+# HELP memcache_update_state_failures_total Total number of UpdateState failures
+# TYPE memcache_update_state_failures_total counter
+memcache_update_state_failures_total 0
+# HELP memcache_batch_update_state_requests_total Total number of BatchUpdateState requests
+# TYPE memcache_batch_update_state_requests_total counter
+memcache_batch_update_state_requests_total 0
+# HELP memcache_batch_update_state_failures_total Total number of BatchUpdateState failures
+# TYPE memcache_batch_update_state_failures_total counter
+memcache_batch_update_state_failures_total 0
+# HELP memcache_query_requests_total Total number of Query requests
+# TYPE memcache_query_requests_total counter
+memcache_query_requests_total 12
+# HELP memcache_query_failures_total Total number of Query failures
+# TYPE memcache_query_failures_total counter
+memcache_query_failures_total 1
+# HELP memcache_batch_query_requests_total Total number of BatchQuery requests
+# TYPE memcache_batch_query_requests_total counter
+memcache_batch_query_requests_total 3
+# HELP memcache_batch_query_failures_total Total number of BatchQuery failures
+# TYPE memcache_batch_query_failures_total counter
+memcache_batch_query_failures_total 0
+# HELP memcache_get_all_keys_requests_total Total number of GetAllKeys requests
+# TYPE memcache_get_all_keys_requests_total counter
+memcache_get_all_keys_requests_total 4
+# HELP memcache_get_all_keys_failures_total Total number of GetAllKeys failures
+# TYPE memcache_get_all_keys_failures_total counter
+memcache_get_all_keys_failures_total 0
+# HELP memcache_exist_key_requests_total Total number of ExistKey requests
+# TYPE memcache_exist_key_requests_total counter
+memcache_exist_key_requests_total 0
+# HELP memcache_exist_key_failures_total Total number of ExistKey failures
+# TYPE memcache_exist_key_failures_total counter
+memcache_exist_key_failures_total 0
+# HELP memcache_batch_exist_key_requests_total Total number of BatchExistKey requests
+# TYPE memcache_batch_exist_key_requests_total counter
+memcache_batch_exist_key_requests_total 0
+# HELP memcache_batch_exist_key_failures_total Total number of BatchExistKey failures
+# TYPE memcache_batch_exist_key_failures_total counter
+memcache_batch_exist_key_failures_total 0
+# HELP memcache_mount_requests_total Total number of Mount requests
+# TYPE memcache_mount_requests_total counter
+memcache_mount_requests_total 0
+# HELP memcache_mount_failures_total Total number of Mount failures
+# TYPE memcache_mount_failures_total counter
+memcache_mount_failures_total 0
+# HELP memcache_unmount_requests_total Total number of Unmount requests
+# TYPE memcache_unmount_requests_total counter
+memcache_unmount_requests_total 0
+# HELP memcache_unmount_failures_total Total number of Unmount failures
+# TYPE memcache_unmount_failures_total counter
+memcache_unmount_failures_total 0
 # HELP memcache_evict_operations_total Total number of evict operations
 # TYPE memcache_evict_operations_total counter
 memcache_evict_operations_total 0
@@ -276,9 +363,6 @@ memcache_segment_capacity_bytes{segment="rank-0-dram"} 5368709120
 # TYPE memcache_segment_allocated_bytes gauge
 memcache_segment_allocated_bytes{segment="rank-0-hbm"} 368640
 memcache_segment_allocated_bytes{segment="rank-0-dram"} 0
-# HELP memcache_service_ready HTTP service readiness
-# TYPE memcache_service_ready gauge
-memcache_service_ready 1
 # HELP memcache_total_capacity_bytes Total capacity by medium in bytes
 # TYPE memcache_total_capacity_bytes gauge
 memcache_total_capacity_bytes{medium="hbm"} 5368709120
@@ -287,36 +371,6 @@ memcache_total_capacity_bytes{medium="dram"} 5368709120
 # TYPE memcache_allocated_bytes gauge
 memcache_allocated_bytes{medium="hbm"} 368640
 memcache_allocated_bytes{medium="dram"} 0
-# HELP memcache_query_key_requests_total Total number of query_key requests
-# TYPE memcache_query_key_requests_total counter
-memcache_query_key_requests_total 12
-# HELP memcache_query_key_failures_total Total number of query_key failures
-# TYPE memcache_query_key_failures_total counter
-memcache_query_key_failures_total 1
-# HELP memcache_batch_query_keys_requests_total Total number of batch_query_keys requests
-# TYPE memcache_batch_query_keys_requests_total counter
-memcache_batch_query_keys_requests_total 3
-# HELP memcache_batch_query_keys_failures_total Total number of batch_query_keys failures
-# TYPE memcache_batch_query_keys_failures_total counter
-memcache_batch_query_keys_failures_total 0
-# HELP memcache_get_all_keys_requests_total Total number of get_all_keys requests
-# TYPE memcache_get_all_keys_requests_total counter
-memcache_get_all_keys_requests_total 4
-# HELP memcache_get_all_keys_failures_total Total number of get_all_keys failures
-# TYPE memcache_get_all_keys_failures_total counter
-memcache_get_all_keys_failures_total 0
-# HELP memcache_get_all_segments_requests_total Total number of get_all_segments requests
-# TYPE memcache_get_all_segments_requests_total counter
-memcache_get_all_segments_requests_total 2
-# HELP memcache_get_all_segments_failures_total Total number of get_all_segments failures
-# TYPE memcache_get_all_segments_failures_total counter
-memcache_get_all_segments_failures_total 0
-# HELP memcache_query_segment_requests_total Total number of query_segment requests
-# TYPE memcache_query_segment_requests_total counter
-memcache_query_segment_requests_total 5
-# HELP memcache_query_segment_failures_total Total number of query_segment failures
-# TYPE memcache_query_segment_failures_total counter
-memcache_query_segment_failures_total 1
 ```
 
 **解释**
@@ -325,8 +379,8 @@ memcache_query_segment_failures_total 1
 |---|---|---|
 | Prometheus 文本 | 成功时返回 Prometheus exposition 文本 | 接口成功返回约定 |
 | 成功示例字段 | 成功示例应覆盖当前约定的全部指标族与标签字段 | 监控指标契约 |
-| 第 1 批指标族 | 至少覆盖 `memcache_alloc_operations_total`、`memcache_remove_operations_total`、`memcache_get_operations_total`、`memcache_evict_operations_total`、`memcache_stored_keys`、`memcache_segment_capacity_bytes{segment="..."}`、`memcache_segment_allocated_bytes{segment="..."}`、`memcache_service_ready` | 监控指标契约 |
-| 第 2 批指标族 | 至少覆盖 `memcache_total_capacity_bytes{medium="hbm|dram"}`、`memcache_allocated_bytes{medium="hbm|dram"}`、`memcache_query_key_requests_total`、`memcache_query_key_failures_total`、`memcache_batch_query_keys_requests_total`、`memcache_batch_query_keys_failures_total`、`memcache_get_all_keys_requests_total`、`memcache_get_all_keys_failures_total`、`memcache_get_all_segments_requests_total`、`memcache_get_all_segments_failures_total`、`memcache_query_segment_requests_total`、`memcache_query_segment_failures_total` | 监控指标契约 |
+| Proxy 函数调用指标族 | 至少覆盖 `memcache_alloc_requests_total`/`failures_total`、`memcache_batch_alloc_requests_total`/`failures_total`、`memcache_get_requests_total`/`failures_total`、`memcache_batch_get_requests_total`/`failures_total`、`memcache_remove_requests_total`/`failures_total`、`memcache_batch_remove_requests_total`/`failures_total`、`memcache_remove_all_requests_total`/`failures_total`、`memcache_update_state_requests_total`/`failures_total`、`memcache_batch_update_state_requests_total`/`failures_total`、`memcache_query_requests_total`/`failures_total`、`memcache_batch_query_requests_total`/`failures_total`、`memcache_get_all_keys_requests_total`/`failures_total`、`memcache_exist_key_requests_total`/`failures_total`、`memcache_batch_exist_key_requests_total`/`failures_total`、`memcache_mount_requests_total`/`failures_total`、`memcache_unmount_requests_total`/`failures_total` | 监控指标契约 |
+| 资源与状态指标族 | 至少覆盖 `memcache_evict_operations_total`、`memcache_stored_keys`、`memcache_segment_capacity_bytes{segment="..."}`、`memcache_segment_allocated_bytes{segment="..."}`、`memcache_total_capacity_bytes{medium="hbm|dram"}`、`memcache_allocated_bytes{medium="hbm|dram"}` | 监控指标契约 |
 | 占位值策略 | 当前无法提供真实值的指标仍保留在成功体中，可使用 `0` 或 `false` 占位 | 降级规则 |
 
 #### 错误示例
@@ -371,7 +425,7 @@ curl "http://127.0.0.1:8000/metrics/summary"
 `text/plain; charset=utf-8`：
 
 ```text
-role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc=68 get=68 remove=0 evict=0 query_key_req=12 query_key_fail=1 batch_query_req=3 batch_query_fail=0 get_all_keys_req=4 get_all_keys_fail=0 get_all_segments_req=2 get_all_segments_fail=0 query_segment_req=5 query_segment_fail=1
+keys=2 evict=0 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc_req=68 alloc_fail=0 batch_alloc_req=0 batch_alloc_fail=0 get_req=68 get_fail=0 batch_get_req=0 batch_get_fail=0 remove_req=0 remove_fail=0 batch_remove_req=0 batch_remove_fail=0 remove_all_req=0 remove_all_fail=0 update_state_req=0 update_state_fail=0 batch_update_state_req=0 batch_update_state_fail=0 query_req=12 query_fail=1 batch_query_req=3 batch_query_fail=0 get_all_keys_req=4 get_all_keys_fail=0 exist_key_req=0 exist_key_fail=0 batch_exist_key_req=0 batch_exist_key_fail=0 mount_req=0 mount_fail=0 unmount_req=0 unmount_fail=0
 ```
 
 **解释**
@@ -380,8 +434,8 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 |---|---|---|
 | 单行文本 | 成功时必须为单行，不能换行拆分 | 接口成功返回约定 |
 | 格式 | 以空格分隔的 `key=value` 串，字段顺序固定 | 统计摘要接口契约 |
-| 成功示例字段 | 成功示例应包含当前约定的全部 21 个字段 | 统计摘要接口契约 |
-| 字段顺序固定 | 依次为 `role`、`state`、`service_ready`、`degraded`、`keys`、`hbm_used`、`dram_used`、`alloc`、`get`、`remove`、`evict`、`query_key_req`、`query_key_fail`、`batch_query_req`、`batch_query_fail`、`get_all_keys_req`、`get_all_keys_fail`、`get_all_segments_req`、`get_all_segments_fail`、`query_segment_req`、`query_segment_fail` | 统计摘要接口契约 |
+| 成功示例字段 | 成功示例应包含当前约定的全部 36 个字段 | 统计摘要接口契约 |
+| 字段顺序固定 | 依次为 `keys`、`evict`、`hbm_used`、`dram_used`、`alloc_req`、`alloc_fail`、`batch_alloc_req`、`batch_alloc_fail`、`get_req`、`get_fail`、`batch_get_req`、`batch_get_fail`、`remove_req`、`remove_fail`、`batch_remove_req`、`batch_remove_fail`、`remove_all_req`、`remove_all_fail`、`update_state_req`、`update_state_fail`、`batch_update_state_req`、`batch_update_state_fail`、`query_req`、`query_fail`、`batch_query_req`、`batch_query_fail`、`get_all_keys_req`、`get_all_keys_fail`、`exist_key_req`、`exist_key_fail`、`batch_exist_key_req`、`batch_exist_key_fail`、`mount_req`、`mount_fail`、`unmount_req`、`unmount_fail` | 统计摘要接口契约 |
 | 占位值策略 | 当前无法提供真实值的字段仍保留在成功体中，可使用 `0`、`0/0` 或空值占位 | 降级规则 |
 
 #### 错误示例

@@ -13,7 +13,6 @@
 #include "mmc_meta_manager.h"
 
 #include "mmc_logger.h"
-#include "mmc_meta_metric_manager.h"
 #include "mmc_types.h"
 #include "mmc_ptracer.h"
 
@@ -57,7 +56,6 @@ Result MmcMetaManager::Get(const std::string &key, uint64_t operateId, MmcBlobFi
     }
     objMeta.numBlobs_ = objMeta.blobs_.size();
 
-    MmcMetaMetricManager::GetInstance().IncrementGetCounter();
     return MMC_OK;
 }
 
@@ -174,7 +172,6 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         tempMetaObj->GetBlobsDesc(objMeta.blobs_);
         objMeta.numBlobs_ = objMeta.blobs_.size();
 
-        MmcMetaMetricManager::GetInstance().IncrementAllocCounter();
     }
     TP_TRACE_END(TP_MMC_META_ALLOC, ret);
     return ret;
@@ -241,7 +238,6 @@ Result MmcMetaManager::Remove(const std::string &key)
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     PushRemoveList(key, objMeta);
 
-    MmcMetaMetricManager::GetInstance().IncrementRemoveCounter();
     TP_TRACE_END(TP_MMC_META_REMOVE, MMC_OK);
     return MMC_OK;
 }

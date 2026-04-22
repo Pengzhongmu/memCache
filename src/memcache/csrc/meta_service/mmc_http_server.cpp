@@ -17,7 +17,6 @@
 #include "nlohmann/json.hpp"
 
 #include "mmc_logger.h"
-#include "mmc_meta_metric_manager.h"
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstack-usage="
@@ -80,11 +79,6 @@ bool GetRequiredParam(const httplib::Request &req, const std::string &paramName,
     }
     value = paramIt->second;
     return true;
-}
-
-void RecordFailure(ock::mmc::RestMetricType metricType)
-{
-    ock::mmc::MmcMetaMetricManager::GetInstance().IncrementFailureCounter(metricType);
 }
 
 void SplitCommaSeparated(const std::string &source, std::vector<std::string> &items)
@@ -221,9 +215,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
     });
 
     server_.Get("/get_all_keys", [this](const httplib::Request &, httplib::Response &res) {
-        MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::GET_ALL_KEYS);
         if (restApiFacade_ == nullptr) {
-            RecordFailure(RestMetricType::GET_ALL_KEYS);
             ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
@@ -231,7 +223,6 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         std::string result;
         const Result ret = restApiFacade_->GetAllKeysText(result);
         if (ret != MMC_OK) {
-            RecordFailure(RestMetricType::GET_ALL_KEYS);
             ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
@@ -239,23 +230,19 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
     });
 
     server_.Get("/query_key", [this](const httplib::Request &req, httplib::Response &res) {
-        MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::QUERY_KEY);
         if (restApiFacade_ == nullptr) {
-            RecordFailure(RestMetricType::QUERY_KEY);
             ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
         std::string key;
         if (!GetRequiredParam(req, "key", key, res)) {
-            RecordFailure(RestMetricType::QUERY_KEY);
             return;
         }
 
         nlohmann::json result;
         const Result ret = restApiFacade_->QueryKey(key, result);
         if (ret != MMC_OK) {
-            RecordFailure(RestMetricType::QUERY_KEY);
             const std::string message = ret == MMC_UNMATCHED_KEY ? kErrorKeyNotFound : kErrorInternalServer;
             ReplyJsonError200(res, message);
             return;
@@ -264,16 +251,13 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
     });
 
     server_.Get("/batch_query_keys", [this](const httplib::Request &req, httplib::Response &res) {
-        MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::BATCH_QUERY_KEYS);
         if (restApiFacade_ == nullptr) {
-            RecordFailure(RestMetricType::BATCH_QUERY_KEYS);
             ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
         std::string keyString;
         if (!GetRequiredParam(req, "keys", keyString, res)) {
-            RecordFailure(RestMetricType::BATCH_QUERY_KEYS);
             return;
         }
 
@@ -282,7 +266,6 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         nlohmann::json result;
         const Result ret = restApiFacade_->BatchQueryKeys(keys, result);
         if (ret != MMC_OK) {
-            RecordFailure(RestMetricType::BATCH_QUERY_KEYS);
             ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
@@ -293,9 +276,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
 void MmcHttpServer::RegisterSegmentManagementEndpoints()
 {
     server_.Get("/get_all_segments", [this](const httplib::Request &, httplib::Response &res) {
-        MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::GET_ALL_SEGMENTS);
         if (restApiFacade_ == nullptr) {
-            RecordFailure(RestMetricType::GET_ALL_SEGMENTS);
             ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
@@ -303,7 +284,6 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
         std::string result;
         const Result ret = restApiFacade_->GetAllSegmentsText(result);
         if (ret != MMC_OK) {
-            RecordFailure(RestMetricType::GET_ALL_SEGMENTS);
             ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
@@ -311,23 +291,19 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
     });
 
     server_.Get("/query_segment", [this](const httplib::Request &req, httplib::Response &res) {
-        MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::QUERY_SEGMENT);
         if (restApiFacade_ == nullptr) {
-            RecordFailure(RestMetricType::QUERY_SEGMENT);
             ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
         std::string segmentId;
         if (!GetRequiredParam(req, "segment", segmentId, res)) {
-            RecordFailure(RestMetricType::QUERY_SEGMENT);
             return;
         }
 
         RestSegmentSnapshot segment;
         const Result ret = restApiFacade_->QuerySegment(segmentId, segment);
         if (ret != MMC_OK) {
-            RecordFailure(RestMetricType::QUERY_SEGMENT);
             const std::string message = ret == MMC_UNMATCHED_KEY ? kErrorSegmentNotFound : kErrorInternalServer;
             ReplyJsonError200(res, message);
             return;
