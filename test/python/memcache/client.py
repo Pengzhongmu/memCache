@@ -151,6 +151,20 @@ class TestClient:
         key_info_list = re.findall(pattern, key_info_list)
         return [KeyInfo.from_string(key_info) for key_info in key_info_list]
 
+    # ---- 本地 setup 适配：逐字段覆盖 + setup()，与旧的"配置文件 + 环境变量"路径并存 ----
+    # MetaService 由测试驱动脚本自行用 multiprocessing 拉起，不在此处适配
+
+    @try_return_int
+    def set_local_config(self, key: str, value):
+        return self.execute("set_local_config", [key, value])
+
+    def local_config_str(self) -> str:
+        return self.execute("local_config_str")
+
+    @try_return_int
+    def setup_mmc(self):
+        return self.execute("setup_mmc")
+
     def _send_request(self, request: str):
         self._client.sendall(f"{request}\0".encode('utf-8'))
 

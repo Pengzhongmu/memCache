@@ -26,10 +26,28 @@ from enum import Enum
 
 import torch
 
-from memcache_hybrid import DistributedObjectStore, ReplicateConfig
+from memcache_hybrid import DistributedObjectStore, LocalConfig, ReplicateConfig
 
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+
+
+def _set_config_attr(config, attr: str, raw):
+    """以属性当前值的类型为基准，将 raw 转换为 bool/int/str 后赋值；未知属性仅 warn。"""
+    if not hasattr(config, attr):
+        logging.warning("config %s has no attribute %s, ignored", type(config).__name__, attr)
+        return
+    cur = getattr(config, attr)
+    if isinstance(cur, bool):
+        if isinstance(raw, bool):
+            value = raw
+        else:
+            value = str(raw).strip().lower() in ("true", "1", "yes", "on")
+    elif isinstance(cur, int):
+        value = int(raw)
+    else:
+        value = str(raw)
+    setattr(config, attr, value)
 
 
 class MmcDirect(Enum):
@@ -209,11 +227,18 @@ class MmcTest(TestServer):
         self._device_id = device_id
         self._init_cmds()
         self._store = None
+        self._local_config = None
 
     def _init_cmds(self):
         cmds = [
             CliCommand("init_mmc", "initialize memcache", self.init_mmc, 0),
             CliCommand("close_mmc", "destruct memcache", self.close_mmc, 0),
+            CliCommand("set_local_config", "set a single LocalConfig field: [key] [value]",
+                       self.set_local_config, 2),
+            CliCommand("local_config_str", "show current LocalConfig",
+                       self.local_config_str, 0),
+            CliCommand("setup_mmc", "call DistributedObjectStore.setup with current LocalConfig",
+                       self.setup_mmc, 0),
             CliCommand("get_local_service_id", "get local service id", self.get_local_service_id, 0),
             CliCommand("put", "put data in bytes format: [key] [data]", self.put, 2),
             CliCommand("put_batch", "put batch datas in bytes format: [keys] [values]", self.put_batch, 2),
@@ -256,7 +281,9 @@ class MmcTest(TestServer):
     @result_handler
     def init_mmc(self):
         self.set_device()
-        self._store = DistributedObjectStore()
+        # 兼容两种路径：若已通过 setup_mmc 创建 store，则不重建，直接 init；否则保持原行为
+        if self._store is None:
+            self._store = DistributedObjectStore()
         res = self._store.init(self._device_id)
         self.cli_return(res)
 
@@ -267,6 +294,26 @@ class MmcTest(TestServer):
             self.cli_return(res)
         else:
             self.cli_return(0)
+
+    @result_handler
+    def set_local_config(self, key: str, value):
+        if self._local_config is None:
+            self._local_config = LocalConfig()
+        _set_config_attr(self._local_config, key, value)
+        self.cli_return(0)
+
+    @result_handler
+    def local_config_str(self):
+        self.cli_return(str(self._local_config))
+
+    @result_handler
+    def setup_mmc(self):
+        if self._local_config is None:
+            raise RuntimeError("local_config is not initialized, call set_local_config first")
+        if self._store is None:
+            self._store = DistributedObjectStore()
+        res = self._store.setup(self._local_config)
+        self.cli_return(res)
 
     @result_handler
     def get_local_service_id(self):
