@@ -182,6 +182,8 @@ python reuse_analyzer.py -i trace_records_20250310_103000.jsonl
 | `-o, --output` | 输出结果 JSONL 文件路径 | None | 否 |
 | `--tokenizer` | HuggingFace tokenizer 模型名称 | `meta-llama/Llama-3.1-8B` | 否 |
 | `--system-only` | 只分析输入以 `[system]:` 开头的请求（排除 `[user]:` 请求） | False | 否 |
+| `--block-mode` | 启用按 block 复用分析模式，每个 block 必须完全匹配才能复用 | False | 否 |
+| `--block-size` | Block 模式下的 block 大小（token 数） | 128 | 否 |
 
 ### 使用示例
 
@@ -192,9 +194,24 @@ python reuse_analyzer.py -i trace_records_20250310_103000.jsonl
 # 只分析 [system]: 开头的请求，排除 [user]: 请求
 python reuse_analyzer.py -i trace_records_20250310_103000.jsonl --system-only
 
+# 启用 block 模式（默认 128 token 一个 block）
+python reuse_analyzer.py -i trace_records_20250310_103000.jsonl --block-mode
+
+# 启用 block 模式并指定 block 大小
+python reuse_analyzer.py -i trace_records_20250310_103000.jsonl --block-mode --block-size 64
+
 # 指定输出文件和 tokenizer
 python reuse_analyzer.py -i trace.jsonl -o results.jsonl --tokenizer meta-llama/Llama-3.1-8B
 ```
+
+### Block 模式说明
+
+启用 `--block-mode` 后，复用分析以 block 为单位进行：
+- 从头开始划分 block，每个 block 包含固定数量的 token（默认 128）
+- 只有当一个完整的 block 内所有 token 都完全匹配时，才算复用该 block
+- 例如：如果前 128 个 token 完全匹配，但第 129-256 个 token 不完全匹配，则只复用 128 token
+
+Block 模式适用于模拟实际 KVCache 的 block 粒度缓存机制。
 
 ### 支持的时间戳格式
 

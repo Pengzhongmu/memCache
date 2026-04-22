@@ -11,14 +11,18 @@ from transformers import AutoTokenizer
 
 
 DEFAULT_TOKENIZER = "meta-llama/Llama-3.1-8B"
+DEFAULT_BLOCK_SIZE = 128
 
 
 class TokenReuseAnalyzer:
-    def __init__(self, tokenizer_name: str = DEFAULT_TOKENIZER):
+    def __init__(self, tokenizer_name: str = DEFAULT_TOKENIZER, block_size: int = 0):
         print(f"Loading tokenizer: {tokenizer_name}")
         self.tokenizer = AutoTokenizer.from_pretrained(tokenizer_name)
         self.request_history: List[Tuple[int, List[int], str]] = []
         self.start_time: Optional[datetime] = None
+        self.block_size = block_size
+        if block_size > 0:
+            print(f"Block mode enabled: block size = {block_size} tokens")
     
     def tokenize(self, text: str) -> List[int]:
         return self.tokenizer.encode(text)
@@ -69,6 +73,41 @@ class TokenReuseAnalyzer:
         
         return best_match_id, best_match_len, reuse_rate
     
+    def find_longest_block_prefix_match(self, tokens: List[int]) -> Tuple[int, int, int]:
+        if not self.request_history:
+            return -1, 0, 0
+        
+        best_match_id = -1
+        best_match_blocks = 0
+        
+        for req_id, req_tokens, _ in self.request_history:
+            matched_blocks = 0
+            min_len = min(len(tokens), len(req_tokens))
+            max_blocks = min_len // self.block_size
+            
+            for block_idx in range(max_blocks):
+                start = block_idx * self.block_size
+                end = start + self.block_size
+                block_match = True
+                for i in range(start, end):
+                    if tokens[i] != req_tokens[i]:
+                        block_match = False
+                        break
+                
+                if block_match:
+                    matched_blocks += 1
+                else:
+                    break
+            
+            if matched_blocks > best_match_blocks:
+                best_match_blocks = matched_blocks
+                best_match_id = req_id
+        
+        best_match_len = best_match_blocks * self.block_size
+        reuse_rate = best_match_len / len(tokens) if len(tokens) > 0 else 0.0
+        
+        return best_match_id, best_match_len, reuse_rate
+    
     def add_request(self, request_id: int, tokens: List[int], timestamp: str):
         self.request_history.append((request_id, tokens, timestamp))
     
@@ -100,7 +139,10 @@ class TokenReuseAnalyzer:
                 tokens = self.tokenize(input_text)
                 token_count = len(tokens)
                 
-                match_id, match_len, reuse_rate = self.find_longest_prefix_match(tokens)
+                if self.block_size > 0:
+                    match_id, match_len, reuse_rate = self.find_longest_block_prefix_match(tokens)
+                else:
+                    match_id, match_len, reuse_rate = self.find_longest_prefix_match(tokens)
                 
                 result = {
                     "id": len(results) + 1,
@@ -195,19 +237,39 @@ Examples:
         help="Only analyze requests where input starts with '[system]:' (exclude '[user]:' requests)"
     )
     
+    parser.add_argument(
+        "--block-mode",
+        action="store_true",
+        help=f"Enable block-based reuse analysis (block size: {DEFAULT_BLOCK_SIZE} tokens). "
+             f"Each block must be fully matched for reuse."
+    )
+    
+    parser.add_argument(
+        "--block-size",
+        type=int,
+        default=DEFAULT_BLOCK_SIZE,
+        help=f"Block size in tokens for block mode (default: {DEFAULT_BLOCK_SIZE})"
+    )
+    
     return parser.parse_args()
 
 
 def main():
     args = parse_arguments()
     
+    block_size = args.block_size if args.block_mode else 0
+    
     print("Configuration:")
     print(f"  Input: {args.input}")
     print(f"  Output: {args.output}")
     print(f"  Tokenizer: {args.tokenizer}")
-    print(f"  System only: {args.system_only}\n")
+    print(f"  System only: {args.system_only}")
+    print(f"  Block mode: {args.block_mode}")
+    if args.block_mode:
+        print(f"  Block size: {args.block_size}")
+    print()
     
-    analyzer = TokenReuseAnalyzer(tokenizer_name=args.tokenizer)
+    analyzer = TokenReuseAnalyzer(tokenizer_name=args.tokenizer, block_size=block_size)
     results = analyzer.analyze_jsonl(args.input, system_only=args.system_only)
     
     analyzer.print_results(results)
