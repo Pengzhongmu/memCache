@@ -26,14 +26,15 @@
 
 namespace {
 
-constexpr char STATUS_OK[] = "ok";
-constexpr char UNKNOWN_VALUE[] = "unknown";
-constexpr char HA_STATE_UNKNOWN[] = "unknown";
-constexpr char LOWER_MEDIUM_HBM[] = "hbm";
-constexpr char LOWER_MEDIUM_DRAM[] = "dram";
-constexpr char LOWER_MEDIUM_SSD[] = "ssd";
-constexpr char PTRACER_ALLOC_NAME[] = "TP_MMC_META_ALLOC";
-constexpr char PTRACER_FREE_NAME[] = "TP_MMC_META_FREE";
+constexpr char kStatusOk[] = "ok";
+constexpr int kStatusOkCode = 1;
+constexpr char kUnknownValue[] = "unknown";
+constexpr char kHaStateUnknown[] = "unknown";
+constexpr char kLowerMediumHbm[] = "hbm";
+constexpr char kLowerMediumDram[] = "dram";
+constexpr char kLowerMediumSsd[] = "ssd";
+constexpr char kPtracerAllocName[] = "TP_MMC_META_ALLOC";
+constexpr char kPtracerRemoveName[] = "TP_MMC_META_REMOVE";
 
 std::string ToLower(std::string value)
 {
@@ -115,7 +116,7 @@ nlohmann::json MmcRestApiFacade::BuildHealth(bool serviceReady) const
 {
     const RestHaSnapshot haSnapshot = GetHaSnapshot();
     nlohmann::json result;
-    result["status"] = STATUS_OK;
+    result["status"] = kStatusOk;
     result["role"] = haSnapshot.role;
     result["ha_state"] = haSnapshot.haState;
     result["service_ready"] = serviceReady;
@@ -211,7 +212,7 @@ Result MmcRestApiFacade::GetAllSegmentSnapshots(std::vector<RestSegmentSnapshot>
         }
 
         const uint32_t rank = item.value("rank", UINT32_MAX);
-        const std::string medium = item.value("medium", std::string(UNKNOWN_VALUE));
+        const std::string medium = item.value("medium", std::string(kUnknownValue));
         const uint64_t totalBytes = item.value("capacity", static_cast<uint64_t>(0));
         const uint64_t usedBytes = item.value("allocatedSize", static_cast<uint64_t>(0));
         const uint64_t remainingBytes = totalBytes >= usedBytes ? (totalBytes - usedBytes) : 0;
@@ -285,7 +286,7 @@ Result MmcRestApiFacade::BuildSegmentStatus(const std::string &segmentId, nlohma
 
     result["success"] = true;
     result["segment"] = segment.segmentName;
-    result["status"] = 1;
+    result["status"] = kStatusOkCode;
     result["status_name"] = "OK";
     return MMC_OK;
 }
@@ -300,11 +301,11 @@ Result MmcRestApiFacade::BuildCapacityUsage(nlohmann::json &result) const
 
     RestUsageSnapshot hbmUsage;
     RestUsageSnapshot dramUsage;
-    ret = BuildUsageFromMedium(segments, LOWER_MEDIUM_HBM, hbmUsage);
+    ret = BuildUsageFromMedium(segments, kLowerMediumHbm, hbmUsage);
     if (ret != MMC_OK) {
         return ret;
     }
-    ret = BuildUsageFromMedium(segments, LOWER_MEDIUM_DRAM, dramUsage);
+    ret = BuildUsageFromMedium(segments, kLowerMediumDram, dramUsage);
     if (ret != MMC_OK) {
         return ret;
     }
@@ -375,11 +376,11 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
 
     RestUsageSnapshot hbmUsage;
     RestUsageSnapshot dramUsage;
-    ret = BuildUsageFromMedium(segments, LOWER_MEDIUM_HBM, hbmUsage);
+    ret = BuildUsageFromMedium(segments, kLowerMediumHbm, hbmUsage);
     if (ret != MMC_OK) {
         return ret;
     }
-    ret = BuildUsageFromMedium(segments, LOWER_MEDIUM_DRAM, dramUsage);
+    ret = BuildUsageFromMedium(segments, kLowerMediumDram, dramUsage);
     if (ret != MMC_OK) {
         return ret;
     }
@@ -425,15 +426,15 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     RestUsageSnapshot hbmUsage;
     RestUsageSnapshot dramUsage;
     RestUsageSnapshot ssdUsage;
-    ret = BuildUsageFromMedium(segments, LOWER_MEDIUM_HBM, hbmUsage);
+    ret = BuildUsageFromMedium(segments, kLowerMediumHbm, hbmUsage);
     if (ret != MMC_OK) {
         return ret;
     }
-    ret = BuildUsageFromMedium(segments, LOWER_MEDIUM_DRAM, dramUsage);
+    ret = BuildUsageFromMedium(segments, kLowerMediumDram, dramUsage);
     if (ret != MMC_OK) {
         return ret;
     }
-    ret = BuildUsageFromMedium(segments, LOWER_MEDIUM_SSD, ssdUsage);
+    ret = BuildUsageFromMedium(segments, kLowerMediumSsd, ssdUsage);
     if (ret != MMC_OK) {
         return ret;
     }
@@ -465,17 +466,17 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     AppendMetricValue(oss, "memcache_service_ready", serviceReady ? 1 : 0);
 
     AppendMetricHeader(oss, "memcache_total_capacity_bytes", "Total capacity by medium in bytes", "gauge");
-    AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", LOWER_MEDIUM_HBM, hbmUsage.totalBytes);
-    AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", LOWER_MEDIUM_DRAM, dramUsage.totalBytes);
+    AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", kLowerMediumHbm, hbmUsage.totalBytes);
+    AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", kLowerMediumDram, dramUsage.totalBytes);
     if (ssdUsage.totalBytes > 0 || ssdUsage.usedBytes > 0) {
-        AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", LOWER_MEDIUM_SSD, ssdUsage.totalBytes);
+        AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", kLowerMediumSsd, ssdUsage.totalBytes);
     }
 
     AppendMetricHeader(oss, "memcache_allocated_bytes", "Allocated bytes by medium", "gauge");
-    AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", LOWER_MEDIUM_HBM, hbmUsage.usedBytes);
-    AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", LOWER_MEDIUM_DRAM, dramUsage.usedBytes);
+    AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumHbm, hbmUsage.usedBytes);
+    AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumDram, dramUsage.usedBytes);
     if (ssdUsage.totalBytes > 0 || ssdUsage.usedBytes > 0) {
-        AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", LOWER_MEDIUM_SSD, ssdUsage.usedBytes);
+        AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumSsd, ssdUsage.usedBytes);
     }
 
     AppendMetricHeader(oss, "memcache_query_key_requests_total", "Total number of query_key requests", "counter");
@@ -542,7 +543,7 @@ Result MmcRestApiFacade::GetAllocFreeLatencyText(std::string &result) const
             firstLine = false;
             continue;
         }
-        if (line.find(PTRACER_ALLOC_NAME) != std::string::npos || line.find(PTRACER_FREE_NAME) != std::string::npos) {
+        if (line.find(kPtracerAllocName) != std::string::npos || line.find(kPtracerRemoveName) != std::string::npos) {
             oss << line << '\n';
         }
     }

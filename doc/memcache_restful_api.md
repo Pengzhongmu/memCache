@@ -321,11 +321,13 @@ memcache_query_segment_failures_total 1
 
 **解释**
 
-| 内容 | 含义                                                                     | 来源 |
-|---|------------------------------------------------------------------------|---|
-| Prometheus 文本 | 成功时返回 Prometheus exposition 文本                                         | 接口成功返回约定 |
-| 成功示例字段 | 成功示例应覆盖当前约定的全部指标族与标签字段                                                 | 监控指标契约 |
-| 占位值策略 | 当前无法提供真实值的指标仍保留在成功体中，可使用 `0` 或 `false` 占位,原则上应该实现所有指标，当前版本确实无法实现的可用占位值 | 降级规则 |
+| 内容 | 含义 | 来源 |
+|---|---|---|
+| Prometheus 文本 | 成功时返回 Prometheus exposition 文本 | 接口成功返回约定 |
+| 成功示例字段 | 成功示例应覆盖当前约定的全部指标族与标签字段 | 监控指标契约 |
+| 第 1 批指标族 | 至少覆盖 `memcache_alloc_operations_total`、`memcache_remove_operations_total`、`memcache_get_operations_total`、`memcache_evict_operations_total`、`memcache_stored_keys`、`memcache_segment_capacity_bytes{segment="..."}`、`memcache_segment_allocated_bytes{segment="..."}`、`memcache_service_ready` | 监控指标契约 |
+| 第 2 批指标族 | 至少覆盖 `memcache_total_capacity_bytes{medium="hbm|dram"}`、`memcache_allocated_bytes{medium="hbm|dram"}`、`memcache_query_key_requests_total`、`memcache_query_key_failures_total`、`memcache_batch_query_keys_requests_total`、`memcache_batch_query_keys_failures_total`、`memcache_get_all_keys_requests_total`、`memcache_get_all_keys_failures_total`、`memcache_get_all_segments_requests_total`、`memcache_get_all_segments_failures_total`、`memcache_query_segment_requests_total`、`memcache_query_segment_failures_total` | 监控指标契约 |
+| 占位值策略 | 当前无法提供真实值的指标仍保留在成功体中，可使用 `0` 或 `false` 占位 | 降级规则 |
 
 #### 错误示例
 
@@ -374,13 +376,13 @@ role=leader state=serving service_ready=true degraded=true keys=2 hbm_used=36864
 
 **解释**
 
-| 内容 | 含义                                                                                                                                                                                                                                                                                                              | 来源 |
-|---|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---|
-| 单行文本 | 成功时必须为单行，不能换行拆分                                                                                                                                                                                                                                                                                                 | 接口成功返回约定 |
-| 格式 | 以空格分隔的 `key=value` 串，字段顺序固定                                                                                                                                                                                                                                                                                     | 统计摘要接口契约 |
-| 成功示例字段 | 成功示例应包含当前约定的全部 21 个字段                                                                                                                                                                                                                                                                                           | 统计摘要接口契约 |
+| 内容 | 含义 | 来源 |
+|---|---|---|
+| 单行文本 | 成功时必须为单行，不能换行拆分 | 接口成功返回约定 |
+| 格式 | 以空格分隔的 `key=value` 串，字段顺序固定 | 统计摘要接口契约 |
+| 成功示例字段 | 成功示例应包含当前约定的全部 21 个字段 | 统计摘要接口契约 |
 | 字段顺序固定 | 依次为 `role`、`state`、`service_ready`、`degraded`、`keys`、`hbm_used`、`dram_used`、`alloc`、`get`、`remove`、`evict`、`query_key_req`、`query_key_fail`、`batch_query_req`、`batch_query_fail`、`get_all_keys_req`、`get_all_keys_fail`、`get_all_segments_req`、`get_all_segments_fail`、`query_segment_req`、`query_segment_fail` | 统计摘要接口契约 |
-| 占位值策略 | 当前无法提供真实值的字段仍保留在成功体中，可使用 `0`、`0/0` 或空值占位：原则上应该实现所有指标，当前版本确实无法实现的可用占位值                                                                                                                                                                                                                                                                       | 降级规则 |
+| 占位值策略 | 当前无法提供真实值的字段仍保留在成功体中，可使用 `0`、`0/0` 或空值占位 | 降级规则 |
 
 #### 错误示例
 
@@ -432,7 +434,7 @@ TIME                   NAME                                    BEGIN          GO
 | 内容 | 含义 | 来源 |
 |---|---|---|
 | ptracer 文本 | 成功时保持当前 ptracer 文本输出格式 | 接口成功返回约定 |
-| alloc/free 打点 | 新增 alloc/free 打点，也通过该接口暴露 | ptracer 输出范围 |
+| alloc/free 打点 | 如新增 alloc/free 打点，也通过该接口暴露 | ptracer 输出范围 |
 
 #### 错误示例
 
@@ -1275,7 +1277,7 @@ curl "http://127.0.0.1:8000/api/v1/analysis/alloc_free_latency"
 ```text
 TIME                   NAME                                    BEGIN          GOOD_END       BAD_END        ON_FLY         MIN(us)        MAX(us)        AVG(us)        TOTAL(us)
 2026-01-05 14:57:03    TP_MMC_META_ALLOC                         8              8              0              0              31.880         131.870        59.379         475.030
-2026-01-05 14:57:03    TP_MMC_META_FREE                         8              8              0              0              14.820         62.020         31.398         251.180
+2026-01-05 14:57:03    TP_MMC_META_REMOVE                         8              8              0              0              14.820         62.020         31.398         251.180
 ```
 
 **解释**
@@ -1283,7 +1285,7 @@ TIME                   NAME                                    BEGIN          GO
 | 内容 | 含义 | 来源 |
 |---|---|---|
 | alloc/free 相关 ptracer 行 | 返回 alloc/free 相关统计行，文本格式与 ptracer 输出保持一致 | 接口成功返回约定 |
-| `TP_MMC_META_ALLOC` / `TP_MMC_META_FREE` | 示例中的 ptracer 打点名称 | ptracer 输出 |
+| `TP_MMC_META_ALLOC` / `TP_MMC_META_REMOVE` | 示例中的 ptracer 打点名称 | ptracer 输出 |
 | `MIN(us)` / `MAX(us)` / `AVG(us)` / `TOTAL(us)` | 延迟统计字段，单位均为 `us` | ptracer 输出 |
 
 #### 错误示例
