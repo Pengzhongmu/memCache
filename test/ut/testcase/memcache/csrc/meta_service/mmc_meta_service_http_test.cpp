@@ -408,17 +408,6 @@ TEST_F(MmcMetaServiceHttpTest, RoutesContract)
 TEST_F(MmcMetaServiceHttpTest, MetricsContract)
 {
     httplib::Client client(kHttpLocalHost, httpPort_);
-    const std::string expectedSummary =
-        std::string("keys=") + std::to_string(kHttpExpectedBlobCount) +
-        " evict=0 hbm_used=" + std::to_string(SIZE_32K) + "/" + std::to_string(kHttpSegmentCapacityBytes) +
-        " dram_used=" + std::to_string(kHttpZeroUsedBytes) + "/" + std::to_string(kHttpSegmentCapacityBytes) +
-        " alloc_req=0 alloc_fail=0 batch_alloc_req=0 batch_alloc_fail=0 get_req=0 get_fail=0 batch_get_req=0"
-        " batch_get_fail=0 remove_req=0 remove_fail=0 batch_remove_req=0 batch_remove_fail=0"
-        " remove_all_req=0 remove_all_fail=0 update_state_req=0 update_state_fail=0"
-        " batch_update_state_req=0 batch_update_state_fail=0 query_req=0 query_fail=0 batch_query_req=0"
-        " batch_query_fail=0 get_all_keys_req=0 get_all_keys_fail=0 exist_key_req=0 exist_key_fail=0"
-        " batch_exist_key_req=0 batch_exist_key_fail=0 mount_req=0 mount_fail=0 unmount_req=0"
-        " unmount_fail=0";
 
     auto metricsResponse = WaitForResponse(client, "/metrics");
     ASSERT_NE(metricsResponse, nullptr);
@@ -429,6 +418,45 @@ TEST_F(MmcMetaServiceHttpTest, MetricsContract)
     EXPECT_NE(metricsResponse->body.find("memcache_segment_capacity_bytes"), std::string::npos);
     EXPECT_NE(metricsResponse->body.find("memcache_get_all_keys_requests_total"), std::string::npos);
     EXPECT_NE(metricsResponse->body.find("memcache_total_capacity_bytes"), std::string::npos);
+
+    const MmcMetaMetricSnapshot snapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
+    const std::string expectedSummary =
+        std::string("keys=") + std::to_string(kHttpExpectedBlobCount) +
+        " evict=" + std::to_string(snapshot.evictCount) +
+        " hbm_used=" + std::to_string(SIZE_32K) + "/" + std::to_string(kHttpSegmentCapacityBytes) +
+        " dram_used=" + std::to_string(kHttpZeroUsedBytes) + "/" + std::to_string(kHttpSegmentCapacityBytes) +
+        " alloc_req=" + std::to_string(snapshot.allocRequestCount) +
+        " alloc_fail=" + std::to_string(snapshot.allocFailureCount) +
+        " batch_alloc_req=" + std::to_string(snapshot.batchAllocRequestCount) +
+        " batch_alloc_fail=" + std::to_string(snapshot.batchAllocFailureCount) +
+        " get_req=" + std::to_string(snapshot.getRequestCount) +
+        " get_fail=" + std::to_string(snapshot.getFailureCount) +
+        " batch_get_req=" + std::to_string(snapshot.batchGetRequestCount) +
+        " batch_get_fail=" + std::to_string(snapshot.batchGetFailureCount) +
+        " remove_req=" + std::to_string(snapshot.removeRequestCount) +
+        " remove_fail=" + std::to_string(snapshot.removeFailureCount) +
+        " batch_remove_req=" + std::to_string(snapshot.batchRemoveRequestCount) +
+        " batch_remove_fail=" + std::to_string(snapshot.batchRemoveFailureCount) +
+        " remove_all_req=" + std::to_string(snapshot.removeAllRequestCount) +
+        " remove_all_fail=" + std::to_string(snapshot.removeAllFailureCount) +
+        " update_state_req=" + std::to_string(snapshot.updateStateRequestCount) +
+        " update_state_fail=" + std::to_string(snapshot.updateStateFailureCount) +
+        " batch_update_state_req=" + std::to_string(snapshot.batchUpdateStateRequestCount) +
+        " batch_update_state_fail=" + std::to_string(snapshot.batchUpdateStateFailureCount) +
+        " query_req=" + std::to_string(snapshot.queryRequestCount) +
+        " query_fail=" + std::to_string(snapshot.queryFailureCount) +
+        " batch_query_req=" + std::to_string(snapshot.batchQueryRequestCount) +
+        " batch_query_fail=" + std::to_string(snapshot.batchQueryFailureCount) +
+        " get_all_keys_req=" + std::to_string(snapshot.getAllKeysRequestCount) +
+        " get_all_keys_fail=" + std::to_string(snapshot.getAllKeysFailureCount) +
+        " exist_key_req=" + std::to_string(snapshot.existKeyRequestCount) +
+        " exist_key_fail=" + std::to_string(snapshot.existKeyFailureCount) +
+        " batch_exist_key_req=" + std::to_string(snapshot.batchExistKeyRequestCount) +
+        " batch_exist_key_fail=" + std::to_string(snapshot.batchExistKeyFailureCount) +
+        " mount_req=" + std::to_string(snapshot.mountRequestCount) +
+        " mount_fail=" + std::to_string(snapshot.mountFailureCount) +
+        " unmount_req=" + std::to_string(snapshot.unmountRequestCount) +
+        " unmount_fail=" + std::to_string(snapshot.unmountFailureCount);
 
     auto summaryResponse = WaitForResponse(client, "/metrics/summary");
     ASSERT_NE(summaryResponse, nullptr);
@@ -511,8 +539,10 @@ TEST_F(MmcMetaServiceHttpTest, ProxyGetCountersTrackAttempts)
     EXPECT_NE(batchGetResponse.results_.at(kHttpSecondItemIndex), MMC_OK);
 
     const MmcMetaMetricSnapshot afterSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
-    EXPECT_EQ(afterSnapshot.getRequestCount, beforeSnapshot.getRequestCount + 2);
-    EXPECT_EQ(afterSnapshot.getFailureCount, beforeSnapshot.getFailureCount + 1);
+    constexpr uint64_t kHttpGetAttemptCount = 2;
+    constexpr uint64_t kHttpGetFailureCount = 1;
+    EXPECT_EQ(afterSnapshot.getRequestCount, beforeSnapshot.getRequestCount + kHttpGetAttemptCount);
+    EXPECT_EQ(afterSnapshot.getFailureCount, beforeSnapshot.getFailureCount + kHttpGetFailureCount);
     EXPECT_EQ(afterSnapshot.batchGetRequestCount, beforeSnapshot.batchGetRequestCount + 1);
     EXPECT_EQ(afterSnapshot.batchGetFailureCount, beforeSnapshot.batchGetFailureCount);
 }

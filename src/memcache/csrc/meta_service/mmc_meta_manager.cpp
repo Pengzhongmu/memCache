@@ -171,7 +171,6 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         objMeta.size_ = tempMetaObj->Size();
         tempMetaObj->GetBlobsDesc(objMeta.blobs_);
         objMeta.numBlobs_ = objMeta.blobs_.size();
-
     }
     TP_TRACE_END(TP_MMC_META_ALLOC, ret);
     return ret;
