@@ -34,7 +34,7 @@ constexpr char kLowerMediumHbm[] = "hbm";
 constexpr char kLowerMediumDram[] = "dram";
 constexpr char kLowerMediumSsd[] = "ssd";
 constexpr char kPtracerAllocName[] = "TP_MMC_META_ALLOC";
-constexpr char kPtracerFreeName[] = "TP_MMC_META_FREE";
+constexpr char kPtracerRemoveName[] = "TP_MMC_META_REMOVE";
 
 std::string ToLower(std::string value)
 {
@@ -543,7 +543,7 @@ Result MmcRestApiFacade::GetAllocFreeLatencyText(std::string &result) const
             firstLine = false;
             continue;
         }
-        if (line.find(kPtracerAllocName) != std::string::npos || line.find(kPtracerFreeName) != std::string::npos) {
+        if (line.find(kPtracerAllocName) != std::string::npos || line.find(kPtracerRemoveName) != std::string::npos) {
             oss << line << '\n';
         }
     }

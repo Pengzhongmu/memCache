@@ -1277,7 +1277,7 @@ curl "http://127.0.0.1:8000/api/v1/analysis/alloc_free_latency"
 ```text
 TIME                   NAME                                    BEGIN          GOOD_END       BAD_END        ON_FLY         MIN(us)        MAX(us)        AVG(us)        TOTAL(us)
 2026-01-05 14:57:03    TP_MMC_META_ALLOC                         8              8              0              0              31.880         131.870        59.379         475.030
-2026-01-05 14:57:03    TP_MMC_META_FREE                         8              8              0              0              14.820         62.020         31.398         251.180
+2026-01-05 14:57:03    TP_MMC_META_REMOVE                         8              8              0              0              14.820         62.020         31.398         251.180
 ```
 
 **解释**
@@ -1285,7 +1285,7 @@ TIME                   NAME                                    BEGIN          GO
 | 内容 | 含义 | 来源 |
 |---|---|---|
 | alloc/free 相关 ptracer 行 | 返回 alloc/free 相关统计行，文本格式与 ptracer 输出保持一致 | 接口成功返回约定 |
-| `TP_MMC_META_ALLOC` / `TP_MMC_META_FREE` | 示例中的 ptracer 打点名称 | ptracer 输出 |
+| `TP_MMC_META_ALLOC` / `TP_MMC_META_REMOVE` | 示例中的 ptracer 打点名称 | ptracer 输出 |
 | `MIN(us)` / `MAX(us)` / `AVG(us)` / `TOTAL(us)` | 延迟统计字段，单位均为 `us` | ptracer 输出 |
 
 #### 错误示例

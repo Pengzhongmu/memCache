@@ -28,6 +28,14 @@ constexpr char kHaStateUnknown[] = "unknown";
 constexpr char kUnknownLeaderAddress[] = "unknown";
 constexpr char kNoLeaderName[] = "None";
 
+void MmcMetaServiceLeaderElection::UpdateHaSnapshotStateLocked(bool leaderPresent, const std::string &haState,
+                                                               const std::string &currentLeaderName)
+{
+    leaderPresent_ = leaderPresent;
+    haState_ = haState;
+    currentLeaderName_ = currentLeaderName;
+}
+
 MmcMetaServiceLeaderElection::MmcMetaServiceLeaderElection(const std::string &name, const std::string &pod,
                                                            const std::string &ns, const std::string &lease)
     : name_(name), podName_(pod), leaseName_(lease), ns_(ns)
@@ -71,9 +79,7 @@ Result MmcMetaServiceLeaderElection::Start(const mmc_meta_service_config_t &opti
         MMC_LOG_INFO("Start leader election 0");
         {
             std::lock_guard<std::mutex> guard(mutex_);
-            leaderPresent_ = false;
-            haState_ = kHaStateStarting;
-            currentLeaderName_.clear();
+            UpdateHaSnapshotStateLocked(false, kHaStateStarting, {});
         }
         running_ = true;
         this->electionThread_ = std::thread(std::bind(&MmcMetaServiceLeaderElection::ElectionLoop, this));
@@ -122,9 +128,7 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
     if (currentLeader == this->podName_) {
         {
             std::lock_guard<std::mutex> guard(mutex_);
-            leaderPresent_ = true;
-            haState_ = kHaStateServing;
-            currentLeaderName_ = currentLeader;
+            UpdateHaSnapshotStateLocked(true, kHaStateServing, currentLeader);
         }
         if (!this->isLeader_) {
             MMC_LOG_WARN("Pod " << this->podName_ << " became the leader");
@@ -135,9 +139,9 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
         if (this->isLeader_) {
             {
                 std::lock_guard<std::mutex> guard(mutex_);
-                leaderPresent_ = currentLeader != kNoLeaderName;
-                haState_ = currentLeader != kNoLeaderName ? kHaStateStandby : kHaStateStarting;
-                currentLeaderName_ = currentLeader != kNoLeaderName ? currentLeader : std::string();
+                UpdateHaSnapshotStateLocked(currentLeader != kNoLeaderName,
+                                            currentLeader != kNoLeaderName ? kHaStateStandby : kHaStateStarting,
+                                            currentLeader != kNoLeaderName ? currentLeader : std::string());
             }
             MMC_LOG_WARN("Pod " << this->podName_ << " became a backup");
             this->isLeader_ = false;
@@ -148,9 +152,7 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
             if (success) {
                 {
                     std::lock_guard<std::mutex> guard(mutex_);
-                    leaderPresent_ = true;
-                    haState_ = kHaStateServing;
-                    currentLeaderName_ = podName_;
+                    UpdateHaSnapshotStateLocked(true, kHaStateServing, podName_);
                 }
                 MMC_LOG_WARN("Pod " << this->podName_ << " became the leader");
                 this->isLeader_ = true;
@@ -158,18 +160,14 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
             } else if (currentLeader != kNoLeaderName) {
                 {
                     std::lock_guard<std::mutex> guard(mutex_);
-                    leaderPresent_ = true;
-                    haState_ = kHaStateStandby;
-                    currentLeaderName_ = currentLeader;
+                    UpdateHaSnapshotStateLocked(true, kHaStateStandby, currentLeader);
                 }
                 MMC_LOG_DEBUG("Pod " << this->podName_ << " is a backup");
                 this->isLeader_ = false;
                 OnStopLeading();
             } else {
                 std::lock_guard<std::mutex> guard(mutex_);
-                leaderPresent_ = false;
-                haState_ = kHaStateStarting;
-                currentLeaderName_.clear();
+                UpdateHaSnapshotStateLocked(false, kHaStateStarting, {});
             }
         }
     }
@@ -199,9 +197,7 @@ void MmcMetaServiceLeaderElection::RenewLoop()
                 this->isLeader_ = false;
                 {
                     std::lock_guard<std::mutex> guard(mutex_);
-                    leaderPresent_ = false;
-                    haState_ = kHaStateStarting;
-                    currentLeaderName_.clear();
+                    UpdateHaSnapshotStateLocked(false, kHaStateStarting, {});
                 }
                 OnStopLeading();
             }
@@ -241,9 +237,7 @@ void MmcMetaServiceLeaderElection::Stop()
     }
     {
         std::lock_guard<std::mutex> guard(mutex_);
-        leaderPresent_ = false;
-        haState_ = kHaStateUnknown;
-        currentLeaderName_.clear();
+        UpdateHaSnapshotStateLocked(false, kHaStateUnknown, {});
     }
     MMC_LOG_INFO("Stop leader election");
 }

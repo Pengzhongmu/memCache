@@ -51,6 +51,8 @@ public:
     MmcHaSnapshot GetSnapshot() const;
 
 private:
+    void UpdateHaSnapshotStateLocked(bool leaderPresent, const std::string &haState,
+                                     const std::string &currentLeaderName);
     void ElectionLoop();
     void CheckLeaderStatus();
     void RenewLoop();

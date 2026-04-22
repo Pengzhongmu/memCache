@@ -62,7 +62,6 @@ private:
     mmc_meta_service_config_t options_;
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
     ock::smem::StorePtr confStore_ = nullptr;
-    ock::smem::StorePtr metadataStore_ = nullptr;
 };
 inline const std::string &MmcMetaService::Name() const
 {
@@ -81,7 +80,7 @@ inline const MmcMetaMgrProxyPtr &MmcMetaService::GetMetaMgrProxy() const
 
 inline bool MmcMetaService::IsConfigStoreReady() const
 {
-    return metadataStore_ != nullptr;
+    return confStore_ != nullptr;
 }
 
 using MmcMetaServiceDefaultPtr = MmcRef<MmcMetaService>;

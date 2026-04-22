@@ -226,23 +226,23 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
 
 Result MmcMetaManager::Remove(const std::string &key)
 {
-    TP_TRACE_BEGIN(TP_MMC_META_FREE);
+    TP_TRACE_BEGIN(TP_MMC_META_REMOVE);
     MmcMemObjMetaPtr objMeta;
     Result ret = metaContainer_->Erase(key, objMeta);
     if (ret != MMC_OK) {
-        TP_TRACE_END(TP_MMC_META_FREE, ret);
+        TP_TRACE_END(TP_MMC_META_REMOVE, ret);
         MMC_RETURN_ERROR(ret, "remove: Fail to erase from container!");
     }
     if (objMeta == nullptr) {
         MMC_LOG_ERROR("Erase returned null objMeta for key: " << key);
-        TP_TRACE_END(TP_MMC_META_FREE, MMC_ERROR);
+        TP_TRACE_END(TP_MMC_META_REMOVE, MMC_ERROR);
         return MMC_ERROR;
     }
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     PushRemoveList(key, objMeta);
 
     MmcMetaMetricManager::GetInstance().IncrementRemoveCounter();
-    TP_TRACE_END(TP_MMC_META_FREE, MMC_OK);
+    TP_TRACE_END(TP_MMC_META_REMOVE, MMC_OK);
     return MMC_OK;
 }
 
