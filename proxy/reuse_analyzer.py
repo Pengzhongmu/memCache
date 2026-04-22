@@ -219,11 +219,18 @@ def main():
     total_reused = sum(r['reused_token_count'] for r in results)
     overall_reuse_rate = total_reused / total_tokens if total_tokens > 0 else 0.0
     
+    request_reuse_rates = []
+    for r in results:
+        if r['token_count'] > 0:
+            request_reuse_rates.append(r['reused_token_count'] / r['token_count'])
+    avg_request_reuse_rate = sum(request_reuse_rates) / len(request_reuse_rates) if request_reuse_rates else 0.0
+    
     print(f"\nOverall Statistics:")
     print(f"  Total requests: {len(results)}")
     print(f"  Total tokens: {total_tokens}")
     print(f"  Total reused tokens: {total_reused}")
     print(f"  Overall reuse rate: {overall_reuse_rate * 100:.2f}%")
+    print(f"  Average request reuse rate: {avg_request_reuse_rate * 100:.2f}%")
 
 
 if __name__ == "__main__":
