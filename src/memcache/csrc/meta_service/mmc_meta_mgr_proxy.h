@@ -89,7 +89,8 @@ public:
 
     Result Remove(const RemoveRequest &req, Response &resp)
     {
-        MmcMetaMetricManager::GetInstance().IncrementRemoveCounter();
+        MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
+        metricManager.IncrementRequestCounter(RestMetricType::REMOVE);
         resp.ret_ = metaMangerPtr_->Remove(req.key_);
         if (ubsIoEnable_) {
             Result ret = ubsIoProxy_->Delete(req.key_);
@@ -97,14 +98,18 @@ public:
                 resp.ret_ = ret;
             }
         }
+        if (resp.ret_ != MMC_OK) {
+            metricManager.IncrementFailureCounter(RestMetricType::REMOVE);
+        }
         return resp.ret_;
     }
 
     Result BatchRemove(const BatchRemoveRequest &req, BatchRemoveResponse &resp)
     {
+        MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
+        metricManager.IncrementRequestCounter(RestMetricType::BATCH_REMOVE);
         resp.results_.reserve(req.keys_.size());
         for (const std::string &key : req.keys_) {
-            MmcMetaMetricManager::GetInstance().IncrementRemoveCounter();
             resp.results_.emplace_back(metaMangerPtr_->Remove(key));
         }
         if (ubsIoEnable_) {
@@ -112,6 +117,7 @@ public:
             Result ret = ubsIoProxy_->BatchDelete(req.keys_, ubsIoResults);
             if (ret != 0) {
                 MMC_LOG_ERROR("ubsIo batch delete failed, ret: " << ret);
+                metricManager.IncrementFailureCounter(RestMetricType::BATCH_REMOVE);
                 return MMC_ERROR;
             }
             for (size_t i = 0; i < req.keys_.size(); ++i) {
@@ -125,25 +131,49 @@ public:
 
     Result RemoveAll(const RemoveAllRequest &req, Response &resp)
     {
-        return resp.ret_ = metaMangerPtr_->RemoveAll();
+        (void)req;
+        MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
+        metricManager.IncrementRequestCounter(RestMetricType::REMOVE_ALL);
+        resp.ret_ = metaMangerPtr_->RemoveAll();
+        if (resp.ret_ != MMC_OK) {
+            metricManager.IncrementFailureCounter(RestMetricType::REMOVE_ALL);
+        }
+        return resp.ret_;
     }
 
     Result Mount(const std::vector<MmcLocation> &loc, const std::vector<MmcLocalMemlInitInfo> &localMemInitInfo,
                  std::map<std::string, MmcMemBlobDesc> &blobMap)
     {
-        return metaMangerPtr_->Mount(loc, localMemInitInfo, blobMap);
+        MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
+        metricManager.IncrementRequestCounter(RestMetricType::MOUNT);
+        Result ret = metaMangerPtr_->Mount(loc, localMemInitInfo, blobMap);
+        if (ret != MMC_OK) {
+            metricManager.IncrementFailureCounter(RestMetricType::MOUNT);
+        }
+        return ret;
     }
 
     Result Unmount(const MmcLocation &loc)
     {
-        return metaMangerPtr_->Unmount(loc);
+        MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
+        metricManager.IncrementRequestCounter(RestMetricType::UNMOUNT);
+        Result ret = metaMangerPtr_->Unmount(loc);
+        if (ret != MMC_OK) {
+            metricManager.IncrementFailureCounter(RestMetricType::UNMOUNT);
+        }
+        return ret;
     }
 
     Result ExistKey(const IsExistRequest &req, IsExistResponse &resp)
     {
+        MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
+        metricManager.IncrementRequestCounter(RestMetricType::EXIST_KEY);
         resp.ret_ = metaMangerPtr_->ExistKey(req.key_);
         if (resp.ret_ == MMC_UNMATCHED_KEY && ubsIoEnable_) {
             resp.ret_ = ubsIoProxy_->Exist(req.key_) == 1 ? MMC_OK : MMC_UNMATCHED_KEY;
+        }
+        if (resp.ret_ != MMC_OK) {
+            metricManager.IncrementFailureCounter(RestMetricType::EXIST_KEY);
         }
         return resp.ret_;
     }
@@ -153,7 +183,7 @@ public:
     Result Query(const QueryRequest &req, QueryResponse &resp)
     {
         MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
-        metricManager.IncrementRequestCounter(RestMetricType::QUERY_KEY);
+        metricManager.IncrementRequestCounter(RestMetricType::QUERY);
         Result ret = metaMangerPtr_->Query(req.key_, resp.queryInfo_);
         if (ret != MMC_OK && ubsIoEnable_) {
             size_t length = 0;
@@ -168,19 +198,19 @@ public:
                 return MMC_OK;
             } else {
                 MMC_LOG_WARN("ubsIo get length failed, ret: " << ret);
-                metricManager.IncrementFailureCounter(RestMetricType::QUERY_KEY);
+                metricManager.IncrementFailureCounter(RestMetricType::QUERY);
                 return MMC_UNMATCHED_KEY;
             }
         }
         if (ret != MMC_OK) {
-            metricManager.IncrementFailureCounter(RestMetricType::QUERY_KEY);
+            metricManager.IncrementFailureCounter(RestMetricType::QUERY);
         }
         return ret;
     }
 
     Result BatchQuery(const BatchQueryRequest &req, BatchQueryResponse &resp)
     {
-        MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::BATCH_QUERY_KEYS);
+        MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::BATCH_QUERY);
         for (const std::string &key : req.keys_) {
             MemObjQueryInfo queryInfo;
             metaMangerPtr_->Query(key, queryInfo);
@@ -203,7 +233,7 @@ public:
                 Result ret = ubsIoProxy_->BatchGetLength(ubsIoKeys, ubsIoLengths, ubsIoResults);
                 if (ret != 0) {
                     MMC_LOG_ERROR("ubsIo batch get length failed, ret: " << ret);
-                    MmcMetaMetricManager::GetInstance().IncrementFailureCounter(RestMetricType::BATCH_QUERY_KEYS);
+                    MmcMetaMetricManager::GetInstance().IncrementFailureCounter(RestMetricType::BATCH_QUERY);
                     return MMC_ERROR;
                 }
                 for (size_t idx = 0; idx < ubsIoIndices.size(); ++idx) {

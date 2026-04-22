@@ -409,19 +409,25 @@ TEST_F(MmcMetaServiceHttpTest, MetricsContract)
 {
     httplib::Client client(kHttpLocalHost, httpPort_);
     const std::string expectedSummary =
-        std::string("role=unknown state=unknown service_ready=true degraded=false keys=") +
-        std::to_string(kHttpExpectedBlobCount) + " hbm_used=" + std::to_string(SIZE_32K) + "/" +
-        std::to_string(kHttpSegmentCapacityBytes) + " dram_used=" + std::to_string(kHttpZeroUsedBytes) + "/" +
-        std::to_string(kHttpSegmentCapacityBytes);
+        std::string("keys=") + std::to_string(kHttpExpectedBlobCount) +
+        " evict=0 hbm_used=" + std::to_string(SIZE_32K) + "/" + std::to_string(kHttpSegmentCapacityBytes) +
+        " dram_used=" + std::to_string(kHttpZeroUsedBytes) + "/" + std::to_string(kHttpSegmentCapacityBytes) +
+        " alloc_req=0 alloc_fail=0 batch_alloc_req=0 batch_alloc_fail=0 get_req=0 get_fail=0 batch_get_req=0"
+        " batch_get_fail=0 remove_req=0 remove_fail=0 batch_remove_req=0 batch_remove_fail=0"
+        " remove_all_req=0 remove_all_fail=0 update_state_req=0 update_state_fail=0"
+        " batch_update_state_req=0 batch_update_state_fail=0 query_req=0 query_fail=0 batch_query_req=0"
+        " batch_query_fail=0 get_all_keys_req=0 get_all_keys_fail=0 exist_key_req=0 exist_key_fail=0"
+        " batch_exist_key_req=0 batch_exist_key_fail=0 mount_req=0 mount_fail=0 unmount_req=0"
+        " unmount_fail=0";
 
     auto metricsResponse = WaitForResponse(client, "/metrics");
     ASSERT_NE(metricsResponse, nullptr);
-    EXPECT_NE(metricsResponse->body.find("memcache_alloc_operations_total"), std::string::npos);
-    EXPECT_NE(metricsResponse->body.find("memcache_get_operations_total"), std::string::npos);
-    EXPECT_NE(metricsResponse->body.find("memcache_batch_get_operations_total"), std::string::npos);
+    EXPECT_NE(metricsResponse->body.find("memcache_alloc_requests_total"), std::string::npos);
+    EXPECT_NE(metricsResponse->body.find("memcache_get_requests_total"), std::string::npos);
+    EXPECT_NE(metricsResponse->body.find("memcache_batch_get_requests_total"), std::string::npos);
     EXPECT_NE(metricsResponse->body.find("memcache_stored_keys"), std::string::npos);
     EXPECT_NE(metricsResponse->body.find("memcache_segment_capacity_bytes"), std::string::npos);
-    EXPECT_NE(metricsResponse->body.find("memcache_service_ready"), std::string::npos);
+    EXPECT_NE(metricsResponse->body.find("memcache_get_all_keys_requests_total"), std::string::npos);
     EXPECT_NE(metricsResponse->body.find("memcache_total_capacity_bytes"), std::string::npos);
 
     auto summaryResponse = WaitForResponse(client, "/metrics/summary");
@@ -447,16 +453,12 @@ TEST_F(MmcMetaServiceHttpTest, BusinessCountersIgnoreInternalEndpoints)
     ASSERT_NE(querySegmentResponse, nullptr);
 
     MmcMetaMetricSnapshot afterBusinessSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
-    EXPECT_EQ(afterBusinessSnapshot.queryKeyRequestCount, beforeSnapshot.queryKeyRequestCount + 1);
-    EXPECT_EQ(afterBusinessSnapshot.queryKeyFailureCount, beforeSnapshot.queryKeyFailureCount);
-    EXPECT_EQ(afterBusinessSnapshot.batchQueryKeysRequestCount, beforeSnapshot.batchQueryKeysRequestCount + 1);
-    EXPECT_EQ(afterBusinessSnapshot.batchQueryKeysFailureCount, beforeSnapshot.batchQueryKeysFailureCount);
-    EXPECT_EQ(afterBusinessSnapshot.getAllKeysRequestCount, beforeSnapshot.getAllKeysRequestCount);
+    EXPECT_EQ(afterBusinessSnapshot.queryRequestCount, beforeSnapshot.queryRequestCount + 1);
+    EXPECT_EQ(afterBusinessSnapshot.queryFailureCount, beforeSnapshot.queryFailureCount);
+    EXPECT_EQ(afterBusinessSnapshot.batchQueryRequestCount, beforeSnapshot.batchQueryRequestCount + 1);
+    EXPECT_EQ(afterBusinessSnapshot.batchQueryFailureCount, beforeSnapshot.batchQueryFailureCount);
+    EXPECT_EQ(afterBusinessSnapshot.getAllKeysRequestCount, beforeSnapshot.getAllKeysRequestCount + 1);
     EXPECT_EQ(afterBusinessSnapshot.getAllKeysFailureCount, beforeSnapshot.getAllKeysFailureCount);
-    EXPECT_EQ(afterBusinessSnapshot.getAllSegmentsRequestCount, beforeSnapshot.getAllSegmentsRequestCount);
-    EXPECT_EQ(afterBusinessSnapshot.getAllSegmentsFailureCount, beforeSnapshot.getAllSegmentsFailureCount);
-    EXPECT_EQ(afterBusinessSnapshot.querySegmentRequestCount, beforeSnapshot.querySegmentRequestCount);
-    EXPECT_EQ(afterBusinessSnapshot.querySegmentFailureCount, beforeSnapshot.querySegmentFailureCount);
 
     auto segmentStatusResponse =
         WaitForResponse(client, std::string("/api/v1/segments/status?segment=") + kHttpHbmSegmentName);
@@ -481,16 +483,12 @@ TEST_F(MmcMetaServiceHttpTest, BusinessCountersIgnoreInternalEndpoints)
     ASSERT_NE(leaderResponse, nullptr);
 
     MmcMetaMetricSnapshot afterInternalSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
-    EXPECT_EQ(afterInternalSnapshot.queryKeyRequestCount, afterBusinessSnapshot.queryKeyRequestCount);
-    EXPECT_EQ(afterInternalSnapshot.queryKeyFailureCount, afterBusinessSnapshot.queryKeyFailureCount);
-    EXPECT_EQ(afterInternalSnapshot.batchQueryKeysRequestCount, afterBusinessSnapshot.batchQueryKeysRequestCount);
-    EXPECT_EQ(afterInternalSnapshot.batchQueryKeysFailureCount, afterBusinessSnapshot.batchQueryKeysFailureCount);
+    EXPECT_EQ(afterInternalSnapshot.queryRequestCount, afterBusinessSnapshot.queryRequestCount);
+    EXPECT_EQ(afterInternalSnapshot.queryFailureCount, afterBusinessSnapshot.queryFailureCount);
+    EXPECT_EQ(afterInternalSnapshot.batchQueryRequestCount, afterBusinessSnapshot.batchQueryRequestCount);
+    EXPECT_EQ(afterInternalSnapshot.batchQueryFailureCount, afterBusinessSnapshot.batchQueryFailureCount);
     EXPECT_EQ(afterInternalSnapshot.getAllKeysRequestCount, afterBusinessSnapshot.getAllKeysRequestCount);
     EXPECT_EQ(afterInternalSnapshot.getAllKeysFailureCount, afterBusinessSnapshot.getAllKeysFailureCount);
-    EXPECT_EQ(afterInternalSnapshot.getAllSegmentsRequestCount, afterBusinessSnapshot.getAllSegmentsRequestCount);
-    EXPECT_EQ(afterInternalSnapshot.getAllSegmentsFailureCount, afterBusinessSnapshot.getAllSegmentsFailureCount);
-    EXPECT_EQ(afterInternalSnapshot.querySegmentRequestCount, afterBusinessSnapshot.querySegmentRequestCount);
-    EXPECT_EQ(afterInternalSnapshot.querySegmentFailureCount, afterBusinessSnapshot.querySegmentFailureCount);
 }
 
 TEST_F(MmcMetaServiceHttpTest, ProxyGetCountersTrackAttempts)
@@ -513,6 +511,8 @@ TEST_F(MmcMetaServiceHttpTest, ProxyGetCountersTrackAttempts)
     EXPECT_NE(batchGetResponse.results_.at(kHttpSecondItemIndex), MMC_OK);
 
     const MmcMetaMetricSnapshot afterSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
-    EXPECT_EQ(afterSnapshot.getCount, beforeSnapshot.getCount + 2);
-    EXPECT_EQ(afterSnapshot.batchGetCount, beforeSnapshot.batchGetCount + 1);
+    EXPECT_EQ(afterSnapshot.getRequestCount, beforeSnapshot.getRequestCount + 2);
+    EXPECT_EQ(afterSnapshot.getFailureCount, beforeSnapshot.getFailureCount + 1);
+    EXPECT_EQ(afterSnapshot.batchGetRequestCount, beforeSnapshot.batchGetRequestCount + 1);
+    EXPECT_EQ(afterSnapshot.batchGetFailureCount, beforeSnapshot.batchGetFailureCount);
 }
