@@ -70,7 +70,7 @@ MemCache的SSD功能基于UBS_IO（Unified Block Storage IO）子系统实现，
 ### 3.2 软件依赖
 
 - **UBS_IO KV Cache库**：需要安装UBS_IO KV Cache库
-  - 安装方法：参考[UBS IO](https://atomgit.com/openeuler/ubs-io)
+  - 安装方法：参考[UBS IO](https://gitcode.com/openeuler/ubs-io)
   - 库文件：libubsio_kvc.so
 
 - **MemCache**：确保使用支持SSD功能的版本
