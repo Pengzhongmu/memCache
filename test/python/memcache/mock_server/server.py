@@ -304,7 +304,9 @@ class MmcTest(TestServer):
 
     @result_handler
     def local_config_str(self):
-        self.cli_return(str(self._local_config))
+        cfg_str = str(self._local_config)
+        logging.info("current local_config:\n%s", cfg_str)
+        self.cli_return(cfg_str)
 
     @result_handler
     def setup_mmc(self):

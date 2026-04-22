@@ -1,6 +1,7 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2026. All rights reserved.
 import ast
 import json
+import logging
 import socket
 import time
 import re
@@ -156,10 +157,15 @@ class TestClient:
 
     @try_return_int
     def set_local_config(self, key: str, value):
-        return self.execute("set_local_config", [key, value])
+        ret = self.execute("set_local_config", [key, value])
+        logging.info("set_local_config %s=%s -> %s", key, value, ret)
+        return ret
 
     def local_config_str(self) -> str:
-        return self.execute("local_config_str")
+        # 同时打印 + 返回，既方便用例直接调用查看，也支持后续断言
+        cfg_str = self.execute("local_config_str")
+        logging.info("local_config_str:\n%s", cfg_str)
+        return cfg_str
 
     @try_return_int
     def setup_mmc(self):
