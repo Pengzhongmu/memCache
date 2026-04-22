@@ -39,18 +39,52 @@ using namespace testing;
 using namespace std;
 using namespace ock::mmc;
 
-constexpr char HTTP_META_KEY[] = "http-contract-metadata";
-constexpr char HTTP_ALLOC_KEY[] = "http-contract-key";
-constexpr uint64_t HTTP_SEGMENT_CAPACITY_BYTES = 65536;
-constexpr uint32_t HTTP_RANK_ID = 0;
-constexpr int HTTP_START_RETRY_COUNT = 20;
-constexpr uint16_t HTTP_TEST_PORT_BASE = 30000;
-constexpr uint16_t HTTP_TEST_PORT_STRIDE = 20;
+constexpr char kHttpMetaKey[] = "http-contract-metadata";
+constexpr char kHttpAllocKey[] = "http-contract-key";
+constexpr char kHttpLocalHost[] = "127.0.0.1";
+constexpr char kHttpTcpUrlPrefix[] = "tcp://127.0.0.1:";
+constexpr char kHttpMetadataValue[] = "metadata-value-1";
+constexpr char kHttpHbmSegmentName[] = "rank-0-hbm";
+constexpr char kHttpDramSegmentName[] = "rank-0-dram";
+constexpr uint64_t kHttpSegmentCapacityBytes = 65536;
+constexpr uint32_t kHttpRankId = 0;
+constexpr int kHttpStartRetryCount = 20;
+constexpr uint16_t kHttpTestPortBase = 30000;
+constexpr uint16_t kHttpTestPortStride = 20;
+constexpr int kHttpWaitRetryCount = 50;
+constexpr int kHttpWaitIntervalMs = 20;
+constexpr int kHttpLogRotationFileCount = 20;
+constexpr int kHttpEvictThresholdHigh = 70;
+constexpr int kHttpEvictThresholdLow = 60;
+constexpr size_t kBytesPerKilobyte = 1024;
+constexpr size_t kKilobytesPerMegabyte = 1024;
+constexpr size_t kHttpLogRotationFileSizeMb = 2;
+constexpr size_t kHttpLogRotationFileSize =
+    kHttpLogRotationFileSizeMb * kKilobytesPerMegabyte * kBytesPerKilobyte;
+constexpr pid_t kHttpPidModuloBase = 1000;
+constexpr int kHttpCandidatePortAttemptStride = 3;
+constexpr int kHttpDefaultSocketProtocol = 0;
+constexpr uint16_t kHttpInvalidPort = 0;
+constexpr in_port_t kHttpEphemeralPort = 0;
+constexpr int kHttpDiscoveryPortOffset = 0;
+constexpr int kHttpConfigStorePortOffset = 1;
+constexpr int kHttpServerPortOffset = 2;
+constexpr uint32_t kHttpInitInfoRankId = 0;
+constexpr int kHttpAllocOffset = 0;
+constexpr uint64_t kHttpExpectedBlobCount = 1;
+constexpr size_t kHttpExpectedBlobCountSize = 1U;
+constexpr size_t kHttpExpectedSegmentCount = 2U;
+constexpr size_t kHttpFirstItemIndex = 0U;
+constexpr size_t kHttpSecondItemIndex = 1U;
+constexpr int kHttpSegmentStatusOk = 1;
+constexpr uint64_t kHttpZeroUsedBytes = 0U;
+constexpr double kHttpNpuUsageRatioExpected = 0.5;
+constexpr double kHttpCpuUsageRatioExpected = 0.0;
 
 uint16_t BuildCandidatePort(int attempt, int offset)
 {
-    return static_cast<uint16_t>(HTTP_TEST_PORT_BASE + (getpid() % 1000) * HTTP_TEST_PORT_STRIDE + attempt * 3 +
-                                 offset);
+    return static_cast<uint16_t>(kHttpTestPortBase + (getpid() % kHttpPidModuloBase) * kHttpTestPortStride +
+                                 attempt * kHttpCandidatePortAttemptStride + offset);
 }
 
 class TestMmcMetaServiceHttp : public testing::Test {
@@ -71,9 +105,9 @@ protected:
     void StartHttpServer();
 
 protected:
-    uint16_t discoveryPort_{0};
-    uint16_t configStorePort_{0};
-    uint16_t httpPort_{0};
+    uint16_t discoveryPort_{kHttpInvalidPort};
+    uint16_t configStorePort_{kHttpInvalidPort};
+    uint16_t httpPort_{kHttpInvalidPort};
     mmc_meta_service_config_t metaServiceConfig_{};
     MmcMetaServicePtr metaService_;
     MmcMetaMgrProxyPtr metaMgrProxy_;
@@ -84,24 +118,24 @@ protected:
 
 uint16_t TestMmcMetaServiceHttp::GetFreePort()
 {
-    const int socketFd = ::socket(AF_INET, SOCK_STREAM, 0);
+    const int socketFd = ::socket(AF_INET, SOCK_STREAM, kHttpDefaultSocketProtocol);
     if (socketFd < 0) {
-        return 0;
+        return kHttpInvalidPort;
     }
 
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    addr.sin_port = 0;
+    addr.sin_port = kHttpEphemeralPort;
     if (::bind(socketFd, reinterpret_cast<sockaddr *>(&addr), sizeof(addr)) != 0) {
         ::close(socketFd);
-        return 0;
+        return kHttpInvalidPort;
     }
 
     socklen_t addrLen = sizeof(addr);
     if (::getsockname(socketFd, reinterpret_cast<sockaddr *>(&addr), &addrLen) != 0) {
         ::close(socketFd);
-        return 0;
+        return kHttpInvalidPort;
     }
 
     ::close(socketFd);
@@ -119,37 +153,37 @@ void TestMmcMetaServiceHttp::CopyUrl(const std::string &url, char *dest)
 std::shared_ptr<httplib::Response> TestMmcMetaServiceHttp::WaitForResponse(httplib::Client &client,
                                                                            const std::string &path)
 {
-    for (int i = 0; i < 50; ++i) {
+    for (int i = 0; i < kHttpWaitRetryCount; ++i) {
         auto response = client.Get(path.c_str());
         if (response && response->status == httplib::OK_200) {
             return std::make_shared<httplib::Response>(*response);
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(kHttpWaitIntervalMs));
     }
     return nullptr;
 }
 
 void TestMmcMetaServiceHttp::StartService()
 {
-    for (int attempt = 0; attempt < HTTP_START_RETRY_COUNT; ++attempt) {
-        discoveryPort_ = BuildCandidatePort(attempt, 0);
-        configStorePort_ = BuildCandidatePort(attempt, 1);
+    for (int attempt = 0; attempt < kHttpStartRetryCount; ++attempt) {
+        discoveryPort_ = BuildCandidatePort(attempt, kHttpDiscoveryPortOffset);
+        configStorePort_ = BuildCandidatePort(attempt, kHttpConfigStorePortOffset);
 
         metaService_ = MmcMakeRef<MmcMetaService>("httpMetaService");
         ASSERT_NE(metaService_, nullptr);
 
         metaServiceConfig_ = {};
         metaServiceConfig_.logLevel = INFO_LEVEL;
-        metaServiceConfig_.logRotationFileSize = 2 * 1024 * 1024;
-        metaServiceConfig_.logRotationFileCount = 20;
-        metaServiceConfig_.evictThresholdHigh = 70;
-        metaServiceConfig_.evictThresholdLow = 60;
+        metaServiceConfig_.logRotationFileSize = kHttpLogRotationFileSize;
+        metaServiceConfig_.logRotationFileCount = kHttpLogRotationFileCount;
+        metaServiceConfig_.evictThresholdHigh = kHttpEvictThresholdHigh;
+        metaServiceConfig_.evictThresholdLow = kHttpEvictThresholdLow;
         metaServiceConfig_.haEnable = false;
         metaServiceConfig_.accTlsConfig.tlsEnable = false;
         metaServiceConfig_.ubsIoEnable = false;
 
-        const std::string discoveryUrl = "tcp://127.0.0.1:" + std::to_string(discoveryPort_);
-        const std::string configStoreUrl = "tcp://127.0.0.1:" + std::to_string(configStorePort_);
+        const std::string discoveryUrl = std::string(kHttpTcpUrlPrefix) + std::to_string(discoveryPort_);
+        const std::string configStoreUrl = std::string(kHttpTcpUrlPrefix) + std::to_string(configStorePort_);
         CopyUrl(discoveryUrl, metaServiceConfig_.discoveryURL);
         CopyUrl(configStoreUrl, metaServiceConfig_.configStoreURL);
 
@@ -175,12 +209,12 @@ void TestMmcMetaServiceHttp::StartService()
 void TestMmcMetaServiceHttp::MountSegments()
 {
     std::vector<MmcLocation> locations;
-    locations.emplace_back(HTTP_RANK_ID, MEDIA_HBM);
-    locations.emplace_back(HTTP_RANK_ID, MEDIA_DRAM);
+    locations.emplace_back(kHttpRankId, MEDIA_HBM);
+    locations.emplace_back(kHttpRankId, MEDIA_DRAM);
 
     std::vector<MmcLocalMemlInitInfo> initInfos;
-    initInfos.push_back(MmcLocalMemlInitInfo{0, HTTP_SEGMENT_CAPACITY_BYTES});
-    initInfos.push_back(MmcLocalMemlInitInfo{0, HTTP_SEGMENT_CAPACITY_BYTES});
+    initInfos.push_back(MmcLocalMemlInitInfo{kHttpInitInfoRankId, kHttpSegmentCapacityBytes});
+    initInfos.push_back(MmcLocalMemlInitInfo{kHttpInitInfoRankId, kHttpSegmentCapacityBytes});
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
     ASSERT_EQ(metaManager_->Mount(locations, initInfos, blobMap), MMC_OK);
@@ -188,15 +222,18 @@ void TestMmcMetaServiceHttp::MountSegments()
 
 void TestMmcMetaServiceHttp::PrepareAllocatedKey()
 {
-    AllocRequest allocRequest(HTTP_ALLOC_KEY, AllocOptions(SIZE_32K, 1, MEDIA_HBM, {HTTP_RANK_ID}, 0),
-                              GenerateOperateId(HTTP_RANK_ID));
+    AllocRequest allocRequest(kHttpAllocKey,
+                              AllocOptions(SIZE_32K, kHttpExpectedBlobCount, MEDIA_HBM, {kHttpRankId},
+                                           kHttpAllocOffset),
+                              GenerateOperateId(kHttpRankId));
     AllocResponse allocResponse;
     ASSERT_EQ(metaMgrProxy_->Alloc(allocRequest, allocResponse), MMC_OK);
-    ASSERT_EQ(allocResponse.numBlobs_, 1);
-    ASSERT_EQ(allocResponse.blobs_.size(), 1U);
+    ASSERT_EQ(allocResponse.numBlobs_, kHttpExpectedBlobCount);
+    ASSERT_EQ(allocResponse.blobs_.size(), kHttpExpectedBlobCountSize);
 
-    UpdateRequest updateRequest(MMC_WRITE_OK, HTTP_ALLOC_KEY, allocResponse.blobs_[0].rank_,
-                                allocResponse.blobs_[0].mediaType_, allocRequest.operateId_);
+    const auto &allocatedBlob = allocResponse.blobs_[kHttpFirstItemIndex];
+    UpdateRequest updateRequest(MMC_WRITE_OK, kHttpAllocKey, allocatedBlob.rank_, allocatedBlob.mediaType_,
+                                allocRequest.operateId_);
     Response updateResponse;
     ASSERT_EQ(metaMgrProxy_->UpdateState(updateRequest, updateResponse), MMC_OK);
     ASSERT_EQ(updateResponse.ret_, MMC_OK);
@@ -207,13 +244,13 @@ void TestMmcMetaServiceHttp::StartHttpServer()
     restApiFacade_ = MmcMakeRef<MmcRestApiFacade>(metaService_.Get(), metaMgrProxy_, nullptr);
     ASSERT_NE(restApiFacade_, nullptr);
 
-    for (int attempt = 0; attempt < HTTP_START_RETRY_COUNT; ++attempt) {
-        httpPort_ = BuildCandidatePort(attempt, 2);
+    for (int attempt = 0; attempt < kHttpStartRetryCount; ++attempt) {
+        httpPort_ = BuildCandidatePort(attempt, kHttpServerPortOffset);
 
-        httpServer_ = std::unique_ptr<MmcHttpServer>(new MmcHttpServer("127.0.0.1", httpPort_, restApiFacade_));
+        httpServer_ = std::unique_ptr<MmcHttpServer>(new MmcHttpServer(kHttpLocalHost, httpPort_, restApiFacade_));
         ASSERT_TRUE(httpServer_->Start());
 
-        httplib::Client client("127.0.0.1", httpPort_);
+        httplib::Client client(kHttpLocalHost, httpPort_);
         if (WaitForResponse(client, "/health") != nullptr) {
             return;
         }
@@ -246,7 +283,7 @@ void TestMmcMetaServiceHttp::TearDown()
 
 TEST_F(TestMmcMetaServiceHttp, RoutesContract)
 {
-    httplib::Client client("127.0.0.1", httpPort_);
+    httplib::Client client(kHttpLocalHost, httpPort_);
 
     auto healthResponse = WaitForResponse(client, "/health");
     ASSERT_NE(healthResponse, nullptr);
@@ -271,58 +308,59 @@ TEST_F(TestMmcMetaServiceHttp, RoutesContract)
     EXPECT_FALSE(leaderJson.at("present").get<bool>());
 
     auto putResponse =
-        client.Put((std::string("/metadata?key=") + HTTP_META_KEY).c_str(), "metadata-value-1", "text/plain");
+        client.Put((std::string("/metadata?key=") + kHttpMetaKey).c_str(), kHttpMetadataValue, "text/plain");
     ASSERT_NE(putResponse, nullptr);
     EXPECT_EQ(putResponse->body, "metadata updated");
 
-    auto getMetadataResponse = WaitForResponse(client, std::string("/metadata?key=") + HTTP_META_KEY);
+    auto getMetadataResponse = WaitForResponse(client, std::string("/metadata?key=") + kHttpMetaKey);
     ASSERT_NE(getMetadataResponse, nullptr);
-    EXPECT_EQ(getMetadataResponse->body, "metadata-value-1");
+    EXPECT_EQ(getMetadataResponse->body, kHttpMetadataValue);
 
-    auto queryKeyResponse = WaitForResponse(client, std::string("/query_key?key=") + HTTP_ALLOC_KEY);
+    auto queryKeyResponse = WaitForResponse(client, std::string("/query_key?key=") + kHttpAllocKey);
     ASSERT_NE(queryKeyResponse, nullptr);
     auto queryKeyJson = nlohmann::json::parse(queryKeyResponse->body);
-    EXPECT_EQ(queryKeyJson.at("key"), HTTP_ALLOC_KEY);
+    EXPECT_EQ(queryKeyJson.at("key"), kHttpAllocKey);
     EXPECT_TRUE(queryKeyJson.at("valid").get<bool>());
     EXPECT_EQ(queryKeyJson.at("size").get<uint64_t>(), SIZE_32K);
-    EXPECT_EQ(queryKeyJson.at("numBlobs").get<uint64_t>(), 1U);
-    EXPECT_EQ(queryKeyJson.at("blobs").size(), 1U);
-    EXPECT_EQ(queryKeyJson.at("blobs").at(0).at("rank").get<uint32_t>(), HTTP_RANK_ID);
-    EXPECT_EQ(queryKeyJson.at("blobs").at(0).at("medium"), "HBM");
+    EXPECT_EQ(queryKeyJson.at("numBlobs").get<uint64_t>(), kHttpExpectedBlobCount);
+    EXPECT_EQ(queryKeyJson.at("blobs").size(), kHttpExpectedBlobCountSize);
+    EXPECT_EQ(queryKeyJson.at("blobs").at(kHttpFirstItemIndex).at("rank").get<uint32_t>(), kHttpRankId);
+    EXPECT_EQ(queryKeyJson.at("blobs").at(kHttpFirstItemIndex).at("medium"), "HBM");
 
     auto batchQueryResponse =
-        WaitForResponse(client, std::string("/batch_query_keys?keys=") + HTTP_ALLOC_KEY + ",missing-key");
+        WaitForResponse(client, std::string("/batch_query_keys?keys=") + kHttpAllocKey + ",missing-key");
     ASSERT_NE(batchQueryResponse, nullptr);
     auto batchQueryJson = nlohmann::json::parse(batchQueryResponse->body);
     EXPECT_TRUE(batchQueryJson.at("success").get<bool>());
-    ASSERT_EQ(batchQueryJson.at("data").size(), 2U);
-    EXPECT_EQ(batchQueryJson.at("data").at(0).at("key"), HTTP_ALLOC_KEY);
-    EXPECT_TRUE(batchQueryJson.at("data").at(0).at("valid").get<bool>());
-    EXPECT_FALSE(batchQueryJson.at("data").at(1).at("valid").get<bool>());
+    ASSERT_EQ(batchQueryJson.at("data").size(), kHttpExpectedSegmentCount);
+    EXPECT_EQ(batchQueryJson.at("data").at(kHttpFirstItemIndex).at("key"), kHttpAllocKey);
+    EXPECT_TRUE(batchQueryJson.at("data").at(kHttpFirstItemIndex).at("valid").get<bool>());
+    EXPECT_FALSE(batchQueryJson.at("data").at(kHttpSecondItemIndex).at("valid").get<bool>());
 
     auto allKeysResponse = WaitForResponse(client, "/get_all_keys");
     ASSERT_NE(allKeysResponse, nullptr);
-    EXPECT_EQ(allKeysResponse->body, std::string(HTTP_ALLOC_KEY) + "\n");
+    EXPECT_EQ(allKeysResponse->body, std::string(kHttpAllocKey) + "\n");
 
     auto allSegmentsResponse = WaitForResponse(client, "/get_all_segments");
     ASSERT_NE(allSegmentsResponse, nullptr);
-    EXPECT_EQ(allSegmentsResponse->body, "rank-0-hbm\nrank-0-dram\n");
+    EXPECT_EQ(allSegmentsResponse->body, std::string(kHttpHbmSegmentName) + "\n" + kHttpDramSegmentName + "\n");
 
-    auto querySegmentResponse = WaitForResponse(client, "/query_segment?segment=rank-0-hbm");
+    auto querySegmentResponse = WaitForResponse(client, std::string("/query_segment?segment=") + kHttpHbmSegmentName);
     ASSERT_NE(querySegmentResponse, nullptr);
     auto querySegmentJson = nlohmann::json::parse(querySegmentResponse->body);
-    EXPECT_EQ(querySegmentJson.at("segment"), "rank-0-hbm");
+    EXPECT_EQ(querySegmentJson.at("segment"), kHttpHbmSegmentName);
     EXPECT_EQ(querySegmentJson.at("medium"), "HBM");
-    EXPECT_EQ(querySegmentJson.at("total_bytes").get<uint64_t>(), HTTP_SEGMENT_CAPACITY_BYTES);
+    EXPECT_EQ(querySegmentJson.at("total_bytes").get<uint64_t>(), kHttpSegmentCapacityBytes);
     EXPECT_EQ(querySegmentJson.at("used_bytes").get<uint64_t>(), SIZE_32K);
-    EXPECT_EQ(querySegmentJson.at("remaining_bytes").get<uint64_t>(), HTTP_SEGMENT_CAPACITY_BYTES - SIZE_32K);
+    EXPECT_EQ(querySegmentJson.at("remaining_bytes").get<uint64_t>(), kHttpSegmentCapacityBytes - SIZE_32K);
 
-    auto segmentStatusResponse = WaitForResponse(client, "/api/v1/segments/status?segment=rank-0-hbm");
+    auto segmentStatusResponse =
+        WaitForResponse(client, std::string("/api/v1/segments/status?segment=") + kHttpHbmSegmentName);
     ASSERT_NE(segmentStatusResponse, nullptr);
     auto segmentStatusJson = nlohmann::json::parse(segmentStatusResponse->body);
     EXPECT_TRUE(segmentStatusJson.at("success").get<bool>());
-    EXPECT_EQ(segmentStatusJson.at("segment"), "rank-0-hbm");
-    EXPECT_EQ(segmentStatusJson.at("status").get<int>(), 1);
+    EXPECT_EQ(segmentStatusJson.at("segment"), kHttpHbmSegmentName);
+    EXPECT_EQ(segmentStatusJson.at("status").get<int>(), kHttpSegmentStatusOk);
     EXPECT_EQ(segmentStatusJson.at("status_name"), "OK");
 
     auto capacityUsageResponse = WaitForResponse(client, "/api/v1/capacity/usage");
@@ -330,23 +368,24 @@ TEST_F(TestMmcMetaServiceHttp, RoutesContract)
     auto capacityUsageJson = nlohmann::json::parse(capacityUsageResponse->body);
     EXPECT_TRUE(capacityUsageJson.at("data_source_ready").get<bool>());
     EXPECT_FALSE(capacityUsageJson.at("degraded").get<bool>());
-    EXPECT_EQ(capacityUsageJson.at("npu").at("total_bytes").get<uint64_t>(), HTTP_SEGMENT_CAPACITY_BYTES);
+    EXPECT_EQ(capacityUsageJson.at("npu").at("total_bytes").get<uint64_t>(), kHttpSegmentCapacityBytes);
     EXPECT_EQ(capacityUsageJson.at("npu").at("used_bytes").get<uint64_t>(), SIZE_32K);
-    EXPECT_EQ(capacityUsageJson.at("npu").at("free_bytes").get<uint64_t>(), HTTP_SEGMENT_CAPACITY_BYTES - SIZE_32K);
-    EXPECT_DOUBLE_EQ(capacityUsageJson.at("npu").at("usage_ratio").get<double>(), 0.5);
-    EXPECT_EQ(capacityUsageJson.at("cpu").at("total_bytes").get<uint64_t>(), HTTP_SEGMENT_CAPACITY_BYTES);
-    EXPECT_EQ(capacityUsageJson.at("cpu").at("used_bytes").get<uint64_t>(), 0U);
-    EXPECT_EQ(capacityUsageJson.at("cpu").at("free_bytes").get<uint64_t>(), HTTP_SEGMENT_CAPACITY_BYTES);
-    EXPECT_DOUBLE_EQ(capacityUsageJson.at("cpu").at("usage_ratio").get<double>(), 0.0);
+    EXPECT_EQ(capacityUsageJson.at("npu").at("free_bytes").get<uint64_t>(), kHttpSegmentCapacityBytes - SIZE_32K);
+    EXPECT_DOUBLE_EQ(capacityUsageJson.at("npu").at("usage_ratio").get<double>(), kHttpNpuUsageRatioExpected);
+    EXPECT_EQ(capacityUsageJson.at("cpu").at("total_bytes").get<uint64_t>(), kHttpSegmentCapacityBytes);
+    EXPECT_EQ(capacityUsageJson.at("cpu").at("used_bytes").get<uint64_t>(), kHttpZeroUsedBytes);
+    EXPECT_EQ(capacityUsageJson.at("cpu").at("free_bytes").get<uint64_t>(), kHttpSegmentCapacityBytes);
+    EXPECT_DOUBLE_EQ(capacityUsageJson.at("cpu").at("usage_ratio").get<double>(), kHttpCpuUsageRatioExpected);
 
     auto segmentRemainingResponse = WaitForResponse(client, "/api/v1/capacity/segment_remaining");
     ASSERT_NE(segmentRemainingResponse, nullptr);
     auto segmentRemainingJson = nlohmann::json::parse(segmentRemainingResponse->body);
     EXPECT_TRUE(segmentRemainingJson.at("data_source_ready").get<bool>());
     EXPECT_FALSE(segmentRemainingJson.at("degraded").get<bool>());
-    ASSERT_EQ(segmentRemainingJson.at("segments").size(), 2U);
-    EXPECT_EQ(segmentRemainingJson.at("segments").at(0).at("segment_name"), "rank-0-hbm");
-    EXPECT_EQ(segmentRemainingJson.at("segments").at(1).at("segment_name"), "rank-0-dram");
+    ASSERT_EQ(segmentRemainingJson.at("segments").size(), kHttpExpectedSegmentCount);
+    EXPECT_EQ(segmentRemainingJson.at("segments").at(kHttpFirstItemIndex).at("segment_name"), kHttpHbmSegmentName);
+    EXPECT_EQ(segmentRemainingJson.at("segments").at(kHttpSecondItemIndex).at("segment_name"),
+              kHttpDramSegmentName);
 
     auto drainJobResponse = client.Post("/api/v1/drain_jobs", "{}", "application/json");
     ASSERT_NE(drainJobResponse, nullptr);
@@ -354,11 +393,11 @@ TEST_F(TestMmcMetaServiceHttp, RoutesContract)
     EXPECT_FALSE(drainJobJson.at("success").get<bool>());
     EXPECT_EQ(drainJobJson.at("error_message"), "Not supported");
 
-    auto deleteMetadataResponse = client.Delete((std::string("/metadata?key=") + HTTP_META_KEY).c_str());
+    auto deleteMetadataResponse = client.Delete((std::string("/metadata?key=") + kHttpMetaKey).c_str());
     ASSERT_NE(deleteMetadataResponse, nullptr);
     EXPECT_EQ(deleteMetadataResponse->body, "metadata deleted");
 
-    auto missingMetadataResponse = WaitForResponse(client, std::string("/metadata?key=") + HTTP_META_KEY);
+    auto missingMetadataResponse = WaitForResponse(client, std::string("/metadata?key=") + kHttpMetaKey);
     ASSERT_NE(missingMetadataResponse, nullptr);
     auto missingMetadataJson = nlohmann::json::parse(missingMetadataResponse->body);
     EXPECT_FALSE(missingMetadataJson.at("success").get<bool>());
@@ -367,7 +406,12 @@ TEST_F(TestMmcMetaServiceHttp, RoutesContract)
 
 TEST_F(TestMmcMetaServiceHttp, MetricsContract)
 {
-    httplib::Client client("127.0.0.1", httpPort_);
+    httplib::Client client(kHttpLocalHost, httpPort_);
+    const std::string expectedSummary =
+        std::string("role=unknown state=unknown service_ready=true degraded=false keys=") +
+        std::to_string(kHttpExpectedBlobCount) + " hbm_used=" + std::to_string(SIZE_32K) + "/" +
+        std::to_string(kHttpSegmentCapacityBytes) + " dram_used=" + std::to_string(kHttpZeroUsedBytes) + "/" +
+        std::to_string(kHttpSegmentCapacityBytes);
 
     auto metricsResponse = WaitForResponse(client, "/metrics");
     ASSERT_NE(metricsResponse, nullptr);
@@ -380,8 +424,5 @@ TEST_F(TestMmcMetaServiceHttp, MetricsContract)
 
     auto summaryResponse = WaitForResponse(client, "/metrics/summary");
     ASSERT_NE(summaryResponse, nullptr);
-    EXPECT_NE(summaryResponse->body.find(
-                  "role=unknown state=unknown service_ready=true degraded=false keys=1 hbm_used=32768/65536 "
-                  "dram_used=0/65536"),
-              std::string::npos);
+    EXPECT_NE(summaryResponse->body.find(expectedSummary), std::string::npos);
 }

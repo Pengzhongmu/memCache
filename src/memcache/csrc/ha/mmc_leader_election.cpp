@@ -18,15 +18,15 @@ namespace ock {
 namespace mmc {
 std::string g_leaderElectionModule = "memcache_hybrid.meta_service_leader_election";
 constexpr uint32_t LEASE_RETRY_PERIOD = 3;
-constexpr char HA_ROLE_LEADER[] = "leader";
-constexpr char HA_ROLE_STANDBY[] = "standby";
-constexpr char HA_ROLE_UNKNOWN[] = "unknown";
-constexpr char HA_STATE_STARTING[] = "starting";
-constexpr char HA_STATE_STANDBY[] = "standby";
-constexpr char HA_STATE_SERVING[] = "serving";
-constexpr char HA_STATE_UNKNOWN[] = "unknown";
-constexpr char UNKNOWN_LEADER_ADDRESS[] = "unknown";
-constexpr char NO_LEADER_NAME[] = "None";
+constexpr char kHaRoleLeader[] = "leader";
+constexpr char kHaRoleStandby[] = "standby";
+constexpr char kHaRoleUnknown[] = "unknown";
+constexpr char kHaStateStarting[] = "starting";
+constexpr char kHaStateStandby[] = "standby";
+constexpr char kHaStateServing[] = "serving";
+constexpr char kHaStateUnknown[] = "unknown";
+constexpr char kUnknownLeaderAddress[] = "unknown";
+constexpr char kNoLeaderName[] = "None";
 
 MmcMetaServiceLeaderElection::MmcMetaServiceLeaderElection(const std::string &name, const std::string &pod,
                                                            const std::string &ns, const std::string &lease)
@@ -72,7 +72,7 @@ Result MmcMetaServiceLeaderElection::Start(const mmc_meta_service_config_t &opti
         {
             std::lock_guard<std::mutex> guard(mutex_);
             leaderPresent_ = false;
-            haState_ = HA_STATE_STARTING;
+            haState_ = kHaStateStarting;
             currentLeaderName_.clear();
         }
         running_ = true;
@@ -123,7 +123,7 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
         {
             std::lock_guard<std::mutex> guard(mutex_);
             leaderPresent_ = true;
-            haState_ = HA_STATE_SERVING;
+            haState_ = kHaStateServing;
             currentLeaderName_ = currentLeader;
         }
         if (!this->isLeader_) {
@@ -135,9 +135,9 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
         if (this->isLeader_) {
             {
                 std::lock_guard<std::mutex> guard(mutex_);
-                leaderPresent_ = currentLeader != NO_LEADER_NAME;
-                haState_ = currentLeader != NO_LEADER_NAME ? HA_STATE_STANDBY : HA_STATE_STARTING;
-                currentLeaderName_ = currentLeader != NO_LEADER_NAME ? currentLeader : std::string();
+                leaderPresent_ = currentLeader != kNoLeaderName;
+                haState_ = currentLeader != kNoLeaderName ? kHaStateStandby : kHaStateStarting;
+                currentLeaderName_ = currentLeader != kNoLeaderName ? currentLeader : std::string();
             }
             MMC_LOG_WARN("Pod " << this->podName_ << " became a backup");
             this->isLeader_ = false;
@@ -149,17 +149,17 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
                 {
                     std::lock_guard<std::mutex> guard(mutex_);
                     leaderPresent_ = true;
-                    haState_ = HA_STATE_SERVING;
+                    haState_ = kHaStateServing;
                     currentLeaderName_ = podName_;
                 }
                 MMC_LOG_WARN("Pod " << this->podName_ << " became the leader");
                 this->isLeader_ = true;
                 OnStartLeading();
-            } else if (currentLeader != NO_LEADER_NAME) {
+            } else if (currentLeader != kNoLeaderName) {
                 {
                     std::lock_guard<std::mutex> guard(mutex_);
                     leaderPresent_ = true;
-                    haState_ = HA_STATE_STANDBY;
+                    haState_ = kHaStateStandby;
                     currentLeaderName_ = currentLeader;
                 }
                 MMC_LOG_DEBUG("Pod " << this->podName_ << " is a backup");
@@ -168,7 +168,7 @@ void MmcMetaServiceLeaderElection::CheckLeaderStatus()
             } else {
                 std::lock_guard<std::mutex> guard(mutex_);
                 leaderPresent_ = false;
-                haState_ = HA_STATE_STARTING;
+                haState_ = kHaStateStarting;
                 currentLeaderName_.clear();
             }
         }
@@ -200,7 +200,7 @@ void MmcMetaServiceLeaderElection::RenewLoop()
                 {
                     std::lock_guard<std::mutex> guard(mutex_);
                     leaderPresent_ = false;
-                    haState_ = HA_STATE_STARTING;
+                    haState_ = kHaStateStarting;
                     currentLeaderName_.clear();
                 }
                 OnStopLeading();
@@ -242,7 +242,7 @@ void MmcMetaServiceLeaderElection::Stop()
     {
         std::lock_guard<std::mutex> guard(mutex_);
         leaderPresent_ = false;
-        haState_ = HA_STATE_UNKNOWN;
+        haState_ = kHaStateUnknown;
         currentLeaderName_.clear();
     }
     MMC_LOG_INFO("Stop leader election");
@@ -251,12 +251,12 @@ void MmcMetaServiceLeaderElection::Stop()
 MmcHaSnapshot MmcMetaServiceLeaderElection::GetSnapshot() const
 {
     MmcHaSnapshot snapshot;
-    snapshot.leaderAddress = UNKNOWN_LEADER_ADDRESS;
+    snapshot.leaderAddress = kUnknownLeaderAddress;
     snapshot.viewVersion = 0;
 
     if (!running_) {
-        snapshot.role = HA_ROLE_UNKNOWN;
-        snapshot.haState = HA_STATE_UNKNOWN;
+        snapshot.role = kHaRoleUnknown;
+        snapshot.haState = kHaStateUnknown;
         snapshot.leaderPresent = false;
         return snapshot;
     }
@@ -264,12 +264,12 @@ MmcHaSnapshot MmcMetaServiceLeaderElection::GetSnapshot() const
     std::lock_guard<std::mutex> guard(mutex_);
     snapshot.leaderPresent = leaderPresent_;
     snapshot.haState = haState_;
-    if (snapshot.haState == HA_STATE_SERVING && isLeader_) {
-        snapshot.role = HA_ROLE_LEADER;
-    } else if (snapshot.haState == HA_STATE_STANDBY && snapshot.leaderPresent) {
-        snapshot.role = HA_ROLE_STANDBY;
+    if (snapshot.haState == kHaStateServing && isLeader_) {
+        snapshot.role = kHaRoleLeader;
+    } else if (snapshot.haState == kHaStateStandby && snapshot.leaderPresent) {
+        snapshot.role = kHaRoleStandby;
     } else {
-        snapshot.role = HA_ROLE_UNKNOWN;
+        snapshot.role = kHaRoleUnknown;
     }
     return snapshot;
 }

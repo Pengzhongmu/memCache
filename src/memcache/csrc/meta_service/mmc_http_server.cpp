@@ -26,16 +26,16 @@
 #pragma GCC diagnostic pop
 
 constexpr int HTTP_INIT_WAIT_MILLISECONDS = 100;
-constexpr char CONTENT_TYPE_JSON_UTF8[] = "application/json; charset=utf-8";
-constexpr char CONTENT_TYPE_TEXT_UTF8[] = "text/plain; charset=utf-8";
-constexpr char CONTENT_TYPE_PROMETHEUS[] = "text/plain; version=0.0.4";
-constexpr char METADATA_UPDATED_TEXT[] = "metadata updated";
-constexpr char METADATA_DELETED_TEXT[] = "metadata deleted";
-constexpr char ERROR_NOT_SUPPORTED[] = "Not supported";
-constexpr char ERROR_INTERNAL_SERVER[] = "Internal server error";
-constexpr char ERROR_KEY_NOT_FOUND[] = "Key not found";
-constexpr char ERROR_SEGMENT_NOT_FOUND[] = "Segment not found";
-constexpr char ERROR_METADATA_NOT_FOUND[] = "Metadata key not found";
+constexpr char kContentTypeJsonUtf8[] = "application/json; charset=utf-8";
+constexpr char kContentTypeTextUtf8[] = "text/plain; charset=utf-8";
+constexpr char kContentTypePrometheus[] = "text/plain; version=0.0.4";
+constexpr char kMetadataUpdatedText[] = "metadata updated";
+constexpr char kMetadataDeletedText[] = "metadata deleted";
+constexpr char kErrorNotSupported[] = "Not supported";
+constexpr char kErrorInternalServer[] = "Internal server error";
+constexpr char kErrorKeyNotFound[] = "Key not found";
+constexpr char kErrorSegmentNotFound[] = "Segment not found";
+constexpr char kErrorMetadataNotFound[] = "Metadata key not found";
 
 namespace {
 
@@ -49,7 +49,7 @@ std::string BuildMissingParameterMessage(const std::string &paramName)
     return "Missing '" + paramName + "' parameter";
 }
 
-void ReplyTextOk(httplib::Response &res, const std::string &body, const char *contentType = CONTENT_TYPE_TEXT_UTF8)
+void ReplyTextOk(httplib::Response &res, const std::string &body, const char *contentType = kContentTypeTextUtf8)
 {
     res.status = httplib::OK_200;
     res.set_content(body, contentType);
@@ -58,7 +58,7 @@ void ReplyTextOk(httplib::Response &res, const std::string &body, const char *co
 void ReplyJsonOk(httplib::Response &res, const nlohmann::json &body)
 {
     res.status = httplib::OK_200;
-    res.set_content(body.dump(), CONTENT_TYPE_JSON_UTF8);
+    res.set_content(body.dump(), kContentTypeJsonUtf8);
 }
 
 void ReplyJsonError200(httplib::Response &res, const std::string &message)
@@ -125,7 +125,7 @@ void MmcHttpServer::RegisterHealthCheckEndpoint()
 {
     server_.Get("/health", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyJsonOk(res, restApiFacade_->BuildHealth(IsRunning()));
@@ -133,7 +133,7 @@ void MmcHttpServer::RegisterHealthCheckEndpoint()
 
     server_.Get("/role", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyTextOk(res, restApiFacade_->GetRole());
@@ -141,7 +141,7 @@ void MmcHttpServer::RegisterHealthCheckEndpoint()
 
     server_.Get("/ha_status", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyTextOk(res, restApiFacade_->GetHaStatus());
@@ -149,7 +149,7 @@ void MmcHttpServer::RegisterHealthCheckEndpoint()
 
     server_.Get("/leader", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyJsonOk(res, restApiFacade_->BuildLeader());
@@ -160,7 +160,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
 {
     server_.Get("/metadata", [this](const httplib::Request &req, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
@@ -173,7 +173,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         const Result ret = restApiFacade_->GetMetadata(key, value);
         if (ret != MMC_OK) {
             const std::string message =
-                ret == ock::smem::StoreErrorCode::NOT_EXIST ? ERROR_METADATA_NOT_FOUND : ERROR_INTERNAL_SERVER;
+                ret == ock::smem::StoreErrorCode::NOT_EXIST ? kErrorMetadataNotFound : kErrorInternalServer;
             ReplyJsonError200(res, message);
             return;
         }
@@ -182,7 +182,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
 
     server_.Put("/metadata", [this](const httplib::Request &req, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
@@ -193,15 +193,15 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
 
         const Result ret = restApiFacade_->PutMetadata(key, req.body);
         if (ret != MMC_OK) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
-        ReplyTextOk(res, METADATA_UPDATED_TEXT);
+        ReplyTextOk(res, kMetadataUpdatedText);
     });
 
     server_.Delete("/metadata", [this](const httplib::Request &req, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
@@ -213,18 +213,18 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         const Result ret = restApiFacade_->DeleteMetadata(key);
         if (ret != MMC_OK) {
             const std::string message =
-                ret == ock::smem::StoreErrorCode::NOT_EXIST ? ERROR_METADATA_NOT_FOUND : ERROR_INTERNAL_SERVER;
+                ret == ock::smem::StoreErrorCode::NOT_EXIST ? kErrorMetadataNotFound : kErrorInternalServer;
             ReplyJsonError200(res, message);
             return;
         }
-        ReplyTextOk(res, METADATA_DELETED_TEXT);
+        ReplyTextOk(res, kMetadataDeletedText);
     });
 
     server_.Get("/get_all_keys", [this](const httplib::Request &, httplib::Response &res) {
         MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::GET_ALL_KEYS);
         if (restApiFacade_ == nullptr) {
             RecordFailure(RestMetricType::GET_ALL_KEYS);
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
@@ -232,7 +232,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         const Result ret = restApiFacade_->GetAllKeysText(result);
         if (ret != MMC_OK) {
             RecordFailure(RestMetricType::GET_ALL_KEYS);
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyTextOk(res, result);
@@ -242,7 +242,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::QUERY_KEY);
         if (restApiFacade_ == nullptr) {
             RecordFailure(RestMetricType::QUERY_KEY);
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
@@ -256,7 +256,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         const Result ret = restApiFacade_->QueryKey(key, result);
         if (ret != MMC_OK) {
             RecordFailure(RestMetricType::QUERY_KEY);
-            const std::string message = ret == MMC_UNMATCHED_KEY ? ERROR_KEY_NOT_FOUND : ERROR_INTERNAL_SERVER;
+            const std::string message = ret == MMC_UNMATCHED_KEY ? kErrorKeyNotFound : kErrorInternalServer;
             ReplyJsonError200(res, message);
             return;
         }
@@ -267,7 +267,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::BATCH_QUERY_KEYS);
         if (restApiFacade_ == nullptr) {
             RecordFailure(RestMetricType::BATCH_QUERY_KEYS);
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
@@ -283,7 +283,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         const Result ret = restApiFacade_->BatchQueryKeys(keys, result);
         if (ret != MMC_OK) {
             RecordFailure(RestMetricType::BATCH_QUERY_KEYS);
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyJsonOk(res, result);
@@ -296,7 +296,7 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
         MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::GET_ALL_SEGMENTS);
         if (restApiFacade_ == nullptr) {
             RecordFailure(RestMetricType::GET_ALL_SEGMENTS);
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
@@ -304,7 +304,7 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
         const Result ret = restApiFacade_->GetAllSegmentsText(result);
         if (ret != MMC_OK) {
             RecordFailure(RestMetricType::GET_ALL_SEGMENTS);
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyTextOk(res, result);
@@ -314,7 +314,7 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
         MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::QUERY_SEGMENT);
         if (restApiFacade_ == nullptr) {
             RecordFailure(RestMetricType::QUERY_SEGMENT);
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
@@ -328,7 +328,7 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
         const Result ret = restApiFacade_->QuerySegment(segmentId, segment);
         if (ret != MMC_OK) {
             RecordFailure(RestMetricType::QUERY_SEGMENT);
-            const std::string message = ret == MMC_UNMATCHED_KEY ? ERROR_SEGMENT_NOT_FOUND : ERROR_INTERNAL_SERVER;
+            const std::string message = ret == MMC_UNMATCHED_KEY ? kErrorSegmentNotFound : kErrorInternalServer;
             ReplyJsonError200(res, message);
             return;
         }
@@ -337,7 +337,7 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
 
     server_.Get("/api/v1/segments/status", [this](const httplib::Request &req, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
@@ -349,7 +349,7 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
         nlohmann::json result;
         const Result ret = restApiFacade_->BuildSegmentStatus(segmentId, result);
         if (ret != MMC_OK) {
-            const std::string message = ret == MMC_UNMATCHED_KEY ? ERROR_SEGMENT_NOT_FOUND : ERROR_INTERNAL_SERVER;
+            const std::string message = ret == MMC_UNMATCHED_KEY ? kErrorSegmentNotFound : kErrorInternalServer;
             ReplyJsonError200(res, message);
             return;
         }
@@ -358,14 +358,14 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
 
     server_.Get("/api/v1/capacity/usage", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
         nlohmann::json result;
         const Result ret = restApiFacade_->BuildCapacityUsage(result);
         if (ret != MMC_OK) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyJsonOk(res, result);
@@ -373,14 +373,14 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
 
     server_.Get("/api/v1/capacity/segment_remaining", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
         nlohmann::json result;
         const Result ret = restApiFacade_->BuildSegmentRemaining(result);
         if (ret != MMC_OK) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyJsonOk(res, result);
@@ -390,7 +390,7 @@ void MmcHttpServer::RegisterSegmentManagementEndpoints()
 void MmcHttpServer::RegisterDrainJobEndpoints()
 {
     auto notSupportedHandler = [](const httplib::Request &, httplib::Response &res) {
-        ReplyJsonError200(res, ERROR_NOT_SUPPORTED);
+        ReplyJsonError200(res, kErrorNotSupported);
     };
     server_.Post("/api/v1/drain_jobs", notSupportedHandler);
     server_.Get("/api/v1/drain_jobs/query", notSupportedHandler);
@@ -401,29 +401,29 @@ void MmcHttpServer::RegisterMetricsEndpoint()
 {
     server_.Get("/metrics", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
         std::string result;
         const Result ret = restApiFacade_->BuildPrometheusMetrics(IsRunning(), result);
         if (ret != MMC_OK) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
-        ReplyTextOk(res, result, CONTENT_TYPE_PROMETHEUS);
+        ReplyTextOk(res, result, kContentTypePrometheus);
     });
 
     server_.Get("/metrics/summary", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
         std::string result;
         const Result ret = restApiFacade_->BuildMetricsSummary(IsRunning(), result);
         if (ret != MMC_OK) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyTextOk(res, result);
@@ -431,14 +431,14 @@ void MmcHttpServer::RegisterMetricsEndpoint()
 
     server_.Get("/metrics/ptracer", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
         std::string result;
         const Result ret = restApiFacade_->GetPtracerText(result);
         if (ret != MMC_OK) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyTextOk(res, result);
@@ -446,14 +446,14 @@ void MmcHttpServer::RegisterMetricsEndpoint()
 
     server_.Get("/api/v1/analysis/alloc_free_latency", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
 
         std::string result;
         const Result ret = restApiFacade_->GetAllocFreeLatencyText(result);
         if (ret != MMC_OK) {
-            ReplyJsonError200(res, ERROR_INTERNAL_SERVER);
+            ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
         ReplyTextOk(res, result);
