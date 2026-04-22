@@ -87,9 +87,9 @@ uint16_t BuildCandidatePort(int attempt, int offset)
                                  attempt * kHttpCandidatePortAttemptStride + offset);
 }
 
-class TestMmcMetaServiceHttp : public testing::Test {
+class MmcMetaServiceHttpTest : public testing::Test {
 public:
-    TestMmcMetaServiceHttp() = default;
+    MmcMetaServiceHttpTest() = default;
 
     void SetUp() override;
     void TearDown() override;
@@ -116,7 +116,7 @@ protected:
     std::unique_ptr<MmcHttpServer> httpServer_;
 };
 
-uint16_t TestMmcMetaServiceHttp::GetFreePort()
+uint16_t MmcMetaServiceHttpTest::GetFreePort()
 {
     const int socketFd = ::socket(AF_INET, SOCK_STREAM, kHttpDefaultSocketProtocol);
     if (socketFd < 0) {
@@ -142,7 +142,7 @@ uint16_t TestMmcMetaServiceHttp::GetFreePort()
     return ntohs(addr.sin_port);
 }
 
-void TestMmcMetaServiceHttp::CopyUrl(const std::string &url, char *dest)
+void MmcMetaServiceHttpTest::CopyUrl(const std::string &url, char *dest)
 {
     for (size_t i = 0; i < url.size(); ++i) {
         dest[i] = url[i];
@@ -150,7 +150,7 @@ void TestMmcMetaServiceHttp::CopyUrl(const std::string &url, char *dest)
     dest[url.size()] = '\0';
 }
 
-std::shared_ptr<httplib::Response> TestMmcMetaServiceHttp::WaitForResponse(httplib::Client &client,
+std::shared_ptr<httplib::Response> MmcMetaServiceHttpTest::WaitForResponse(httplib::Client &client,
                                                                            const std::string &path)
 {
     for (int i = 0; i < kHttpWaitRetryCount; ++i) {
@@ -163,7 +163,7 @@ std::shared_ptr<httplib::Response> TestMmcMetaServiceHttp::WaitForResponse(httpl
     return nullptr;
 }
 
-void TestMmcMetaServiceHttp::StartService()
+void MmcMetaServiceHttpTest::StartService()
 {
     for (int attempt = 0; attempt < kHttpStartRetryCount; ++attempt) {
         discoveryPort_ = BuildCandidatePort(attempt, kHttpDiscoveryPortOffset);
@@ -206,7 +206,7 @@ void TestMmcMetaServiceHttp::StartService()
     FAIL() << "Failed to start meta service after retries";
 }
 
-void TestMmcMetaServiceHttp::MountSegments()
+void MmcMetaServiceHttpTest::MountSegments()
 {
     std::vector<MmcLocation> locations;
     locations.emplace_back(kHttpRankId, MEDIA_HBM);
@@ -220,7 +220,7 @@ void TestMmcMetaServiceHttp::MountSegments()
     ASSERT_EQ(metaManager_->Mount(locations, initInfos, blobMap), MMC_OK);
 }
 
-void TestMmcMetaServiceHttp::PrepareAllocatedKey()
+void MmcMetaServiceHttpTest::PrepareAllocatedKey()
 {
     AllocRequest allocRequest(kHttpAllocKey,
                               AllocOptions(SIZE_32K, kHttpExpectedBlobCount, MEDIA_HBM, {kHttpRankId},
@@ -239,7 +239,7 @@ void TestMmcMetaServiceHttp::PrepareAllocatedKey()
     ASSERT_EQ(updateResponse.ret_, MMC_OK);
 }
 
-void TestMmcMetaServiceHttp::StartHttpServer()
+void MmcMetaServiceHttpTest::StartHttpServer()
 {
     restApiFacade_ = MmcMakeRef<MmcRestApiFacade>(metaService_.Get(), metaMgrProxy_, nullptr);
     ASSERT_NE(restApiFacade_, nullptr);
@@ -247,7 +247,7 @@ void TestMmcMetaServiceHttp::StartHttpServer()
     for (int attempt = 0; attempt < kHttpStartRetryCount; ++attempt) {
         httpPort_ = BuildCandidatePort(attempt, kHttpServerPortOffset);
 
-        httpServer_ = std::unique_ptr<MmcHttpServer>(new MmcHttpServer(kHttpLocalHost, httpPort_, restApiFacade_));
+        httpServer_ = std::make_unique<MmcHttpServer>(kHttpLocalHost, httpPort_, restApiFacade_);
         ASSERT_TRUE(httpServer_->Start());
 
         httplib::Client client(kHttpLocalHost, httpPort_);
@@ -262,7 +262,7 @@ void TestMmcMetaServiceHttp::StartHttpServer()
     FAIL() << "Failed to start HTTP server after retries";
 }
 
-void TestMmcMetaServiceHttp::SetUp()
+void MmcMetaServiceHttpTest::SetUp()
 {
     StartService();
     MountSegments();
@@ -270,7 +270,7 @@ void TestMmcMetaServiceHttp::SetUp()
     StartHttpServer();
 }
 
-void TestMmcMetaServiceHttp::TearDown()
+void MmcMetaServiceHttpTest::TearDown()
 {
     if (httpServer_ != nullptr) {
         httpServer_->Stop();
@@ -281,7 +281,7 @@ void TestMmcMetaServiceHttp::TearDown()
     }
 }
 
-TEST_F(TestMmcMetaServiceHttp, RoutesContract)
+TEST_F(MmcMetaServiceHttpTest, RoutesContract)
 {
     httplib::Client client(kHttpLocalHost, httpPort_);
 
@@ -404,7 +404,7 @@ TEST_F(TestMmcMetaServiceHttp, RoutesContract)
     EXPECT_EQ(missingMetadataJson.at("error_message"), "Metadata key not found");
 }
 
-TEST_F(TestMmcMetaServiceHttp, MetricsContract)
+TEST_F(MmcMetaServiceHttpTest, MetricsContract)
 {
     httplib::Client client(kHttpLocalHost, httpPort_);
     const std::string expectedSummary =
