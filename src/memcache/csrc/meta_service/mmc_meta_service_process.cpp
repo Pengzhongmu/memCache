@@ -325,6 +325,7 @@ int MmcMetaServiceProcess::StartHttpServer()
         const auto haSnapshotProvider = [this]() {
             RestHaSnapshot snapshot;
             if (leaderElection_ == nullptr) {
+                MMC_LOG_INFO("HA snapshot provider will return default state because leader election is not initialized");
                 return snapshot;
             }
 
