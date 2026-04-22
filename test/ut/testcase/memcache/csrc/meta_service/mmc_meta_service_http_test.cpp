@@ -30,6 +30,7 @@
 #include "mmc_blob_allocator.h"
 #include "mmc_meta_common.h"
 #include "mmc_http_server.h"
+#include "mmc_meta_metric_manager.h"
 #include "mmc_meta_service.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_ref.h"
@@ -417,6 +418,7 @@ TEST_F(MmcMetaServiceHttpTest, MetricsContract)
     ASSERT_NE(metricsResponse, nullptr);
     EXPECT_NE(metricsResponse->body.find("memcache_alloc_operations_total"), std::string::npos);
     EXPECT_NE(metricsResponse->body.find("memcache_get_operations_total"), std::string::npos);
+    EXPECT_NE(metricsResponse->body.find("memcache_batch_get_operations_total"), std::string::npos);
     EXPECT_NE(metricsResponse->body.find("memcache_stored_keys"), std::string::npos);
     EXPECT_NE(metricsResponse->body.find("memcache_segment_capacity_bytes"), std::string::npos);
     EXPECT_NE(metricsResponse->body.find("memcache_service_ready"), std::string::npos);
@@ -425,4 +427,92 @@ TEST_F(MmcMetaServiceHttpTest, MetricsContract)
     auto summaryResponse = WaitForResponse(client, "/metrics/summary");
     ASSERT_NE(summaryResponse, nullptr);
     EXPECT_NE(summaryResponse->body.find(expectedSummary), std::string::npos);
+}
+
+TEST_F(MmcMetaServiceHttpTest, BusinessCountersIgnoreInternalEndpoints)
+{
+    httplib::Client client(kHttpLocalHost, httpPort_);
+    MmcMetaMetricSnapshot beforeSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
+
+    auto queryKeyResponse = WaitForResponse(client, std::string("/query_key?key=") + kHttpAllocKey);
+    ASSERT_NE(queryKeyResponse, nullptr);
+    auto batchQueryResponse =
+        WaitForResponse(client, std::string("/batch_query_keys?keys=") + kHttpAllocKey + ",missing-key");
+    ASSERT_NE(batchQueryResponse, nullptr);
+    auto allKeysResponse = WaitForResponse(client, "/get_all_keys");
+    ASSERT_NE(allKeysResponse, nullptr);
+    auto allSegmentsResponse = WaitForResponse(client, "/get_all_segments");
+    ASSERT_NE(allSegmentsResponse, nullptr);
+    auto querySegmentResponse = WaitForResponse(client, std::string("/query_segment?segment=") + kHttpHbmSegmentName);
+    ASSERT_NE(querySegmentResponse, nullptr);
+
+    MmcMetaMetricSnapshot afterBusinessSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
+    EXPECT_EQ(afterBusinessSnapshot.queryKeyRequestCount, beforeSnapshot.queryKeyRequestCount + 1);
+    EXPECT_EQ(afterBusinessSnapshot.queryKeyFailureCount, beforeSnapshot.queryKeyFailureCount);
+    EXPECT_EQ(afterBusinessSnapshot.batchQueryKeysRequestCount, beforeSnapshot.batchQueryKeysRequestCount + 1);
+    EXPECT_EQ(afterBusinessSnapshot.batchQueryKeysFailureCount, beforeSnapshot.batchQueryKeysFailureCount);
+    EXPECT_EQ(afterBusinessSnapshot.getAllKeysRequestCount, beforeSnapshot.getAllKeysRequestCount);
+    EXPECT_EQ(afterBusinessSnapshot.getAllKeysFailureCount, beforeSnapshot.getAllKeysFailureCount);
+    EXPECT_EQ(afterBusinessSnapshot.getAllSegmentsRequestCount, beforeSnapshot.getAllSegmentsRequestCount);
+    EXPECT_EQ(afterBusinessSnapshot.getAllSegmentsFailureCount, beforeSnapshot.getAllSegmentsFailureCount);
+    EXPECT_EQ(afterBusinessSnapshot.querySegmentRequestCount, beforeSnapshot.querySegmentRequestCount);
+    EXPECT_EQ(afterBusinessSnapshot.querySegmentFailureCount, beforeSnapshot.querySegmentFailureCount);
+
+    auto segmentStatusResponse =
+        WaitForResponse(client, std::string("/api/v1/segments/status?segment=") + kHttpHbmSegmentName);
+    ASSERT_NE(segmentStatusResponse, nullptr);
+    auto capacityUsageResponse = WaitForResponse(client, "/api/v1/capacity/usage");
+    ASSERT_NE(capacityUsageResponse, nullptr);
+    auto segmentRemainingResponse = WaitForResponse(client, "/api/v1/capacity/segment_remaining");
+    ASSERT_NE(segmentRemainingResponse, nullptr);
+    auto metricsResponse = WaitForResponse(client, "/metrics");
+    ASSERT_NE(metricsResponse, nullptr);
+    auto summaryResponse = WaitForResponse(client, "/metrics/summary");
+    ASSERT_NE(summaryResponse, nullptr);
+    auto ptracerResponse = WaitForResponse(client, "/metrics/ptracer");
+    ASSERT_NE(ptracerResponse, nullptr);
+    auto healthResponse = WaitForResponse(client, "/health");
+    ASSERT_NE(healthResponse, nullptr);
+    auto roleResponse = WaitForResponse(client, "/role");
+    ASSERT_NE(roleResponse, nullptr);
+    auto haStatusResponse = WaitForResponse(client, "/ha_status");
+    ASSERT_NE(haStatusResponse, nullptr);
+    auto leaderResponse = WaitForResponse(client, "/leader");
+    ASSERT_NE(leaderResponse, nullptr);
+
+    MmcMetaMetricSnapshot afterInternalSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
+    EXPECT_EQ(afterInternalSnapshot.queryKeyRequestCount, afterBusinessSnapshot.queryKeyRequestCount);
+    EXPECT_EQ(afterInternalSnapshot.queryKeyFailureCount, afterBusinessSnapshot.queryKeyFailureCount);
+    EXPECT_EQ(afterInternalSnapshot.batchQueryKeysRequestCount, afterBusinessSnapshot.batchQueryKeysRequestCount);
+    EXPECT_EQ(afterInternalSnapshot.batchQueryKeysFailureCount, afterBusinessSnapshot.batchQueryKeysFailureCount);
+    EXPECT_EQ(afterInternalSnapshot.getAllKeysRequestCount, afterBusinessSnapshot.getAllKeysRequestCount);
+    EXPECT_EQ(afterInternalSnapshot.getAllKeysFailureCount, afterBusinessSnapshot.getAllKeysFailureCount);
+    EXPECT_EQ(afterInternalSnapshot.getAllSegmentsRequestCount, afterBusinessSnapshot.getAllSegmentsRequestCount);
+    EXPECT_EQ(afterInternalSnapshot.getAllSegmentsFailureCount, afterBusinessSnapshot.getAllSegmentsFailureCount);
+    EXPECT_EQ(afterInternalSnapshot.querySegmentRequestCount, afterBusinessSnapshot.querySegmentRequestCount);
+    EXPECT_EQ(afterInternalSnapshot.querySegmentFailureCount, afterBusinessSnapshot.querySegmentFailureCount);
+}
+
+TEST_F(MmcMetaServiceHttpTest, ProxyGetCountersTrackAttempts)
+{
+    const MmcMetaMetricSnapshot beforeSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
+
+    AllocResponse getResponse;
+    const GetRequest getRequest(kHttpAllocKey, kHttpRankId, GenerateOperateId(kHttpRankId), true);
+    EXPECT_EQ(metaMgrProxy_->Get(getRequest, getResponse), MMC_OK);
+
+    AllocResponse missingGetResponse;
+    const GetRequest missingGetRequest("missing-key", kHttpRankId, GenerateOperateId(kHttpRankId), true);
+    EXPECT_NE(metaMgrProxy_->Get(missingGetRequest, missingGetResponse), MMC_OK);
+
+    BatchAllocResponse batchGetResponse;
+    const BatchGetRequest batchGetRequest({kHttpAllocKey, "missing-key"}, kHttpRankId, GenerateOperateId(kHttpRankId));
+    EXPECT_EQ(metaMgrProxy_->BatchGet(batchGetRequest, batchGetResponse), MMC_OK);
+    ASSERT_EQ(batchGetResponse.results_.size(), kHttpExpectedSegmentCount);
+    EXPECT_EQ(batchGetResponse.results_.at(kHttpFirstItemIndex), MMC_OK);
+    EXPECT_NE(batchGetResponse.results_.at(kHttpSecondItemIndex), MMC_OK);
+
+    const MmcMetaMetricSnapshot afterSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
+    EXPECT_EQ(afterSnapshot.getCount, beforeSnapshot.getCount + 2);
+    EXPECT_EQ(afterSnapshot.batchGetCount, beforeSnapshot.batchGetCount + 1);
 }

@@ -26,6 +26,7 @@ MmcMetaMetricManager::MmcMetaMetricManager()
     : allocCounter_("memcache_alloc_operations_total", "Total number of allocation operations"),
       removeCounter_("memcache_remove_operations_total", "Total number of remove operations"),
       getCounter_("memcache_get_operations_total", "Total number of get operations"),
+      batchGetCounter_("memcache_batch_get_operations_total", "Total number of batch get operations"),
       evictCounter_("memcache_evict_operations_total", "Total number of eviction operations"),
       keyCountGauge_("memcache_stored_keys", "Current number of stored keys"),
       queryKeyRequestCounter_("memcache_query_key_requests_total", "Total number of query_key requests"),
@@ -50,6 +51,7 @@ MmcMetaMetricSnapshot MmcMetaMetricManager::GetSnapshot() const
     snapshot.allocCount = static_cast<uint64_t>(allocCounter_.value());
     snapshot.removeCount = static_cast<uint64_t>(removeCounter_.value());
     snapshot.getCount = static_cast<uint64_t>(getCounter_.value());
+    snapshot.batchGetCount = static_cast<uint64_t>(batchGetCounter_.value());
     snapshot.evictCount = static_cast<uint64_t>(evictCounter_.value());
     snapshot.keyCount = static_cast<uint64_t>(keyCountGauge_.value());
     snapshot.queryKeyRequestCount = static_cast<uint64_t>(queryKeyRequestCounter_.value());

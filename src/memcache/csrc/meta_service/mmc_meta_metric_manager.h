@@ -33,6 +33,7 @@ struct MmcMetaMetricSnapshot {
     uint64_t allocCount{0};
     uint64_t removeCount{0};
     uint64_t getCount{0};
+    uint64_t batchGetCount{0};
     uint64_t evictCount{0};
     uint64_t keyCount{0};
     uint64_t queryKeyRequestCount{0};
@@ -74,6 +75,10 @@ public:
     {
         getCounter_++;
     }
+    void IncrementBatchGetCounter()
+    {
+        batchGetCounter_++;
+    }
     void IncrementEvictCounter()
     {
         evictCounter_++;
@@ -94,6 +99,7 @@ private:
     prometheus::simpleapi::counter_metric_t allocCounter_;
     prometheus::simpleapi::counter_metric_t removeCounter_;
     prometheus::simpleapi::counter_metric_t getCounter_;
+    prometheus::simpleapi::counter_metric_t batchGetCounter_;
     prometheus::simpleapi::counter_metric_t evictCounter_;
     prometheus::simpleapi::gauge_metric_t keyCountGauge_;
     prometheus::simpleapi::counter_metric_t queryKeyRequestCounter_;

@@ -14,7 +14,13 @@
 
 #include <glob.h>
 
+#include <string>
+#include <vector>
+
+#include "nlohmann/json.hpp"
+
 #include "mmc_meta_manager.h"
+#include "mmc_meta_metric_manager.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_ubs_io_proxy.h"
@@ -75,8 +81,15 @@ public:
 
     Result BatchGet(const BatchGetRequest &req, BatchAllocResponse &resp);
 
+    Result GetAllKeys(std::vector<std::string> &keys);
+
+    Result GetAllSegmentInfo(nlohmann::json &result);
+
+    Result QuerySegment(const std::string &segmentId, nlohmann::json &segment);
+
     Result Remove(const RemoveRequest &req, Response &resp)
     {
+        MmcMetaMetricManager::GetInstance().IncrementRemoveCounter();
         resp.ret_ = metaMangerPtr_->Remove(req.key_);
         if (ubsIoEnable_) {
             Result ret = ubsIoProxy_->Delete(req.key_);
@@ -91,6 +104,7 @@ public:
     {
         resp.results_.reserve(req.keys_.size());
         for (const std::string &key : req.keys_) {
+            MmcMetaMetricManager::GetInstance().IncrementRemoveCounter();
             resp.results_.emplace_back(metaMangerPtr_->Remove(key));
         }
         if (ubsIoEnable_) {
@@ -138,6 +152,8 @@ public:
 
     Result Query(const QueryRequest &req, QueryResponse &resp)
     {
+        MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
+        metricManager.IncrementRequestCounter(RestMetricType::QUERY_KEY);
         Result ret = metaMangerPtr_->Query(req.key_, resp.queryInfo_);
         if (ret != MMC_OK && ubsIoEnable_) {
             size_t length = 0;
@@ -152,14 +168,19 @@ public:
                 return MMC_OK;
             } else {
                 MMC_LOG_WARN("ubsIo get length failed, ret: " << ret);
+                metricManager.IncrementFailureCounter(RestMetricType::QUERY_KEY);
                 return MMC_UNMATCHED_KEY;
             }
+        }
+        if (ret != MMC_OK) {
+            metricManager.IncrementFailureCounter(RestMetricType::QUERY_KEY);
         }
         return ret;
     }
 
     Result BatchQuery(const BatchQueryRequest &req, BatchQueryResponse &resp)
     {
+        MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::BATCH_QUERY_KEYS);
         for (const std::string &key : req.keys_) {
             MemObjQueryInfo queryInfo;
             metaMangerPtr_->Query(key, queryInfo);
@@ -182,6 +203,7 @@ public:
                 Result ret = ubsIoProxy_->BatchGetLength(ubsIoKeys, ubsIoLengths, ubsIoResults);
                 if (ret != 0) {
                     MMC_LOG_ERROR("ubsIo batch get length failed, ret: " << ret);
+                    MmcMetaMetricManager::GetInstance().IncrementFailureCounter(RestMetricType::BATCH_QUERY_KEYS);
                     return MMC_ERROR;
                 }
                 for (size_t idx = 0; idx < ubsIoIndices.size(); ++idx) {

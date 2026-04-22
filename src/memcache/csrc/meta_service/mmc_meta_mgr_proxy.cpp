@@ -12,10 +12,29 @@
 #include "mmc_meta_mgr_proxy.h"
 #include "mmc_ptracer.h"
 
+#include <algorithm>
+#include <cctype>
+
+namespace {
+
+std::string ToLower(std::string value)
+{
+    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char ch) { return std::tolower(ch); });
+    return value;
+}
+
+std::string BuildSegmentId(uint32_t rank, const std::string &medium)
+{
+    return std::string("rank-") + std::to_string(rank) + "-" + ToLower(medium);
+}
+
+} // namespace
+
 namespace ock {
 namespace mmc {
 Result MmcMetaMgrProxy::Alloc(const AllocRequest &req, AllocResponse &resp)
 {
+    MmcMetaMetricManager::GetInstance().IncrementAllocCounter();
     metaMangerPtr_->CheckAndEvict(static_cast<MediaType>(req.options_.mediaType_),
                                   req.options_.blobSize_ * req.options_.numBlobs_);
     MmcMemMetaDesc objMeta;
@@ -40,6 +59,7 @@ Result MmcMetaMgrProxy::BatchAlloc(const BatchAllocRequest &req, BatchAllocRespo
     resp.blobs_.resize(req.keys_.size());
     MMC_ASSERT_RETURN(req.keys_.size() == req.options_.size(), MMC_ERROR);
     for (size_t i = 0; i < req.keys_.size(); ++i) {
+        MmcMetaMetricManager::GetInstance().IncrementAllocCounter();
         MmcMemMetaDesc objMeta{};
         metaMangerPtr_->CheckAndEvict(static_cast<MediaType>(req.options_[i].mediaType_),
                                       req.options_[i].blobSize_ * req.options_[i].numBlobs_);
@@ -98,6 +118,7 @@ Result MmcMetaMgrProxy::BatchUpdateState(const BatchUpdateRequest &req, BatchUpd
 
 Result MmcMetaMgrProxy::Get(const GetRequest &req, AllocResponse &resp)
 {
+    MmcMetaMetricManager::GetInstance().IncrementGetCounter();
     MmcMemMetaDesc objMeta;
     MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
     MMC_RETURN_ERROR(metaMangerPtr_->Get(req.key_, req.operateId_, filterPtr, objMeta),
@@ -114,8 +135,55 @@ Result MmcMetaMgrProxy::Get(const GetRequest &req, AllocResponse &resp)
     return MMC_OK;
 }
 
+Result MmcMetaMgrProxy::GetAllKeys(std::vector<std::string> &keys)
+{
+    return metaMangerPtr_->GetAllKeys(keys);
+}
+
+Result MmcMetaMgrProxy::GetAllSegmentInfo(nlohmann::json &result)
+{
+    result = metaMangerPtr_->GetAllSegmentInfo();
+    if (!result.is_array()) {
+        return MMC_ERROR;
+    }
+
+    for (size_t i = 0; i < result.size(); ++i) {
+        if (!result.at(i).is_object()) {
+            MMC_LOG_ERROR("Segment info item is not an object, index=" << i);
+            return MMC_ERROR;
+        }
+    }
+    return MMC_OK;
+}
+
+Result MmcMetaMgrProxy::QuerySegment(const std::string &segmentId, nlohmann::json &segment)
+{
+    nlohmann::json segmentInfo = metaMangerPtr_->GetAllSegmentInfo();
+    if (!segmentInfo.is_array()) {
+        return MMC_ERROR;
+    }
+
+    for (size_t i = 0; i < segmentInfo.size(); ++i) {
+        const nlohmann::json &item = segmentInfo.at(i);
+        if (!item.is_object()) {
+            MMC_LOG_ERROR("Segment info item is not an object, index=" << i);
+            return MMC_ERROR;
+        }
+
+        const uint32_t rank = item.value("rank", UINT32_MAX);
+        const std::string medium = item.value("medium", std::string("unknown"));
+        if (segmentId == BuildSegmentId(rank, medium)) {
+            segment = item;
+            return MMC_OK;
+        }
+    }
+
+    return MMC_UNMATCHED_KEY;
+}
+
 Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse &resp)
 {
+    MmcMetaMetricManager::GetInstance().IncrementBatchGetCounter();
     resp.numBlobs_.resize(req.keys_.size(), 0);
     resp.prots_.resize(req.keys_.size(), 0);
     resp.priorities_.resize(req.keys_.size(), 0);
