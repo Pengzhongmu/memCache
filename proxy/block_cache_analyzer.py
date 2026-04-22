@@ -41,7 +41,7 @@ class BlockKVCacheAnalyzer:
         self.request_counter = 0
         
         self.active_requests: Dict[int, Set[str]] = {}
-        self.block_hash_refs: Dict[str, Set[int]] = {}
+        self.block_refs: Dict[str, Set[int]] = {}
         
         print(f"Block size: {block_size} tokens")
         print(f"Capacity: {capacity_tokens} tokens ({capacity_tokens // block_size} blocks max)")
@@ -89,18 +89,17 @@ class BlockKVCacheAnalyzer:
         
         return hashes
     
-    def is_block_available_for_reuse(self, block_hash: str) -> bool:
-        if block_hash not in self.block_hash_refs:
-            return True
-        return len(self.block_hash_refs[block_hash]) == 0
+    def can_reuse_block(self, block_hash: str) -> bool:
+        if block_hash not in self.lru_cache:
+            return False
+        refs = self.block_refs.get(block_hash, set())
+        return len(refs) == 0
     
-    def find_reusable_blocks_with_concurrency(
-        self, block_hashes: List[str]
-    ) -> Tuple[int, int]:
+    def find_reusable_blocks(self, block_hashes: List[str]) -> Tuple[int, int]:
         reused_blocks = 0
         
-        for i, block_hash in enumerate(block_hashes):
-            if block_hash in self.block_hash_refs and self.is_block_available_for_reuse(block_hash):
+        for block_hash in block_hashes:
+            if self.can_reuse_block(block_hash):
                 reused_blocks += 1
             else:
                 break
@@ -110,14 +109,10 @@ class BlockKVCacheAnalyzer:
     def evict_blocks(self, blocks_needed: int):
         while self.used_blocks + blocks_needed > self.capacity_tokens // self.block_size:
             if self.lru_cache:
-                oldest_key, _ = self.lru_cache.popitem(last=False)
+                oldest_hash, _ = self.lru_cache.popitem(last=False)
                 self.used_blocks -= 1
-                parts = oldest_key.rsplit("_req_", 1)
-                if len(parts) == 2:
-                    block_hash = parts[0]
-                    req_id = int(parts[1])
-                    if block_hash in self.block_hash_refs:
-                        self.block_hash_refs[block_hash].discard(req_id)
+                if oldest_hash in self.block_refs:
+                    del self.block_refs[oldest_hash]
             elif self.non_reusable_blocks:
                 oldest_key, _ = self.non_reusable_blocks.popitem(last=False)
                 self.used_blocks -= 1
@@ -127,42 +122,32 @@ class BlockKVCacheAnalyzer:
     def evict_from_reusable(self, blocks_needed: int):
         evicted = 0
         while evicted < blocks_needed and self.lru_cache:
-            oldest_key, _ = self.lru_cache.popitem(last=False)
+            oldest_hash, _ = self.lru_cache.popitem(last=False)
             self.used_blocks -= 1
             evicted += 1
-            parts = oldest_key.rsplit("_req_", 1)
-            if len(parts) == 2:
-                block_hash = parts[0]
-                req_id = int(parts[1])
-                if block_hash in self.block_hash_refs:
-                    self.block_hash_refs[block_hash].discard(req_id)
+            if oldest_hash in self.block_refs:
+                del self.block_refs[oldest_hash]
         return evicted
     
-    def store_blocks_with_concurrency(
-        self, block_hashes: List[str], start_idx: int, request_id: int
+    def store_blocks(
+        self, block_hashes: List[str], reused_count: int, request_id: int
     ) -> Set[str]:
-        owned_keys: Set[str] = set()
+        owned_blocks: Set[str] = set()
         
-        for i in range(len(block_hashes)):
-            block_hash = block_hashes[i]
-            cache_key = f"{block_hash}_req_{request_id}"
-            
-            if i < start_idx:
-                if block_hash not in self.block_hash_refs:
-                    self.block_hash_refs[block_hash] = set()
-                self.block_hash_refs[block_hash].add(request_id)
+        for i, block_hash in enumerate(block_hashes):
+            if i < reused_count:
+                self.lru_cache.move_to_end(block_hash)
             else:
                 self.evict_blocks(1)
                 self.used_blocks += 1
-                self.lru_cache[cache_key] = (i, self.block_size)
-                
-                if block_hash not in self.block_hash_refs:
-                    self.block_hash_refs[block_hash] = set()
-                self.block_hash_refs[block_hash].add(request_id)
+                self.lru_cache[block_hash] = (i, self.block_size)
             
-            owned_keys.add(cache_key)
+            owned_blocks.add(block_hash)
+            if block_hash not in self.block_refs:
+                self.block_refs[block_hash] = set()
+            self.block_refs[block_hash].add(request_id)
         
-        return owned_keys
+        return owned_blocks
     
     def store_non_reusable_blocks(self, num_blocks: int, request_id: int) -> Set[str]:
         owned_keys: Set[str] = set()
@@ -174,69 +159,54 @@ class BlockKVCacheAnalyzer:
             owned_keys.add(cache_key)
         return owned_keys
     
-    def store_output_blocks_with_ownership(
-        self, output_tokens: List[int], request_id: int
-    ) -> Set[str]:
+    def store_output_blocks(self, output_tokens: List[int], request_id: int) -> Set[str]:
         output_hashes = self.compute_block_hashes(output_tokens)
         num_blocks = len(output_hashes)
         
         self.evict_from_reusable(num_blocks)
         
-        owned_keys: Set[str] = set()
+        owned_blocks: Set[str] = set()
         for i, block_hash in enumerate(output_hashes):
             self.evict_blocks(1)
             self.used_blocks += 1
-            cache_key = f"{block_hash}_req_{request_id}"
-            self.lru_cache[cache_key] = (i, self.block_size)
+            self.lru_cache[block_hash] = (i, self.block_size)
             
-            if block_hash not in self.block_hash_refs:
-                self.block_hash_refs[block_hash] = set()
-            self.block_hash_refs[block_hash].add(request_id)
-            
-            owned_keys.add(cache_key)
+            owned_blocks.add(block_hash)
+            if block_hash not in self.block_refs:
+                self.block_refs[block_hash] = set()
+            self.block_refs[block_hash].add(request_id)
         
-        return owned_keys
+        return owned_blocks
     
-    def store_output_blocks_direct_with_ownership(
-        self, output_tokens: List[int], request_id: int
-    ) -> Set[str]:
+    def store_output_blocks_direct(self, output_tokens: List[int], request_id: int) -> Set[str]:
         output_hashes = self.compute_block_hashes(output_tokens)
         
-        owned_keys: Set[str] = set()
+        owned_blocks: Set[str] = set()
         for i, block_hash in enumerate(output_hashes):
             self.evict_blocks(1)
             self.used_blocks += 1
-            cache_key = f"{block_hash}_req_{request_id}"
-            self.lru_cache[cache_key] = (i, self.block_size)
+            self.lru_cache[block_hash] = (i, self.block_size)
             
-            if block_hash not in self.block_hash_refs:
-                self.block_hash_refs[block_hash] = set()
-            self.block_hash_refs[block_hash].add(request_id)
-            
-            owned_keys.add(cache_key)
+            owned_blocks.add(block_hash)
+            if block_hash not in self.block_refs:
+                self.block_refs[block_hash] = set()
+            self.block_refs[block_hash].add(request_id)
         
-        return owned_keys
+        return owned_blocks
     
     def release_request_blocks(self, request_id: int):
         if request_id not in self.active_requests:
             return
         
-        for cache_key in self.active_requests[request_id]:
-            if cache_key in self.lru_cache:
-                del self.lru_cache[cache_key]
-                self.used_blocks -= 1
-            elif cache_key in self.non_reusable_blocks:
-                del self.non_reusable_blocks[cache_key]
-                self.used_blocks -= 1
-            
-            if cache_key.startswith("non_reusable_"):
+        for key in self.active_requests[request_id]:
+            if key.startswith("non_reusable_"):
+                if key in self.non_reusable_blocks:
+                    del self.non_reusable_blocks[key]
+                    self.used_blocks -= 1
                 continue
             
-            parts = cache_key.rsplit("_req_", 1)
-            if len(parts) == 2:
-                block_hash = parts[0]
-                if block_hash in self.block_hash_refs:
-                    self.block_hash_refs[block_hash].discard(request_id)
+            if key in self.block_refs:
+                self.block_refs[key].discard(request_id)
         
         del self.active_requests[request_id]
     
@@ -295,9 +265,7 @@ class BlockKVCacheAnalyzer:
                     oldest_request_id = request_queue.pop(0)
                     self.release_request_blocks(oldest_request_id)
                 
-                reused_blocks, reused_tokens = self.find_reusable_blocks_with_concurrency(
-                    block_hashes
-                )
+                reused_blocks, reused_tokens = self.find_reusable_blocks(block_hashes)
                 new_blocks = total_blocks - reused_blocks
                 
                 total_needed_blocks = new_blocks + output_blocks
@@ -309,9 +277,7 @@ class BlockKVCacheAnalyzer:
                     if len(self.active_requests) > 0:
                         oldest_request_id = request_queue.pop(0)
                         self.release_request_blocks(oldest_request_id)
-                        reused_blocks, reused_tokens = self.find_reusable_blocks_with_concurrency(
-                            block_hashes
-                        )
+                        reused_blocks, reused_tokens = self.find_reusable_blocks(block_hashes)
                         new_blocks = total_blocks - reused_blocks
                         total_needed_blocks = new_blocks + output_blocks
                         available_capacity = self.capacity_tokens // self.block_size - self.used_blocks
@@ -321,10 +287,10 @@ class BlockKVCacheAnalyzer:
                 self.active_requests[current_request_id] = set()
                 request_queue.append(current_request_id)
                 
-                owned_input_keys = self.store_blocks_with_concurrency(
+                owned_input_blocks = self.store_blocks(
                     block_hashes, reused_blocks, current_request_id
                 )
-                self.active_requests[current_request_id].update(owned_input_keys)
+                self.active_requests[current_request_id].update(owned_input_blocks)
                 
                 evicted = blocks_before + new_blocks - self.used_blocks
                 if evicted < 0:
@@ -338,10 +304,10 @@ class BlockKVCacheAnalyzer:
                         output_tokens = self.tokenize(output_text)
                         output_blocks = len(output_tokens) // self.block_size
                         blocks_before_output = self.used_blocks
-                        owned_output_keys = self.store_output_blocks_direct_with_ownership(
+                        owned_output_blocks = self.store_output_blocks_direct(
                             output_tokens, current_request_id
                         )
-                        self.active_requests[current_request_id].update(owned_output_keys)
+                        self.active_requests[current_request_id].update(owned_output_blocks)
                         output_evicted = blocks_before_output + output_blocks - self.used_blocks
                         if output_evicted < 0:
                             output_evicted = 0
@@ -351,10 +317,10 @@ class BlockKVCacheAnalyzer:
                         output_tokens = self.tokenize(output_text)
                         output_blocks = len(output_tokens) // self.block_size
                         blocks_before_output = self.used_blocks
-                        owned_output_keys = self.store_output_blocks_with_ownership(
+                        owned_output_blocks = self.store_output_blocks(
                             output_tokens, current_request_id
                         )
-                        self.active_requests[current_request_id].update(owned_output_keys)
+                        self.active_requests[current_request_id].update(owned_output_blocks)
                         output_evicted = blocks_before_output - self.used_blocks + output_blocks
                         if output_evicted < 0:
                             output_evicted = 0
