@@ -30,6 +30,15 @@ Block 2: tokens [t5, t6]     -> hash = hash([t1, t2, t3, t4, t5, t6])
 
 当缓存容量不足时，淘汰最久未使用的 block。
 
+### 并发请求模拟
+
+支持模拟多个并发请求同时处理的场景：
+- 同时有 n 个请求在处理中
+- 每个请求的 KVCache 独立占用空间，不能共用同一份
+- 当新请求进入时，如果要复用的 KVCache 没有被其他请求占用才能复用
+- 如果被占用，需要自己写入一份新的 KVCache（可以重复存相同的 KVCache）
+- 如果新请求太大进不来，会先释放最老的请求直到新请求能进来
+
 ## 安装依赖
 
 ```bash
@@ -39,7 +48,7 @@ pip install tqdm transformers
 ## 使用方法
 
 ```bash
-# 基本用法（output-mode=0，忽略 output）
+# 基本用法
 python block_cache_analyzer.py -i trace.jsonl --capacity-gb 10
 
 # 指定 block 大小和每 token 字节数
@@ -51,11 +60,14 @@ python block_cache_analyzer.py -i trace.jsonl --capacity-gb 10 --system-only
 # 输出结果到文件
 python block_cache_analyzer.py -i trace.jsonl --capacity-gb 10 -o results.jsonl
 
-# output-mode=1：存储 jsonl 里的 output
+# output-mode=1：主动腾空间存储 output
 python block_cache_analyzer.py -i trace.jsonl --capacity-gb 10 --output-mode 1
 
 # output-mode=2：存储不可复用的占位 block
 python block_cache_analyzer.py -i trace.jsonl --capacity-gb 10 --output-mode 2 --max-output-token 1024
+
+# 模拟 4 个并发请求
+python block_cache_analyzer.py -i trace.jsonl --capacity-gb 10 --concurrency 4
 ```
 
 ## 参数说明
@@ -71,53 +83,36 @@ python block_cache_analyzer.py -i trace.jsonl --capacity-gb 10 --output-mode 2 -
 | `--block-size` | Block 大小（token 数） | 128 | 否 |
 | `--output-mode` | Output 处理模式（见下方说明） | 0 | 否 |
 | `--max-output-token` | 最大 output token 数（output-mode=2 时使用） | 0 | 否 |
+| `--concurrency` | 并发请求数 | 1 | 否 |
 
 ## Output Mode 说明
 
 | 模式 | 说明 |
 |------|------|
-| 0 | 忽略 output，只存储 input 的 KVCache（默认） |
-| 1 | 存储 jsonl 里的 output：input 存完后，主动淘汰可复用 blocks 为 output 腾空间，然后存储 output blocks（可复用） |
-| 2 | 存储不可复用的占位 blocks：input 存完后，存储 `--max-output-token` 数量的占位 blocks，这些 blocks 不能被复用，只能等待被淘汰 |
+| 0 | 直接存储 output：input 存完后，直接存储 jsonl 里的 output blocks（不主动腾空间，output 可复用） |
+| 1 | 主动腾空间存储 output：input 存完后，主动淘汰可复用 blocks 为 output 腾空间，然后存储 output blocks（可复用） |
+| 2 | 存储不可复用的占位 blocks：input 存完后，存储 `--max-output-token` 数量的占位 blocks（不可复用，只能等待被淘汰） |
+
+## 并发请求说明
+
+`--concurrency` 参数模拟多个请求同时处理的场景：
+
+1. **请求进入**：当活跃请求数达到 `--concurrency` 时，新请求进入前会先释放最老的请求
+2. **KVCache 独立**：每个活跃请求的 KVCache 独立占用空间，不能共用
+3. **复用检查**：新请求只能复用没有被其他活跃请求占用的 KVCache
+4. **容量不足**：如果新请求需要的空间超过可用容量，会先释放最老的请求直到能容纳新请求
+5. **请求退出**：请求退出时释放其占用的 KVCache 引用
 
 ## 输出示例
 
-### Output Mode 0（默认）
-
 ```
-================================================================================================================================--------------------------------------------------------------------
-编号     时间                 经过时间(s)   Token数     总Block     复用Block   新Block     复用Token   复用率     淘汰Block  
-================================================================================================================================--------------------------------------------------------------------
-#1      1764900079870        0.00          256         2           0           2           0           0.00%      0
-#2      1764900085123        5.15          384         3           2           1           256         66.67%     0
-#3      1764900090456        10.26         512         4           1           3           128         25.00%     1
-================================================================================================================================--------------------------------------------------------------------
-
-Overall Statistics:
-  Total requests: 3
-  Total tokens: 1152
-  Total reused tokens: 384
-  Overall reuse rate: 33.33%
-  Average request reuse rate: 30.56%
-  Total blocks: 9
-  Total reused blocks: 3
-  Total new blocks: 6
-  Total evicted blocks: 1
-  Final cached blocks: 5
-    - Reusable blocks: 5
-    - Non-reusable blocks: 0
-```
-
-### Output Mode 1/2
-
-```
-============================================================================================================================================================================
-编号     时间                 经过时间(s)   Token数     总Block     复用Block   复用Token   复用率     淘汰Block   输出Block   输出淘汰  
-============================================================================================================================================================================
-#1      1764900079870        0.00          256         2           0           0           0.00%      0           4           2
-#2      1764900085123        5.15          384         3           2           256         66.67%     0           4           1
-#3      1764900090456        10.26         512         4           1           128         25.00%     1           4           0
-============================================================================================================================================================================
+===============================================================================================================================================================================
+编号     时间                 经过时间(s)   Token数     总Block     复用Block   复用Token   复用率     淘汰Block   输出Block   输出淘汰   并发数  
+===============================================================================================================================================================================
+#1      1764900079870        0.00          256         2           0           0           0.00%      0           4           2          1
+#2      1764900085123        5.15          384         3           2           256         66.67%     0           4           1          2
+#3      1764900090456        10.26         512         4           1           128         25.00%     1           4           0          3
+===============================================================================================================================================================================
 
 Overall Statistics:
   Total requests: 3
@@ -134,26 +129,10 @@ Overall Statistics:
   Final cached blocks: 8
     - Reusable blocks: 6
     - Non-reusable blocks: 2
+  Active requests remaining: 3
 ```
 
 ## 输出字段说明
-
-### Output Mode 0
-
-| 字段 | 说明 |
-|------|------|
-| 编号 | 请求序号 |
-| 时间 | 请求时间戳 |
-| 经过时间(s) | 相对于第一个请求的经过时间 |
-| Token数 | 当前请求的 Token 总数 |
-| 总Block | 当前请求的 Block 总数 |
-| 复用Block | 复用的 Block 数量 |
-| 新Block | 新存储的 Block 数量 |
-| 复用Token | 复用的 Token 数量 |
-| 复用率 | 复用 Token 占当前请求 Token 的比例 |
-| 淘汰Block | 本次请求导致的 Block 淘汰数量 |
-
-### Output Mode 1/2
 
 | 字段 | 说明 |
 |------|------|
@@ -168,6 +147,7 @@ Overall Statistics:
 | 淘汰Block | Input 导致的 Block 淘汰数量 |
 | 输出Block | Output Block 数量 |
 | 输出淘汰 | Output 导致的 Block 淘汰数量 |
+| 并发数 | 当前活跃请求数量 |
 
 ## 支持的时间戳格式
 
