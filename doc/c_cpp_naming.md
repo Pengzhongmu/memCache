@@ -8,6 +8,19 @@
 - 测试代码同样适用，尤其是端口、重试次数、等待次数、超时时间、倍率和阈值
 - 修改或新增代码时，应优先检查本规则；即使其他命名规则全部满足，也不能忽视魔鬼数字
 
+示例：
+
+```cpp
+if (retryCount > 3) { ... }        // wrong: magic number
+int timeoutMs = 5000;              // wrong: magic number
+
+constexpr int kMaxRetryCount = 3;
+if (retryCount > kMaxRetryCount) { ... }  // correct
+
+constexpr int kDefaultTimeoutMs = 5000;
+int timeoutMs = kDefaultTimeoutMs;        // correct
+```
+
 ## 适用范围与总则
 
 - 同一语义在同一层级只使用一种命名风格
@@ -57,6 +70,7 @@
 - guard 宏名使用 `UPPER_SNAKE_CASE`
 - guard 宏名应由模块路径和文件名组合而成
 - 不使用保留标识符风格
+- 存量代码中已有的双下划线风格（如 `__MEMFABRIC_MMC_DEF_H__`）在本次规范中不要求立即迁移，新增文件必须遵守新风格
 
 示例：
 
@@ -141,6 +155,9 @@
 - `smem_bm_config_init`
 - `smem_init`
 
+> **C 接口 struct typedef 说明**：C 导出头文件中的 `struct` typedef（如 `mmc_tls_config`、`mmc_client_config_t`）属于外部
+> API，为保持 ABI 兼容性，不要求迁移命名风格。新增 C 接口 struct typedef 应使用 `snake_case` 并与函数命名保持一致。
+
 ### 参数
 
 - 参数使用 `lowerCamelCase`
@@ -171,6 +188,11 @@
 - `bufferPtr`
 - `objectIds`
 - `[rankId, deviceId]`
+
+```cpp
+auto processCallback = [config](int value) { /* ... */ };
+auto onComplete = [&]() { /* ... */ };
+```
 
 ### 成员变量
 
@@ -350,8 +372,10 @@
 
 ### 智能指针
 
-- 使用 `std::make_unique` 创建 `std::unique_ptr`
-- 不要直接 `new` 对象, 优先new (std::nothrow) 版本的智能指针
+- 优先使用 `std::make_unique` 创建 `std::unique_ptr`
+- 优先使用 `std::make_shared` 创建 `std::shared_ptr`
+- 不要直接使用 `new` 创建对象
+- 如需处理内存分配失败，使用 `new (std::nothrow)` 后立即封装为智能指针
 
 ## 测试与 Mock 命名
 
@@ -360,6 +384,7 @@
 - 测试文件使用 `snake_case`
 - 测试文件统一使用 `*_test.cpp`
 - `*_test.cpp` 更符合主流 C/C++ 开源项目习惯
+- 存量测试文件（如 `test_meta_manager.cpp`）不要求立即重命名，新增测试文件必须使用 `*_test.cpp` 后缀
 
 示例：
 
@@ -398,3 +423,11 @@
 
 - `CreateDefaultMetaConfigReturnsExpectedDefaults`
 - `ValidateTLSConfigTest`
+
+## 规范执行
+
+### 静态检查
+
+- 使用 `clang-format` 进行代码格式化，项目根目录已提供 `.clang-format` 配置
+- 使用 `clang-tidy` 进行命名和代码质量检查，按需补充 check 配置
+- 修改或新增代码后，执行 `git diff HEAD -U0 | clang-format-diff -p1 -i` 格式化变更行
