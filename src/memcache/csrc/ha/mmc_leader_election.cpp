@@ -258,7 +258,8 @@ MmcHaSnapshot MmcMetaServiceLeaderElection::GetSnapshot() const
     std::lock_guard<std::mutex> guard(mutex_);
     snapshot.leaderPresent = leaderPresent_;
     snapshot.haState = haState_;
-    if (snapshot.haState == kHaStateServing && isLeader_) {
+    const bool isLeader = isLeader_.load();
+    if (snapshot.haState == kHaStateServing && isLeader) {
         snapshot.role = kHaRoleLeader;
     } else if (snapshot.haState == kHaStateStandby && snapshot.leaderPresent) {
         snapshot.role = kHaRoleStandby;

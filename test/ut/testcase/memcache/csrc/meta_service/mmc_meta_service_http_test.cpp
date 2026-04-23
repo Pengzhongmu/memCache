@@ -519,6 +519,22 @@ TEST_F(MmcMetaServiceHttpTest, BusinessCountersIgnoreInternalEndpoints)
     EXPECT_EQ(afterInternalSnapshot.getAllKeysFailureCount, afterBusinessSnapshot.getAllKeysFailureCount);
 }
 
+TEST_F(MmcMetaServiceHttpTest, BatchQueryKeysIgnoresTrailingComma)
+{
+    httplib::Client client(kHttpLocalHost, httpPort_);
+
+    // Trailing comma: "http-contract-key," should resolve to exactly one key, not two.
+    auto response = WaitForResponse(client, std::string("/batch_query_keys?keys=") + kHttpAllocKey + ",");
+    ASSERT_NE(response, nullptr);
+    ASSERT_EQ(response->status, httplib::OK_200);
+    auto json = nlohmann::json::parse(response->body);
+    EXPECT_TRUE(json.at("success").get<bool>());
+    ASSERT_EQ(json.at("data").size(), kHttpExpectedBlobCountSize)
+        << "Trailing comma should not produce an extra empty-key entry";
+    EXPECT_EQ(json.at("data").at(kHttpFirstItemIndex).at("key"), kHttpAllocKey);
+    EXPECT_TRUE(json.at("data").at(kHttpFirstItemIndex).at("valid").get<bool>());
+}
+
 TEST_F(MmcMetaServiceHttpTest, ProxyGetCountersTrackAttempts)
 {
     const MmcMetaMetricSnapshot beforeSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();

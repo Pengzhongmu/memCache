@@ -88,10 +88,16 @@ void SplitCommaSeparated(const std::string &source, std::vector<std::string> &it
     while (start <= source.size()) {
         const size_t end = source.find(',', start);
         if (end == std::string::npos) {
-            items.push_back(source.substr(start));
+            std::string item = source.substr(start);
+            if (!item.empty()) {
+                items.push_back(std::move(item));
+            }
             return;
         }
-        items.push_back(source.substr(start, end - start));
+        std::string item = source.substr(start, end - start);
+        if (!item.empty()) {
+            items.push_back(std::move(item));
+        }
         start = end + 1;
     }
 }
