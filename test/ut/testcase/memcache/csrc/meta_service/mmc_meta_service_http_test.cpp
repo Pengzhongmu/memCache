@@ -484,7 +484,7 @@ TEST_F(MmcMetaServiceHttpTest, BusinessCountersIgnoreInternalEndpoints)
     EXPECT_EQ(afterBusinessSnapshot.queryRequestCount, beforeSnapshot.queryRequestCount + 1);
     EXPECT_EQ(afterBusinessSnapshot.queryFailureCount, beforeSnapshot.queryFailureCount);
     EXPECT_EQ(afterBusinessSnapshot.batchQueryRequestCount, beforeSnapshot.batchQueryRequestCount + 1);
-    EXPECT_EQ(afterBusinessSnapshot.batchQueryFailureCount, beforeSnapshot.batchQueryFailureCount);
+    EXPECT_EQ(afterBusinessSnapshot.batchQueryFailureCount, beforeSnapshot.batchQueryFailureCount + 1);
     EXPECT_EQ(afterBusinessSnapshot.getAllKeysRequestCount, beforeSnapshot.getAllKeysRequestCount + 1);
     EXPECT_EQ(afterBusinessSnapshot.getAllKeysFailureCount, beforeSnapshot.getAllKeysFailureCount);
 
@@ -560,5 +560,5 @@ TEST_F(MmcMetaServiceHttpTest, ProxyGetCountersTrackAttempts)
     EXPECT_EQ(afterSnapshot.getRequestCount, beforeSnapshot.getRequestCount + kHttpGetAttemptCount);
     EXPECT_EQ(afterSnapshot.getFailureCount, beforeSnapshot.getFailureCount + kHttpGetFailureCount);
     EXPECT_EQ(afterSnapshot.batchGetRequestCount, beforeSnapshot.batchGetRequestCount + 1);
-    EXPECT_EQ(afterSnapshot.batchGetFailureCount, beforeSnapshot.batchGetFailureCount);
+    EXPECT_EQ(afterSnapshot.batchGetFailureCount, beforeSnapshot.batchGetFailureCount + 1);
 }

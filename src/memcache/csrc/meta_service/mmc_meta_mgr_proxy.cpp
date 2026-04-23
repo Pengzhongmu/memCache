@@ -245,12 +245,19 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
     metricManager.IncrementRequestCounter(RestMetricType::BATCH_EXIST_KEY);
     resp.results_.reserve(req.keys_.size());
+    bool anyMetaFailed = false;
     for (size_t i = 0; i < req.keys_.size(); ++i) {
         auto ret = metaMangerPtr_->ExistKey(req.keys_[i]);
         if (ret != MMC_OK && ret != MMC_UNMATCHED_KEY) {
             MMC_LOG_ERROR("get key: " << req.keys_[i] << " unexpected result: " << ret);
         }
+        if (ret != MMC_OK) {
+            anyMetaFailed = true;
+        }
         resp.results_.emplace_back(ret);
+    }
+    if (anyMetaFailed) {
+        metricManager.IncrementFailureCounter(RestMetricType::BATCH_EXIST_KEY);
     }
 
     if (ubsIoEnable_) {
@@ -269,15 +276,14 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
             Result ret = ubsIoProxy_->BatchExist(ubsIoKeys, ubsIoResults);
             if (ret != 0) {
                 MMC_LOG_ERROR("ubsIo batch exist failed, ret: " << ret);
-                delete [] ubsIoResults;
-                metricManager.IncrementFailureCounter(RestMetricType::BATCH_EXIST_KEY);
-                return MMC_ERROR;
+                delete[] ubsIoResults;
+            } else {
+                for (size_t idx = 0; idx < ubsIoIndices.size(); ++idx) {
+                    const size_t resultIndex = ubsIoIndices[idx];
+                    resp.results_[resultIndex] = ubsIoResults[idx] ? MMC_OK : MMC_UNMATCHED_KEY;
+                }
+                delete[] ubsIoResults;
             }
-            for (size_t idx = 0; idx < ubsIoIndices.size(); ++idx) {
-                const size_t resultIndex = ubsIoIndices[idx];
-                resp.results_[resultIndex] = ubsIoResults[idx] ? MMC_OK : MMC_UNMATCHED_KEY;
-            }
-            delete [] ubsIoResults;
         }
     }
     return MMC_OK;
