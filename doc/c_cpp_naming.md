@@ -1,12 +1,11 @@
-# C/C++ 命名规范
+# C/C++ 编码规范
 
-## 最高优先级：魔鬼数字
+## 最高优先级：魔法数字（magic number）
 
 - 除 `0` 和 `-1`（作为无效值/错误码的惯用法）外，代码中不允许出现其他直接数字字面量
-- `1` 作为步长或倍率时允许使用，但语义不直观时仍应提取为命名常量
 - 所有具有独立语义的数值都必须提取为命名常量或枚举值
 - 测试代码同样适用，尤其是端口、重试次数、等待次数、超时时间、倍率和阈值
-- 修改或新增代码时，应优先检查本规则；即使其他命名规则全部满足，也不能忽视魔鬼数字
+- 修改或新增代码时，应优先检查本规则；即使其他命名规则全部满足，也不能忽视魔法数字
 
 示例：
 
@@ -34,7 +33,7 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 | --- | --- | --- |
 | 文件 | `snake_case` | `mmc_types.h` |
 | include guard | `UPPER_SNAKE_CASE` | `MEM_FABRIC_MMC_TYPES_H` |
-| namespace | 全小写或 `lower_snake_case` | `ock::mmc` |
+| namespace | 全小写 | `ock::mmc` |
 | 类型 | `UpperCamelCase` | `MmcMetaManager` |
 | C++ 函数 | `UpperCamelCase` | `LoadFromFile` |
 | C 接口函数 | `snake_case` | `mmc_init` |
@@ -45,7 +44,7 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 | 非局部常量 | `k` + `UpperCamelCase` | `kDefaultLimit` |
 | 局部常量 | `lowerCamelCase` | `retryCount` |
 | 宏 / 枚举值 | `UPPER_SNAKE_CASE` | `MMC_OK` |
-| 魔鬼数字 | 独立语义数值必须提取为命名常量或枚举值 | `kHttpTestRetryCount` |
+| 魔法数字 | 独立语义数值必须提取为命名常量或枚举值 | `kHttpTestRetryCount` |
 | 测试文件 | `*_test.cpp` | `mmc_configuration_test.cpp` |
 | Mock 文件 | `mock_*.cpp` | `mock_smem.cpp` |
 
@@ -54,8 +53,8 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 ### 文件命名
 
 - 文件名使用 `snake_case`
-- 只使用 `.h` 和 `.cpp` 两种文件后缀
-- 当 C++ 文件主要承载单个类时，文件名应按该类命名，保持同一语义单元一致，不要求字符级完全相同
+- 只使用 `.h`、`.c` 和 `.cpp` 三种文件后缀
+- 当 C++ 文件主要承载单个类时，文件名应与该类语义对应，并将 `UpperCamelCase` 类型名映射为 `snake_case` 文件名
 
 示例：
 
@@ -156,7 +155,7 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 - `smem_init`
 
 > **C 接口 struct typedef 说明**：C 导出头文件中的 `struct` typedef（如 `mmc_tls_config`、`mmc_client_config_t`）属于外部
-> API，为保持 ABI 兼容性，不要求迁移命名风格。新增 C 接口 struct typedef 应使用 `snake_case` 并与函数命名保持一致。
+> API，为保持接口兼容性，不要求迁移命名风格。新增 C 接口 struct typedef 应使用 `snake_case` 并与函数命名保持一致。
 
 ### 参数
 
@@ -174,7 +173,7 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 ### 局部变量
 
 - 局部变量使用 `lowerCamelCase`
-- 字符串优先使用 `std::string`，不使用 `char*` 表示字符串
+- 字符串优先使用 `std::string`；仅在 C 接口、底层兼容或外部接口要求时使用 `char*` / `const char*`
 - 引用变量、指针变量、数组变量、range-for 变量、结构化绑定变量均按局部变量规则命名
 - lambda 对象变量按局部变量规则命名
 
@@ -314,7 +313,7 @@ auto onComplete = [&]() { /* ... */ };
 - `MOVE_DOWN`
 - `ACL_MEM_LOCATION_TYPE_HOST`
 
-## 模板与其他 C++ 语言元素
+## 模板与其他 C++17 语言元素
 
 ### 模板名称
 
@@ -417,12 +416,12 @@ auto onComplete = [&]() { /* ... */ };
 ### 测试用例名
 
 - 测试用例名使用具备行为语义的 `UpperCamelCase`
-- 名称应直接表达前置条件、操作和预期结果
+- 名称应尽量直接表达前置条件、操作和预期结果，避免使用信息不足的泛化命名
 
 示例：
 
 - `CreateDefaultMetaConfigReturnsExpectedDefaults`
-- `ValidateTLSConfigTest`
+- `ValidateTLSConfigWithMissingCertReturnsError`
 
 ## 规范执行
 
