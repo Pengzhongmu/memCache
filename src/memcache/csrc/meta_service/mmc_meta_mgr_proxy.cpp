@@ -210,7 +210,8 @@ Result MmcMetaMgrProxy::QuerySegment(const std::string &segmentId, nlohmann::jso
 
 Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse &resp)
 {
-    MmcMetaMetricManager::GetInstance().IncrementRequestCounter(RestMetricType::BATCH_GET);
+    MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
+    metricManager.IncrementRequestCounter(RestMetricType::BATCH_GET);
     resp.numBlobs_.resize(req.keys_.size(), 0);
     resp.prots_.resize(req.keys_.size(), 0);
     resp.priorities_.resize(req.keys_.size(), 0);
@@ -218,6 +219,7 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
     resp.blobs_.resize(req.keys_.size());
 
     MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
+    bool anyFailed = false;
     for (size_t i = 0; i < req.keys_.size(); ++i) {
         MmcMemMetaDesc objMeta{};
         TP_TRACE_BEGIN(TP_MMC_META_MGR_GET);
@@ -229,6 +231,7 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
             resp.prots_[i] = 0;
             resp.priorities_[i] = 0;
             MMC_LOG_ERROR("Key " << req.keys_[i] << " not found");
+            anyFailed = true;
         } else {
             resp.numBlobs_[i] = objMeta.numBlobs_;
             resp.blobs_[i] = objMeta.blobs_;
@@ -236,6 +239,9 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
             resp.priorities_[i] = objMeta.priority_;
         }
         resp.results_.push_back(ret);
+    }
+    if (anyFailed) {
+        metricManager.IncrementFailureCounter(RestMetricType::BATCH_GET);
     }
     return MMC_OK;
 }

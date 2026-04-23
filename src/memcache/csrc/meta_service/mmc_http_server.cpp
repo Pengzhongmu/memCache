@@ -444,14 +444,14 @@ void MmcHttpServer::RegisterMetricsEndpoint()
 
 bool MmcHttpServer::Start()
 {
-    if (running_.load()) {
+    bool expected = false;
+    if (!running_.compare_exchange_strong(expected, true)) {
         return true;
     }
 
     serverThread_ = std::thread([this]() { server_.listen(host_, port_); });
 
     std::this_thread::sleep_for(std::chrono::milliseconds(HTTP_INIT_WAIT_MILLISECONDS));
-    running_ = true;
     MMC_LOG_INFO("HTTP server started on " << host_ << ":" << port_);
 
     return true;
@@ -459,7 +459,8 @@ bool MmcHttpServer::Start()
 
 void MmcHttpServer::Stop()
 {
-    if (!running_.load()) {
+    bool expected = true;
+    if (!running_.compare_exchange_strong(expected, false)) {
         return;
     }
 
@@ -467,7 +468,6 @@ void MmcHttpServer::Stop()
     if (serverThread_.joinable()) {
         serverThread_.join();
     }
-    running_ = false;
     MMC_LOG_INFO("HTTP server stopped");
 }
 
