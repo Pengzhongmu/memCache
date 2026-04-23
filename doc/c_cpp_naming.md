@@ -404,14 +404,14 @@ auto onComplete = [&]() { /* ... */ };
 
 ### 测试夹具类型
 
-- 测试夹具类使用 `Test` + `UpperCamelCase`
+- 测试夹具类使用 `UpperCamelCase` + `Test`
 
 示例：
 
-- `TestMetaConfigUtils`
-- `TestMmcConfiguration`
-- `TestBmInit`
-- `TestMmcMetaManager`
+- `MetaConfigUtilsTest`
+- `MmcConfigurationTest`
+- `BmInitTest`
+- `MmcMetaManagerTest`
 
 ### 测试用例名
 
