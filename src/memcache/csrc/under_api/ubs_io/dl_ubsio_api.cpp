@@ -63,7 +63,7 @@ Result DlUbsioApi::LoadLibrary()
     DL_LOAD_SYM(pUbsioBatchExist, ubsio_batch_existFunc, ubsioHandle,  "UbsioKvCacheBatchExist");
     DL_LOAD_SYM(pUbsioBatchDelete, ubsio_batch_deleteFunc, ubsioHandle,  "UbsioKvCacheBatchDelete");
     DL_LOAD_SYM(pUbsioBatchGetLength, ubsio_batch_get_lengthFunc, ubsioHandle,  "UbsioKvCacheBatchGetLength");
-    DL_LOAD_SYM(pUbsioBatchFreeAddress, ubsio_batch_free_addressFunc, ubsioHandle,  "UbsioKvCacheBatchFreeAddress");
+    DL_LOAD_SYM(pUbsioBatchFreeAddress, ubsio_batch_free_addressFunc, ubsioHandle,  "UbsioKvCacheBatchFree");
 
     gLoaded = true;
     return MMC_OK;

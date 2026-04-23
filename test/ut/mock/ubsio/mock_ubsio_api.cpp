@@ -259,7 +259,7 @@ extern "C" int32_t UbsioKvCacheBatchGetLength(const char **keys, uint32_t keys_c
 }
 
 // 批量释放地址函数
-extern "C" int32_t UbsioKvCacheBatchFreeAddress(void **bufs, uint32_t keys_count)
+extern "C" int32_t UbsioKvCacheBatchFree(void **bufs, uint32_t keys_count)
 {
     if (bufs == nullptr) {
         return -1;
