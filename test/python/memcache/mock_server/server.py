@@ -235,6 +235,8 @@ class MmcTest(TestServer):
             CliCommand("close_mmc", "destruct memcache", self.close_mmc, 0),
             CliCommand("set_local_config", "set a single LocalConfig field: [key] [value]",
                        self.set_local_config, 2),
+            CliCommand("set_local_configs", "set multiple LocalConfig fields in one shot: [config_map(dict)]",
+                       self.set_local_configs, 1),
             CliCommand("local_config_str", "show current LocalConfig",
                        self.local_config_str, 0),
             CliCommand("setup_mmc", "call DistributedObjectStore.setup with current LocalConfig",
@@ -300,6 +302,17 @@ class MmcTest(TestServer):
         if self._local_config is None:
             self._local_config = LocalConfig()
         _set_config_attr(self._local_config, key, value)
+        self.cli_return(0)
+
+    @result_handler
+    def set_local_configs(self, config_map: dict):
+        # 批量设置 LocalConfig 字段，便于用例侧用单个 dict 一次性下发
+        if self._local_config is None:
+            self._local_config = LocalConfig()
+        if not isinstance(config_map, dict):
+            raise TypeError(f"config_map must be a dict, got {type(config_map).__name__}")
+        for key, value in config_map.items():
+            _set_config_attr(self._local_config, key, value)
         self.cli_return(0)
 
     @result_handler

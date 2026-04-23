@@ -2,14 +2,12 @@
 import time
 
 from Lib.MemFabricHybrid.memcache_case_base import MmcCaseBase
-from Lib.MemFabricHybrid.global_var import (default_local_service_config, default_meta_service_config,
-                                            mf_hybrid_config_dir, mmc_meta_log)
+from Lib.MemFabricHybrid.global_var import (default_local_service_config, mf_hybrid_config_dir, mmc_meta_log)
 
 
 class TC_MEMCACHE_LOCAL_CONF_0028(MmcCaseBase):
 
 
-    META_CONFIG = f"{mf_hybrid_config_dir}/TC_MEMCACHE_LOCAL_CONF_0028-meta.conf"
     LOCAL_CONFIG = f"{mf_hybrid_config_dir}/TC_MEMCACHE_LOCAL_CONF_0028-local.conf"
     test_port = 10211
 
@@ -19,15 +17,14 @@ class TC_MEMCACHE_LOCAL_CONF_0028(MmcCaseBase):
         time.sleep(2)
 
         self.logStep("P2.meta service已正常拉起")
-        self.generate_new_config(
-            src_path=default_meta_service_config,
-            dst_path=self.META_CONFIG,
+        # setup 风格：直接在子进程里构造 MetaConfig + MetaService.setup，
+        # 不再生成配置文件，与下方 client.set_local_config + setup_mmc 路径对称
+        self.start_metaservice_with_config(
             config_map={
-                "ock.mmc.meta_service_url": "tcp://127.0.0.1:5211",
-                "ock.mmc.meta_service.config_store_url": "tcp://127.0.0.1:6211"
+                "meta_service_url": "tcp://127.0.0.1:5211",
+                "config_store_url": "tcp://127.0.0.1:6211",
             }
         )
-        self.start_metaservice(config_path=self.META_CONFIG)
         res = self.check_keyword_in_log(mmc_meta_log, "Started MetaService")
         self.assertTrue(res)
 
@@ -50,11 +47,13 @@ class TC_MEMCACHE_LOCAL_CONF_0028(MmcCaseBase):
         local_log = self.start_test_server(config_path=self.LOCAL_CONFIG, port=self.test_port)
         client = self.get_test_client(port=self.test_port)
 
-        ret = client.set_local_config("meta_service_url", "tcp://127.0.0.1:5211")
+        ret = client.set_local_configs({
+            "meta_service_url": "tcp://127.0.0.1:5211",
+            "config_store_url": "tcp://127.0.0.1:6211",
+            "hcom_url": f"tcp://{self.rdma_ip}:7211",
+            "client_timeout_seconds": 333,
+        })
         self.assertEqual(ret, 0)
-        client.set_local_config("config_store_url", "tcp://127.0.0.1:6211")
-        client.set_local_config("hcom_url", f"tcp://{self.rdma_ip}:7211")
-        client.set_local_config("client_timeout_seconds", 333)
 
         client.local_config_str()
         ret = client.setup_mmc()

@@ -41,6 +41,54 @@ class MmcCaseBase(Case):
         run_cmd_in_container(self.nodes[node_index], self.container_name, cmds)
         return f"{memcache_bin_dir}/start.log"
 
+    @staticmethod
+    def _build_meta_service_setup_py_code(config_map: dict = None) -> str:
+        """
+        生成 setup 风格启动 meta service 的单行 python 源码（用于 python3 -c）。
+        - 用 repr 序列化属性名/值，避免特殊字符破坏外层 shell 字符串
+        - 各语句以 "; " 拼接，便于在一行里执行
+        """
+        config_map = config_map or {}
+        set_attr_stmts = "; ".join(
+            f"setattr(config, {k!r}, {v!r})" for k, v in config_map.items()
+        )
+        parts = [
+            "from memcache_hybrid import MetaConfig, MetaService",
+            "config = MetaConfig()",
+        ]
+        if set_attr_stmts:
+            parts.append(set_attr_stmts)
+        parts.extend([
+            "ret = MetaService.setup(config)",
+            "assert ret == 0, f'setup meta config failed: {ret}'",
+            "MetaService.main()",
+        ])
+        return "; ".join(parts)
+
+    def start_metaservice_with_config(self, config_map: dict = None, node_index=0) -> str:
+        """
+        setup 风格启动 meta service：在容器子进程里直接构造 MetaConfig，
+        按 config_map 逐字段覆盖默认值后调用 MetaService.setup + MetaService.main，
+        不再依赖配置文件 + MMC_META_CONFIG_PATH 环境变量。
+
+        与 client 侧 set_local_config + setup_mmc 的 Local 风格对称，作为
+        测试用例可选的范例入口。
+
+        config_map 的 key 应使用 MetaConfig 的属性名（不带 "ock.mmc." 前缀），
+        例如 meta_service_url、config_store_url、metrics_url 等；value 直接按
+        Python 类型给出（str/int/bool）。返回 metaservice 启动日志路径。
+        """
+        py_code = self._build_meta_service_setup_py_code(config_map)
+        # 外层 shell 用双引号，内层 repr 序列化结果用单引号，避免引号冲突
+        cmds = [
+            f"source {memcache_env_script};source {memfabric_env_script};"
+            f"cd {memcache_bin_dir};"
+            f'python3 -c "{py_code}" > start.log 2>&1 &',
+            "#", "exit"
+        ]
+        run_cmd_in_container(self.nodes[node_index], self.container_name, cmds)
+        return f"{memcache_bin_dir}/start.log"
+
     def stop_metaservice(self, process_id=None, signal=9, node_index=0):
         if signal:
             signal_arg = f"-{signal}"

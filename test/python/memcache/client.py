@@ -161,6 +161,16 @@ class TestClient:
         logging.info("set_local_config %s=%s -> %s", key, value, ret)
         return ret
 
+    @try_return_int
+    def set_local_configs(self, config_map: dict):
+        """
+        批量设置 LocalConfig 字段：用例侧只需准备一个 {key: value, ...} dict，
+        即可一次 RPC 完成多字段下发，避免逐项 set 调用堆叠。
+        """
+        ret = self.execute("set_local_configs", [config_map])
+        logging.info("set_local_configs %s -> %s", config_map, ret)
+        return ret
+
     def local_config_str(self) -> str:
         # 同时打印 + 返回，既方便用例直接调用查看，也支持后续断言
         cfg_str = self.execute("local_config_str")
