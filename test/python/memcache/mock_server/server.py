@@ -281,7 +281,6 @@ class MmcTest(TestServer):
     @result_handler
     def init_mmc(self):
         self.set_device()
-        # 兼容两种路径：若已通过 setup_mmc 创建 store，则不重建，直接 init；否则保持原行为
         if self._store is None:
             self._store = DistributedObjectStore()
         res = self._store.init(self._device_id)
@@ -298,7 +297,6 @@ class MmcTest(TestServer):
 
     @result_handler
     def set_local_configs(self, config_map: dict):
-        # 批量设置 LocalConfig 字段，便于用例侧用单个 dict 一次性下发
         if self._local_config is None:
             self._local_config = LocalConfig()
         if not isinstance(config_map, dict):
