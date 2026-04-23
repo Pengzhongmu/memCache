@@ -277,7 +277,8 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
             if (ret != 0) {
                 MMC_LOG_ERROR("ubsIo batch exist failed, ret: " << ret);
                 delete[] ubsIoResults;
-            } else {
+                return MMC_ERROR;
+            }
                 for (size_t idx = 0; idx < ubsIoIndices.size(); ++idx) {
                     const size_t resultIndex = ubsIoIndices[idx];
                     resp.results_[resultIndex] = ubsIoResults[idx] ? MMC_OK : MMC_UNMATCHED_KEY;
@@ -285,7 +286,6 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
                 delete[] ubsIoResults;
             }
         }
-    }
     return MMC_OK;
 }
 
