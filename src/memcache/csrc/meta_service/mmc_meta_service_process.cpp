@@ -339,7 +339,7 @@ int MmcMetaServiceProcess::StartHttpServer()
             return snapshot;
         };
         MmcRestApiFacadePtr restApiFacade =
-            MmcMakeRef<MmcRestApiFacade>(metaService_, metaMgrProxyPtr, haSnapshotProvider).Get();
+            MmcMakeRef<MmcRestApiFacade>(metaService_, metaMgrProxyPtr, haSnapshotProvider);
         MMC_VALIDATE_RETURN(restApiFacade != nullptr, "rest api facade is nullptr", MMC_ERROR);
         httpServer_ = new MmcHttpServer(host, port, restApiFacade);
         httpServer_->Start();
@@ -360,6 +360,8 @@ void MmcMetaServiceProcess::Exit()
     }
     if (httpServer_ != nullptr) {
         httpServer_->Stop();
+        delete httpServer_;
+        httpServer_ = nullptr;
     }
     ptracer_uninit();
 }
