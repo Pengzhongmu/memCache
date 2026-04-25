@@ -149,8 +149,8 @@ TEST_F(TestMmcBmProxy, InitBm_BelowThreshold_NotEnable56BitsGva)
 {
     MockSmemBmResetLastCreate2Option();
     // (localMaxDRAMSize + localMaxHBMSize) * worldSize = (1TB + 0) * 4 = 4TB < 32TB
-    createConfig.localDRAMSize = 1ULL << 30;
-    createConfig.localMaxDRAMSize = 1ULL << 40;
+    createConfig.localDRAMSize = 1ULL << 30ULL;
+    createConfig.localMaxDRAMSize = 1ULL << 40ULL;
     createConfig.localHBMSize = 0;
     createConfig.localMaxHBMSize = 0;
     Result ret = InitBmWithConfig();
@@ -167,7 +167,7 @@ TEST_F(TestMmcBmProxy, InitBm_AboveThreshold_AutoEnable56BitsGva)
 {
     MockSmemBmResetLastCreate2Option();
     // 9TB * 4 = 36TB > 32TB
-    createConfig.localMaxDRAMSize = 9ULL << 40;
+    createConfig.localMaxDRAMSize = 9ULL << 40ULL;
     createConfig.localMaxHBMSize = 0;
     Result ret = InitBmWithConfig();
     EXPECT_EQ(ret, MMC_OK);
@@ -182,7 +182,7 @@ TEST_F(TestMmcBmProxy, InitBm_AtThreshold_NotEnable56BitsGva)
 {
     MockSmemBmResetLastCreate2Option();
     // 8TB * 4 = 32TB（不大于阈值）
-    createConfig.localMaxDRAMSize = 8ULL << 40;
+    createConfig.localMaxDRAMSize = 8ULL << 40ULL;
     createConfig.localMaxHBMSize = 0;
     Result ret = InitBmWithConfig();
     EXPECT_EQ(ret, MMC_OK);

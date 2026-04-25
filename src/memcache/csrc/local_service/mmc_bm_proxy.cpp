@@ -104,20 +104,15 @@ Result MmcBmProxy::InternalCreateBm(const mmc_bm_create_config_t &createConfig, 
     option.localDRAMSize = createConfig.localDRAMSize;
     option.localHBMSize = createConfig.localHBMSize;
     option.dataOpType = opType;
-    // 56 位 GVA 启用策略：mmc 作为 KV 存储抽象层，对 GVA 是否等于 DVA 完全无感，
-    // 因此不再向用户暴露开关，统一在适配层根据总占用容量自动启用：
-    //   - (localMaxDramSize + localMaxHbmSize) * worldSize > 32TB 时打开 56 位 GVA
-    //   - 否则维持 48 位 GVA
-    // memfabric_hybrid 自身不做自动启用；mmc 会在这里提前置位，正常情况下不会触发其 32TB 强校验。
-    constexpr uint64_t MMC_AUTO_56BITS_GVA_THRESHOLD = 32ULL << 40; // 32TB
+
+    constexpr uint64_t mmcAuto56BitsGvaThreshold = 32ULL << 40ULL; // 32TB
     const uint64_t totalPoolSize =
         (createConfig.localMaxDRAMSize + createConfig.localMaxHBMSize) * static_cast<uint64_t>(worldSize);
-    option.enable56BitsGva = totalPoolSize > MMC_AUTO_56BITS_GVA_THRESHOLD;
+    option.enable56BitsGva = totalPoolSize > mmcAuto56BitsGvaThreshold;
     if (option.enable56BitsGva) {
-        MMC_LOG_INFO("auto enable 56-bit GVA: localMaxDramSize=" << createConfig.localMaxDRAMSize
-                     << ", localMaxHbmSize=" << createConfig.localMaxHBMSize
-                     << ", worldSize=" << worldSize
-                     << ", threshold=" << MMC_AUTO_56BITS_GVA_THRESHOLD);
+        MMC_LOG_INFO("auto enable 56-bit GVA: localMaxDramSize="
+                     << createConfig.localMaxDRAMSize << ", localMaxHbmSize=" << createConfig.localMaxHBMSize
+                     << ", worldSize=" << worldSize << ", threshold=" << mmcAuto56BitsGvaThreshold);
     }
     option.flags = createConfig.flags;
     option.tag[0] = '\0';
