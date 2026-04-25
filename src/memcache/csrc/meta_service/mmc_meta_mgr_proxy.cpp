@@ -40,14 +40,11 @@ Result MmcMetaMgrProxy::Alloc(const AllocRequest &req, AllocResponse &resp)
                                   req.options_.blobSize_ * req.options_.numBlobs_);
     MmcMemMetaDesc objMeta;
     auto ret = metaMangerPtr_->Alloc(req.key_, req.options_, req.operateId_, objMeta);
+    IncrementResultCounter(metricManager, RestMetricType::ALLOC, ret);
     if (ret != MMC_OK) {
-        if (ret != MMC_DUPLICATED_OBJECT) {
-            metricManager.IncrementFailureCounter(RestMetricType::ALLOC);
-            MMC_LOG_ERROR("Meta Alloc Fail, key  " << req.key_ << ", ret=" << ret);
-        }
+        MMC_LOG_ERROR("Meta Alloc Fail, key  " << req.key_ << ", ret=" << ret);
         return ret;
     }
-    metricManager.IncrementSuccessCounter(RestMetricType::ALLOC);
     resp.numBlobs_ = objMeta.numBlobs_;
     resp.prot_ = objMeta.prot_;
     resp.priority_ = objMeta.priority_;
@@ -76,14 +73,10 @@ Result MmcMetaMgrProxy::BatchAlloc(const BatchAllocRequest &req, BatchAllocRespo
         metricManager.IncrementRequestCounter(RestMetricType::ALLOC);
         Result ret = metaMangerPtr_->Alloc(req.keys_[i], req.options_[i], req.operateId_, objMeta);
         TP_TRACE_END(TP_MMC_META_MGR_ALLOC, ret);
-        IncrementResultCounter(metricManager, RestMetricType::ALLOC, ret,
-                               DuplicatedObjectFailurePolicy::IGNORE_AS_FAILURE);
-        hasCountableFailureResult = hasCountableFailureResult ||
-                                    IsCountableFailureResult(ret, DuplicatedObjectFailurePolicy::IGNORE_AS_FAILURE);
+        IncrementResultCounter(metricManager, RestMetricType::ALLOC, ret);
+        hasCountableFailureResult = hasCountableFailureResult || IsCountableFailureResult(ret);
         if (ret != MMC_OK) {
-            if (ret != MMC_DUPLICATED_OBJECT) {
-                MMC_LOG_ERROR("Allocation failed for key: " << req.keys_[i] << ", error: " << ret);
-            }
+            MMC_LOG_ERROR("Allocation failed for key: " << req.keys_[i] << ", error: " << ret);
             resp.numBlobs_.push_back(0);
             resp.prots_.push_back(0);
             resp.priorities_.push_back(0);
@@ -98,11 +91,7 @@ Result MmcMetaMgrProxy::BatchAlloc(const BatchAllocRequest &req, BatchAllocRespo
         }
         resp.results_[i] = ret;
     }
-    if (hasCountableFailureResult) {
-        metricManager.IncrementFailureCounter(RestMetricType::BATCH_ALLOC);
-    } else {
-        metricManager.IncrementSuccessCounter(RestMetricType::BATCH_ALLOC);
-    }
+    IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_ALLOC, hasCountableFailureResult, false);
     return MMC_OK;
 }
 

@@ -15,7 +15,6 @@
 
 #include <thread>
 #include <atomic>
-#include <mutex>
 
 #include "httplib.h"
 
@@ -54,7 +53,6 @@ private:
     void RegisterDrainJobEndpoints();
     void RegisterMetricsEndpoint();
 
-    std::mutex lifecycleMutex_;
     std::atomic<bool> running_{false};
     std::string host_;
     uint16_t port_;
