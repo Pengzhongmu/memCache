@@ -55,7 +55,7 @@ Result MmcBmProxy::InitBm(const mmc_bm_init_config_t &initConfig, const mmc_bm_c
 
     bmRankId_ = smem_bm_get_rank_id();
 
-    auto ret = InternalCreateBm(createConfig);
+    auto ret = InternalCreateBm(createConfig, initConfig.worldSize);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("Internal create bm failed");
         smem_bm_uninit(0);
@@ -82,7 +82,7 @@ Result MmcBmProxy::InitBm(const mmc_bm_init_config_t &initConfig, const mmc_bm_c
     return MMC_OK;
 }
 
-Result MmcBmProxy::InternalCreateBm(const mmc_bm_create_config_t &createConfig)
+Result MmcBmProxy::InternalCreateBm(const mmc_bm_create_config_t &createConfig, uint32_t worldSize)
 {
     if (createConfig.localHBMSize > 0 && createConfig.localDRAMSize == 0) {
         mediaType_ = MEDIA_HBM;
@@ -104,7 +104,21 @@ Result MmcBmProxy::InternalCreateBm(const mmc_bm_create_config_t &createConfig)
     option.localDRAMSize = createConfig.localDRAMSize;
     option.localHBMSize = createConfig.localHBMSize;
     option.dataOpType = opType;
-    option.isSecondMapping = createConfig.memoryPoolMode == "expanded";
+    // 56 位 GVA 启用策略：mmc 作为 KV 存储抽象层，对 GVA 是否等于 DVA 完全无感，
+    // 因此不再向用户暴露开关，统一在适配层根据总占用容量自动启用：
+    //   - (localMaxDramSize + localMaxHbmSize) * worldSize > 32TB 时打开 56 位 GVA
+    //   - 否则维持 48 位 GVA
+    // memfabric_hybrid 自身不做自动启用；mmc 会在这里提前置位，正常情况下不会触发其 32TB 强校验。
+    constexpr uint64_t MMC_AUTO_56BITS_GVA_THRESHOLD = 32ULL << 40; // 32TB
+    const uint64_t totalPoolSize =
+        (createConfig.localMaxDRAMSize + createConfig.localMaxHBMSize) * static_cast<uint64_t>(worldSize);
+    option.enable56BitsGva = totalPoolSize > MMC_AUTO_56BITS_GVA_THRESHOLD;
+    if (option.enable56BitsGva) {
+        MMC_LOG_INFO("auto enable 56-bit GVA: localMaxDramSize=" << createConfig.localMaxDRAMSize
+                     << ", localMaxHbmSize=" << createConfig.localMaxHBMSize
+                     << ", worldSize=" << worldSize
+                     << ", threshold=" << MMC_AUTO_56BITS_GVA_THRESHOLD);
+    }
     option.flags = createConfig.flags;
     option.tag[0] = '\0';
     option.tagOpInfo[0] = '\0';
