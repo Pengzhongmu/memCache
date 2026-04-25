@@ -193,8 +193,8 @@ LocalConfig是分布式内存缓存的配置类，用于设置客户端的各种
 | hcom_url | str | "tcp://127.0.0.1:7000" | HCOM URL for RDMA network |
 | dram_size | str | "1GB" | DRAM空间使用，支持格式如1GB, 2MB等 |
 | hbm_size | str | "0" | HBM空间使用 |
-| max_dram_size | str | "64GB" | 所有本地进程中dram_size的最大值。当 `(max_dram_size + max_hbm_size) * world_size > 32TB` 时 mmc 会自动启用 56 位 GVA，对调用方透明，可用容量上限仍为 128TB |
-| max_hbm_size | str | "0" | 所有本地进程中hbm_size的最大值，会与 `max_dram_size` 一起参与 32TB 的 56 位 GVA 自动启用阈值计算 |
+| max_dram_size | str | "64GB" | 所有本地进程中dram_size的最大值 |
+| max_hbm_size | str | "0" | 所有本地进程中hbm_size的最大值 |
 | client_retry_milliseconds | int | 0 | 客户端请求meta service时的总重试时间(毫秒) |
 | client_timeout_seconds | int | 60 | 客户端请求超时时间(秒) |
 | read_thread_pool_size | int | 32 | 读线程池大小 |

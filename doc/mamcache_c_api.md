@@ -406,8 +406,6 @@ int32_t mmc_set_log_level(int level);
 - `hcomTlsConfig`: 本地服务的TLS配置
 - `configStoreTlsConfig`: config store的TLS配置
 
-当 `(localMaxDRAMSize + localMaxHBMSize) * worldSize > 32TB` 时，mmc 会在内部自动启用 56 位 GVA，对业务接口透明；实际可用容量上限仍为 128TB。
-
 ### mmc_buffer
 内存缓冲区结构体，包含内存地址、类型和长度信息。
 - `addr`: 内存地址
