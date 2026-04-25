@@ -282,32 +282,22 @@ public:
     }
 
 private:
-    // Controls the special Alloc metric rule for MMC_DUPLICATED_OBJECT. Normal operations count it as a failure;
-    // Alloc/BatchAlloc ignore it as neither success nor failure.
-    enum class DuplicatedObjectFailurePolicy { COUNT_AS_FAILURE, IGNORE_AS_FAILURE };
-
     // Returns whether ret should be counted as a metrics failure. MMC_UNMATCHED_KEY is reported through not_found
-    // instead of failure. The duplicated-object policy exists only for the Alloc metrics exception.
-    static bool IsCountableFailureResult(Result ret, DuplicatedObjectFailurePolicy duplicatedObjectPolicy =
-                                                         DuplicatedObjectFailurePolicy::COUNT_AS_FAILURE)
+    // instead of failure.
+    static bool IsCountableFailureResult(Result ret)
     {
-        const bool ignoreDuplicatedObject = duplicatedObjectPolicy == DuplicatedObjectFailurePolicy::IGNORE_AS_FAILURE;
-        return ret != MMC_OK && ret != MMC_UNMATCHED_KEY && (!ignoreDuplicatedObject || ret != MMC_DUPLICATED_OBJECT);
+        return ret != MMC_OK && ret != MMC_UNMATCHED_KEY;
     }
 
     // Increments exactly one terminal result counter for a single operation: MMC_OK -> success, MMC_UNMATCHED_KEY ->
-    // not_found, other countable errors -> failure. MMC_DUPLICATED_OBJECT can be ignored for Alloc by passing the
-    // ignore policy.
-    static void IncrementResultCounter(
-        MmcMetaMetricManager &metricManager, RestMetricType type, Result ret,
-        DuplicatedObjectFailurePolicy duplicatedObjectPolicy = DuplicatedObjectFailurePolicy::COUNT_AS_FAILURE)
+    // not_found, other errors including MMC_DUPLICATED_OBJECT -> failure.
+    static void IncrementResultCounter(MmcMetaMetricManager &metricManager, RestMetricType type, Result ret)
     {
-        const bool ignoreDuplicatedObject = duplicatedObjectPolicy == DuplicatedObjectFailurePolicy::IGNORE_AS_FAILURE;
         if (ret == MMC_OK) {
             metricManager.IncrementSuccessCounter(type);
         } else if (ret == MMC_UNMATCHED_KEY) {
             metricManager.IncrementNotFoundCounter(type);
-        } else if (!ignoreDuplicatedObject || ret != MMC_DUPLICATED_OBJECT) {
+        } else {
             metricManager.IncrementFailureCounter(type);
         }
     }

@@ -458,7 +458,7 @@ memcache_allocated_bytes{medium="dram"} 0
 | Prometheus 文本 | 成功时返回 Prometheus exposition 文本 | 接口成功返回约定 |
 | 成功示例字段 | 成功示例应覆盖当前约定的全部指标族与标签字段 | 监控指标契约 |
 | Proxy 函数调用指标族 | 所有业务接口均按 `memcache_<op>_requests_total`、`memcache_<op>_successes_total`、`memcache_<op>_failures_total` 输出；`get`、`batch_get`、`remove`、`batch_remove`、`update_state`、`batch_update_state`、`query`、`batch_query`、`exist_key`、`batch_exist_key` 额外输出 `memcache_<op>_not_found_total` | 监控指标契约 |
-| 结果口径 | `successes_total` 表示 `MMC_OK`；`failures_total` 表示真实错误；`not_found_total` 表示 `MMC_UNMATCHED_KEY`，不计入 failure；Batch 指标保留接口调用级统计，Batch 子项同时累计到对应非 Batch 指标；Batch 调用级统计中真实错误优先，只有无真实错误且存在子项 `MMC_UNMATCHED_KEY` 时才增加 Batch `not_found_total` | 监控指标契约 |
+| 结果口径 | `successes_total` 表示 `MMC_OK`；`failures_total` 表示真实错误（包括 `MMC_DUPLICATED_OBJECT`）；`not_found_total` 表示 `MMC_UNMATCHED_KEY`，不计入 failure；Batch 指标保留接口调用级统计，Batch 子项同时累计到对应非 Batch 指标；Batch 调用级统计中真实错误优先，只有无真实错误且存在子项 `MMC_UNMATCHED_KEY` 时才增加 Batch `not_found_total` | 监控指标契约 |
 | 资源与状态指标族 | 至少覆盖 `memcache_evict_operations_total`、`memcache_stored_keys`、`memcache_segment_capacity_bytes{segment="..."}`、`memcache_segment_allocated_bytes{segment="..."}`、`memcache_total_capacity_bytes{medium="hbm|dram|ssd"}`、`memcache_allocated_bytes{medium="hbm|dram|ssd"}`；其中 `ssd` 仅在 SSD 容量或已用量非 0 时输出 | 监控指标契约 |
 | 占位值策略 | 当前无法提供真实值的指标仍保留在成功体中，可使用 `0` 或 `false` 占位 | 降级规则 |
 
@@ -515,7 +515,7 @@ keys=2 evict=0 hbm_used=368640/5368709120 dram_used=0/5368709120 alloc_req=68 al
 | 格式 | 以空格分隔的 `key=value` 串，字段顺序固定 | 统计摘要接口契约 |
 | 成功示例字段 | 成功示例应包含当前约定的全部 62 个字段 | 统计摘要接口契约 |
 | 字段顺序固定 | 依次为 `keys`、`evict`、`hbm_used`、`dram_used`、`alloc_req`、`alloc_success`、`alloc_fail`、`batch_alloc_req`、`batch_alloc_success`、`batch_alloc_fail`、`get_req`、`get_success`、`get_fail`、`get_not_found`、`batch_get_req`、`batch_get_success`、`batch_get_fail`、`batch_get_not_found`、`remove_req`、`remove_success`、`remove_fail`、`remove_not_found`、`batch_remove_req`、`batch_remove_success`、`batch_remove_fail`、`batch_remove_not_found`、`remove_all_req`、`remove_all_success`、`remove_all_fail`、`update_state_req`、`update_state_success`、`update_state_fail`、`update_state_not_found`、`batch_update_state_req`、`batch_update_state_success`、`batch_update_state_fail`、`batch_update_state_not_found`、`query_req`、`query_success`、`query_fail`、`query_not_found`、`batch_query_req`、`batch_query_success`、`batch_query_fail`、`batch_query_not_found`、`get_all_keys_req`、`get_all_keys_success`、`get_all_keys_fail`、`exist_key_req`、`exist_key_success`、`exist_key_fail`、`exist_key_not_found`、`batch_exist_key_req`、`batch_exist_key_success`、`batch_exist_key_fail`、`batch_exist_key_not_found`、`mount_req`、`mount_success`、`mount_fail`、`unmount_req`、`unmount_success`、`unmount_fail` | 统计摘要接口契约 |
-| 结果口径 | `*_success` 表示 `MMC_OK`；`*_fail` 表示真实错误；`*_not_found` 表示 `MMC_UNMATCHED_KEY`，不计入 fail；Batch 字段为接口调用级统计，Batch 子项同时累计到对应非 Batch 字段；Batch 调用级统计中真实错误优先，只有无真实错误且存在子项 `MMC_UNMATCHED_KEY` 时才增加 Batch `*_not_found` | 统计摘要接口契约 |
+| 结果口径 | `*_success` 表示 `MMC_OK`；`*_fail` 表示真实错误（包括 `MMC_DUPLICATED_OBJECT`）；`*_not_found` 表示 `MMC_UNMATCHED_KEY`，不计入 fail；Batch 字段为接口调用级统计，Batch 子项同时累计到对应非 Batch 字段；Batch 调用级统计中真实错误优先，只有无真实错误且存在子项 `MMC_UNMATCHED_KEY` 时才增加 Batch `*_not_found` | 统计摘要接口契约 |
 | 占位值策略 | 当前无法提供真实值的字段仍保留在成功体中，可使用 `0`、`0/0` 或空值占位 | 降级规则 |
 
 #### 错误示例

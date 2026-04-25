@@ -590,6 +590,42 @@ TEST_F(MmcMetaServiceHttpTest, BatchQueryKeysIgnoresTrailingComma)
     EXPECT_TRUE(json.at("data").at(kHttpFirstItemIndex).at("valid").get<bool>());
 }
 
+TEST_F(MmcMetaServiceHttpTest, ProxyDuplicateAllocCountersTrackFailures)
+{
+    constexpr uint64_t requestDelta = 1;
+    constexpr size_t batchDuplicateItemCount = 1U;
+    const AllocOptions duplicateAllocOptions(SIZE_32K, kHttpExpectedBlobCount, MEDIA_HBM, {kHttpRankId},
+                                             kHttpAllocOffset);
+
+    MmcMetaMetricSnapshot beforeSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
+
+    AllocResponse duplicateAllocResponse;
+    const AllocRequest duplicateAllocRequest(kHttpAllocKey, duplicateAllocOptions, GenerateOperateId(kHttpRankId));
+    EXPECT_EQ(metaMgrProxy_->Alloc(duplicateAllocRequest, duplicateAllocResponse), MMC_DUPLICATED_OBJECT);
+
+    MmcMetaMetricSnapshot afterSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
+    EXPECT_EQ(afterSnapshot.allocRequestCount, beforeSnapshot.allocRequestCount + requestDelta);
+    EXPECT_EQ(afterSnapshot.allocSuccessCount, beforeSnapshot.allocSuccessCount);
+    EXPECT_EQ(afterSnapshot.allocFailureCount, beforeSnapshot.allocFailureCount + requestDelta);
+
+    beforeSnapshot = afterSnapshot;
+    const std::vector<std::string> batchKeys{kHttpAllocKey};
+    const std::vector<AllocOptions> batchOptions{duplicateAllocOptions};
+    BatchAllocResponse batchAllocResponse;
+    const BatchAllocRequest batchAllocRequest(batchKeys, batchOptions, 0, GenerateOperateId(kHttpRankId));
+    EXPECT_EQ(metaMgrProxy_->BatchAlloc(batchAllocRequest, batchAllocResponse), MMC_OK);
+    ASSERT_EQ(batchAllocResponse.results_.size(), batchDuplicateItemCount);
+    EXPECT_EQ(batchAllocResponse.results_.at(kHttpFirstItemIndex), MMC_DUPLICATED_OBJECT);
+
+    afterSnapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
+    EXPECT_EQ(afterSnapshot.batchAllocRequestCount, beforeSnapshot.batchAllocRequestCount + requestDelta);
+    EXPECT_EQ(afterSnapshot.batchAllocSuccessCount, beforeSnapshot.batchAllocSuccessCount);
+    EXPECT_EQ(afterSnapshot.batchAllocFailureCount, beforeSnapshot.batchAllocFailureCount + requestDelta);
+    EXPECT_EQ(afterSnapshot.allocRequestCount, beforeSnapshot.allocRequestCount + requestDelta);
+    EXPECT_EQ(afterSnapshot.allocSuccessCount, beforeSnapshot.allocSuccessCount);
+    EXPECT_EQ(afterSnapshot.allocFailureCount, beforeSnapshot.allocFailureCount + requestDelta);
+}
+
 TEST_F(MmcMetaServiceHttpTest, ProxyGetCountersTrackAttempts)
 {
     constexpr uint64_t getRequestDelta = 4;

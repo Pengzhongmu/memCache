@@ -444,7 +444,6 @@ void MmcHttpServer::RegisterMetricsEndpoint()
 
 bool MmcHttpServer::Start()
 {
-    std::lock_guard<std::mutex> guard(lifecycleMutex_);
     if (running_.load()) {
         return true;
     }
@@ -460,7 +459,6 @@ bool MmcHttpServer::Start()
 
 void MmcHttpServer::Stop()
 {
-    std::lock_guard<std::mutex> guard(lifecycleMutex_);
     if (!running_.load()) {
         return;
     }
