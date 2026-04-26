@@ -272,25 +272,16 @@ private:
         metricManager.IncrementFailureCounter(type);
     }
 
-    // Updates invocation-level Batch result metrics from raw meta results. A Batch call is a failure if any sub-result
-    // is neither MMC_OK nor MMC_UNMATCHED_KEY. Otherwise it is counted as success; if at least one sub-result is
-    // MMC_UNMATCHED_KEY, the Batch not_found counter is also incremented. Sub-item results are counted separately by
-    // non-Batch metrics.
     static void IncrementBatchResultCounter(MmcMetaMetricManager &metricManager, RestMetricType type,
                                             const std::vector<Result> &results)
     {
-        bool anyNotFound = false;
         for (Result ret : results) {
             if (ret != MMC_OK && ret != MMC_UNMATCHED_KEY) {
                 metricManager.IncrementFailureCounter(type);
                 return;
             }
-            anyNotFound = anyNotFound || ret == MMC_UNMATCHED_KEY;
         }
         metricManager.IncrementSuccessCounter(type);
-        if (anyNotFound) {
-            metricManager.IncrementNotFoundCounter(type);
-        }
     }
 
     std::mutex mutex_;
