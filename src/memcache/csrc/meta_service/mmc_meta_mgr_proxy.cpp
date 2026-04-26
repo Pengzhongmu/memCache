@@ -42,8 +42,11 @@ Result MmcMetaMgrProxy::Alloc(const AllocRequest &req, AllocResponse &resp)
     auto ret = metaMangerPtr_->Alloc(req.key_, req.options_, req.operateId_, objMeta);
     IncrementResultCounter(metricManager, RestMetricType::ALLOC, ret);
     if (ret != MMC_OK) {
-        MMC_LOG_ERROR("Meta Alloc Fail, key  " << req.key_ << ", ret=" << ret);
-        return ret;
+        if (ret != MMC_DUPLICATED_OBJECT) {
+            MMC_RETURN_ERROR(ret, "Meta Alloc Fail, key  " << req.key_);
+        } else {
+            return ret;
+        }
     }
     resp.numBlobs_ = objMeta.numBlobs_;
     resp.prot_ = objMeta.prot_;
