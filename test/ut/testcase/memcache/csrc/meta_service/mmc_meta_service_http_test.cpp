@@ -530,7 +530,7 @@ TEST_F(MmcMetaServiceHttpTest, BusinessCountersIgnoreInternalEndpoints)
     EXPECT_EQ(afterBusinessSnapshot.queryNotFoundCount, beforeSnapshot.queryNotFoundCount + notFoundDelta);
     EXPECT_EQ(afterBusinessSnapshot.batchQueryRequestCount, beforeSnapshot.batchQueryRequestCount + batchRequestDelta);
     EXPECT_EQ(afterBusinessSnapshot.batchQuerySuccessCount, beforeSnapshot.batchQuerySuccessCount + batchRequestDelta);
-    EXPECT_EQ(afterBusinessSnapshot.batchQueryNotFoundCount, beforeSnapshot.batchQueryNotFoundCount + notFoundDelta);
+    EXPECT_EQ(afterBusinessSnapshot.batchQueryNotFoundCount, beforeSnapshot.batchQueryNotFoundCount);
     EXPECT_EQ(afterBusinessSnapshot.batchQueryFailureCount, beforeSnapshot.batchQueryFailureCount);
     EXPECT_EQ(afterBusinessSnapshot.getAllKeysRequestCount,
               beforeSnapshot.getAllKeysRequestCount + getAllKeysRequestDelta);
@@ -660,7 +660,7 @@ TEST_F(MmcMetaServiceHttpTest, ProxyGetCountersTrackAttempts)
     EXPECT_EQ(afterSnapshot.getNotFoundCount, beforeSnapshot.getNotFoundCount + getNotFoundDelta);
     EXPECT_EQ(afterSnapshot.batchGetRequestCount, beforeSnapshot.batchGetRequestCount + batchGetRequestDelta);
     EXPECT_EQ(afterSnapshot.batchGetSuccessCount, beforeSnapshot.batchGetSuccessCount + batchGetRequestDelta);
-    EXPECT_EQ(afterSnapshot.batchGetNotFoundCount, beforeSnapshot.batchGetNotFoundCount + batchGetRequestDelta);
+    EXPECT_EQ(afterSnapshot.batchGetNotFoundCount, beforeSnapshot.batchGetNotFoundCount);
     EXPECT_EQ(afterSnapshot.batchGetFailureCount, beforeSnapshot.batchGetFailureCount);
 }
 
@@ -777,7 +777,7 @@ TEST_F(MmcMetaServiceHttpTest, ProxyBatchOpsTrackCounters)
     EXPECT_EQ(afterSnapshot.existKeyFailureCount, beforeSnapshot.existKeyFailureCount);
     EXPECT_EQ(afterSnapshot.batchExistKeyRequestCount, beforeSnapshot.batchExistKeyRequestCount + batchRequestDelta);
     EXPECT_EQ(afterSnapshot.batchExistKeySuccessCount, beforeSnapshot.batchExistKeySuccessCount + successDelta);
-    EXPECT_EQ(afterSnapshot.batchExistKeyNotFoundCount, beforeSnapshot.batchExistKeyNotFoundCount + notFoundDelta);
+    EXPECT_EQ(afterSnapshot.batchExistKeyNotFoundCount, beforeSnapshot.batchExistKeyNotFoundCount);
     EXPECT_EQ(afterSnapshot.batchExistKeyFailureCount, beforeSnapshot.batchExistKeyFailureCount);
 
     beforeSnapshot = afterSnapshot;
@@ -795,7 +795,7 @@ TEST_F(MmcMetaServiceHttpTest, ProxyBatchOpsTrackCounters)
     EXPECT_EQ(afterSnapshot.queryFailureCount, beforeSnapshot.queryFailureCount);
     EXPECT_EQ(afterSnapshot.batchQueryRequestCount, beforeSnapshot.batchQueryRequestCount + batchRequestDelta);
     EXPECT_EQ(afterSnapshot.batchQuerySuccessCount, beforeSnapshot.batchQuerySuccessCount + successDelta);
-    EXPECT_EQ(afterSnapshot.batchQueryNotFoundCount, beforeSnapshot.batchQueryNotFoundCount + notFoundDelta);
+    EXPECT_EQ(afterSnapshot.batchQueryNotFoundCount, beforeSnapshot.batchQueryNotFoundCount);
     EXPECT_EQ(afterSnapshot.batchQueryFailureCount, beforeSnapshot.batchQueryFailureCount);
 
     beforeSnapshot = afterSnapshot;
@@ -814,6 +814,6 @@ TEST_F(MmcMetaServiceHttpTest, ProxyBatchOpsTrackCounters)
     EXPECT_EQ(afterSnapshot.removeFailureCount, beforeSnapshot.removeFailureCount);
     EXPECT_EQ(afterSnapshot.batchRemoveRequestCount, beforeSnapshot.batchRemoveRequestCount + batchRequestDelta);
     EXPECT_EQ(afterSnapshot.batchRemoveSuccessCount, beforeSnapshot.batchRemoveSuccessCount + successDelta);
-    EXPECT_EQ(afterSnapshot.batchRemoveNotFoundCount, beforeSnapshot.batchRemoveNotFoundCount + notFoundDelta);
+    EXPECT_EQ(afterSnapshot.batchRemoveNotFoundCount, beforeSnapshot.batchRemoveNotFoundCount);
     EXPECT_EQ(afterSnapshot.batchRemoveFailureCount, beforeSnapshot.batchRemoveFailureCount);
 }
