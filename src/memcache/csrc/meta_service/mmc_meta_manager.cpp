@@ -168,8 +168,6 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         objMeta.size_ = tempMetaObj->Size();
         tempMetaObj->GetBlobsDesc(objMeta.blobs_);
         objMeta.numBlobs_ = objMeta.blobs_.size();
-
-        MmcMetaMetricManager::GetInstance().IncrementAllocCounter();
     }
     return ret;
 }
@@ -228,8 +226,6 @@ Result MmcMetaManager::Remove(const std::string &key)
     }
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     PushRemoveList(key, objMeta);
-
-    MmcMetaMetricManager::GetInstance().IncrementRemoveCounter();
     return MMC_OK;
 }
 

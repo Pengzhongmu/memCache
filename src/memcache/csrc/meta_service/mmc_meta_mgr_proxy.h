@@ -93,13 +93,13 @@ public:
         metricManager.IncrementRequestCounter(RestMetricType::REMOVE);
         Result metaRet = metaMangerPtr_->Remove(req.key_);
         resp.ret_ = metaRet;
+        IncrementResultCounter(metricManager, RestMetricType::REMOVE, metaRet);
         if (ubsIoEnable_) {
             Result ubsIoRet = ubsIoProxy_->Delete(req.key_);
             if (resp.ret_ != MMC_OK) {
                 resp.ret_ = ubsIoRet;
             }
         }
-        IncrementResultCounter(metricManager, RestMetricType::REMOVE, resp.ret_);
         return resp.ret_;
     }
 
@@ -107,20 +107,22 @@ public:
     {
         MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
         metricManager.IncrementRequestCounter(RestMetricType::BATCH_REMOVE);
+        std::vector<Result> metaResults;
+        metaResults.reserve(req.keys_.size());
         resp.results_.reserve(req.keys_.size());
         for (const std::string &key : req.keys_) {
             metricManager.IncrementRequestCounter(RestMetricType::REMOVE);
-            resp.results_.emplace_back(metaMangerPtr_->Remove(key));
+            Result metaRet = metaMangerPtr_->Remove(key);
+            metaResults.emplace_back(metaRet);
+            resp.results_.emplace_back(metaRet);
+            IncrementResultCounter(metricManager, RestMetricType::REMOVE, metaRet);
         }
+        IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_REMOVE, metaResults);
         if (ubsIoEnable_) {
             std::vector<int> ubsIoResults(req.keys_.size(), MMC_OK);
             Result ret = ubsIoProxy_->BatchDelete(req.keys_, ubsIoResults);
             if (ret != MMC_OK) {
                 MMC_LOG_ERROR("ubsIo batch delete failed, ret: " << ret);
-                for (Result itemRet : resp.results_) {
-                    IncrementResultCounter(metricManager, RestMetricType::REMOVE, itemRet);
-                }
-                metricManager.IncrementFailureCounter(RestMetricType::BATCH_REMOVE);
                 return MMC_ERROR;
             }
             for (size_t i = 0; i < req.keys_.size(); ++i) {
@@ -129,15 +131,6 @@ public:
                 }
             }
         }
-        bool hasCountableFailureResult = false;
-        bool anyNotFound = false;
-        for (Result itemRet : resp.results_) {
-            IncrementResultCounter(metricManager, RestMetricType::REMOVE, itemRet);
-            hasCountableFailureResult = hasCountableFailureResult || IsCountableFailureResult(itemRet);
-            anyNotFound = anyNotFound || itemRet == MMC_UNMATCHED_KEY;
-        }
-        IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_REMOVE, hasCountableFailureResult,
-                                    anyNotFound);
         return MMC_OK;
     }
 
@@ -176,10 +169,10 @@ public:
         metricManager.IncrementRequestCounter(RestMetricType::EXIST_KEY);
         Result metaRet = metaMangerPtr_->ExistKey(req.key_);
         resp.ret_ = metaRet;
+        IncrementResultCounter(metricManager, RestMetricType::EXIST_KEY, metaRet);
         if (ubsIoEnable_ && metaRet == MMC_UNMATCHED_KEY) {
             resp.ret_ = ubsIoProxy_->Exist(req.key_) == 1 ? MMC_OK : MMC_UNMATCHED_KEY;
         }
-        IncrementResultCounter(metricManager, RestMetricType::EXIST_KEY, resp.ret_);
         return resp.ret_;
     }
 
@@ -192,6 +185,7 @@ public:
         MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
         metricManager.IncrementRequestCounter(RestMetricType::QUERY);
         Result metaRet = metaMangerPtr_->Query(req.key_, resp.queryInfo_);
+        IncrementResultCounter(metricManager, RestMetricType::QUERY, metaRet);
         if (metaRet != MMC_OK && ubsIoEnable_) {
             size_t length = 0;
             Result ubsIoRet = ubsIoProxy_->GetLength(req.key_, length);
@@ -202,14 +196,11 @@ public:
                 resp.queryInfo_.blobRanks_[0] = UINT32_MAX;
                 resp.queryInfo_.blobTypes_[0] = MEDIA_SSD;
                 resp.queryInfo_.prot_ = 0;
-                metricManager.IncrementSuccessCounter(RestMetricType::QUERY);
                 return MMC_OK;
             }
             MMC_LOG_WARN("ubsIo get length failed, ret: " << ubsIoRet);
-            metricManager.IncrementNotFoundCounter(RestMetricType::QUERY);
             return MMC_UNMATCHED_KEY;
         }
-        IncrementResultCounter(metricManager, RestMetricType::QUERY, metaRet);
         return metaRet;
     }
 
@@ -227,7 +218,9 @@ public:
             Result metaRet = metaMangerPtr_->Query(key, queryInfo);
             results.push_back(metaRet);
             resp.batchQueryInfos_.push_back(queryInfo);
+            IncrementResultCounter(metricManager, RestMetricType::QUERY, metaRet);
         }
+        IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_QUERY, results);
         if (ubsIoEnable_) {
             std::vector<std::string> ubsIoKeys;
             std::vector<size_t> ubsIoIndices;
@@ -245,15 +238,10 @@ public:
                 Result ret = ubsIoProxy_->BatchGetLength(ubsIoKeys, ubsIoLengths, ubsIoResults);
                 if (ret != MMC_OK) {
                     MMC_LOG_ERROR("ubsIo batch get length failed, ret: " << ret);
-                    for (Result itemRet : results) {
-                        IncrementResultCounter(metricManager, RestMetricType::QUERY, itemRet);
-                    }
-                    metricManager.IncrementFailureCounter(RestMetricType::BATCH_QUERY);
                     return MMC_ERROR;
                 }
                 for (size_t idx = 0; idx < ubsIoIndices.size(); ++idx) {
                     const size_t resultIndex = ubsIoIndices[idx];
-                    results[resultIndex] = ubsIoResults[idx];
                     if (ubsIoResults[idx] == MMC_OK) {
                         resp.batchQueryInfos_[resultIndex].valid_ = true;
                         resp.batchQueryInfos_[resultIndex].size_ = ubsIoLengths[idx];
@@ -265,14 +253,6 @@ public:
                 }
             }
         }
-        bool hasCountableFailureResult = false;
-        bool anyNotFound = false;
-        for (Result itemRet : results) {
-            IncrementResultCounter(metricManager, RestMetricType::QUERY, itemRet);
-            hasCountableFailureResult = hasCountableFailureResult || IsCountableFailureResult(itemRet);
-            anyNotFound = anyNotFound || itemRet == MMC_UNMATCHED_KEY;
-        }
-        IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_QUERY, hasCountableFailureResult, anyNotFound);
         return MMC_OK;
     }
 
@@ -282,35 +262,35 @@ public:
     }
 
 private:
-    // Returns whether ret should be counted as a metrics failure. MMC_UNMATCHED_KEY is reported through not_found
-    // instead of failure.
-    static bool IsCountableFailureResult(Result ret)
-    {
-        return ret != MMC_OK && ret != MMC_UNMATCHED_KEY;
-    }
-
     // Increments exactly one terminal result counter for a single operation: MMC_OK -> success, MMC_UNMATCHED_KEY ->
     // not_found, other errors including MMC_DUPLICATED_OBJECT -> failure.
     static void IncrementResultCounter(MmcMetaMetricManager &metricManager, RestMetricType type, Result ret)
     {
         if (ret == MMC_OK) {
             metricManager.IncrementSuccessCounter(type);
-        } else if (ret == MMC_UNMATCHED_KEY) {
-            metricManager.IncrementNotFoundCounter(type);
-        } else {
-            metricManager.IncrementFailureCounter(type);
+            return;
         }
+        if (ret == MMC_UNMATCHED_KEY) {
+            metricManager.IncrementNotFoundCounter(type);
+            return;
+        }
+        metricManager.IncrementFailureCounter(type);
     }
 
-    // Updates invocation-level Batch result metrics. A Batch call is a failure if any sub-result has a countable
-    // failure. Otherwise it is counted as success; if at least one sub-result is MMC_UNMATCHED_KEY, the Batch
-    // not_found counter is also incremented. Sub-item results are counted separately by non-Batch metrics.
+    // Updates invocation-level Batch result metrics from raw meta results. A Batch call is a failure if any sub-result
+    // is neither MMC_OK nor MMC_UNMATCHED_KEY. Otherwise it is counted as success; if at least one sub-result is
+    // MMC_UNMATCHED_KEY, the Batch not_found counter is also incremented. Sub-item results are counted separately by
+    // non-Batch metrics.
     static void IncrementBatchResultCounter(MmcMetaMetricManager &metricManager, RestMetricType type,
-                                            bool hasCountableFailureResult, bool anyNotFound)
+                                            const std::vector<Result> &results)
     {
-        if (hasCountableFailureResult) {
-            metricManager.IncrementFailureCounter(type);
-            return;
+        bool anyNotFound = false;
+        for (Result ret : results) {
+            if (ret != MMC_OK && ret != MMC_UNMATCHED_KEY) {
+                metricManager.IncrementFailureCounter(type);
+                return;
+            }
+            anyNotFound = anyNotFound || ret == MMC_UNMATCHED_KEY;
         }
         metricManager.IncrementSuccessCounter(type);
         if (anyNotFound) {
