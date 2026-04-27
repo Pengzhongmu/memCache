@@ -316,6 +316,8 @@ public:
             0);
         AddIntConf(OCK_MMC_CLIENT_AGGREGATE_NUM,
                    VIntRange::Create(OCK_MMC_CLIENT_AGGREGATE_NUM.first, 1, MAX_AGGREGATE_NUM), 0);
+        AddBoolConf(OKC_MMC_CLIENT_PERFORMANCE_MODE,
+            VStrEnum::Create(OKC_MMC_CLIENT_PERFORMANCE_MODE.first, BOOL_ENUM_STR), 0);
         AddBoolConf(OCK_MMC_UBS_IO_ENABLE, VNoCheck::Create(), 0);
     }
 
@@ -342,6 +344,7 @@ public:
         GetAccTlsConfig(config.accTlsConfig);
         GetHcomTlsConfig(config.hcomTlsConfig);
         GetConfigStoreTlsConfig(config.configStoreTlsConfig);
+        config.performanceMode = GetBool(ConfConstant::OKC_MMC_CLIENT_PERFORMANCE_MODE);
         config.ubsIoEnable = GetBool(ConfConstant::OCK_MMC_UBS_IO_ENABLE);
     }
 
