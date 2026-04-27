@@ -232,6 +232,7 @@ endif ()
 
 if (BUILD_TESTS STREQUAL "ON")
     set(CMAKE_CXX_STANDARD 17)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
     message(STATUS "BUILD_TESTS = ON, add compile gov")
     add_subdirectory(test)
 endif ()
