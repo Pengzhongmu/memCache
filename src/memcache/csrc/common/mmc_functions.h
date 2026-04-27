@@ -17,6 +17,7 @@
 #include <climits>
 #include <string>
 #include <sys/stat.h>
+#include <filesystem>
 #include "mmc_types.h"
 #include "mmc_logger.h"
 
@@ -52,7 +53,34 @@ public:
      * @return 0 if successful
      */
     static Result LibraryRealPath(const std::string &libDirPath, const std::string &libName, std::string &realPath);
+
+    /**
+     * Get numa count of system
+     * @return numa count
+     */
+    static int GetNumaNodeCount();
+
 };
+
+inline int Func::GetNumaNodeCount() {
+    const std::string basePath = "/sys/devices/system/node";
+    const std::string nodePrefix = "node";
+    int count = 0;
+
+    try {
+        for (const auto& entry : std::filesystem::directory_iterator(basePath)) {
+            const std::string filename = entry.path().filename().string();
+            if (filename.length() >= nodePrefix.length() && filename.compare(0, nodePrefix.length(), nodePrefix) == 0) {
+                count++;
+            }
+        }
+    } catch (const std::filesystem::filesystem_error& e) {
+        MMC_LOG_ERROR("Failed to get numa count, " << e.what());
+        return -1; // 错误
+    }
+
+    return count;
+}
 
 inline bool Func::Realpath(std::string &path)
 {

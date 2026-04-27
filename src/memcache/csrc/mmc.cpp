@@ -237,6 +237,13 @@ MMC_API int32_t mmc_init(const mmc_init_config *config)
     }
 
     g_localServiceConfig.deviceId = config->deviceId;
+    g_localServiceConfig.flags = 0;
+    auto numaCount = Func::GetNumaNodeCount();
+    if (g_localServiceConfig.performanceMode && numaCount > 0) {
+        g_localServiceConfig.flags = (1 << SMEM_BM_PERFORMANCE_MODE_FLAG_INDEX) |
+            (config->deviceId % Func::GetNumaNodeCount());
+    }
+    MMC_LOG_DEBUG("mmc init flag:" << g_localServiceConfig.flags << " device:" << g_localServiceConfig.deviceId);
 
     // 2. if provide memory to memory pool, start local service
     if (config->initBm) {
