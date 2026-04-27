@@ -81,6 +81,7 @@ typedef struct {
     mmc_tls_config hcomTlsConfig;
     mmc_tls_config configStoreTlsConfig;
     bool ubsIoEnable;
+    bool performanceMode;
 } mmc_local_service_config_t;
 
 typedef struct {
