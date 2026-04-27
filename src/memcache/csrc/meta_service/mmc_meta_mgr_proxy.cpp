@@ -229,11 +229,7 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
         metricManager.IncrementRequestCounter(RestMetricType::GET);
         auto ret = metaMangerPtr_->Get(req.keys_[i], req.operateId_, filterPtr, objMeta);
         TP_TRACE_END(TP_MMC_META_MGR_GET, ret);
-        Result itemRet = ret;
         if (ret != MMC_OK || objMeta.blobs_.empty() || objMeta.numBlobs_ != objMeta.blobs_.size()) {
-            if (ret == MMC_OK) {
-                itemRet = MMC_ERROR;
-            }
             resp.numBlobs_[i] = 0;
             resp.blobs_[i] = {};
             resp.prots_[i] = 0;
@@ -245,8 +241,8 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
             resp.prots_[i] = objMeta.prot_;
             resp.priorities_[i] = objMeta.priority_;
         }
-        IncrementResultCounter(metricManager, RestMetricType::GET, itemRet);
-        resp.results_.push_back(itemRet);
+        IncrementResultCounter(metricManager, RestMetricType::GET, ret);
+        resp.results_.push_back(ret);
     }
     IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_GET, resp.results_);
     return MMC_OK;
