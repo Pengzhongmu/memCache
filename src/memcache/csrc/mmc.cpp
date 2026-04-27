@@ -11,6 +11,8 @@
 */
 #include "mmc.h"
 
+#include <filesystem>
+
 #include "mmc_client.h"
 #include "mmc_common_includes.h"
 #include "mmc_configuration.h"
@@ -210,6 +212,27 @@ MMC_API int32_t mmc_setup(const local_config *config)
     return MMC_OK;
 }
 
+static int GetNumaNodeCount()
+{
+    const std::string basePath = "/sys/devices/system/node";
+    const std::string nodePrefix = "node";
+    int count = 0;
+
+    try {
+        for (const auto& entry : std::filesystem::directory_iterator(basePath)) {
+            const std::string filename = entry.path().filename().string();
+            if (filename.length() >= nodePrefix.length() && filename.compare(0, nodePrefix.length(), nodePrefix) == 0) {
+                count++;
+            }
+        }
+    } catch (const std::filesystem::filesystem_error& e) {
+        MMC_LOG_ERROR("Failed to get numa count, " << e.what());
+        return -1;
+    }
+
+    return count;
+}
+
 MMC_API int32_t mmc_init(const mmc_init_config *config)
 {
     static constexpr int32_t PROCESS_NICE = -5;
@@ -237,6 +260,13 @@ MMC_API int32_t mmc_init(const mmc_init_config *config)
     }
 
     g_localServiceConfig.deviceId = config->deviceId;
+    g_localServiceConfig.flags = 0;
+    auto numaCount = GetNumaNodeCount();
+    if (g_localServiceConfig.performanceMode && numaCount > 0) {
+        g_localServiceConfig.flags = (1 << SMEM_BM_PERFORMANCE_MODE_FLAG_INDEX) |
+            (config->deviceId % numaCount);
+    }
+    MMC_LOG_DEBUG("mmc init flag:" << g_localServiceConfig.flags << " device:" << g_localServiceConfig.deviceId);
 
     // 2. if provide memory to memory pool, start local service
     if (config->initBm) {
