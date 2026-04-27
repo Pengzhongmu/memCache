@@ -54,7 +54,7 @@ def allocate_aligned_tensor(shape, dtype=torch.float32, alignment=2*1024*1024):
     total_bytes = num_elements * element_size
 
     padding = alignment - 1
-    buffer = torch.randn(total_bytes + padding, dtype=dtype, device=g_local_type)
+    buffer = torch.randint(0, 256, (total_bytes + padding,), dtype=dtype, device=g_local_type)
 
     address = buffer.data_ptr()
     aligned_address = (address + alignment - 1) & ~(alignment - 1)
