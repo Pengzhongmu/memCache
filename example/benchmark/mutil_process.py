@@ -54,7 +54,7 @@ def allocate_aligned_tensor(shape, dtype=torch.float32, alignment=2*1024*1024):
     total_bytes = num_elements * element_size
 
     padding = alignment - 1
-    buffer = torch.randn(total_bytes + padding, dtype=dtype, device=g_local_type)
+    buffer = torch.randint(0, 256, (total_bytes + padding,), dtype=dtype, device=g_local_type)
 
     address = buffer.data_ptr()
     aligned_address = (address + alignment - 1) & ~(alignment - 1)
@@ -285,7 +285,12 @@ def read_worker(*args):
     status_manager[device_id].set_to_ready()
     for i in range(process_count):
         status_manager[i].wait_until_ready(timeout=5 * 60)
-    
+
+    for keys, buffs, sizes in zip(keys_list, buffs_list, sizes_list):
+        read_ret = store.batch_get_into_layers(keys, buffs, sizes, direct_t)
+        if any(x != 0 for x in read_ret):
+            raise f"Failed to get pid:{os.getpid()} deviceId:{device_id}"
+
     start = time.perf_counter()
     print(f"===== npu:{device_id} begin on {start} ......")
     for keys, buffs, sizes in zip(keys_list, buffs_list, sizes_list):
