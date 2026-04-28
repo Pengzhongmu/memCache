@@ -21,6 +21,7 @@ from kubernetes.client.rest import ApiException
 
 
 UTC = timezone.utc
+MERGE_PATCH_CONTENT_TYPE = "application/merge-patch+json"
 
 
 def _to_utc_datetime(value):
@@ -84,12 +85,13 @@ class MetaServiceLeaderElection:
         # 加载K8s配置
         try:
             config.load_incluster_config()  # 集群内使用
-        except ConfigException:
-            logger.error(f'Failed in loading config in k8s cluster')
+        except ConfigException as incluster_error:
+            logger.error(f'Failed in loading config in k8s cluster: {incluster_error}')
             try:
                 config.load_kube_config()  # 本地开发使用
-            except ConfigException as e:
-                logger.error(f'Failed in loading from ~/.kube/config')
+            except ConfigException as kube_config_error:
+                logger.error(f'Failed in loading from ~/.kube/config: {kube_config_error}')
+                raise RuntimeError('Failed to load Kubernetes config') from kube_config_error
 
         self.lease_name = lease_name
         self.namespace = namespace
@@ -199,7 +201,10 @@ class MetaServiceLeaderElection:
         try:
             return 1 if self._update_lease(is_renew) else 0
         except ApiException as e:
-            logger.error(f'Failed in retry updating lease {self.pod_name=}, ApiException: {e}')
+            if e.status == 409:
+                logger.debug(f'Conflict in retry updating lease {self.pod_name=}, ApiException: {e}')
+            else:
+                logger.error(f'Failed in retry updating lease {self.pod_name=}, ApiException: {e}')
             return e.status
         except Exception as e:
             logger.error(f'Failed in updating lease {self.pod_name=}, Exception: {e}')
@@ -243,35 +248,34 @@ class MetaServiceLeaderElection:
         if not is_renew:  # 首次获取时更新获取时间
             lease.spec.acquire_time = current_time
 
-        try:
-            self.coordination_v1.replace_namespaced_lease(
-                name=self.lease_name,
-                namespace=self.namespace,
-                body=lease
-            )
-            logger.debug(f"Succeed in updating lease={self.lease_name}: curHolder={self.pod_name}, "
-                         f"leaseDuration={self.lease_duration}, renewTime={current_time}, currentTime={current_time}, "
-                         f"retry_period={self.retry_period}, my_pod_name={self.pod_name}")
-        except Exception as e:
-            logger.error(f'Failed in updating lease {self.pod_name=}, Exception: {e}')
+        self.coordination_v1.replace_namespaced_lease(
+            name=self.lease_name,
+            namespace=self.namespace,
+            body=lease
+        )
+        logger.debug(f"Succeed in updating lease={self.lease_name}: curHolder={self.pod_name}, "
+                     f"leaseDuration={self.lease_duration}, renewTime={current_time}, currentTime={current_time}, "
+                     f"retry_period={self.retry_period}, my_pod_name={self.pod_name}")
 
     def _update_pod_label(self, labels):
         """更新当前Pod的标签"""
         try:
-            pod = self.core_v1.read_namespaced_pod(
-                name=self.pod_name,
-                namespace=self.namespace
-            )
+            body = {"metadata": {"labels": labels}}
+            patch_kwargs = {
+                "name": self.pod_name,
+                "namespace": self.namespace,
+                "body": body,
+                "content_type": MERGE_PATCH_CONTENT_TYPE,
+            }
 
-            if pod.metadata.labels is None:
-                pod.metadata.labels = {}
-            pod.metadata.labels.update(labels)
-
-            self.core_v1.patch_namespaced_pod(
-                name=self.pod_name,
-                namespace=self.namespace,
-                body=pod
-            )
+            try:
+                self.core_v1.patch_namespaced_pod(**patch_kwargs)
+            except TypeError as e:
+                if "content_type" not in str(e):
+                    raise
+                patch_kwargs.pop("content_type")
+                patch_kwargs["_content_type"] = MERGE_PATCH_CONTENT_TYPE
+                self.core_v1.patch_namespaced_pod(**patch_kwargs)
             logger.warning(f'Updated label of {self.pod_name=} to {labels=}')
         except ApiException as e:
             logger.error(f'Failed in updating label of {self.pod_name=} {labels=}, ApiException: {e}')
