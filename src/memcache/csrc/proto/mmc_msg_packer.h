@@ -136,6 +136,10 @@ public:
     {
         uint32_t size = 0;
         inStream_.read(reinterpret_cast<char *>(&size), sizeof(size));
+        if (size > MAX_CONTAINER_SIZE) {
+            MMC_LOG_ERROR("string size exceeds limit: " << MAX_CONTAINER_SIZE);
+            return;
+        }
         val.resize(size);
         inStream_.read(&val[0], size);
     }
