@@ -86,11 +86,10 @@ class MetaServiceLeaderElection:
         try:
             config.load_incluster_config()  # 集群内使用
         except ConfigException as incluster_error:
-            logger.error(f'Failed in loading config in k8s cluster: {incluster_error}')
             try:
                 config.load_kube_config()  # 本地开发使用
             except ConfigException as kube_config_error:
-                logger.error(f'Failed in loading from ~/.kube/config: {kube_config_error}')
+                logger.error(f'Failed to load Kubernetes config: incluster={incluster_error}, kubeconfig={kube_config_error}')
                 raise RuntimeError('Failed to load Kubernetes config') from kube_config_error
 
         self.lease_name = lease_name
@@ -274,8 +273,14 @@ class MetaServiceLeaderElection:
                 if "content_type" not in str(e):
                     raise
                 patch_kwargs.pop("content_type")
-                patch_kwargs["_content_type"] = MERGE_PATCH_CONTENT_TYPE
-                self.core_v1.patch_namespaced_pod(**patch_kwargs)
+                try:
+                    patch_kwargs["_content_type"] = MERGE_PATCH_CONTENT_TYPE
+                    self.core_v1.patch_namespaced_pod(**patch_kwargs)
+                except TypeError:
+                    # kubernetes client >=22.x removed content_type param entirely;
+                    # the default content type (merge-patch) is auto-detected.
+                    patch_kwargs.pop("_content_type")
+                    self.core_v1.patch_namespaced_pod(**patch_kwargs)
             logger.warning(f'Updated label of {self.pod_name=} to {labels=}')
         except ApiException as e:
             logger.error(f'Failed in updating label of {self.pod_name=} {labels=}, ApiException: {e}')
