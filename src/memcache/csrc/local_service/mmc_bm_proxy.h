@@ -96,12 +96,15 @@ public:
 
 private:
     Result InternalCreateBm(const mmc_bm_create_config_t &createConfig, uint32_t worldSize);
+    void JoinHandle();
 
     void *gvas_[MEDIA_NONE]{};
     uint64_t spaces_[MEDIA_NONE];
     smem_bm_t handle_ = nullptr;
     std::string name_;
     bool started_ = false;
+    bool joined_ = false;
+    std::thread joinThread_;
     std::mutex mutex_;
     uint32_t bmRankId_;
     MediaType mediaType_{MEDIA_NONE};
