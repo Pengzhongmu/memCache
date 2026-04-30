@@ -63,13 +63,7 @@ Result MmcBmProxy::InitBm(const mmc_bm_init_config_t &initConfig, const mmc_bm_c
         return ret;
     }
 
-    if (smem_bm_join(handle_, 0) != 0) {
-        MMC_LOG_ERROR("Failed to join smem bm");
-        smem_bm_destroy(handle_);
-        smem_bm_uninit(0);
-        smem_uninit();
-        return MMC_ERROR;
-    }
+    this->joinThread_ = std::thread([this] { JoinHandle(); });
 
     gvas_[MEDIA_HBM] = smem_bm_ptr_by_mem_type(handle_, SMEM_MEM_TYPE_DEVICE, bmRankId_);
     gvas_[MEDIA_DRAM] = smem_bm_ptr_by_mem_type(handle_, SMEM_MEM_TYPE_HOST, bmRankId_);
@@ -80,6 +74,26 @@ Result MmcBmProxy::InitBm(const mmc_bm_init_config_t &initConfig, const mmc_bm_c
     MMC_LOG_INFO("init bm success, rank:" << bmRankId_ << ", worldSize:" << initConfig.worldSize << ", hbm{"
                                           << spaces_[MEDIA_HBM] << "}, dram{" << spaces_[MEDIA_DRAM] << "}");
     return MMC_OK;
+}
+
+void MmcBmProxy::JoinHandle()
+{
+    constexpr uint32_t JOIN_RETRY_MAX_COUNT = 10U;
+    constexpr uint32_t JOIN_RETRY_INTERVAL = 5U;
+    uint32_t retryCount = 0;
+    do {
+        if (!started_) {
+            break;
+        }
+        if (smem_bm_join(handle_, 0) != 0) {
+            MMC_LOG_WARN("Failed to join smem bm rankId:" << bmRankId_ << " retryCount:" << retryCount);
+            std::this_thread::sleep_for(std::chrono::seconds(JOIN_RETRY_INTERVAL));
+        } else {
+            joined_ = true;
+            MMC_LOG_INFO("Success to join smem bm rankId:" << bmRankId_);
+            break;
+        }
+    } while (retryCount++ < JOIN_RETRY_MAX_COUNT);
 }
 
 Result MmcBmProxy::InternalCreateBm(const mmc_bm_create_config_t &createConfig, uint32_t worldSize)
@@ -135,6 +149,11 @@ void MmcBmProxy::DestroyBm()
         return;
     }
 
+    started_ = false;
+    if (joinThread_.joinable()) {
+        joinThread_.join();
+    }
+
     if (handle_ != nullptr) {
         smem_bm_destroy(handle_);
         handle_ = nullptr;
@@ -142,7 +161,7 @@ void MmcBmProxy::DestroyBm()
     }
     smem_bm_uninit(0);
     smem_uninit();
-    started_ = false;
+    joined_ = false;
     MMC_LOG_INFO("MmcBmProxy (" << name_ << ") is destroyed successfully");
 }
 
@@ -153,6 +172,7 @@ std::string MmcBmProxy::GetDataOpType() const
 
 Result MmcBmProxy::Copy(uint64_t srcBmAddr, uint64_t dstBmAddr, uint64_t size, smem_bm_copy_type type)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to put data to smem bm, handle is null");
         return MMC_ERROR;
@@ -166,6 +186,7 @@ Result MmcBmProxy::Copy(uint64_t srcBmAddr, uint64_t dstBmAddr, uint64_t size, s
 
 Result MmcBmProxy::Put(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to put data to smem bm, handle is null");
         return MMC_ERROR;
@@ -189,6 +210,7 @@ Result MmcBmProxy::Put(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
 
 Result MmcBmProxy::Get(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to get data to smem bm, handle is null");
         return MMC_ERROR;
@@ -211,6 +233,7 @@ Result MmcBmProxy::Get(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
 
 Result MmcBmProxy::AsyncPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to get data to smem bm, handle is null");
         return MMC_ERROR;
@@ -235,6 +258,7 @@ Result MmcBmProxy::AsyncPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
 
 Result MmcBmProxy::AsyncGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to get data to smem bm, handle is null");
         return MMC_ERROR;
@@ -259,6 +283,7 @@ Result MmcBmProxy::AsyncGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
 
 Result MmcBmProxy::BatchPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to get data to smem bm, handle is null");
         return MMC_ERROR;
@@ -291,6 +316,7 @@ Result MmcBmProxy::BatchPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
 
 Result MmcBmProxy::BatchGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to get data to smem bm, handle is null");
         return MMC_ERROR;
@@ -324,6 +350,7 @@ Result MmcBmProxy::BatchGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
 Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *> &destinations,
                                 const std::vector<uint64_t> &sizes, MediaType localMedia)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     if (sources.empty() || sources.size() != destinations.size() || sources.size() != sizes.size()) {
         MMC_LOG_ERROR("Failed data copy, sources:" << sources.size() << ", destinations:" << destinations.size()
                                                    << ", sizes:" << sizes.size());
@@ -354,6 +381,7 @@ Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *
 Result MmcBmProxy::BatchDataGet(std::vector<void *> &sources, std::vector<void *> &destinations,
                                 const std::vector<uint64_t> &sizes, MediaType localMedia)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     if (sources.empty() || sources.size() != destinations.size() || sources.size() != sizes.size()) {
         MMC_LOG_ERROR("Failed data copy, sources:" << sources.size() << ", destinations:" << destinations.size()
                                                    << ", sizes:" << sizes.size());
@@ -383,6 +411,7 @@ Result MmcBmProxy::BatchDataGet(std::vector<void *> &sources, std::vector<void *
 
 Result MmcBmProxy::RegisterBuffer(uint64_t addr, uint64_t size)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     std::lock_guard<std::mutex> lock(mutex_);
     auto ret = smem_bm_register_user_mem(handle_, addr, size);
     if (ret != MMC_OK) {
@@ -393,6 +422,7 @@ Result MmcBmProxy::RegisterBuffer(uint64_t addr, uint64_t size)
 
 Result MmcBmProxy::UnRegisterBuffer(uint64_t addr)
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     std::lock_guard<std::mutex> lock(mutex_);
     auto ret = smem_bm_unregister_user_mem(handle_, addr);
     if (ret != MMC_OK) {
@@ -403,6 +433,7 @@ Result MmcBmProxy::UnRegisterBuffer(uint64_t addr)
 
 Result MmcBmProxy::CopyWait()
 {
+    MMC_ASSERT_RETURN(joined_, MMC_NOT_STARTED);
     auto ret = smem_bm_wait(handle_);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("Failed to wait copy task ret:" << ret);
