@@ -270,7 +270,7 @@ Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo 
             return ret;
         }
     }
-    return globalAllocator_->Start(loc);
+    return MMC_OK;
 }
 
 Result MmcMetaManager::Mount(const std::vector<MmcLocation> &locs,
