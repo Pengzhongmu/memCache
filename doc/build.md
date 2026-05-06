@@ -26,7 +26,7 @@ git reset --hard
 
 ```bash
 # Initialize and update only the required submodules (excluding test dependencies)
-git submodule update --init 3rdparty/memfabric_hybrid
+git submodule update --init 3rdparty/
 
 # Update memfabric_hybrid to the latest version of a specific branch (e.g., master)
 # Replace 'master' with your target branch name
