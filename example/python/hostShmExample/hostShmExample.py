@@ -28,9 +28,12 @@ from memcache_hybrid import DistributedObjectStore
 
 
 DEFAULT_DEVICE_IDS: Tuple[int, int] = (0, 1)
-DEFAULT_RESULT_TIMEOUT_SECONDS = 30.0
+DEFAULT_RESULT_TIMEOUT_SECONDS = 30000000.0
 FORCE_KILL_TIMEOUT_SECONDS = 1.0
 PROCESS_POLL_INTERVAL_SECONDS = 0.5
+VALUE_SIZE_BYTES = 8192  # 8KB
+KEYS_PER_PROCESS = 10000000
+BATCH_SIZE = 100
 
 
 @dataclass
@@ -79,22 +82,36 @@ def child_worker(device_id: int, shared_stop_flag, result_queue=None):
 
         log_info(f"Child[{device_id}] DistributedObjectStore initialized")
 
-        test_key = f"test_key_{device_id}"
-        test_value = {"device_id": device_id, "pid": os.getpid(), "timestamp": time.time()}
-        test_data = pickle.dumps(test_value)
+        test_value = os.urandom(VALUE_SIZE_BYTES)
 
-        store.put(test_key, test_data)
-        log_info(f"Child[{device_id}] PUT key={test_key} value={test_value}")
+        log_info(
+            f"Child[{device_id}] PUT {KEYS_PER_PROCESS} keys, value_size={VALUE_SIZE_BYTES} bytes, batch_size={BATCH_SIZE}")
+        put_start = time.time()
+        for batch_start in range(0, KEYS_PER_PROCESS, BATCH_SIZE):
+            batch_end = min(batch_start + BATCH_SIZE, KEYS_PER_PROCESS)
 
-        retrieved = store.get(test_key)
-        retrieved_value = pickle.loads(retrieved)
-        log_info(f"Child[{device_id}] GET key={test_key} value={retrieved_value}")
+            for i in range(batch_start, batch_end):
+                test_key = f"test_key_{device_id}_{i}"
+                store.put(test_key, test_value)
 
-        if retrieved_value != test_value:
-            message = f"Child[{device_id}] Data mismatch! Expected {test_value}, got {retrieved_value}"
-            log_error(message)
-            report_result(result_queue, device_id, "error", message)
-            return
+            for i in range(batch_start, batch_end):
+                test_key = f"test_key_{device_id}_{i}"
+                retrieved = store.get(test_key)
+                if retrieved != test_value:
+                    message = f"Child[{device_id}] Data mismatch for key={test_key} in batch [{batch_start},{batch_end})!"
+                    log_error(message)
+                    report_result(result_queue, device_id, "error", message)
+                    return
+
+            log_info(f"Child[{device_id}] Batch [{batch_start},{batch_end}) PUT+GET verified")
+
+        put_elapsed = time.time() - put_start
+        log_info(
+            f"Child[{device_id}] All PUT+GET done, elapsed={put_elapsed:.2f}s, "
+            f"throughput={KEYS_PER_PROCESS / put_elapsed:.0f} ops/s"
+        )
+
+        log_info(f"Child[{device_id}] GET verification passed for all keys")
 
         success_message = f"Child[{device_id}] Validation SUCCESS"
         log_info(success_message)
