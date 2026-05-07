@@ -4,6 +4,7 @@ set(ACL_STUB_FILE
 
 add_library(acl_object OBJECT ${ACL_STUB_FILE})
 target_compile_options(acl_object PRIVATE -fPIC)
+target_include_directories(acl_object PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_library(acl_shared SHARED $<TARGET_OBJECTS:acl_object>)
 set_target_properties(acl_shared PROPERTIES OUTPUT_NAME "ascendcl")
@@ -15,6 +16,7 @@ set(HAL_STUB_FILE
 
 add_library(hal_object OBJECT ${HAL_STUB_FILE})
 target_compile_options(hal_object PRIVATE -fPIC)
+target_include_directories(hal_object PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_library(hal_shared SHARED $<TARGET_OBJECTS:hal_object>)
 set_target_properties(hal_shared PROPERTIES OUTPUT_NAME "ascend_hal")

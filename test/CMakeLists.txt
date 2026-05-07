@@ -11,10 +11,11 @@
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/googletest/googletest/include)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/googletest/googlemock/include)
 
+# 与主工程一致：mf 头文件在 memcache vendor 树内，UT 不依赖 3rdparty/memfabric_hybrid 源码路径。
 include_directories(
-        ${PROJECT_SMEM_SRC_BASE}/include/host
-        ${PROJECT_HYBM_SRC_BASE}/include
-        ${PROJECT_ACCLINKS_SRC_BASE}/include
+        ${MMC_MF_SMEM_INCLUDE}
+        ${MMC_MF_ACC_INCLUDE}
+        ${MMC_MF_UTIL_INCLUDE}
         ${PROJECT_3RDPARTY_SRC_DIR}/cpp-httplib
         ${PROJECT_3RDPARTY_SRC_DIR}/nlohmann/json/single_include/
         ${PROJECT_3RDPARTY_SRC_DIR}/prometheus-cpp-lite/simpleapi/include
@@ -31,4 +32,4 @@ if (ENABLE_FUZZ STREQUAL "ON")
 else ()
     add_subdirectory(ut)
     add_subdirectory(ut/mock)
-endif()
+endif ()

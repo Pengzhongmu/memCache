@@ -11,6 +11,9 @@
 if (BUILD_PYTHON STREQUAL "ON")
     find_package(pybind11 REQUIRED)
 endif ()
+
+add_subdirectory(under_api/mf_util)
+
 include_directories(
         ${PROJECT_MMC_SRC_BASE}/include/
         ${PROJECT_MMC_SRC_BASE}/include/cpp/
@@ -26,13 +29,10 @@ include_directories(
         ${PROJECT_MMC_SRC_BASE}/csrc/net
         ${PROJECT_MMC_SRC_BASE}/csrc/net/acc_links_impl
         ${PROJECT_MMC_SRC_BASE}/csrc/proto
+        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem/include
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem
+        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_util/include
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/ubs_io
-        ${PROJECT_SMEM_SRC_BASE}/include/host
-        ${PROJECT_SMEM_SRC_BASE}/csrc/common
-        ${PROJECT_SMEM_SRC_BASE}/csrc/config_store
-        ${PROJECT_UTIL_SRC_BASE}/ptracer/include
-        ${PROJECT_ACCLINKS_SRC_BASE}/include
         ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/include/
         ${PROJECT_3RDPARTY_SRC_DIR}/log/spdlog/include
         ${PROJECT_3RDPARTY_SRC_DIR}/cpp-httplib
@@ -101,34 +101,31 @@ set(PLATFORM_SRC ${MMC_SRC_COMMON}
 
 ## build the static and shared library
 add_library(mmc_objects OBJECT ${PLATFORM_SRC})
-target_link_libraries(mmc_objects PUBLIC smem)
 target_compile_options(mmc_objects PRIVATE -fPIC -Wno-float-equal)
 
 add_library(mmc_static STATIC $<TARGET_OBJECTS:mmc_objects>)
 set_target_properties(mmc_static PROPERTIES OUTPUT_NAME "mf_memcache")
-target_link_libraries(mmc_static PUBLIC pthread acc_tcp_net_static)
+target_link_libraries(mmc_static PUBLIC pthread dl)
 target_link_directories(mmc_static PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib)
 target_link_directories(mmc_static PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib64)
 if (BUILD_PYTHON STREQUAL "ON")
     target_link_libraries(mmc_static PRIVATE pybind11::headers)
 endif ()
-if (x${CMAKE_BUILD_TYPE} STREQUAL "xDEBUG")
-    target_link_libraries(mmc_static PUBLIC pthread libspdlogd.a)
-else (
-        target_link_libraries (mmc_static PUBLIC pthread libspdlog.a)
-)
+if (${CMAKE_BUILD_TYPE} MATCHES "RELEASE")
+    target_link_libraries(mmc_static PUBLIC libspdlog.a)
+else ()
+    target_link_libraries(mmc_static PUBLIC libspdlogd.a)
 endif ()
 
 add_library(mmc_shared SHARED $<TARGET_OBJECTS:mmc_objects>)
 set_target_properties(mmc_shared PROPERTIES OUTPUT_NAME "mf_memcache")
-target_link_libraries(mmc_shared PUBLIC smem_shared pthread acc_tcp_net_static)
+target_link_libraries(mmc_shared PUBLIC pthread dl)
 target_link_directories(mmc_shared PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib)
 target_link_directories(mmc_shared PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib64)
-if (x${CMAKE_BUILD_TYPE} STREQUAL "xDEBUG")
-    target_link_libraries(mmc_shared PUBLIC pthread libspdlogd.a)
-else (
-        target_link_libraries (mmc_shared PUBLIC pthread libspdlog.a)
-)
+if (${CMAKE_BUILD_TYPE} MATCHES "RELEASE")
+    target_link_libraries(mmc_shared PUBLIC libspdlog.a)
+else ()
+    target_link_libraries(mmc_shared PUBLIC libspdlogd.a)
 endif ()
 
 if (BUILD_PYTHON STREQUAL "ON")
