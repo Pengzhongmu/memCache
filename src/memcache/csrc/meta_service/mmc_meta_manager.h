@@ -13,9 +13,10 @@
 #define MEM_FABRIC_MMC_META_MANAGER_H
 
 #include <functional>
-#include <thread>
 #include <list>
 #include <mutex>
+#include <thread>
+#include <vector>
 
 #include "mmc_global_allocator.h"
 #include "mmc_mem_obj_meta.h"
@@ -234,6 +235,11 @@ public:
     }
 
 private:
+    struct EvictRemoveItem {
+        std::string key;
+        MmcMemObjMetaPtr meta;
+    };
+
     Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
                     const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
 
@@ -241,7 +247,13 @@ private:
 
     void PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta);
 
-    EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta);
+    Result RemoveEvictedBlobs(const std::string &key, const MmcMemObjMetaPtr &meta, MmcGlobalAllocatorPtr allocator);
+
+    Result RemoveEvictedBlobsBatch(const std::vector<EvictRemoveItem> &evictRemoveItems,
+                                   MmcGlobalAllocatorPtr allocator);
+
+    EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                      std::vector<EvictRemoveItem> &evictRemoveItems);
 
 private:
     std::mutex mutex_;
