@@ -70,33 +70,8 @@ Result MFAccTcpApi::LoadLibrary(const std::string &libDirPath)
     }
     std::string realPath;
 #ifdef UT_ENABLED
-    /* UT 默认 dlopen(nullptr) 从可执行文件解析桩符号；若已设置 MMC_MF_LIB_DIR（或传入非空目录）则加载真实 libacc_tcp_net.so，
-     * 以支撑需真实 Acc TCP 的用例（如 TestMmcacheStore）。 */
-    bool openedFile = false;
-    if (!libDirPath.empty()) {
-        auto ret = Func::LibraryRealPath(libDirPath, std::string(gLibName), realPath);
-        if (ret == MMC_OK) {
-            gHandle = dlopen(realPath.c_str(), RTLD_NOW);
-            openedFile = gHandle != nullptr;
-        } else {
-            MMC_LOG_WARN(libDirPath << " get acc lib path failed in UT, ret: " << ret << ", try dlopen(nullptr)");
-        }
-    }
-    if (!openedFile) {
-        const char *envDir = std::getenv("MMC_MF_LIB_DIR");
-        if (envDir != nullptr && envDir[0] != '\0') {
-            auto ret = Func::LibraryRealPath(std::string(envDir), std::string(gLibName), realPath);
-            if (ret == MMC_OK) {
-                gHandle = dlopen(realPath.c_str(), RTLD_NOW);
-                openedFile = gHandle != nullptr;
-            } else {
-                MMC_LOG_WARN("MMC_MF_LIB_DIR acc lib path failed in UT, ret: " << ret << ", try dlopen(nullptr)");
-            }
-        }
-    }
-    if (!openedFile) {
-        gHandle = dlopen(nullptr, RTLD_NOW);
-    }
+    (void)libDirPath;
+    gHandle = dlopen(nullptr, RTLD_NOW);
 #else
     if (!libDirPath.empty()) {
         auto ret = Func::LibraryRealPath(libDirPath, std::string(gLibName), realPath);
