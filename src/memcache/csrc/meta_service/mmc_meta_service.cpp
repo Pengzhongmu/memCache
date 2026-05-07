@@ -15,9 +15,9 @@
 #include "mmc_meta_mgr_proxy.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_smem_bm_helper.h"
+#include "smem_bm_api.h"
 #include "spdlogger4c.h"
 #include "spdlogger.h"
-#include "smem_store_factory.h"
 
 namespace ock {
 namespace mmc {
@@ -33,6 +33,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     options_ = options;
     MMC_VALIDATE_RETURN(options.evictThresholdHigh > options.evictThresholdLow,
                         "invalid param, evictThresholdHigh must large than evictThresholdLow", MMC_INVALID_PARAM);
+
+    MMC_RETURN_ERROR(MFSmemApi::LoadLibrary(""), "Failed to dlopen libmf_smem.so (set MMC_MF_LIB_DIR or install mf)");
 
     metaNetServer_ = MmcMakeRef<MetaNetServer>(this, name_ + "_MetaServer").Get();
     MMC_ASSERT_RETURN(metaNetServer_.Get() != nullptr, MMC_NEW_OBJECT_FAILED);
@@ -68,11 +70,11 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
         options.evictThresholdLow, options.ubsIoEnable),
         "Failed to start meta mgr proxy of meta service " << name_);
 
-    NetEngineOptions configStoreOpt{};
-    NetEngineOptions::ExtractIpPortFromUrl(options_.configStoreURL, configStoreOpt);
-    smem::StoreFactory::SetTlsInfo(MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig));
-    confStore_ = ock::smem::StoreFactory::CreateStoreByUrl(options_.configStoreURL, true);
-    MMC_VALIDATE_RETURN(confStore_ != nullptr, "Failed to start config store server", MMC_ERROR);
+    smem_tls_config tlsCfg = MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig);
+    MFSmemApi::MfCsFactorySetTlsInfo(&tlsCfg);
+    mf_cs_store_t *rawStore = MFSmemApi::MfCsFactoryCreateStoreByUrl(options_.configStoreURL, 1);
+    MMC_VALIDATE_RETURN(rawStore != nullptr, "Failed to start config store server", MMC_ERROR);
+    confStore_ = std::make_shared<MmcMfConfigStore>(rawStore);
 
     started_ = true;
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
@@ -178,8 +180,8 @@ void MmcMetaService::Stop()
         ubsIoProxyPtr_->DestroyUbsIo();
         ubsIoProxyPtr_ = nullptr;
     }
-    confStore_ = nullptr;
-    ock::smem::StoreFactory::DestroyStore(options_.configStoreURL);
+    confStore_.reset();
+    MFSmemApi::MfCsFactoryDestroyStore(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
     started_ = false;
 }

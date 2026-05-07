@@ -11,7 +11,8 @@
 */
 #include <cstdint>
 #include <cstddef>
-#include "dl_hal_api.h"
+/* UT mock 仅需 HAL C ABI 类型定义，不依赖 mf 仓 dl_hal_api.h（C++ DlHalApi 包装层）。 */
+#include "dl_hal_api_def.h"
 
 constexpr int32_t RETURN_OK = 0;
 constexpr int32_t RETURN_ERROR = -1;
