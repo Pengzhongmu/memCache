@@ -174,15 +174,24 @@ def write_worker(*args):
             raise f"Failed to put pid:{os.getpid()} deviceId:{device_id}"
     end = time.perf_counter()
     sync.wait()
+    e2e_end = time.perf_counter()
+
     duration_us = (end - start) * 1_000_000
     total_size_bytes = sum(sum(size) for size in sizes for sizes in sizes_list)
     total_size_gb = total_size_bytes / (1024 * 1024 * 1024)
     total_duration_seconds = duration_us / 1_000_000
     bandwidth_gb_per_sec = total_size_gb / total_duration_seconds
+
+    e2e_duration_seconds = e2e_end - start
+    e2e_duration_us = e2e_duration_seconds * 1_000_000
+    e2e_bandwidth_gb_per_sec = total_size_gb / e2e_duration_seconds
+
     print(f"\033[91mdevice_id:{device_id} write_total_size:{total_size_bytes} bytes, "
           f"single_size:{total_size_bytes / call_count:.0f} bytes, call count:{call_count}, "
           f"total_time:{duration_us:.2f} us, avg_time:{duration_us / call_count:.2f} us, "
-          f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m\n")
+          f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m,"
+          f"e2e_total_time:{e2e_duration_us:.2f} us, e2e_avg_time:{e2e_duration_us / call_count:.2f} us, "
+          f"e2e_bw:{e2e_bandwidth_gb_per_sec:.3f} GB/s\033[0m\n")
 
     sleep(1)
     if PRINT_DATA_SUM:
@@ -297,11 +306,18 @@ def read_worker(*args):
             raise f"Failed to get pid:{os.getpid()} deviceId:{device_id}"
     end = time.perf_counter()
     sync.wait()
+    e2e_end = time.perf_counter()
+
     duration_us = (end - start) * 1_000_000
     total_size_bytes = sum(sum(size) for size in sizes for sizes in sizes_list)
     total_size_gb = total_size_bytes / (1024 * 1024 * 1024)
     total_duration_seconds = duration_us / 1_000_000
     bandwidth_gb_per_sec = total_size_gb / total_duration_seconds
+
+    e2e_duration_seconds = e2e_end - start
+    e2e_duration_us = e2e_duration_seconds * 1_000_000
+    e2e_bandwidth_gb_per_sec = total_size_gb / e2e_duration_seconds
+
     if data_dim == 2:
         k_sum = k_tensors.sum().item()
         v_sum = v_tensors.sum().item()
@@ -311,7 +327,9 @@ def read_worker(*args):
     print(f"\033[91mdevice_id:{device_id} read_total_size:{total_size_bytes} bytes, "
           f"single_size:{total_size_bytes / call_count:.0f} bytes, call count:{call_count}, "
           f"total_time:{duration_us:.2f} us, avg_time:{duration_us / call_count:.2f} us, "
-          f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m\n")
+          f"bw:{bandwidth_gb_per_sec:.3f} GB/s\033[0m"
+          f"e2e_total_time:{e2e_duration_us:.2f} us, e2e_avg_time:{e2e_duration_us / call_count:.2f} us, "
+          f"e2e_bw:{e2e_bandwidth_gb_per_sec:.3f} GB/s\033[0m\n")
 
     sleep(1)
     if PRINT_DATA_SUM:
