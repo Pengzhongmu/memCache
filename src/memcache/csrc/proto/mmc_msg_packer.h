@@ -137,7 +137,7 @@ public:
         uint32_t size = 0;
         inStream_.read(reinterpret_cast<char *>(&size), sizeof(size));
         if (size > MAX_CONTAINER_SIZE) {
-            MMC_LOG_ERROR("string size exceeds limit: " << MAX_CONTAINER_SIZE);
+            MMC_LOG_ERROR("string size: " << size << " exceeds limit: " << MAX_CONTAINER_SIZE);
             return;
         }
         val.resize(size);
@@ -156,7 +156,7 @@ public:
         std::size_t size = 0;
         inStream_.read(reinterpret_cast<char *>(&size), sizeof(size));
         if (size > MAX_CONTAINER_SIZE) {
-            MMC_LOG_ERROR("container size exceeds limit: " << MAX_CONTAINER_SIZE);
+            MMC_LOG_ERROR("container size: " << size << " exceeds limit: " << MAX_CONTAINER_SIZE);
             return;
         }
         container.clear();
@@ -181,7 +181,7 @@ public:
         std::size_t size = 0;
         inStream_.read(reinterpret_cast<char *>(&size), sizeof(size));
         if (size > MAX_CONTAINER_SIZE) {
-            MMC_LOG_ERROR("container size exceeds limit: " << MAX_CONTAINER_SIZE);
+            MMC_LOG_ERROR("container size: " << size << " exceeds limit: " << MAX_CONTAINER_SIZE);
             return;
         }
         container.clear();
