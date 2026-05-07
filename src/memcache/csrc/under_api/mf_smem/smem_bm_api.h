@@ -36,6 +36,7 @@ using smemBmDestroyFunc = void (*)(smem_bm_t);
 using smemBmJoinFunc = int32_t (*)(smem_bm_t, uint32_t);
 using smemBmLeaveFunc = int32_t (*)(smem_bm_t, uint32_t);
 using smemBmGetLocalMemSizeFunc = uint64_t (*)(smem_bm_t);
+using smemBmPtrFunc = void *(*)(smem_bm_t, uint16_t);
 using smemBmPtrByMemTypeFunc = void *(*)(smem_bm_t, smem_bm_mem_type_t, uint16_t);
 using smemBmGetLocalMemSizeByMemTypeFunc = uint64_t (*)(smem_bm_t, smem_bm_mem_type_t);
 using smemBmCopyParamsFunc = int32_t (*)(smem_bm_t, smem_copy_params_t *, smem_bm_copy_type_t, uint32_t);
@@ -234,13 +235,15 @@ public:
     }
 
     /**
-     * @brief Get peer GVA of device (HBM) segment by rank id
+     * @brief Get peer gva of peer memory segment by rank id
      *
-     * MF 侧已不导出独立符号 smem_bm_ptr，由 smem_bm_ptr_by_mem_type(..., SMEM_MEM_TYPE_DEVICE, ...) 实现。
+     * @param handle           [in] Big Memory object handle created by <i>smem_bm_create</i>
+     * @param peerRankId       [in] rank id of peer
+     * @return ptr of peer gva
      */
     static void *SmemBmPtr(smem_bm_t handle, uint16_t peerRankId)
     {
-        return gSmemBmPtrByMemType(handle, SMEM_MEM_TYPE_DEVICE, peerRankId);
+        return gSmemBmPtr(handle, peerRankId);
     }
 
     static void *SmemBmPtrByMemType(smem_bm_t handle, smem_bm_mem_type_t memType, uint16_t peerRankId)
@@ -337,6 +340,7 @@ private:
     static smemBmDestroyFunc gSmemBmDestroy;
     static smemBmJoinFunc gSmemBmJoin;
     static smemBmLeaveFunc gSmemBmLeave;
+    static smemBmPtrFunc gSmemBmPtr;
     static smemBmPtrByMemTypeFunc gSmemBmPtrByMemType;
     static smemBmGetLocalMemSizeByMemTypeFunc gSmemBmGetLocalMemSizeByMemType;
     static smemBmCopyParamsFunc gSmemBmCopyParams;

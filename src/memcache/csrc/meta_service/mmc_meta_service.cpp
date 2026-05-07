@@ -34,7 +34,6 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     MMC_VALIDATE_RETURN(options.evictThresholdHigh > options.evictThresholdLow,
                         "invalid param, evictThresholdHigh must large than evictThresholdLow", MMC_INVALID_PARAM);
 
-    /* 解耦：ConfigStore/BM 走 libmf_smem.so，编译期不链接 MF；运行前 dlopen。 */
     MMC_RETURN_ERROR(MFSmemApi::LoadLibrary(""), "Failed to dlopen libmf_smem.so (set MMC_MF_LIB_DIR or install mf)");
 
     metaNetServer_ = MmcMakeRef<MetaNetServer>(this, name_ + "_MetaServer").Get();
@@ -68,13 +67,9 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 
     metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
     MMC_RETURN_ERROR(metaMgrProxy_->Start(MMC_DATA_TTL_MS, options.evictThresholdHigh,
-                                          options.evictThresholdLow, options.ubsIoEnable),
-                   "Failed to start meta mgr proxy of meta service " << name_);
+        options.evictThresholdLow, options.ubsIoEnable),
+        "Failed to start meta mgr proxy of meta service " << name_);
 
-    NetEngineOptions configStoreOpt{};
-    NetEngineOptions::ExtractIpPortFromUrl(options_.configStoreURL, configStoreOpt);
-    /* 解耦：原 smem::StoreFactory（C++，需 MF 头文件）改为 mf_cs_* C ABI + MFSmemApi。
-     * is_server=1 对应原 ConfigStoreModel::CSM_SERVER，行为不变。 */
     smem_tls_config tlsCfg = MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig);
     MFSmemApi::MfCsFactorySetTlsInfo(&tlsCfg);
     mf_cs_store_t *rawStore = MFSmemApi::MfCsFactoryCreateStoreByUrl(options_.configStoreURL, 1);
@@ -186,43 +181,27 @@ void MmcMetaService::Stop()
         ubsIoProxyPtr_ = nullptr;
     }
     confStore_.reset();
-    metadata_.clear();
-    /* 解耦：对应原 StoreFactory::DestroyStore，经 MFSmemApi dlsym。 */
     MFSmemApi::MfCsFactoryDestroyStore(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
     started_ = false;
 }
 
-Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs)
+Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs) const
 {
-    (void)timeoutMs;
-    std::lock_guard<std::mutex> guard(mutex_);
-    auto it = metadata_.find(key);
-    if (it == metadata_.end()) {
-        /* 解耦连带：原 ock::smem::StoreErrorCode 在 smem_config_store.h（MF C++ 头）中定义，已移除；
-         * 仍用 MF_CS_ERR_NOT_EXIST，与 mmc_http_server 对 metadata 404 的判断一致。 */
-        return MF_CS_ERR_NOT_EXIST;
-    }
-    value = it->second;
-    return MMC_OK;
+    MMC_VALIDATE_RETURN(confStore_ != nullptr, "config store not initialized", MMC_NOT_INITIALIZED);
+    return confStore_->Get(key, value, timeoutMs);
 }
 
-Result MmcMetaService::PutMetadata(const std::string &key, const std::string &value)
+Result MmcMetaService::PutMetadata(const std::string &key, const std::string &value) const
 {
-    std::lock_guard<std::mutex> guard(mutex_);
-    metadata_[key] = value;
-    return MMC_OK;
+    MMC_VALIDATE_RETURN(confStore_ != nullptr, "config store not initialized", MMC_NOT_INITIALIZED);
+    return confStore_->Set(key, value);
 }
 
-Result MmcMetaService::DeleteMetadata(const std::string &key)
+Result MmcMetaService::DeleteMetadata(const std::string &key) const
 {
-    std::lock_guard<std::mutex> guard(mutex_);
-    auto it = metadata_.find(key);
-    if (it == metadata_.end()) {
-        return MF_CS_ERR_NOT_EXIST; /* 见 GetMetadata 注释 */
-    }
-    metadata_.erase(it);
-    return MMC_OK;
+    MMC_VALIDATE_RETURN(confStore_ != nullptr, "config store not initialized", MMC_NOT_INITIALIZED);
+    return confStore_->Remove(key);
 }
 
 } // namespace mmc

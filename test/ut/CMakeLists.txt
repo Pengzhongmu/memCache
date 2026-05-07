@@ -1,6 +1,6 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 # MemCache_Hybrid is licensed under Mulan PSL v2.
-# UT 与主库一致：不链接 memfabric_hybrid；MF 能力由 dlopen(nullptr) + mock_smem/mock_smem_bm/mock_mf_acc 提供。
+# UT 与主库一致：不链接 3rdparty/memfabric_hybrid 中的 smem/acc 静态库；mf 能力由运行时 dlopen（或 UT mock）提供。
 
 include_directories(
         ${CMAKE_CURRENT_SOURCE_DIR}/include
@@ -43,7 +43,7 @@ FUNCTION(ADD_UNIT_TEST TEST_NAME)
     set(MULTI_VALUE_ARGS FILES BUILD_FLAGS DEPENDS INCLUDE_PATHS LINK_LIBRARIES THIRDPARTY_DEPENDS)
     cmake_parse_arguments(ADD_UNIT_TEST "" "${ONE_VALUE_ARGS}" "${MULTI_VALUE_ARGS}" ${ARGN})
     set(TEST_TARGET_NAME ${TEST_NAME})
-    add_executable(${TEST_TARGET_NAME} ${ADD_UNIT_TEST_FILES})
+    add_executable(${TEST_TARGET_NAME} ${ADD_UNIT_TEST_FILES} $<TARGET_OBJECTS:mmc_ptracer_object>)
     target_link_directories(${TEST_TARGET_NAME} PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib/)
     target_link_directories(${TEST_TARGET_NAME} PUBLIC ${GTEST_BUILD_LIB_DIR}/lib)
     target_link_directories(${TEST_TARGET_NAME} PUBLIC ${PROJECT_OUTPUT_PATH}/memcache/lib64)
@@ -80,7 +80,7 @@ ENDFUNCTION()
 set(TEST_INCLUDE_PATHS ../../src/memcache/)
 set(TEST_SRC_PATHS ${CMAKE_CURRENT_SOURCE_DIR})
 # mmc_static 已含 memcache 对象库；dl 供 MFSmemApi/MFAccTcpApi 等在 UT 下 dlopen(nullptr) 解析符号。
-set(TEST_DEPEND_LIBS mmc_static gtest dl smem_static gcov pthread)
+set(TEST_DEPEND_LIBS gtest dl mmc_static gcov pthread)
 
 add_subdirectory(testcase/memcache/csrc/net)
 add_subdirectory(testcase/memcache/csrc/meta_service)

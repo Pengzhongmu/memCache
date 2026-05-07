@@ -12,8 +12,6 @@
 #ifndef MEM_FABRIC_MMC_META_SERVICE_DEFAULT_H
 #define MEM_FABRIC_MMC_META_SERVICE_DEFAULT_H
 
-#include <mutex>
-
 #include "mmc_def.h"
 #include "mmc_global_allocator.h"
 #include "mmc_meta_net_server.h"
@@ -46,11 +44,11 @@ public:
 
     bool IsConfigStoreReady() const;
 
-    Result GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs = 0);
+    Result GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs = 0) const;
 
-    Result PutMetadata(const std::string &key, const std::string &value);
+    Result PutMetadata(const std::string &key, const std::string &value) const;
 
-    Result DeleteMetadata(const std::string &key);
+    Result DeleteMetadata(const std::string &key) const;
 
 private:
     MetaNetServerPtr metaNetServer_;
@@ -63,9 +61,6 @@ private:
     std::string name_;
     mmc_meta_service_config_t options_;
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
-    /* REST metadata 仍走进程内 map（develop 合并策略）；与 confStore_（MF ConfigStore 服务端）独立。 */
-    std::unordered_map<std::string, std::string> metadata_;
-    /* 解耦：替代 ock::smem::StorePtr，仅持有 mf_cs_store_t 生命周期。 */
     MmcMfConfigStorePtr confStore_;
 };
 inline const std::string &MmcMetaService::Name() const
