@@ -102,6 +102,22 @@ std::vector<MmcMemBlobPtr> MmcMemObjMeta::GetBlobs(const MmcBlobFilterPtr &filte
     return blobs;
 }
 
+std::vector<MmcMemBlobPtr> MmcMemObjMeta::DetachBlobs(const MmcBlobFilterPtr &filter, bool revert)
+{
+    std::vector<MmcMemBlobPtr> detachedBlobs;
+    for (auto iter = blobs_.begin(); iter != blobs_.end();) {
+        auto &blob = *iter;
+        if ((blob != nullptr) && (blob->MatchFilter(filter) ^ revert)) {
+            detachedBlobs.emplace_back(blob);
+            iter = blobs_.erase(iter);
+            numBlobs_--;
+        } else {
+            iter++;
+        }
+    }
+    return detachedBlobs;
+}
+
 void MmcMemObjMeta::GetBlobsDesc(std::vector<MmcMemBlobDesc> &blobsDesc, const MmcBlobFilterPtr &filter, bool revert)
 {
     std::vector<MmcMemBlobPtr> blobs = GetBlobs(filter, revert);

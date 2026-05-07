@@ -11,6 +11,8 @@
 */
 #include "mmc_meta_lease_manager.h"
 
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <limits>
 #include <thread>
@@ -28,6 +30,7 @@ Result MmcMetaLeaseManager::Add(uint32_t id, uint32_t requestId, uint64_t ttl)
     if (ttl > std::numeric_limits<uint64_t>::max() - nowMs) {
         return MMC_INVALID_PARAM;
     }
+    std::lock_guard<std::mutex> guard(mutex_);
     lease_ = std::max(lease_, nowMs + ttl);
     useClient.insert(GenerateClientId(id, requestId));
     return MMC_OK;
@@ -36,7 +39,11 @@ Result MmcMetaLeaseManager::Add(uint32_t id, uint32_t requestId, uint64_t ttl)
 Result MmcMetaLeaseManager::Remove(uint32_t id, uint32_t requestId)
 {
     MMC_LOG_DEBUG("MmcMetaLeaseManager Remove id " << id << " requestId " << requestId);
-    useClient.erase(GenerateClientId(id, requestId));
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        useClient.erase(GenerateClientId(id, requestId));
+    }
+    condition_.notify_all();
     return MMC_OK;
 }
 
@@ -47,17 +54,23 @@ Result MmcMetaLeaseManager::Extend(uint64_t ttl)
     if (ttl > std::numeric_limits<uint64_t>::max() - nowMs) {
         return MMC_INVALID_PARAM;
     }
+    std::lock_guard<std::mutex> guard(mutex_);
     lease_ = std::max(lease_, nowMs + ttl);
     return MMC_OK;
 }
 
 void MmcMetaLeaseManager::Wait()
 {
+    std::unique_lock<std::mutex> guard(mutex_);
     while (!useClient.empty()) {
-        if ((ock::dagger::Monotonic::TimeUs() / 1000ULL) >= lease_) {
+        const uint64_t nowMs = ock::dagger::Monotonic::TimeUs() / 1000ULL;
+        if (nowMs >= lease_) {
             return;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(MMC_DATA_TTL_MS / 10ULL));
+        const uint64_t remainMs = lease_ - nowMs;
+        const uint64_t intervalMs = MMC_DATA_TTL_MS / 10ULL;
+        const uint64_t waitMs = std::min(remainMs, intervalMs);
+        condition_.wait_for(guard, std::chrono::milliseconds(waitMs), [this] { return useClient.empty(); });
     }
 }
 } // namespace mmc
