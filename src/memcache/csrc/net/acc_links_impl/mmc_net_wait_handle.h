@@ -1,14 +1,7 @@
 /*
  * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
  * MemCache_Hybrid is licensed under Mulan PSL v2.
- * You can use this software according to the terms and conditions of the Mulan PSL v2.
- * You may obtain a copy of Mulan PSL v2 at:
- *          http://license.coscl.org.cn/MulanPSL2
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
- * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
- * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
- * See the Mulan PSL v2 for more details.
-*/
+ */
 #ifndef MEM_FABRIC_MMC_NET_WAIT_HANDLE_H
 #define MEM_FABRIC_MMC_NET_WAIT_HANDLE_H
 
@@ -16,6 +9,7 @@
 #include <pthread.h>
 
 #include "mmc_net_ctx_store.h"
+#include "mmc_mf_acc_api.h"
 
 namespace ock {
 namespace mmc {
@@ -23,7 +17,6 @@ class NetWaitHandler : public MmcReferable {
 public:
     explicit NetWaitHandler(const NetContextStorePtr &ctxStore)
     {
-        /* hold the reference */
         ctxStore_ = ctxStore.Get();
         if (LIKELY(ctxStore_ != nullptr)) {
             ctxStore_->IncreaseRef();
@@ -32,7 +25,6 @@ public:
 
     ~NetWaitHandler() override
     {
-        /* decrease the reference count */
         if (LIKELY(ctxStore_ != nullptr)) {
             ctxStore_->DecreaseRef();
             ctxStore_ = nullptr;
@@ -40,14 +32,8 @@ public:
         pthread_cond_destroy(&cond_);
     }
 
-    /* *
-     * @brief Initialize the wait handler, it should be called before issue a net request
-     *
-     * @return
-     */
     Result Initialize()
     {
-        /* init pthread condition attr with relative time, instead of abs time */
         pthread_condattr_t attr;
         pthread_condattr_init(&attr);
         auto err = pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
@@ -57,28 +43,19 @@ public:
             return MMC_ERROR;
         }
 
-        /* init condition */
         pthread_cond_init(&cond_, &attr);
+        pthread_condattr_destroy(&attr);
         return MMC_OK;
     }
 
-    /* *
-     * @brief Wait for a request to be finished
-     *
-     * @param second         [in] time in second, default timeout is max value of uint32_t
-     *
-     * @return 0 if ok, MMC_TIMEOUT if timeout
-     */
     Result TimedWait(int32_t second = UINT32_MAX) noexcept
     {
         pthread_mutex_lock(&mutex_);
-        /* already notified */
         if (notified) {
             pthread_mutex_unlock(&mutex_);
             return MMC_OK;
         }
 
-        /* relative time instead of abs */
         struct timespec currentTime{};
         clock_gettime(CLOCK_MONOTONIC, &currentTime);
 
@@ -96,22 +73,13 @@ public:
             return MMC_TIMEOUT;
         }
 
-        /* notify by other */
         pthread_mutex_unlock(&mutex_);
         return MMC_OK;
     }
 
-    /* *
-     * @brief notify waiter
-     *
-     * @param result         [in] net response result
-     * @param data           [in] data from peer
-     * @return 0 if ok, MMC_ALREADY_NOTIFIED if already notified
-     */
-    Result Notify(int32_t result, const TcpDataBufPtr &data) noexcept
+    Result Notify(int32_t result, const MmcAccDataBufPtr &data) noexcept
     {
         pthread_mutex_lock(&mutex_);
-        /* already notified */
         if (notified) {
             pthread_mutex_unlock(&mutex_);
             return MMC_ALREADY_NOTIFIED;
@@ -125,35 +93,25 @@ public:
         return MMC_OK;
     }
 
-    /* *
-     * @brief Get the result replied from notifier (i.e. peer service)
-     *
-     * @return result set by notifier
-     */
     inline int32_t GetResult() const
     {
         return result_;
     }
 
-    /* *
-     * @brief Get the data replied from notifier (i.e. peer service)
-     *
-     * @return data set by notifier
-     */
-    inline const TcpDataBufPtr &Data() const
+    inline const MmcAccDataBufPtr &Data() const
     {
         return data_;
     }
 
 private:
-    NetContextStore *ctxStore_ = nullptr; /* hold the reference ctx store, in case of use after free */
-    TcpDataBufPtr data_;                  /* the data that replied from peer */
-    int32_t result_ = INT32_MAX;          /* the result from peer */
-    bool notified = false;                /* notified or not to prevent notify again */
+    NetContextStore *ctxStore_ = nullptr;
+    MmcAccDataBufPtr data_;
+    int32_t result_ = INT32_MAX;
+    bool notified = false;
     pthread_mutex_t mutex_ = PTHREAD_MUTEX_INITIALIZER;
     pthread_cond_t cond_{};
 };
 } // namespace mmc
 } // namespace ock
 
-#endif // MEM_FABRIC_MMC_NET_WAIT_HANDLE_H
+#endif

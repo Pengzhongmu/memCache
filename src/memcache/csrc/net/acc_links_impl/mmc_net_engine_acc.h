@@ -1,24 +1,26 @@
 /*
  * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
  * MemCache_Hybrid is licensed under Mulan PSL v2.
- * You can use this software according to the terms and conditions of the Mulan PSL v2.
- * You may obtain a copy of Mulan PSL v2 at:
- *          http://license.coscl.org.cn/MulanPSL2
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
- * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
- * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
- * See the Mulan PSL v2 for more details.
-*/
+ */
 #ifndef MEM_FABRIC_MMC_NET_ENGINE_ACC_LINKS_H
 #define MEM_FABRIC_MMC_NET_ENGINE_ACC_LINKS_H
 
+#include <vector>
 #include "mmc_net_engine.h"
 #include "mmc_net_common_acc.h"
 #include "mmc_thread_pool.h"
 #include "mmc_net_ctx_store.h"
+#include "mmc_mf_acc_api.h"
 
 namespace ock {
 namespace mmc {
+
+struct MmcAccReqSnapshot {
+    mf_acc_msg_header_t hdr{};
+    std::vector<uint8_t> body;
+    mf_acc_link_t *link = nullptr;
+};
+
 class NetEngineAcc final : public NetEngine {
 public:
     ~NetEngineAcc() override;
@@ -34,6 +36,12 @@ public:
 
     Result Send(uint32_t peerId, const char *reqData, uint32_t reqDataLen, int32_t timeoutInSecond) override;
 
+    /** mf_acc_tcp C callbacks call into these entry points. */
+    Result OnNewLink(const mf_acc_conn_req_t *req, mf_acc_link_t *link);
+    Result HandleNeqRequestSnap(MmcAccReqSnapshot snap);
+    Result HandleMsgSent(int32_t result, const mf_acc_msg_header_t *hdr, mf_acc_databuf_t *cbCtx);
+    Result OnLinkBroken(mf_acc_link_t *link);
+
 private:
     static Result VerifyOptions(const NetEngineOptions &options);
     Result Initialize(const NetEngineOptions &options);
@@ -41,23 +49,15 @@ private:
     Result StartInner();
     Result StopInner();
 
-    /* callback function of tcp server */
     Result RegisterTcpServerHandler();
-    Result HandleNewLink(const TcpConnReq &req, const TcpLinkPtr &link) const;
-    Result HandleNeqRequest(const TcpReqContext &context);
-    Result HandleMsgSent(TcpMsgSentResult result, const TcpMsgHeader &header, const TcpDataBufPtr &cbCtx);
-    Result HandleLinkBroken(const TcpLinkPtr &link) const;
-    Result HandleAllRequests4Response(const TcpReqContext &context);
+    Result HandleAllRequests4Response(const MmcAccReqSnapshot &snap);
 
-    Result RegisterDecryptHandler(const std::string &decryptLibPath) const;
+    Result RegisterDecryptHandler(const std::string &decryptLibPath);
 
-private:
-    /* hot used variables */
-    TcpServerPtr server_;
+    mf_acc_server_t *server_ = nullptr;
     NetLinkMapAccPtr peerLinkMap_;
     NetContextStorePtr ctxStore_;
 
-    /* not hot used variables */
     NetEngineOptions options_{};
     bool started_ = false;
     bool inited_ = false;
@@ -68,4 +68,4 @@ private:
 } // namespace mmc
 } // namespace ock
 
-#endif // MEM_FABRIC_MMC_NET_ENGINE_ACC_LINKS_H
+#endif

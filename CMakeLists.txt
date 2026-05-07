@@ -92,7 +92,7 @@ endif ()
 if (BUILD_TESTS STREQUAL "ON")
     add_definitions(-DUT_ENABLED)
     add_compile_options(-fprofile-arcs -ftest-coverage)
-    add_link_options(-lgcov --coverage)
+    add_link_options(-lgcov --coverage -rdynamic)
     set(BUILD_OPEN_ABI "ON")
 endif ()
 
@@ -145,6 +145,16 @@ set(PROJECT_OUTPUT_PATH ${PROJECT_SOURCE_DIR}/output)
 # set src base dir and output dir of memcache
 set(PROJECT_MMC_SRC_BASE ${PROJECT_SOURCE_DIR}/src/memcache)
 set(PROJECT_MMC_OUTPUT ${PROJECT_SOURCE_DIR}/output/memcache)
+
+# mf 公共头与 util 头已 vendor 到 memcache 源码树，编译期不再依赖 3rdparty/memfabric_hybrid。
+set(MMC_MF_SMEM_INCLUDE ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem/include)
+set(MMC_MF_ACC_INCLUDE ${PROJECT_MMC_SRC_BASE}/csrc/under_api/acc_links/include)
+set(MMC_MF_UTIL_INCLUDE ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_util/include)
+include_directories(
+        ${MMC_MF_SMEM_INCLUDE}
+        ${MMC_MF_ACC_INCLUDE}
+        ${MMC_MF_UTIL_INCLUDE}
+)
 
 # set install target top dir
 message(STATUS "CMAKE_INSTALL_PREFIX = ${CMAKE_INSTALL_PREFIX}")
@@ -199,27 +209,8 @@ else ()
     message(STATUS "Not set CMAKE_PREFIX_PATH, and initialize to: ${CMAKE_PREFIX_PATH}")
 endif ()
 
-include_directories(
-        ${PROJECT_SMEM_SRC_BASE}/include/host
-        ${PROJECT_UTIL_SRC_BASE}
-)
-
 add_subdirectory(3rdparty)
 
-set(HYBRID_SRC ${PROJECT_SOURCE_DIR}/3rdparty/memfabric_hybrid/src)
-file(GLOB_RECURSE ALL_HEADERS
-        "${HYBRID_SRC}/*.h"
-)
-list(FILTER ALL_HEADERS EXCLUDE REGEX "${HYBRID_SRC}/hybm/csrc/driver/npu_direct_rdma/.*")
-
-set(INCLUDE_DIRS "")
-foreach (header ${ALL_HEADERS})
-    get_filename_component(HEADER_DIR ${header} PATH)
-    list(APPEND INCLUDE_DIRS ${HEADER_DIR})
-endforeach ()
-list(REMOVE_DUPLICATES INCLUDE_DIRS)
-
-include_directories(${INCLUDE_DIRS})
 add_compile_definitions(PROJECT_VERSION_RAW=\"${PROJECT_VERSION_RAW}\")
 add_compile_definitions(VERSION_MAJOR=${VERSION_MAJOR}
         VERSION_MINOR=${VERSION_MINOR}

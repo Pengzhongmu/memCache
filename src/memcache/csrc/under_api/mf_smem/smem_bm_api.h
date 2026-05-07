@@ -12,7 +12,8 @@
 #ifndef __SMEM_HYBM_CORE_API_H__
 #define __SMEM_HYBM_CORE_API_H__
 
-#include "smem_bm_def.h"
+#include "include/smem_bm_def.h"
+#include "mf_smem_cs_capi.h"
 #include "mmc_common_includes.h"
 
 namespace ock {
@@ -29,13 +30,28 @@ using smemBmConfigInitFunc = int32_t (*)(smem_bm_config_t *);
 using smemBmInitFunc = int32_t (*)(const char *, uint32_t, uint16_t, const smem_bm_config_t *);
 using smemBmUnInitFunc = void (*)(uint32_t);
 using smemBmGetRankIdFunc = uint32_t (*)();
-using smemBmCreateFunc = smem_bm_t (*)(uint32_t, uint32_t, smem_bm_data_op_type, uint64_t, uint64_t, uint32_t);
+using smemBmCreateFunc = smem_bm_t (*)(uint32_t, uint32_t, smem_bm_data_op_type_t, uint64_t, uint64_t, uint32_t);
+using smemBmCreate2Func = smem_bm_t (*)(uint32_t, const smem_bm_create_option_t *);
 using smemBmDestroyFunc = void (*)(smem_bm_t);
 using smemBmJoinFunc = int32_t (*)(smem_bm_t, uint32_t);
 using smemBmLeaveFunc = int32_t (*)(smem_bm_t, uint32_t);
 using smemBmGetLocalMemSizeFunc = uint64_t (*)(smem_bm_t);
 using smemBmPtrFunc = void *(*)(smem_bm_t, uint16_t);
-using smemBmCopyFunc = int32_t (*)(smem_bm_t, const void *, void *, uint64_t, smem_bm_copy_type, uint32_t);
+using smemBmPtrByMemTypeFunc = void *(*)(smem_bm_t, smem_bm_mem_type_t, uint16_t);
+using smemBmGetLocalMemSizeByMemTypeFunc = uint64_t (*)(smem_bm_t, smem_bm_mem_type_t);
+using smemBmCopyParamsFunc = int32_t (*)(smem_bm_t, smem_copy_params_t *, smem_bm_copy_type_t, uint32_t);
+using smemBmCopyBatchFunc = int32_t (*)(smem_bm_t, smem_batch_copy_params_t *, smem_bm_copy_type_t, uint32_t);
+using smemBmRegisterUserMemFunc = int32_t (*)(smem_bm_t, uint64_t, uint64_t);
+using smemBmUnregisterUserMemFunc = int32_t (*)(smem_bm_t, uint64_t);
+using smemBmWaitFunc = int32_t (*)(smem_bm_t);
+
+using mfCsFactorySetTlsFunc = void (*)(const smem_tls_config_t *);
+using mfCsFactoryCreateFunc = mf_cs_store_t *(*)(const char *, int32_t);
+using mfCsFactoryDestroyFunc = void (*)(const char *);
+using mfCsStoreUnrefFunc = void (*)(mf_cs_store_t *);
+using mfCsStoreSetFunc = int32_t (*)(mf_cs_store_t *, const char *, const char *);
+using mfCsStoreGetStrFunc = int32_t (*)(mf_cs_store_t *, const char *, char *, uint32_t, uint32_t *, int64_t);
+using mfCsStoreRemoveFunc = int32_t (*)(mf_cs_store_t *, const char *);
 
 class MFSmemApi {
 public:
@@ -172,10 +188,15 @@ public:
      * @param flags            [in] optional flags
      * @return Big Memory object handle if successful, nullptr if failed
      */
-    static smem_bm_t SmemBmCreate(uint32_t id, uint32_t memberSize, smem_bm_data_op_type dataOpType,
+    static smem_bm_t SmemBmCreate(uint32_t id, uint32_t memberSize, smem_bm_data_op_type_t dataOpType,
                                   uint64_t localDRAMSize, uint64_t localHBMSize, uint32_t flags)
     {
         return gSmemBmCreate(id, memberSize, dataOpType, localDRAMSize, localHBMSize, flags);
+    }
+
+    static smem_bm_t SmemBmCreate2(uint32_t id, const smem_bm_create_option_t *option)
+    {
+        return gSmemBmCreate2(id, option);
     }
 
     /**
@@ -225,29 +246,77 @@ public:
         return gSmemBmPtr(handle, peerRankId);
     }
 
-    /**
-     * @brief Data copy on Big Memory object, several copy types supported:
-     * L2G: local memory to global space
-     * G2L: global space to local memory
-     * G2H: global space to host memory
-     * H2G: host memory to global space
-     *
-     * @param handle           [in] Big Memory object handle created by <i>smem_bm_create</i>
-     * @param src              [in] source gva of data
-     * @param dest             [in] target gva of data
-     * @param size             [in] size of data to be copied
-     * @param t                [in] copy type, L2G, G2L, G2H, H2G
-     * @param flags            [in] optional flags
-     * @return 0 if successful
-     */
-    static int32_t SmemBmCopy(smem_bm_t handle, const void *src, void *dest, uint64_t size, smem_bm_copy_type t,
-                              uint32_t flags)
+    static void *SmemBmPtrByMemType(smem_bm_t handle, smem_bm_mem_type_t memType, uint16_t peerRankId)
     {
-        return gSmemBmCopy(handle, src, dest, size, t, flags);
+        return gSmemBmPtrByMemType(handle, memType, peerRankId);
     }
 
-private:
-    static int32_t GetLibPath(const std::string &libDir, std::string &outputPath);
+    static uint64_t SmemBmGetLocalMemSizeByMemType(smem_bm_t handle, smem_bm_mem_type_t memType)
+    {
+        return gSmemBmGetLocalMemSizeByMemType(handle, memType);
+    }
+
+    static int32_t SmemBmCopy(smem_bm_t handle, smem_copy_params_t *params, smem_bm_copy_type_t t, uint32_t flags)
+    {
+        return gSmemBmCopyParams(handle, params, t, flags);
+    }
+
+    static int32_t SmemBmCopyBatch(smem_bm_t handle, smem_batch_copy_params_t *params, smem_bm_copy_type_t t,
+                                   uint32_t flags)
+    {
+        return gSmemBmCopyBatch(handle, params, t, flags);
+    }
+
+    static int32_t SmemBmRegisterUserMem(smem_bm_t handle, uint64_t addr, uint64_t size)
+    {
+        return gSmemBmRegisterUserMem(handle, addr, size);
+    }
+
+    static int32_t SmemBmUnregisterUserMem(smem_bm_t handle, uint64_t addr)
+    {
+        return gSmemBmUnregisterUserMem(handle, addr);
+    }
+
+    static int32_t SmemBmWait(smem_bm_t handle)
+    {
+        return gSmemBmWait(handle);
+    }
+
+    static void MfCsFactorySetTlsInfo(const smem_tls_config_t *tls)
+    {
+        gMfCsFactorySetTls(tls);
+    }
+
+    static mf_cs_store_t *MfCsFactoryCreateStoreByUrl(const char *storeUrl, int32_t isServer)
+    {
+        return gMfCsFactoryCreate(storeUrl, isServer);
+    }
+
+    static void MfCsFactoryDestroyStore(const char *storeUrl)
+    {
+        gMfCsFactoryDestroy(storeUrl);
+    }
+
+    static void MfCsStoreUnref(mf_cs_store_t *store)
+    {
+        gMfCsStoreUnref(store);
+    }
+
+    static int32_t MfCsStoreSet(mf_cs_store_t *store, const char *key, const char *value)
+    {
+        return gMfCsStoreSet(store, key, value);
+    }
+
+    static int32_t MfCsStoreGetStr(mf_cs_store_t *store, const char *key, char *valueOut, uint32_t valueCap,
+                                   uint32_t *valueLen, int64_t timeoutMs)
+    {
+        return gMfCsStoreGetStr(store, key, valueOut, valueCap, valueLen, timeoutMs);
+    }
+
+    static int32_t MfCsStoreRemove(mf_cs_store_t *store, const char *key)
+    {
+        return gMfCsStoreRemove(store, key);
+    }
 
 private:
     static std::mutex gMutex;
@@ -267,11 +336,26 @@ private:
     static smemBmUnInitFunc gSmemBmUnInit;
     static smemBmGetRankIdFunc gSmemBmGetRankId;
     static smemBmCreateFunc gSmemBmCreate;
+    static smemBmCreate2Func gSmemBmCreate2;
     static smemBmDestroyFunc gSmemBmDestroy;
     static smemBmJoinFunc gSmemBmJoin;
     static smemBmLeaveFunc gSmemBmLeave;
     static smemBmPtrFunc gSmemBmPtr;
-    static smemBmCopyFunc gSmemBmCopy;
+    static smemBmPtrByMemTypeFunc gSmemBmPtrByMemType;
+    static smemBmGetLocalMemSizeByMemTypeFunc gSmemBmGetLocalMemSizeByMemType;
+    static smemBmCopyParamsFunc gSmemBmCopyParams;
+    static smemBmCopyBatchFunc gSmemBmCopyBatch;
+    static smemBmRegisterUserMemFunc gSmemBmRegisterUserMem;
+    static smemBmUnregisterUserMemFunc gSmemBmUnregisterUserMem;
+    static smemBmWaitFunc gSmemBmWait;
+
+    static mfCsFactorySetTlsFunc gMfCsFactorySetTls;
+    static mfCsFactoryCreateFunc gMfCsFactoryCreate;
+    static mfCsFactoryDestroyFunc gMfCsFactoryDestroy;
+    static mfCsStoreUnrefFunc gMfCsStoreUnref;
+    static mfCsStoreSetFunc gMfCsStoreSet;
+    static mfCsStoreGetStrFunc gMfCsStoreGetStr;
+    static mfCsStoreRemoveFunc gMfCsStoreRemove;
 };
 } // namespace mmc
 } // namespace ock

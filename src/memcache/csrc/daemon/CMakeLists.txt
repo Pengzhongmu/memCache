@@ -19,13 +19,13 @@ if (BUILD_PYTHON STREQUAL "ON")
 endif ()
 
 if (MMC_META_SERVICE_BUILDABLE)
-    add_executable(mmc_meta_service ${DAEMON_SRCS} $<TARGET_OBJECTS:ptracer_object> $<TARGET_OBJECTS:config_store_object>)
+    add_executable(mmc_meta_service ${DAEMON_SRCS} $<TARGET_OBJECTS:mmc_ptracer_object>)
 
     target_compile_options(mmc_meta_service PRIVATE -fPIC -Wno-float-equal)
 
     target_link_options(mmc_meta_service PRIVATE -pie)
 
-    target_link_libraries(mmc_meta_service PUBLIC mmc_shared pthread acc_tcp_net_static)
+    target_link_libraries(mmc_meta_service PUBLIC mmc_shared pthread dl)
 
     if (BUILD_PYTHON STREQUAL "ON")
         target_link_libraries(mmc_meta_service PRIVATE pybind11::embed)
