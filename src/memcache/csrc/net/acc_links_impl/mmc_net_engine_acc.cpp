@@ -20,6 +20,11 @@ namespace mmc {
 constexpr int16_t kNetServerMagic = 3867;
 constexpr int kNetPoolBase = 16;
 
+/* mf_acc_server_options_t 经 C 传入时无 C++ 默认成员；须与 MF acc_def.h 中 AccTcpServerOptions 默认一致，否则 ValidateOptions 拒 0 */
+constexpr uint16_t kAccKeepaliveIdleSec = 32;
+constexpr uint16_t kAccKeepaliveProbeTimes = 7;
+constexpr uint16_t kAccKeepaliveProbeIntervalSec = 2;
+
 namespace {
 
 std::string MmcMfLibDir()
@@ -262,6 +267,9 @@ Result NetEngineAcc::StartInner()
     }
     sopt.worker_count = options_.threadCount;
     sopt.link_send_queue_size = UN32;
+    sopt.keepalive_idle_time = kAccKeepaliveIdleSec;
+    sopt.keepalive_probe_times = kAccKeepaliveProbeTimes;
+    sopt.keepalive_probe_interval = kAccKeepaliveProbeIntervalSec;
     sopt.worker_poll_timeout_ms = 500;
     sopt.worker_start_cpu_id = -1;
     sopt.reuse_port = 1;
