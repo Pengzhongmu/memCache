@@ -19,7 +19,7 @@ if (BUILD_PYTHON STREQUAL "ON")
 endif ()
 
 if (MMC_META_SERVICE_BUILDABLE)
-    add_executable(mmc_meta_service ${DAEMON_SRCS} $<TARGET_OBJECTS:mmc_ptracer_object>)
+    add_executable(mmc_meta_service ${DAEMON_SRCS})
 
     target_compile_options(mmc_meta_service PRIVATE -fPIC -Wno-float-equal)
 
