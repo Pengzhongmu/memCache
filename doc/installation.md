@@ -1,5 +1,9 @@
 # 软件安装
 
+## 安装依赖软件MemFabric
+
+MemCache运行时依赖MemFabric，需要先参考[MemFabric使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/installation.md)完成MemFabric的安装。
+
 ## 方法一：使用pip安装（推荐）
 
 1. 检查是否已安装memcache_hybrid
