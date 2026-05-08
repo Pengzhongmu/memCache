@@ -110,9 +110,9 @@ MemCache核心能力是提供大容量内存池和高性能的H2D、D2H、**D2RH
 
 请访问以下文档获取简易教程。
 
-- 安装使用：[whl](./doc/install_whl.md)介绍whl包的安装和使用方法（适用于Python用户），[run](./doc/install_run.md)介绍run包的编译、安装及使用方法（适用于C++用户）。
+- 安装使用：[whl](./doc/install_whl.md)介绍whl包的安装和使用方法（适用于Python用户），[run](./doc/install_run.md)介绍run包的编译、安装及使用方法（适用于C++用户）
 - [配置文件](doc/memcache_config.md)：涉及MetaService、LocalService公共配置
-- [样例执行](./example/examples.md)：介绍如何端到端执行样例代码，包括C++和Python样例。
+- [样例执行](./example/examples.md)：介绍如何端到端执行样例代码，包括C++和Python样例
 - [最佳实践]：推出中...
 ## 📑学习教程
 
