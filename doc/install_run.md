@@ -1,10 +1,10 @@
+# run包编译、安装及使用
 介绍run包的安装及使用方法，适用于需要使用C++接口的用户
-
 run包没有发布二进制包，需要用户自行编译
 
-# run包编译
+## run包编译
 
-## 环境准备
+### 环境准备
 
 编译工具建议版本
 
@@ -15,7 +15,7 @@ run包没有发布二进制包，需要用户自行编译
 - pybind11 2.10.3
 - make 4.3 or ninja 1.10.1
 
-## 编译
+### 编译
 
 1. 下载代码
 
@@ -47,7 +47,7 @@ bash script/build_and_pack_run.sh --build_mode RELEASE
 
 编译成功后，生成的run包在output目录下，生成的whl包在output/memcache/wheel目录下
 
-# run包安装
+## run包安装
 
 MemCache将所有特性集成到run包中供用户使用，run包格式为 ```memcache_hybrid-${version}_${os}_${arch}.run```
 
@@ -77,13 +77,13 @@ bash memcache_hybrid-1.0.0_linux_aarch64.run --install-path=${your path}  # 请�
  cat /usr/local/memcache_hybrid/latest/version.info
 ```
 
-# 软件使用
+## 软件使用
 
-## 安装依赖软件MemFabric
+### 安装依赖软件MemFabric
 
 MemCache运行时依赖MemFabric，MemFabric详细安装方法可参考[MemFabric使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/installation.md)
 
-## MetaService
+### MetaService
 
  👆 NOTE：运行前需要根据 [MetaService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-meta.conf 进行相关配置，该文件可以放置到任意可访问的路径
 
@@ -111,7 +111,7 @@ export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.co
 /usr/local/memcache_hybrid/latest/aarch64-linux/bin/mmc_meta_service
 ```
 
-## LocalService
+### LocalService
  👆 NOTE：运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-local.conf 进行相关配置，该文件可以放置到任意可访问的路径
 
 1. 修改配置文件

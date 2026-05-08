@@ -1,5 +1,8 @@
+# whl包安装及使用
+
 介绍whl包的安装及使用方法，适用于需要使用Python接口的用户
-# 软件安装
+
+## 软件安装
 
 1. 检查是否已安装memcache_hybrid
     ```
@@ -15,9 +18,9 @@
     pip install memcache_hybrid==1.0.0
     ```
 
-# 软件使用
+## 软件使用
 
-## 安装依赖软件MemFabric
+### 安装依赖软件MemFabric
 
 MemCache运行时依赖MemFabric，可通过[版本配套](https://gitcode.com/Ascend/memcache/releases)查看与MemCache匹配的MemFabric版本
 
@@ -31,11 +34,11 @@ MemCache运行时依赖MemFabric，可通过[版本配套](https://gitcode.com/A
 
 MemFabric详细安装方法可参考[MemFabric使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/installation.md)
 
-## MetaService
+### MetaService
 
 MetaService作为独立进程运行，有以下两种启动方式
 
-### 启动方式一: 通过配置文件和环境变量设置配置项（兼容原有方式）
+#### 启动方式一: 通过配置文件和环境变量设置配置项（兼容原有方式）
 
 1. 修改配置文件
 
@@ -78,7 +81,7 @@ from memcache_hybrid import MetaService
 MetaService.main()
 ```
 
-### 启动方式二: Python直接设置配置项（推荐）
+#### 启动方式二: Python直接设置配置项（推荐）
 
 进入python控制台或者编写python脚本如下即可拉起进程：
 
@@ -100,11 +103,11 @@ MetaService.main()
 
  👆 NOTE：此种方式设置的配置项的值优先级高于方式一中通过配置文件配置的值，如果同时配置了配置文件，实际运行时使用的是此方法设置的值
 
-## LocalService
+### LocalService
 
 LocalService作为客户端，以whl形式作为共享库被应用进程加载调用API
 
-### 启动方式一: 通过配置文件和环境变量设置配置项（兼容原有方式）
+#### 启动方式一: 通过配置文件和环境变量设置配置项（兼容原有方式）
 
 1.修改配置文件
 
@@ -127,7 +130,7 @@ export MMC_LOCAL_CONFIG_PATH=/usr/local/lib/python3.11/site-packages/memcache_hy
 python3 test_mmc_demo.py
 ```
 
-### 启动方式二: Python入口直接指定mmc-local.conf配置文件路径（推荐）
+#### 启动方式二: Python入口直接指定mmc-local.conf配置文件路径（推荐）
 
 ```
 from memcache_hybrid import DistributedObjectStore, LocalConfig
