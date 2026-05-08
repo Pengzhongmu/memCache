@@ -50,6 +50,7 @@ pip安装完成后可通过以下命令查看具体安装位置
     ```
 
 查询结果如下，这里安装的位置在/usr/local/lib/python3.11/site-packages，则mmc-meta.conf配置文件位于/usr/local/lib/python3.11/site-packages/memcache_hybrid/config
+
     ```
     Name: memcache_hybrid
     Version: 1.0.0
