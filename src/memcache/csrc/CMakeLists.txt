@@ -103,7 +103,8 @@ set(PLATFORM_SRC ${MMC_SRC_COMMON}
 add_library(mmc_objects OBJECT ${PLATFORM_SRC})
 target_compile_options(mmc_objects PRIVATE -fPIC -Wno-float-equal)
 
-add_library(mmc_static STATIC $<TARGET_OBJECTS:mmc_objects>)
+# ptracer（g_tracer、ptracer_init 等）在独立 OBJECT 库中；须并入 mf_memcache，否则 libmf_memcache.so / Python CDLL 会报 undefined symbol: g_tracer
+add_library(mmc_static STATIC $<TARGET_OBJECTS:mmc_objects> $<TARGET_OBJECTS:mmc_ptracer_object>)
 set_target_properties(mmc_static PROPERTIES OUTPUT_NAME "mf_memcache")
 target_link_libraries(mmc_static PUBLIC pthread dl)
 target_link_directories(mmc_static PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib)
@@ -117,7 +118,7 @@ else ()
     target_link_libraries(mmc_static PUBLIC libspdlogd.a)
 endif ()
 
-add_library(mmc_shared SHARED $<TARGET_OBJECTS:mmc_objects>)
+add_library(mmc_shared SHARED $<TARGET_OBJECTS:mmc_objects> $<TARGET_OBJECTS:mmc_ptracer_object>)
 set_target_properties(mmc_shared PROPERTIES OUTPUT_NAME "mf_memcache")
 target_link_libraries(mmc_shared PUBLIC pthread dl)
 target_link_directories(mmc_shared PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib)
