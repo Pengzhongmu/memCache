@@ -85,8 +85,6 @@ MemCache运行时依赖MemFabric，MemFabric详细安装方法可参考[MemFabri
 
 ### MetaService
 
- 👆 NOTE：运行前需要根据 [MetaService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-meta.conf 进行相关配置，该文件可以放置到任意可访问的路径
-
 1. 设置环境变量
 
 ```
@@ -112,7 +110,6 @@ export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.co
 ```
 
 ### LocalService
- 👆 NOTE：运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-local.conf 进行相关配置，该文件可以放置到任意可访问的路径
 
 1. 修改配置文件
 
