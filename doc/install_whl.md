@@ -10,11 +10,21 @@ whl包已发布到[pypi](https://pypi.org/project/memcache-hybrid/#files)，可�
 pip install memcache_hybrid
 ```
 
+```
+# 查看版本及安装路径
+pip show memcache_hybrid
+```
+
 ## 软件使用
 
 ### 安装依赖软件MemFabric
 
+如果安装的MemCache是1.1.x及以上版本，则在安装时会自动安装配套依赖的MemFabric，可以跳过此步骤
+
+如果安装的MemCache是1.0.x版本，则需要执行此步骤
+
 MemCache运行时依赖MemFabric，可通过[版本配套](https://gitcode.com/Ascend/memcache/releases)查看与MemCache匹配的MemFabric版本
+
 ```
 # 安装最新版本
 pip install memfabric_hybrid
@@ -30,7 +40,7 @@ MemFabric详细安装方法可参考[MemFabric使用指导](https://gitcode.com/
 
 方式二：通过配置文件和环境变量设置配置项（兼容原有方式）
 
-您可以根据需要选择其中一种启动方式即可
+如果安装的MemCache是1.0.x版本，只能选择方式二，1.1.x及以上版本，您可以根据需要选择其中一种启动方式即可
 
 #### 方式一：通过Python接口直接设置配置项（推荐）
 
