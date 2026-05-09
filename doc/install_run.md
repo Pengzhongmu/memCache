@@ -59,36 +59,38 @@ bash script/build_and_pack_run.sh --build_mode RELEASE --build_test OFF
 
 ## run包安装
 
+### 安装MemFabric
+
+MemCache依赖MemFabric，需要先安装MemFabric，详细安装方法可参考[MemFabric使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/installation.md)
+
+### 安装MemCache
+
 MemCache将所有特性集成到run包中供用户使用，run包格式为 ```memcache_hybrid-${version}_${os}_${arch}.run```
 
 其中，version表示MemCache的版本；os表示操作系统，如linux；arch表示架构，如x86或aarch64
 
 run包的默认安装根路径为 /usr/local/
 
-参考安装命令如下（此处以1.0.0版本为例）
+参考安装命令如下：
 
 ```
 cd output
-bash memcache_hybrid-1.0.0_linux_aarch64.run # 请修改为实际路径和文件名
+bash memcache_hybrid-*_linux_aarch64.run # 请修改为实际路径和文件名
 ```
 
 如果想要自定义安装路径，可以添加--install-path参数
 
 ```
-bash memcache_hybrid-1.0.0_linux_aarch64.run --install-path=${your path}  # 请修改为实际路径和文件名
+bash memcache_hybrid-*_linux_aarch64.run --install-path=${your path}  # 请修改为实际路径和文件名
 ```
 
 安装的run包可以通过如下命令查看版本（此处以默认安装路径为例）
 
 ```
- cat /usr/local/memcache_hybrid/latest/version.info
+cat /usr/local/memcache_hybrid/latest/version.info
 ```
 
 ## 软件使用
-
-### 安装依赖软件MemFabric
-
-MemCache运行时依赖MemFabric，MemFabric详细安装方法可参考[MemFabric使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/installation.md)
 
 ### 设置环境变量
 
