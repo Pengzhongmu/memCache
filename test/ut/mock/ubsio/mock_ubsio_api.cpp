@@ -286,7 +286,7 @@ extern "C" int32_t UbsioKvCacheBatchFree(void **bufs, uint32_t keys_count)
 
 // 批量直接读取函数（带HBM）
 extern "C" int32_t UbsioKvCacheBatchGetDirect(const char **keys, uint32_t keys_count, void ***bufs, size_t **lengths,
-                                              uint32_t lengths_rows, uint32_t lengths_cols, int *results, uint32_t flags)
+    uint32_t lengths_rows, uint32_t lengths_cols, int *results, uint32_t flags)
 {
     (void)flags;
     (void)bufs;
