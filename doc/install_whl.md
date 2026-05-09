@@ -109,6 +109,8 @@ Required-by:
 ```
 这里安装的位置在/usr/local/lib/python3.11/site-packages，则配置文件位于/usr/local/lib/python3.11/site-packages/memcache_hybrid/config
 
+ 👆 NOTE：1.0.x版本安装目录下不带配置文件，需要从[代码仓](https://gitcode.com/Ascend/memcache/tree/v1.0.0/config)获取
+
 软件运行时，两个配置文件mmc-meta.conf（用于设置MetaService参数）和 mmc-local.conf（用于设置LocalService参数）可以位于任意目录
 
 **建议将这两个配置文件复制到其他目录（比如/usr/local）再进行修改，防止重新安装后被覆盖**
