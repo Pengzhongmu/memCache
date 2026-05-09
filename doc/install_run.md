@@ -38,7 +38,7 @@ git -c submodule.3rdparty/memfabric_hybrid.branch=master submodule update --remo
 ```
 
 **说明：**
-- `--init 3rdparty/memfabric_hybrid` 只初始化并更新指定的子模块，避免拉取 test 目录等不必要的依赖
+- `--init 3rdparty` 只初始化并更新指定的子模块，避免拉取 test 目录等不必要的依赖
 - 通过 `-c submodule.3rdparty/memfabric_hybrid.branch=<branch_name>` 参数可以指定拉取的目标分支
 - 若需拉取所有子模块（包括测试依赖），可使用 `git submodule update --recursive --init`
 
@@ -47,7 +47,7 @@ git -c submodule.3rdparty/memfabric_hybrid.branch=master submodule update --remo
 执行如下命令进行编译
 
 ```
-bash script/build_and_pack_run.sh --build_mode RELEASE
+bash script/build_and_pack_run.sh --build_mode RELEASE --build_test OFF
 ```
 
 - build_and_pack_run.sh支持2个参数，分别是<build_mode> <build_test>
