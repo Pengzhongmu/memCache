@@ -1,5 +1,6 @@
 # run包编译、安装及使用
 介绍run包的安装及使用方法，适用于需要使用C++接口的用户
+
 run包没有发布二进制包，需要用户自行编译
 
 ## run包编译
@@ -17,7 +18,7 @@ run包没有发布二进制包，需要用户自行编译
 
 ### 编译
 
-1. 下载代码
+**1. 下载代码**
 
 ```
 git clone https://gitcode.com/Ascend/memcache
@@ -26,7 +27,7 @@ git clean -xdf
 git reset --hard
 ```
 
-2. 拉取第三方库
+**2. 拉取第三方库**
 
 ```bash
 # Initialize and update only the required submodules (excluding test dependencies)
@@ -42,7 +43,7 @@ git -c submodule.3rdparty/memfabric_hybrid.branch=master submodule update --remo
 - 通过 `-c submodule.3rdparty/memfabric_hybrid.branch=<branch_name>` 参数可以指定拉取的目标分支
 - 若需拉取所有子模块（包括测试依赖），可使用 `git submodule update --recursive --init`
 
-3. 编译
+**3. 编译**
 
 执行如下命令进行编译
 
@@ -64,14 +65,11 @@ MemCache将所有特性集成到run包中供用户使用，run包格式为 ```me
 
 run包的默认安装根路径为 /usr/local/
 
-安装完成后需要source安装路径下的memcache_hybrid/set_env.sh
-
 参考安装命令如下（此处以1.0.0版本为例）
 
 ```bash
 cd output
 bash memcache_hybrid-1.0.0_linux_aarch64.run # 请修改为实际路径和文件名
-source /usr/local/memcache_hybrid/set_env.sh
 ```
 
 如果想要自定义安装路径，可以添加--install-path参数
@@ -92,27 +90,36 @@ bash memcache_hybrid-1.0.0_linux_aarch64.run --install-path=${your path}  # 请�
 
 MemCache运行时依赖MemFabric，MemFabric详细安装方法可参考[MemFabric使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/installation.md)
 
-### MetaService
-
-1. 设置环境变量
+### 设置环境变量
 
 ```
+# 这里使用的是默认安装路径，请修改为实际路径
 source /usr/local/memcache_hybrid/set_env.sh
 source /usr/local/memfabric_hybrid/set_env.sh
 ```
 
-2. 修改配置文件
+### 启动MetaService
 
-运行前需要根据 [MetaService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-meta.conf 进行相关配置，该文件可以放置到任意可访问的路径
+MetaService作为独立进程运行，可以在设置配置项之后直接拉起
 
-3. 设置配置文件路径
+👆 NOTE：MetaService只需要在一个节点上启动即可
+
+**1. 修改配置文件**
+
+安装完成后配置文件位于安装目录下的memcache_hybrid/latest/config/mmc-meta.conf
+
+**建议将配置文件复制到其他目录再进行修改，防止重新安装后被覆盖**
+
+运行前需要根据 [MetaService配置项](./memcache_config.md) 对配置文件 mmc-meta.conf 进行相关配置
+
+**2. 设置配置文件路径**
 
 ```
 # 这里使用的是默认安装路径，请修改为实际路径
 export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.conf
 ```
 
-4. 启动MetaService
+**3. 启动MetaService**
 
 ```
 /usr/local/memcache_hybrid/latest/aarch64-linux/bin/mmc_meta_service
@@ -120,23 +127,27 @@ export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.co
 
 ### LocalService
 
-1. 修改配置文件
+LocalService作为客户端，以共享库的形式提供API供应用进程调用加载
+
+**1. 修改配置文件**
 
 运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-local.conf 进行相关配置，该文件可以放置到任意可访问的路径
 
-2. 设置配置文件环境变量
+**2. 设置配置文件环境变量**
 
 ```
 # 这里使用的是默认安装路径，请修改为实际路径
 export MMC_LOCAL_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-local.conf
 ```
 
-3. 导入头文件
+**3. 导入头文件**
 
 ```
 #include "mmcache.h"
 ```
 
-4. 调用相关API
+**4. 调用相关API**
+
+通过调用MemCache提供的[API](./memcache_c++_api.md)初始化客户端，执行数据写入、查询、获取、删除等
 
 可参考示例代码[memcache_cpp_test.cpp](../example/cpp/memcache_cpp_test.cpp)

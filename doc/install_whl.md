@@ -25,8 +25,11 @@ MemFabric详细安装方法可参考[MemFabric使用指导](https://gitcode.com/
 ### 运行软件
 
 我们提供了两种方式来启动软件，两种方式的区别在于设置配置项的方式不同
+
 方式一：通过Python接口直接设置配置项（推荐）
+
 方式二：通过配置文件和环境变量设置配置项（兼容原有方式）
+
 您可以根据需要选择其中一种启动方式即可
 
 #### 方式一：通过Python接口直接设置配置项（推荐）
@@ -48,9 +51,12 @@ MetaService.setup(config)
 MetaService.main()
 ```
 
+👆 NOTE：MetaService只需要在一个节点上启动即可
+
 **2. 启动LocalService**
 
 LocalService作为客户端，以whl形式作为共享库提供API供应用进程调用加载，以下是通过Python接口设置配置项的一个简单示例
+
 进入python控制台或者编写python脚本如下即可拉起示例进程：
 
 ```
@@ -94,8 +100,11 @@ Requires:
 Required-by:
 ```
 这里安装的位置在/usr/local/lib/python3.11/site-packages，则配置文件位于/usr/local/lib/python3.11/site-packages/memcache_hybrid/config
+
 软件运行时，两个配置文件mmc-meta.conf（用于设置MetaService参数）和 mmc-local.conf（用于设置LocalService参数）可以位于任意目录
+
 **建议将这两个配置文件复制到其他目录（比如/usr/local）再进行修改，防止重新安装后被覆盖**
+
 运行前可以根据 [配置项说明](./memcache_config.md) 对配置文件 mmc-meta.conf 和 mmc-local.conf 进行相关配置
 
 **2. 设置环境变量**
@@ -115,9 +124,13 @@ from memcache_hybrid import MetaService
 MetaService.main()
 ```
 
+👆 NOTE：MetaService只需要在一个节点上启动即可
+
 **3. 启动LocalService**
 
-通过MemCache提供的接口初始化客户端并拉起LocalService，执行数据写入、查询、获取、删除等，下面的脚本[test_mmc_demo.py](../example/python/test_mmc_demo.py)是我们提供的一个示例：
+通过MemCache提供的[API](./memcache_python_api.md)初始化客户端并拉起LocalService，执行数据写入、查询、获取、删除等
+
+下面的脚本[test_mmc_demo.py](../example/python/test_mmc_demo.py)是我们提供的一个示例：
 ```
 python3 test_mmc_demo.py
 ```
