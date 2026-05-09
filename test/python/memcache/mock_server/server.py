@@ -516,8 +516,11 @@ class MmcTest(TestServer):
             device = 'npu'
         tensor = self.malloc_tensor(layer_num=layers_num, mini_block_size=mini_block_size, device=device)
         # tensor is None in negative cases whose sizes is 0
+        reg_sz = mini_block_size * layers_num
         if tensor is not None:
-            self._store.register_buffer(tensor.data_ptr(), mini_block_size * layers_num)
+            reg_ret = self._store.register_buffer(tensor.data_ptr(), reg_sz)
+            if reg_ret != 0:
+                raise RuntimeError(f"register_buffer failed, ret={reg_ret} (ptr={tensor.data_ptr()}, size={reg_sz})")
 
         rep_conf = ReplicateConfig()
         if replica_num is not None:
@@ -530,9 +533,16 @@ class MmcTest(TestServer):
                                           sizes,
                                           direct,
                                           rep_conf)
+        if device == 'npu':
+            self.sync_stream()
         value = tensor_sum(tensor, sizes)
         if tensor is not None:
-            self._store.unregister_buffer(tensor.data_ptr(), mini_block_size * layers_num)
+            unreg_ret = self._store.unregister_buffer(tensor.data_ptr(), reg_sz)
+            if unreg_ret != 0:
+                logging.error(
+                    "unregister_buffer failed, ret=%s ptr=%s size=%s",
+                    unreg_ret, tensor.data_ptr(), reg_sz,
+                )
         self.cli_return(str([res, value]))
 
     @result_handler
@@ -547,8 +557,11 @@ class MmcTest(TestServer):
             device = 'npu'
         tensor = self.malloc_tensor(layer_num=layers_num, mini_block_size=mini_block_size, device=device)
         # tensor is None in negative cases whose sizes is 0
+        reg_sz = mini_block_size * layers_num
         if tensor is not None:
-            self._store.register_buffer(tensor.data_ptr(), mini_block_size * layers_num)
+            reg_ret = self._store.register_buffer(tensor.data_ptr(), reg_sz)
+            if reg_ret != 0:
+                raise RuntimeError(f"register_buffer failed, ret={reg_ret} (ptr={tensor.data_ptr()}, size={reg_sz})")
         res = self._store.get_into_layers(key,
                                           [] if tensor is None else [layer.data_ptr() for layer in tensor],
                                           sizes,
@@ -557,7 +570,12 @@ class MmcTest(TestServer):
             self.sync_stream()
         value = tensor_sum(tensor, sizes)
         if tensor is not None:
-            self._store.unregister_buffer(tensor.data_ptr(), mini_block_size * layers_num)
+            unreg_ret = self._store.unregister_buffer(tensor.data_ptr(), reg_sz)
+            if unreg_ret != 0:
+                logging.error(
+                    "unregister_buffer failed, ret=%s ptr=%s size=%s",
+                    unreg_ret, tensor.data_ptr(), reg_sz,
+                )
         self.cli_return(str([res, value]))
 
     @result_handler
