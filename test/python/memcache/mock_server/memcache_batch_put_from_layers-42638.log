@@ -1,0 +1,178 @@
+nohup: ignoring input
+2026-05-09 19:51:50,447 - INFO - Start app_id: 61.47.17.203:42638
+2026-05-09 19:51:58.857808 INFO [1584-1975][MMC mmc_configuration.cpp:55 Setup] Try to load config from file /usr/local/memcache_hybrid/latest/config/memfabric_hybrid_memcache-local.conf
+2026-05-09 19:51:58.858149 INFO [1584-1975][MMC mmc_configuration.h:434 ValidateLocalServiceConfig] After alignment 2MB, ock.mmc.local_service.dram.size is 1073741824, ock.mmc.local_service.max.dram.size is 1073741824
+2026-05-09 19:51:58.858166 INFO [1584-1975][MMC mmc_configuration.h:437 ValidateLocalServiceConfig] After alignment 2MB, ock.mmc.local_service.hbm.size is 0, ock.mmc.local_service.max.hbm.size is 0
+2026-05-09 19:51:58.858214 INFO [1584-1975][MMC mmc_local_service_default.cpp:24 Start] Starting meta service local_service
+2026-05-09 19:51:58.858670 INFO [1584-1975][SMEM smem.cpp:38 smem_init] smem init successfully, library version: 1.1.0, build time: May  9 2026 05:03:32, commit: 1acaf100862eecb0c0b8e75858abf2fbecb9ee0d
+2026-05-09 19:51:58.860329 INFO [1584-1989][AccLink acc_tcp_link_delay_cleanup.h:116 RunInThread] AccDelay cleanup thread thread started
+2026-05-09 19:51:58.860494 INFO [1584-1990][AccLink acc_tcp_worker.cpp:154 RunInThread] Worker [name AccWrk, index 0, cpu -1, thread-priority 0, poll-timeout-ms 500] progress thread started
+2026-05-09 19:51:58.860713 INFO [1584-1991][AccLink acc_tcp_worker.cpp:154 RunInThread] Worker [name AccWrk, index 1, cpu -1, thread-priority 0, poll-timeout-ms 500] progress thread started
+2026-05-09 19:51:58.861447 INFO [1584-1975][AccLink acc_tcp_server_default.cpp:496 ConnectToPeerServer] Trying to connect to 127.0.0.1:6311
+2026-05-09 19:51:58.861856 INFO [1584-1975][AccLink acc_tcp_server_default.cpp:682 Handshake] Connect to 127.0.0.1:6311 successfully, with ssl disable
+2026-05-09 19:51:58.862559 INFO [1584-1975][SMEM smem_tcp_config_store.cpp:679 SetRankId] Set rankId: 0
+2026-05-09 19:51:58.862578 INFO [1584-1975][SMEM smem_bm_entry_manager.cpp:128 AutoRanking] Success to auto ranking rankId: 0 deviceId: 0
+2026-05-09 19:51:58.862646 INFO [1584-1975][SMEM smem_bm_entry_manager.cpp:70 Initialize] initialize store(tcp://127.0.0.1:6311) world size(2) device(0) OK.
+2026-05-09 19:51:58.862966 INFO [1584-1975][HYBM hybm_gva_version.cpp:91 CastDriverVersion] get driver verison:V100R001C23SPC006B220
+2026-05-09 19:51:58.862982 INFO [1584-1975][HYBM hybm_gva_version.cpp:178 HalGvaPrecheck] Driver version V4 found
+2026-05-09 19:51:58.870577 INFO [1584-1975][HYBM dl_hccp_api.cpp:121 LoadLibrary] LoadLibrary for DlHccpApi success
+2026-05-09 19:51:58.963989 INFO [1584-1975][HYBM dl_hccl_api.cpp:51 LoadLibrary] LoadLibrary for DlHcclApi success
+2026-05-09 19:51:58.975580 INFO [1584-1975][HYBM hybm_gva.cpp:97 hybm_init_hbm_gva] Success get deviceId: 0, logicDeviceId: 0 sco:1 ver:0
+2026-05-09 19:51:58.975729 INFO [1584-1975][HYBM hybm_entry.cpp:116 hybm_init] hybm init successfully, library version: 1.1.0, build time: May  9 2026 05:03:03, commit: 1acaf100862eecb0c0b8e75858abf2fbecb9ee0d, deviceId: 0
+2026-05-09 19:51:58.975746 INFO [1584-1975][SMEM smem_bm.cpp:99 smem_bm_init] smem_bm_init success.  config_ip: tcp://127.0.0.1:6311
+2026-05-09 19:51:59.076169 INFO [1584-1995][SMEM smem_net_group_engine.cpp:851 ReWatchLinkDown] Watch link down event successfully, wid: 2
+2026-05-09 19:51:59.176326 INFO [1584-1996][SMEM smem_thread_pool.cpp:127 RunInThread] thread executor0 started.
+2026-05-09 19:51:59.176374 INFO [1584-1997][SMEM smem_thread_pool.cpp:127 RunInThread] thread executor1 started.
+2026-05-09 19:51:59.176442 INFO [1584-1998][SMEM smem_thread_pool.cpp:127 RunInThread] thread executor2 started.
+2026-05-09 19:51:59.176511 INFO [1584-1999][SMEM smem_thread_pool.cpp:127 RunInThread] thread executor3 started.
+2026-05-09 19:51:59.176618 INFO [1584-2001][SMEM smem_thread_pool.cpp:127 RunInThread] thread executor5 started.
+2026-05-09 19:51:59.176756 INFO [1584-2003][SMEM smem_thread_pool.cpp:127 RunInThread] thread executor7 started.
+2026-05-09 19:51:59.176568 INFO [1584-2000][SMEM smem_thread_pool.cpp:127 RunInThread] thread executor4 started.
+2026-05-09 19:51:59.176690 INFO [1584-2002][SMEM smem_thread_pool.cpp:127 RunInThread] thread executor6 started.
+2026-05-09 19:51:59.177181 INFO [1584-1975][HYBM hybm_entity_tag_info.cpp:49 AddRankTag] Success to add tag:HYBM_DEFAULT_TAG_FOR_EMPTY rankId:0
+2026-05-09 19:51:59.177317 INFO [1584-1975][HYBM hybm_entity_tag_info.cpp:92 AddTagOpInfo] Add an empty tagOpInfo.
+2026-05-09 19:51:59.177658 WARN [1584-1975][HYBM hybm_entity_tag_info.cpp:148 GetTag2TagOpType] Not find opType from tag1:HYBM_DEFAULT_TAG_FOR_EMPTY to tag2:HYBM_DEFAULT_TAG_FOR_EMPTY
+2026-05-09 19:51:59.177673 INFO [1584-1975][HYBM hybm_entity_tag_info.cpp:85 AddOneTagOpInfo] Success to update tag1:HYBM_DEFAULT_TAG_FOR_EMPTY tag2:HYBM_DEFAULT_TAG_FOR_EMPTY op:8
+2026-05-09 19:51:59.177681 INFO [1584-1975][HYBM hybm_entity_default.cpp:91 InitTagManager] Success to init tag manager data op type:8
+2026-05-09 19:51:59.179271 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:809 CheckTransportOptions] hcom base port: 7311, hcom auto port with rank: 7311
+2026-05-09 19:51:59.179911 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:131 OpenDevice] Create hcom service successful, nic: tcp://192.168.100.122:7311 type: 0
+2026-05-09 19:51:59.180302 INFO [1584-2004][HYBM host_hcom_reconnector.cpp:107 ReconnectLoop] start thread for host_re_conn
+2026-05-09 19:51:59.180657 INFO [1584-2005][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM service_periodic_manager.cpp:171] PeriodicManager for timeout [name: hybm_hcom_service, index: 0] working thread start
+2026-05-09 19:51:59.181132 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_mem_pool_fixed.cpp:153] Fixed size memory pool ServiceContextTimer-hybm_hcom_service allocated 1MB memory from os, total block size 1048576 and split to 16384 min block with size 64 which took 421us, current free min block is 16384
+2026-05-09 19:51:59.184835 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM verbs_api_dl.cpp:102] Success to load ibverbs
+2026-05-09 19:51:59.184871 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM hcom.cpp:363] hcom build commit: 9b822357680155280baf3f3a094a71a5d98d59e8
+2026-05-09 19:51:59.184881 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM hcom.cpp:367] Hcom version :1.0.0
+2026-05-09 19:51:59.184897 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM hcom.cpp:396] Limit of open files is 1048576, please check if it is big enough
+2026-05-09 19:51:59.185198 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_rdma_driver.cpp:46] RDMA driver try to initialize with UBSHcomNetDriverOptions mode: 0, send/receive-mr-seg-count: 8192, send/receive-mr-seg-size: 1049600, device-mask: 192.168.100.122/32, cq-size 2048, max-post-send: 64, pre-post-receive-count: 64, polling-batch-size: 4, qp-send-queue-size: 256, qp-receive-queue-size: 256, worker-groups: 1, worker-groups-cpu-set: na, start-workers: 0, tls-enabled: 0, oob-type: Tcp, lb-policy: RR
+2026-05-09 19:51:59.237455 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_rdma_driver.cpp:186] RDMADeviceHelper device info, devices: count 4, [3,mlx5_3,1] [2,mlx5_2,1] [1,mlx5_1,0] [0,mlx5_0,0] , gidTable: count 4, [deviceName mlx5_3, [3,0,IB/RoCE v1] [3,1,RoCE v2] [3,2,IB/RoCE v1] [3,3,RoCE v2] ] [deviceName mlx5_2, [2,0,IB/RoCE v1] [2,1,RoCE v2] [2,2,IB/RoCE v1] [2,3,RoCE v2] ] [deviceName mlx5_1, [1,0,IB/RoCE v1] [1,1,RoCE v2] ] [deviceName mlx5_0, [0,0,IB/RoCE v1] [0,1,RoCE v2] ] 
+2026-05-09 19:51:59.246445 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM rdma_verbs_wrapper_ctx.cpp:71] Device info: fw_ver 16.21.3002 ,max_qp 262144 ,max_qp_wr 32768 ,max_sge 30 ,adapter max_cqe 16 ,max_cq 16777216 ,max_cqe 4194303
+2026-05-09 19:52:01.449272 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_mem_pool_fixed.cpp:153] Fixed size memory pool hybm_hcom_service allocated 1MB memory from os, total block size 1048576 and split to 16384 min block with size 64 which took 538us, current free min block is 16384
+2026-05-09 19:52:01.449817 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_mem_pool_fixed.cpp:153] Fixed size memory pool hybm_hcom_service allocated 1MB memory from os, total block size 1048576 and split to 4096 min block with size 256 which took 446us, current free min block is 4096
+2026-05-09 19:52:01.452152 INFO [1584-2006][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM rdma_worker_core.cpp:407] RDMAWorker [name: hybm_hcom_service, index: 0-0-0], cpuId: -1, cq count: 2048, polling batch size: 4, more options type: sender&receiver, mode: busy_polling, cq size: 2048, max post send: 64, pre-post receive size: 64, poll batch size 4, cpu id: -1, qp send queue: 256, qp receive queue: 256, qp batch repost size: 1, dontStartWorkers: 0] working thread started
+2026-05-09 19:52:01.452690 INFO [1584-2008][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_execution_service.cpp:138] Thread is started for executor service <OOBTcpConnHdl1> cpuId -1
+2026-05-09 19:52:01.452546 INFO [1584-2007][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_execution_service.cpp:138] Thread is started for executor service <OOBTcpConnHdl0> cpuId -1
+2026-05-09 19:52:01.452786 INFO [1584-2009][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_oob.cpp:584] OOB server accept thread for 192.168.100.122:7311 started, load balancer name: hybm_hcom_service, policy: RR, choose-able-count: all, worker-groups: 1
+2026-05-09 19:52:01.453336 INFO [1584-2010][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_heartbeat.cpp:101] Heartbeat thread for driver hybm_hcom_service, HCOMHb0 started, idle time 60
+2026-05-09 19:52:01.453466 INFO [1584-2011][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_rdma_driver_oob.cpp:344] Rdma event monitor thread for driver hybm_hcom_service started
+2026-05-09 19:52:01.459848 INFO [1584-1975][HYBM compose_transport_manager.cpp:93 OpenDevice] Success to open device rankId:0 protocol:8 nic:host#tcp://192.168.100.122:7311;
+2026-05-09 19:52:01.460257 WARN [1584-1975][HYBM hybm_data_op_host_rdma.cpp:47 Initialize] Failed to alloc with huge page, size:1073741824 error:12, Cannot allocate memory. fallback to mmap with regular pagesize
+2026-05-09 19:52:01.460275 INFO [1584-1975][HYBM hybm_data_op_host_rdma.cpp:57 Initialize] Allocated memory for swap buffer, size: 1073741824
+2026-05-09 19:52:01.726997 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:250 RegisterMemoryRegion] Success to register to mr info size: 1073741824 lKey: 2100224
+2026-05-09 19:52:01.727206 INFO [1584-1975][HYBM hybm_va_manager.cpp:332 AllocReserveLvaInner] AllocReserveLva success: 0x280040000000 size: 2147483648
+2026-05-09 19:52:01.727285 INFO [1584-1975][HYBM hybm_va_manager.cpp:282 AllocReserveGva] AllocReserveGva success: ReservedGvaInfo{va: 0x280040000000 0x280040000000 0x280040000000, size: 0x80000000, memType: HOST, localRankId: 0}
+2026-05-09 19:52:01.727324 INFO [1584-1975][HYBM hybm_data_operator.h:83 UpdateGvaSpace] update type 2, gva:0x280040000000, space:1073741824, rankCnt:2
+2026-05-09 19:52:01.727665 WARN [1584-1975][HYBM hybm_conn_based_segment.cpp:385 AllocMemory] Failed to alloc size:1073741824 with hugepage via mmap, error: 12, Cannot allocate memory. Use 'grep -i huge /proc/meminfo' to check hugepages, and use 'echo <page_num> > /proc/sys/vm/nr_hugepages' to set hugepages.
+2026-05-09 19:52:01.727680 INFO [1584-1975][HYBM hybm_conn_based_segment.cpp:411 AllocMemory] Successfully allocated 1073741824 bytes DRAM 4K page via mmap. addr:0x280040000000
+2026-05-09 19:52:01.727694 INFO [1584-1975][HYBM hybm_va_manager.cpp:87 AddVaInfo] AddVaInfo success: AllocatedGvaInfo{gva: 0x280040000000, size: 0x40000000, localRankId: 0, importRankId: 4294967295, memType: HOST, deviceVa: 0x0, hostVa: 0x280040000000}
+2026-05-09 19:52:01.996781 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:250 RegisterMemoryRegion] Success to register to mr info size: 1073741824 lKey: 2100480
+2026-05-09 19:52:01.996916 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:353 QueryMemoryKey] Success to query memory key addr:280040000000 size:40000000
+2026-05-09 19:52:01.996931 INFO [1584-1975][HYBM hybm_entity_default.cpp:446 ExportExchangeInfo] Success to export slice rankId:0 addr:43981538852864 key:MemoryKey-0-0-0-0-0-0-0-0-0-0-0-0-0-0-1-43981538852864-43981538852864-2100480-281465245265920-281465238609376-281463750041392-0-0-0-0-0-0-1073741824
+2026-05-09 19:52:01.997153 INFO [1584-1975][SMEM smem_net_group_engine.cpp:666 TryRemovePrefixKey] remove key failed, src_rank:0 key:BM_(0)_D_BMEX_0 ret:-404
+2026-05-09 19:52:01.997337 INFO [1584-1994][SMEM smem_bm_entry.cpp:167 JoinHandle] do join func, local_rk: 0 receive_rk: 0, rank size is: 1
+2026-05-09 19:52:01.997992 INFO [1584-1994][SMEM smem_bm_entry.cpp:245 JoinHandle] end join func, local_rk: 0 receive_rk: 0 receive_info_num:1, rank size is: 1
+2026-05-09 19:52:01.998110 INFO [1584-1975][MMC mmc_bm_proxy.cpp:81 InitBm] init bm success, rank:0, worldSize:2, hbm{0}, dram{1073741824}
+2026-05-09 19:52:01.998420 INFO [1584-1975][MMC mmc_net_ctx_store.h:70 Initialize] Initialized context store, flatten capacity 65536, versionAndSeqMask 4194303, seqNoMask 65535, seqNoAndVersionIndex 1
+2026-05-09 19:52:01.998711 INFO [1584-2012][AccLink acc_tcp_link_delay_cleanup.h:116 RunInThread] AccDelay cleanup thread thread started
+2026-05-09 19:52:01.998943 INFO [1584-2013][AccLink acc_tcp_worker.cpp:154 RunInThread] Worker [name AccWrk, index 0, cpu -1, thread-priority 0, poll-timeout-ms 500] progress thread started
+2026-05-09 19:52:01.999070 INFO [1584-2014][AccLink acc_tcp_worker.cpp:154 RunInThread] Worker [name AccWrk, index 1, cpu -1, thread-priority 0, poll-timeout-ms 500] progress thread started
+2026-05-09 19:52:02.000386 INFO [1584-1975][MMC mmc_meta_net_client.cpp:68 Start] initialize meta net server success [MetaClientCommon]
+2026-05-09 19:52:02.000496 INFO [1584-1975][AccLink acc_tcp_server_default.cpp:496 ConnectToPeerServer] Trying to connect to 127.0.0.1:5311
+2026-05-09 19:52:02.000793 INFO [1584-1975][AccLink acc_tcp_server_default.cpp:682 Handshake] Connect to 127.0.0.1:5311 successfully, with ssl disable
+2026-05-09 19:52:02.000814 INFO [1584-1975][MMC mmc_local_service_default.cpp:174 RegisterBm] mmc local register capacity:1073741824, type:1
+2026-05-09 19:52:02.001624 INFO [1584-1975][MMC mmc_local_service_default.cpp:197 RegisterBm] bm register succeed, bmRankId=0, type num=1
+2026-05-09 19:52:02.001635 INFO [1584-1975][MMC mmc_local_service_default.cpp:82 Start] Started LocalService (local_service) server tcp://127.0.0.1:5311, rank: 0
+2026-05-09 19:52:02.001680 INFO [1584-1975][MMC mmc_client_default.cpp:35 Start] Starting client mmc_client
+2026-05-09 19:52:06.794874 INFO [1584-1994][SMEM smem_bm_entry.cpp:167 JoinHandle] do join func, local_rk: 0 receive_rk: 1, rank size is: 2
+2026-05-09 19:52:06.795124 INFO [1584-1994][HYBM hybm_entity_tag_info.cpp:49 AddRankTag] Success to add tag:HYBM_DEFAULT_TAG_FOR_EMPTY rankId:1
+2026-05-09 19:52:06.795284 INFO [1584-1994][HYBM hybm_entity_default.cpp:1024 ImportForTransportPrecheck] Success to import slice rankId:1 addr:280080000000
+2026-05-09 19:52:06.795326 INFO [1584-1994][HYBM host_hcom_transport_manager.cpp:444 UpdateRankMrInfos] Success to register to mr info rankId: 1 size: 1073741824 lKey: 2101248
+2026-05-09 19:52:06.795520 INFO [1584-2008][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM hcom_env.h:27] Inline threshold is: 0
+2026-05-09 19:52:06.836633 INFO [1584-2008][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM rdma_verbs_wrapper_qp.cpp:288] RDMA qp 1 attr send queue size 256, receive queue size 256, tc 106, gid-n-n 1
+2026-05-09 19:52:06.842954 INFO [1584-2008][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM service_ctx_store.h:87] Initialized context store, flatten capacity 2097152, versionAndSeqMask 134217727, seqNoMask 2097151, seqNoAndVersionIndex 1
+2026-05-09 19:52:06.843054 INFO [1584-2008][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM hcom_env.h:38] Rndv Threshold is: 4294967295
+2026-05-09 19:52:06.843070 WARN [1584-2008][HYBM host_hcom_transport_manager.cpp:77 HcomExternalLoggerAdapter] [HCOM] [HCOM service_channel_imp.cpp:113] Unable to set rndv threshold because mEnableMrCache is false, SplitSend threshold 4294967295, Rndv Threshold is: 4294967295
+2026-05-09 19:52:06.843165 INFO [1584-2008][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM service_imp.cpp:1315] Connect channel id 315637147023738 with 1 eps :[12838487069785325568]
+2026-05-09 19:52:06.843247 INFO [1584-2008][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_rdma_driver_oob.cpp:677] New connection from 192.168.100.122:54756 established, async ep id 12838487069785325568 worker info [name: hybm_hcom_service, index: 0-0-0]
+2026-05-09 19:52:06.843259 INFO [1584-2008][HYBM host_hcom_transport_manager.cpp:74 HcomExternalLoggerAdapter] [HCOM] [HCOM net_oob.h:547] ConnectCbTask::Run handler succeeded for fd=27 client=192.168.100.122:54756
+2026-05-09 19:52:06.849961 INFO [1584-1994][HYBM hybm_va_manager.cpp:78 AddVaInfoFromExternal] AddVaInfoFromExternal success: AllocatedGvaInfo{gva: 0x280080000000, size: 0x40000000, localRankId: 0, importRankId: 1, memType: HOST, deviceVa: 0x0, hostVa: 0x0}
+2026-05-09 19:52:06.850301 INFO [1584-1994][SMEM smem_bm_entry.cpp:245 JoinHandle] end join func, local_rk: 0 receive_rk: 1 receive_info_num:1, rank size is: 2
+2026-05-09 19:52:06.985195 INFO [1584-1975][HYBM hybm_entity_default.cpp:239 RegisterLocalMemory] Hbm: 0, addrs: 0xfffd3883f000, start: 0x100000000000, end: 0x180000000000
+2026-05-09 19:52:06.985423 INFO [1584-1975][HYBM hybm_va_manager.cpp:87 AddVaInfo] AddVaInfo success: AllocatedGvaInfo{gva: 0x0, size: 0x12, localRankId: 0, importRankId: 4294967295, memType: HOST, deviceVa: 0x6ffffe00000, hostVa: 0xfffd3883f000}
+2026-05-09 19:52:06.985530 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:250 RegisterMemoryRegion] Success to register to mr info size: 18 lKey: 2080687
+2026-05-09 19:52:06.985684 INFO [1584-1975][HYBM hybm_entity_default.cpp:239 RegisterLocalMemory] Hbm: 0, addrs: 0xfffd38840000, start: 0x100000000000, end: 0x180000000000
+2026-05-09 19:52:06.985768 INFO [1584-1975][HYBM hybm_va_manager.cpp:87 AddVaInfo] AddVaInfo success: AllocatedGvaInfo{gva: 0x0, size: 0x12, localRankId: 0, importRankId: 4294967295, memType: HOST, deviceVa: 0x6ffffc00000, hostVa: 0xfffd38840000}
+2026-05-09 19:52:06.985815 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:250 RegisterMemoryRegion] Success to register to mr info size: 18 lKey: 2080173
+2026-05-09 19:52:06.988250 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:720 WriteRemoteBatchAsync] WriteRemoteBatchAsync start 1 rankId
+2026-05-09 19:52:06.988311 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:779 WriteRemoteBatchAsync] DlHcomApi::ChannelPutV start, sglReq iocount 3
+2026-05-09 19:52:06.993723 WARN [1584-1975][HYBM hybm_va_manager.cpp:99 RemoveOneVaInfo] RemoveOneVaInfo failed: address not found. va=0x6ffffe00000 type=2
+2026-05-09 19:52:06.993751 ERROR [1584-1975][HYBM compose_transport_manager.cpp:143 UnregisterMemoryRegion] input address not register!
+2026-05-09 19:52:06.993760 ERROR [1584-1975][HYBM hybm_entity_default.cpp:292 FreeLocalMemory] UnregisterMemoryRegion failed, please check input slice.
+2026-05-09 19:52:06.993783 WARN [1584-1975][HYBM hybm_va_manager.cpp:99 RemoveOneVaInfo] RemoveOneVaInfo failed: address not found. va=0x6ffffc00000 type=2
+2026-05-09 19:52:06.993792 ERROR [1584-1975][HYBM compose_transport_manager.cpp:143 UnregisterMemoryRegion] input address not register!
+2026-05-09 19:52:06.993811 ERROR [1584-1975][HYBM hybm_entity_default.cpp:292 FreeLocalMemory] UnregisterMemoryRegion failed, please check input slice.
+2026-05-09 19:52:07.198674 INFO [1584-1975][HYBM hybm_entity_default.cpp:239 RegisterLocalMemory] Hbm: 0, addrs: 0xfffd38840000, start: 0x100000000000, end: 0x180000000000
+2026-05-09 19:52:07.198796 ERROR [1584-1975][HYBM hybm_mem_segment.cpp:127 RegisterMemCommon] RegisterMemory failed, size: 12 addr: 0xfffd38840000 ret: 8
+2026-05-09 19:52:07.198811 ERROR [1584-1975][HYBM hybm_conn_based_segment.cpp:452 RegisterMemory] Assert ret == BM_OK
+2026-05-09 19:52:07.198819 ERROR [1584-1975][HYBM hybm_entity_default.cpp:252 RegisterLocalMemory] segment register slice with size: 12 failed: 8
+2026-05-09 19:52:07.198826 ERROR [1584-1975][HYBM hybm_big_mem_entry.cpp:115 hybm_register_local_memory] register slice with size: 12 failed: 8
+2026-05-09 19:52:07.198834 ERROR [1584-1975][MMC mmc_bm_proxy.cpp:389 RegisterBuffer] Failed to register mem,  ret:-1
+2026-05-09 19:52:07.198942 INFO [1584-1975][HYBM hybm_entity_default.cpp:239 RegisterLocalMemory] Hbm: 0, addrs: 0xfffd38855000, start: 0x100000000000, end: 0x180000000000
+2026-05-09 19:52:07.199050 INFO [1584-1975][HYBM hybm_va_manager.cpp:87 AddVaInfo] AddVaInfo success: AllocatedGvaInfo{gva: 0x0, size: 0xc, localRankId: 0, importRankId: 4294967295, memType: HOST, deviceVa: 0x6ffffa00000, hostVa: 0xfffd38855000}
+2026-05-09 19:52:07.199112 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:250 RegisterMemoryRegion] Success to register to mr info size: 12 lKey: 2078631
+2026-05-09 19:52:07.199477 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:720 WriteRemoteBatchAsync] WriteRemoteBatchAsync start 1 rankId
+2026-05-09 19:52:07.199495 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:779 WriteRemoteBatchAsync] DlHcomApi::ChannelPutV start, sglReq iocount 3
+2026-05-09 19:52:07.199962 WARN [1584-1975][HYBM hybm_va_manager.cpp:99 RemoveOneVaInfo] RemoveOneVaInfo failed: address not found. va=0x6ffffa00000 type=2
+2026-05-09 19:52:07.199984 ERROR [1584-1975][HYBM compose_transport_manager.cpp:143 UnregisterMemoryRegion] input address not register!
+2026-05-09 19:52:07.199992 ERROR [1584-1975][HYBM hybm_entity_default.cpp:292 FreeLocalMemory] UnregisterMemoryRegion failed, please check input slice.
+2026-05-09 19:52:10.959581 INFO [1584-1975][HYBM hybm_entity_default.cpp:239 RegisterLocalMemory] Hbm: 1, addrs: 0x12c041200000, start: 0x100000000000, end: 0x180000000000
+2026-05-09 19:52:10.959668 INFO [1584-1975][HYBM hybm_va_manager.cpp:87 AddVaInfo] AddVaInfo success: AllocatedGvaInfo{gva: 0x0, size: 0x12, localRankId: 0, importRankId: 4294967295, memType: DEVICE, deviceVa: 0x12c041200000, hostVa: 0x12c041200000}
+2026-05-09 19:52:10.959693 WARN [1584-1975][HYBM host_hcom_transport_manager.cpp:212 RegisterMemoryRegion] Only support register dram memory skip flag:2
+2026-05-09 19:52:10.960069 INFO [1584-1975][HYBM hybm_entity_default.cpp:239 RegisterLocalMemory] Hbm: 1, addrs: 0x12c041200200, start: 0x100000000000, end: 0x180000000000
+2026-05-09 19:52:10.960099 INFO [1584-1975][HYBM hybm_va_manager.cpp:87 AddVaInfo] AddVaInfo success: AllocatedGvaInfo{gva: 0x0, size: 0x12, localRankId: 0, importRankId: 4294967295, memType: DEVICE, deviceVa: 0x12c041200200, hostVa: 0x12c041200200}
+2026-05-09 19:52:10.960108 WARN [1584-1975][HYBM host_hcom_transport_manager.cpp:212 RegisterMemoryRegion] Only support register dram memory skip flag:2
+2026-05-09 19:52:10.985937 INFO [1584-1975][HYBM hybm_va_manager.cpp:114 RemoveOneVaInfo] RemoveOneGvaInfo success: gva=0x12c041200000 type=2
+2026-05-09 19:52:10.985987 WARN [1584-1975][HYBM host_hcom_transport_manager.cpp:324 UnregisterMemoryRegion] Addr: 20616935636992 not registered
+2026-05-09 19:52:10.986018 INFO [1584-1975][HYBM hybm_va_manager.cpp:114 RemoveOneVaInfo] RemoveOneGvaInfo success: gva=0x12c041200200 type=2
+2026-05-09 19:52:10.986027 WARN [1584-1975][HYBM host_hcom_transport_manager.cpp:324 UnregisterMemoryRegion] Addr: 20616935637504 not registered
+2026-05-09 19:52:13.783961 INFO [1584-1975][HYBM hybm_entity_default.cpp:239 RegisterLocalMemory] Hbm: 1, addrs: 0x12c041200000, start: 0x100000000000, end: 0x180000000000
+2026-05-09 19:52:13.784061 INFO [1584-1975][HYBM hybm_va_manager.cpp:87 AddVaInfo] AddVaInfo success: AllocatedGvaInfo{gva: 0x0, size: 0xc, localRankId: 0, importRankId: 4294967295, memType: DEVICE, deviceVa: 0x12c041200000, hostVa: 0x12c041200000}
+2026-05-09 19:52:13.784077 WARN [1584-1975][HYBM host_hcom_transport_manager.cpp:212 RegisterMemoryRegion] Only support register dram memory skip flag:2
+2026-05-09 19:52:13.784416 INFO [1584-1975][HYBM hybm_entity_default.cpp:239 RegisterLocalMemory] Hbm: 1, addrs: 0x12c041200200, start: 0x100000000000, end: 0x180000000000
+2026-05-09 19:52:13.784444 INFO [1584-1975][HYBM hybm_va_manager.cpp:87 AddVaInfo] AddVaInfo success: AllocatedGvaInfo{gva: 0x0, size: 0xc, localRankId: 0, importRankId: 4294967295, memType: DEVICE, deviceVa: 0x12c041200200, hostVa: 0x12c041200200}
+2026-05-09 19:52:13.784454 WARN [1584-1975][HYBM host_hcom_transport_manager.cpp:212 RegisterMemoryRegion] Only support register dram memory skip flag:2
+2026-05-09 19:52:13.786656 INFO [1584-1975][HYBM hybm_va_manager.cpp:114 RemoveOneVaInfo] RemoveOneGvaInfo success: gva=0x12c041200000 type=2
+2026-05-09 19:52:13.786684 WARN [1584-1975][HYBM host_hcom_transport_manager.cpp:324 UnregisterMemoryRegion] Addr: 20616935636992 not registered
+2026-05-09 19:52:13.786710 INFO [1584-1975][HYBM hybm_va_manager.cpp:114 RemoveOneVaInfo] RemoveOneGvaInfo success: gva=0x12c041200200 type=2
+2026-05-09 19:52:13.786719 WARN [1584-1975][HYBM host_hcom_transport_manager.cpp:324 UnregisterMemoryRegion] Addr: 20616935637504 not registered
+2026-05-09 19:52:14.201009 INFO [1584-1997][SMEM smem_thread_pool.cpp:139 RunInThread] thread executor1 finished.
+2026-05-09 19:52:14.201009 INFO [1584-2001][SMEM smem_thread_pool.cpp:139 RunInThread] thread executor5 finished.
+2026-05-09 19:52:14.201009 INFO [1584-2000][SMEM smem_thread_pool.cpp:139 RunInThread] thread executor4 finished.
+2026-05-09 19:52:14.201009 INFO [1584-1996][SMEM smem_thread_pool.cpp:139 RunInThread] thread executor0 finished.
+2026-05-09 19:52:14.201009 INFO [1584-1999][SMEM smem_thread_pool.cpp:139 RunInThread] thread executor3 finished.
+2026-05-09 19:52:14.201009 INFO [1584-2002][SMEM smem_thread_pool.cpp:139 RunInThread] thread executor6 finished.
+2026-05-09 19:52:14.201009 INFO [1584-1998][SMEM smem_thread_pool.cpp:139 RunInThread] thread executor2 finished.
+2026-05-09 19:52:14.201009 INFO [1584-2003][SMEM smem_thread_pool.cpp:139 RunInThread] thread executor7 finished.
+2026-05-09 19:52:14.201458 INFO [1584-1975][SMEM smem_net_group_engine.cpp:1401 GroupLeave] do leave by user, rank:0
+2026-05-09 19:52:14.201713 INFO [1584-1994][SMEM smem_net_group_engine.cpp:1027 JoinLeaveEventProcess] leave self, rank:0 event:1
+2026-05-09 19:52:14.202096 INFO [1584-1975][HYBM hybm_va_manager.cpp:114 RemoveOneVaInfo] RemoveOneGvaInfo success: gva=0x280040000000 type=2
+2026-05-09 19:52:14.235281 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:320 UnregisterMemoryRegion] Addr: 43981538852864 unregistered
+2026-05-09 19:52:14.235313 INFO [1584-1975][HYBM hybm_conn_based_segment.cpp:83 UnReserveMemorySpace] un-reserve memory space.
+2026-05-09 19:52:14.235324 INFO [1584-1975][HYBM hybm_va_manager.cpp:114 RemoveOneVaInfo] RemoveOneGvaInfo success: gva=0x280080000000 type=0
+2026-05-09 19:52:14.300785 INFO [1584-1975][HYBM hybm_va_manager.cpp:349 FreeReserveGva] FreeReserveGva: ReservedGvaInfo{va: 0x280040000000 0x280040000000 0x280040000000, size: 0x80000000, memType: HOST, localRankId: 0}
+2026-05-09 19:52:14.300815 INFO [1584-1975][HYBM hybm_conn_based_segment.cpp:83 UnReserveMemorySpace] un-reserve memory space.
+2026-05-09 19:52:14.334274 INFO [1584-1975][HYBM host_hcom_transport_manager.cpp:320 UnregisterMemoryRegion] Addr: 281451891261440 unregistered
+2026-05-09 19:52:14.400691 INFO [1584-2004][HYBM host_hcom_reconnector.cpp:118 ReconnectLoop] end thread for host_re_conn
+2026-05-09 19:52:18.862793 INFO [1584-1992][SMEM smem_tcp_config_store.cpp:825 HeartBeat] TcpConfigStore heart beat thread exit.
+2026-05-09 19:52:19.373055 INFO [1584-1975][SMEM smem_bm.cpp:119 smem_bm_uninit] smem_bm_uninit finished
+2026-05-09 19:52:19.373139 INFO [1584-1975][MMC mmc_bm_proxy.cpp:146 DestroyBm] MmcBmProxy (bmProxy) is destroyed successfully
+2026-05-09 19:52:19.708853 WARN [1584-1975][MMC mmc_net_engine_acc.cpp:77 Stop] NetEngineAcc has not been started
+2026-05-09 19:52:19.709369 INFO [1584-1975][MMC mmc_local_service_default.cpp:101 Stop] Stop MmcClientDefault (local_service) server tcp://127.0.0.1:5311, rank: 0
+2026-05-09 19:52:19.710408 WARN [1584-1975][MMC mmc_meta_net_client.cpp:76 Stop] MetaNetClient has not been started, rank: 0
+2026-05-09 19:52:19.710430 INFO [1584-1975][MMC mmc_client_default.cpp:121 Stop] MetaNetClient stopped.
+
+
+
+
+#### 底层日志报错
+[ERROR] DRV(10543,python3):2026-05-09-20:06:03.407.970 [drv_share_log.c:238][ascend][curpid:10543,10935][drv][devmm][share_log_read_in_single_module]Local memory has been mapped. (hostPtr=0xfffd28746000; size=4096; devid=0; map_type=3)
+[ERROR] DRV(10543,python3):2026-05-09-20:06:03.407.985 [devmm_svm.c:2769][ascend][curpid:10543,10935][drv][devmm][_devmm_mem_remote_map]<errno:22, 8> Mem_remote_map ioctl error. (src_va=0xfffd28746000; size=24; devid=0; ret=8)
