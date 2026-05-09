@@ -67,14 +67,14 @@ run包的默认安装根路径为 /usr/local/
 
 参考安装命令如下（此处以1.0.0版本为例）
 
-```bash
+```
 cd output
 bash memcache_hybrid-1.0.0_linux_aarch64.run # 请修改为实际路径和文件名
 ```
 
 如果想要自定义安装路径，可以添加--install-path参数
 
-```bash
+```
 bash memcache_hybrid-1.0.0_linux_aarch64.run --install-path=${your path}  # 请修改为实际路径和文件名
 ```
 
@@ -131,9 +131,13 @@ LocalService作为客户端，以共享库的形式提供API供应用进程调�
 
 **1. 修改配置文件**
 
-运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件 /usr/local/memcache_hybrid/latest/config/mmc-local.conf 进行相关配置，该文件可以放置到任意可访问的路径
+安装完成后配置文件位于安装目录下的memcache_hybrid/latest/config/mmc-local.conf
 
-**2. 设置配置文件环境变量**
+**建议将配置文件复制到其他目录再进行修改，防止重新安装后被覆盖**
+
+运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件 mmc-local.conf 进行相关配置
+
+**2. 设置配置文件路径**
 
 ```
 # 这里使用的是默认安装路径，请修改为实际路径
