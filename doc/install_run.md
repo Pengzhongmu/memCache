@@ -102,8 +102,6 @@ source /usr/local/memfabric_hybrid/set_env.sh
 
 MetaService作为独立进程运行，可以在设置配置项之后直接拉起
 
-👆 NOTE：MetaService只需要在一个节点上启动即可
-
 **1. 修改配置文件**
 
 安装完成后配置文件位于安装目录下的memcache_hybrid/latest/config/mmc-meta.conf

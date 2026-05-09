@@ -51,8 +51,6 @@ MetaService.setup(config)
 MetaService.main()
 ```
 
-👆 NOTE：MetaService只需要在一个节点上启动即可
-
 **2. 启动LocalService**
 
 LocalService作为客户端，以whl形式作为共享库提供API供应用进程调用加载，以下是通过Python接口设置配置项的一个简单示例
@@ -123,8 +121,6 @@ export MMC_LOCAL_CONFIG_PATH=/usr/local/mmc-local.conf
 from memcache_hybrid import MetaService
 MetaService.main()
 ```
-
-👆 NOTE：MetaService只需要在一个节点上启动即可
 
 **3. 启动LocalService**
 
