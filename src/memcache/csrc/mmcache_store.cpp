@@ -242,8 +242,7 @@ std::vector<int> MmcacheStore::BatchRemove(const std::vector<std::string> &keys)
 {
     std::vector<int> results;
 
-    if (keys.empty()) 
-    {
+    if (keys.empty()) {
         MMC_LOG_DEBUG("key vector is empty");
         return {};
     }
@@ -300,8 +299,7 @@ std::vector<int> MmcacheStore::BatchIsExist(const std::vector<std::string> &keys
 {
     std::vector<int> results;
 
-    if (keys.empty()) 
-    {
+    if (keys.empty()) {
         MMC_LOG_DEBUG("key vector is empty");
         return {};
     }
@@ -369,8 +367,7 @@ std::vector<KeyInfo> MmcacheStore::BatchGetKeyInfo(const std::vector<std::string
 {
     uint32_t size = keys.size();
 
-    if (keys.empty()) 
-    {
+    if (keys.empty()) {
         MMC_LOG_DEBUG("key vector is empty");
         return {};
     }
