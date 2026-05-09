@@ -9,7 +9,12 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
+#include <algorithm>
+#include <cstring>
 #include <map>
+#include <mutex>
+#include <string>
+#include "mf_smem_cs_capi.h"
 #include "smem_bm.h"
 
 static uint64_t g_spaces[SMEM_MEM_TYPE_BUTT] = {0};
@@ -153,5 +158,92 @@ int32_t smem_bm_wait(smem_bm_t handle)
 
 uint32_t smem_bm_get_rank_id_by_gva(smem_bm_t handle, void *gva)
 {
+    return 0;
+}
+
+namespace {
+std::mutex g_csMutex;
+std::map<std::string, std::string> g_csKv;
+/* 非空不透明句柄，满足 meta 启动时 MfCsFactoryCreateStoreByUrl 非空校验；数据存进程内 map。 */
+static uintptr_t g_csStoreNonce = 0xC5000000u;
+} // namespace
+
+/* UT：MFSmemApi::LoadLibrary(dlopen(nullptr)) 会 dlsym mf_cs_*；与 mock BM 一并链进可执行文件供解析 */
+extern "C" void mf_cs_factory_set_tls_info(const smem_tls_config_t *tls)
+{
+    (void)tls;
+}
+
+extern "C" mf_cs_store_t *mf_cs_factory_create_store_by_url(const char *store_url, int32_t is_server)
+{
+    (void)store_url;
+    (void)is_server;
+    ++g_csStoreNonce;
+    return reinterpret_cast<mf_cs_store_t *>(g_csStoreNonce);
+}
+
+extern "C" void mf_cs_factory_destroy_store(const char *store_url)
+{
+    (void)store_url;
+    std::lock_guard<std::mutex> lk(g_csMutex);
+    g_csKv.clear();
+}
+
+extern "C" void mf_cs_store_unref(mf_cs_store_t *store)
+{
+    (void)store;
+}
+
+extern "C" int32_t mf_cs_store_set(mf_cs_store_t *store, const char *key, const char *value)
+{
+    (void)store;
+    if (key == nullptr || value == nullptr) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> lk(g_csMutex);
+    g_csKv[std::string(key)] = std::string(value);
+    return 0;
+}
+
+extern "C" int32_t mf_cs_store_get_str(mf_cs_store_t *store, const char *key, char *value_out, uint32_t value_cap,
+                                       uint32_t *value_len, int64_t timeout_ms)
+{
+    (void)store;
+    (void)timeout_ms;
+    if (key == nullptr) {
+        if (value_len != nullptr) {
+            *value_len = 0;
+        }
+        return MF_CS_ERR_NOT_EXIST;
+    }
+    std::lock_guard<std::mutex> lk(g_csMutex);
+    auto it = g_csKv.find(std::string(key));
+    if (it == g_csKv.end()) {
+        if (value_len != nullptr) {
+            *value_len = 0;
+        }
+        return MF_CS_ERR_NOT_EXIST;
+    }
+    const std::string &v = it->second;
+    if (value_out != nullptr && value_cap > 0U) {
+        const size_t maxCopy = static_cast<size_t>(value_cap - 1U);
+        const size_t n = std::min(v.size(), maxCopy);
+        std::memcpy(value_out, v.data(), n);
+        value_out[n] = '\0';
+    }
+    if (value_len != nullptr) {
+        *value_len = static_cast<uint32_t>(v.size());
+    }
+    return 0;
+}
+
+extern "C" int32_t mf_cs_store_remove(mf_cs_store_t *store, const char *key)
+{
+    (void)store;
+    if (key == nullptr) {
+        return -1;
+    }
+    std::lock_guard<std::mutex> lk(g_csMutex);
+    g_csKv.erase(std::string(key));
     return 0;
 }
