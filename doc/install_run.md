@@ -20,7 +20,7 @@ run包没有发布二进制包，需要用户自行编译
 
 **1. 下载代码**
 
-```
+```bash
 git clone https://gitcode.com/Ascend/memcache
 cd memcache
 git clean -xdf
@@ -47,7 +47,7 @@ git -c submodule.3rdparty/memfabric_hybrid.branch=master submodule update --remo
 
 执行如下命令进行编译
 
-```
+```bash
 bash script/build_and_pack_run.sh --build_mode RELEASE --build_test OFF
 ```
 
@@ -73,20 +73,20 @@ run包的默认安装根路径为 /usr/local/
 
 参考安装命令如下：
 
-```
+```bash
 cd output
 bash memcache_hybrid-*_linux_aarch64.run # 请修改为实际路径和文件名
 ```
 
 如果想要自定义安装路径，可以添加--install-path参数
 
-```
+```bash
 bash memcache_hybrid-*_linux_aarch64.run --install-path=${your path}  # 请修改为实际路径和文件名
 ```
 
 安装的run包可以通过如下命令查看版本（此处以默认安装路径为例）
 
-```
+```bash
 cat /usr/local/memcache_hybrid/latest/version.info
 ```
 
@@ -94,7 +94,7 @@ cat /usr/local/memcache_hybrid/latest/version.info
 
 ### 设置环境变量
 
-```
+```bash
 # 这里使用的是默认安装路径，请修改为实际路径
 source /usr/local/memcache_hybrid/set_env.sh
 source /usr/local/memfabric_hybrid/set_env.sh
@@ -114,14 +114,14 @@ MetaService作为独立进程运行，可以在设置配置项之后直接拉起
 
 **2. 设置配置文件路径**
 
-```
+```bash
 # 这里使用的是默认安装路径，请修改为实际路径
 export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.conf
 ```
 
 **3. 启动MetaService**
 
-```
+```bash
 /usr/local/memcache_hybrid/latest/aarch64-linux/bin/mmc_meta_service
 ```
 
@@ -139,14 +139,14 @@ LocalService作为客户端，以共享库的形式提供API供应用进程调�
 
 **2. 设置配置文件路径**
 
-```
+```bash
 # 这里使用的是默认安装路径，请修改为实际路径
 export MMC_LOCAL_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-local.conf
 ```
 
 **3. 导入头文件**
 
-```
+```bash
 #include "mmcache.h"
 ```
 

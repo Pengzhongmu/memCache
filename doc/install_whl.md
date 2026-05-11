@@ -5,12 +5,12 @@
 ## 软件安装
 
 whl包已发布到[pypi](https://pypi.org/project/memcache-hybrid/#files)，可以直接进行在线安装
-```
+```bash
 # 安装最新版本
 pip install memcache_hybrid
 ```
 
-```
+```bash
 # 查看版本及安装路径
 pip show memcache_hybrid
 ```
@@ -25,7 +25,7 @@ pip show memcache_hybrid
 
 MemCache运行时依赖MemFabric，可通过[版本配套](https://gitcode.com/Ascend/memcache/releases)查看与MemCache匹配的MemFabric版本
 
-```
+```bash
 # 安装最新版本
 pip install memfabric_hybrid
 ```
@@ -47,7 +47,7 @@ MemFabric详细安装方法可参考[MemFabric使用指导](https://gitcode.com/
 **1. 启动MetaService**
 
 MetaService作为独立进程运行，进入python控制台或者编写python脚本如下即可拉起进程：
-```
+```bash
 from memcache_hybrid import MetaService, MetaConfig
 
 config = MetaConfig()
@@ -67,7 +67,7 @@ LocalService作为客户端，以whl形式作为共享库提供API供应用进�
 
 进入python控制台或者编写python脚本如下即可拉起示例进程：
 
-```
+```bash
 from memcache_hybrid import DistributedObjectStore, LocalConfig
 
 config = LocalConfig()
@@ -89,13 +89,13 @@ assert store.setup(config) == 0, "setup local config failed"
 **1. 设置配置文件**
 
 pip安装完成后可通过以下命令查看具体安装位置
-```
+```bash
 # 查看安装位置和版本
 pip show memcache_hybrid
 ```
 
 查询结果如下：
-```
+```text
 Name: memcache_hybrid
 Version: 1.0.0
 Summary: python api for memcache_hybrid
@@ -120,7 +120,7 @@ Required-by:
 **2. 设置环境变量**
 
 通过环境变量来设置配置文件的路径
-```
+```bash
 # 两个配置文件可以放在任意路径，这里以/usr/local为例，请修改为实际路径
 export MMC_META_CONFIG_PATH=/usr/local/mmc-meta.conf
 export MMC_LOCAL_CONFIG_PATH=/usr/local/mmc-local.conf
@@ -129,7 +129,7 @@ export MMC_LOCAL_CONFIG_PATH=/usr/local/mmc-local.conf
 **3. 启动MetaService**
 
 进入python控制台或者编写python脚本如下即可拉起进程：
-```
+```bash
 from memcache_hybrid import MetaService
 MetaService.main()
 ```
@@ -139,6 +139,6 @@ MetaService.main()
 通过MemCache提供的[API](./memcache_python_api.md)初始化客户端并拉起LocalService，执行数据写入、查询、获取、删除等
 
 下面的脚本[test_mmc_demo.py](../example/python/test_mmc_demo.py)是我们提供的一个示例：
-```
+```bash
 python3 test_mmc_demo.py
 ```
