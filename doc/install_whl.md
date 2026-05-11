@@ -21,11 +21,14 @@ pip show memcache_hybrid
 
 MemCache运行时需要依赖MemFabric
 
-如果安装的MemCache是1.1.x及以上版本，则在安装时会自动安装配套依赖的MemFabric，可以跳过此步骤
+```bash
+# 查看memfabric_hybrid
+pip show memfabric_hybrid
+```
 
-如果安装的MemCache是1.0.x版本，则需要执行此步骤
+如果安装的MemCache是1.1.x及以上版本，则在安装时会自动安装配套依赖的MemFabric，可以无需再安装
 
-可通过[版本配套](https://gitcode.com/Ascend/memcache/releases)查看与MemCache匹配的MemFabric版本
+如果安装的MemCache是1.0.x版本，可通过[版本配套](https://gitcode.com/Ascend/memcache/releases)查看与MemCache匹配的MemFabric版本
 
 ```bash
 # 此处以1.0.8版本为例
