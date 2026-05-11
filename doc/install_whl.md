@@ -142,3 +142,9 @@ MetaService.main()
 ```bash
 python3 test_mmc_demo.py
 ```
+
+## 软件卸载
+
+```bash
+pip uninstall memcache_hybrid
+```

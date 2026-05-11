@@ -155,3 +155,12 @@ export MMC_LOCAL_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-local.
 通过调用MemCache提供的[API](./memcache_c++_api.md)初始化客户端，执行数据写入、查询、获取、删除等
 
 可参考示例代码[memcache_cpp_test.cpp](../example/cpp/memcache_cpp_test.cpp)
+
+## 软件卸载
+
+卸载脚本位于安装目录下的memcache_hybrid/latest/uninstall.sh，直接执行即可完成卸载
+
+```bash
+# 这里使用的是默认安装路径，请修改为实际路径
+bash /usr/local/memcache_hybrid/latest/uninstall.sh
+```
