@@ -158,7 +158,7 @@ export MMC_LOCAL_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-local.
 
 ## 软件卸载
 
-卸载脚本位于安装目录下的memcache_hybrid/latest/uninstall.sh，直接执行即可完成卸载
+卸载脚本是位于安装目录下的memcache_hybrid/latest/uninstall.sh，直接执行即可完成卸载
 
 ```bash
 # 这里使用的是默认安装路径，请修改为实际路径
