@@ -121,9 +121,9 @@ Required-by:
 
 通过环境变量来设置配置文件的路径
 ```bash
-# 两个配置文件可以放在任意路径，这里以/usr/local为例，请修改为实际路径
-export MMC_META_CONFIG_PATH=/usr/local/mmc-meta.conf
-export MMC_LOCAL_CONFIG_PATH=/usr/local/mmc-local.conf
+# 两个配置文件可以放在任意路径，这里以默认安装路径为例，请修改为实际路径
+export MMC_META_CONFIG_PATH=/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-meta.conf
+export MMC_LOCAL_CONFIG_PATH=/usr/local/lib/python3.11/site-packages/memcache_hybrid/config/mmc-local.conf
 ```
 
 **3. 启动MetaService**
