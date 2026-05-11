@@ -623,7 +623,7 @@ class MmcTest(TestServer):
                 reg_sz = max(sizes_, default=0) * len(sizes_)
                 reg_ret = self._store.register_buffer(tensor.data_ptr(), reg_sz)
                 if reg_ret != 0:
-                    raise RuntimeError(f"register_buffer failed, ret={reg_ret} (ptr={tensor.data_ptr()}, size={reg_sz})")
+                    raise RuntimeError(f"register_buffer fail, ret={reg_ret} (ptr={tensor.data_ptr()}, size={reg_sz})")
             blocks.append(tensor)
 
         rep_conf = ReplicateConfig()
@@ -671,7 +671,7 @@ class MmcTest(TestServer):
                 reg_sz = max(sizes_, default=0) * len(sizes_)
                 reg_ret = self._store.register_buffer(tensor.data_ptr(), reg_sz)
                 if reg_ret != 0:
-                    raise RuntimeError(f"register_buffer failed, ret={reg_ret} (ptr={tensor.data_ptr()}, size={reg_sz})")
+                    raise RuntimeError(f"register_buffer fail, ret={reg_ret} (ptr={tensor.data_ptr()}, size={reg_sz})")
             blocks.append(tensor)
         results = self._store.batch_get_into_layers(
             keys,
