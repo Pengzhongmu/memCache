@@ -31,6 +31,7 @@ void DefineMmcStructModule(py::module_ &m)
         .def("loc_list", &KeyInfo::GetLocs)
         .def("type_list", &KeyInfo::GetTypes)
         .def("gva_list", &KeyInfo::GetGvas)
+        .def("to_full_string", &KeyInfo::ToFullString)
         .def("__str__", &KeyInfo::ToString)
         .def("__repr__", &KeyInfo::ToString);
 

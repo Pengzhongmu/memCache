@@ -68,7 +68,29 @@ public:
         gva_.emplace_back(gva);
     }
 
+    /**
+     * Stable text form for loc/type/blobNum/size only.
+     * Kept backward compatible with parsers that split on ", " into four fields
+     * (legacy automation and KeyInfo.from_string-style consumers).
+     */
     std::string ToString() const
+    {
+        std::stringstream desc;
+        desc << "loc:";
+        for (auto loc : loc_) {
+            desc << std::to_string(loc) << ",";
+        }
+        desc << " type:";
+        for (auto type : type_) {
+            desc << std::to_string(type) << ",";
+        }
+        desc << " blobNum:" << blobNum_;
+        desc << ", size:" << size_;
+        return desc.str();
+    }
+
+    /** Same as ToString() but appends gva segment (for logs and optional tooling). */
+    std::string ToFullString() const
     {
         std::stringstream desc;
         desc << "loc:";
@@ -83,7 +105,6 @@ public:
         for (auto gva : gva_) {
             desc << std::to_string(gva) << ",";
         }
-
         desc << " blobNum:" << blobNum_;
         desc << ", size:" << size_;
         return desc.str();
@@ -91,7 +112,7 @@ public:
 
     friend std::ostream &operator<<(std::ostream &os, const KeyInfo &keyInfo)
     {
-        os << "keyinfo{" << keyInfo.ToString() << "}";
+        os << "keyinfo{" << keyInfo.ToFullString() << "}";
         return os;
     }
 
