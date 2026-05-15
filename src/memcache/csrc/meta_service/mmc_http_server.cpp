@@ -30,8 +30,8 @@ constexpr char kContentTypeTextUtf8[] = "text/plain; charset=utf-8";
 constexpr char kContentTypePrometheus[] = "text/plain; version=0.0.4";
 constexpr char kMetadataUpdatedText[] = "metadata updated";
 constexpr char kMetadataDeletedText[] = "metadata deleted";
-constexpr char kKeyDeletedText[] = "key deleted";
-constexpr char kAllKeysDeletedText[] = "all keys deleted";
+constexpr char K_KEY_DELETED_TEXT[] = "key deleted";
+constexpr char K_ALL_KEYS_DELETED_TEXT[] = "all keys deleted";
 constexpr char kErrorNotSupported[] = "Not supported";
 constexpr char kErrorInternalServer[] = "Internal server error";
 constexpr char kErrorKeyNotFound[] = "Key not found";
@@ -241,7 +241,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         }
         nlohmann::json body;
         body["success"] = true;
-        body["message"] = kKeyDeletedText;
+        body["message"] = K_KEY_DELETED_TEXT;
         ReplyJsonOk(res, body);
     });
 
@@ -258,7 +258,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         }
         nlohmann::json body;
         body["success"] = true;
-        body["message"] = kAllKeysDeletedText;
+        body["message"] = K_ALL_KEYS_DELETED_TEXT;
         ReplyJsonOk(res, body);
     });
 
