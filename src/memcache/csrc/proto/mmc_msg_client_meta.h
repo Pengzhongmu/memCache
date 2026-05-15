@@ -214,6 +214,39 @@ struct BatchUpdateBlobRequest : MsgBase {
     }
 };
 
+struct BatchReadByGvaRequest : MsgBase {
+    std::vector<uint64_t> gvas_{};
+    std::vector<uint64_t> sizes_{};
+    BlobActionResult actionResult_{MMC_READ_START};
+    uint64_t operateId_{0};
+
+    BatchReadByGvaRequest() : MsgBase{0, ML_BATCH_READ_GVA_REQ, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(gvas_);
+        packer.Serialize(sizes_);
+        packer.Serialize(actionResult_);
+        packer.Serialize(operateId_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(gvas_);
+        packer.Deserialize(sizes_);
+        packer.Deserialize(actionResult_);
+        packer.Deserialize(operateId_);
+        return MMC_OK;
+    }
+};
+
 struct BatchUpdateRequest : MsgBase {
     std::vector<BlobActionResult> actionResults_;
     std::vector<std::string> keys_;
@@ -307,6 +340,7 @@ struct BatchAllocResponse : MsgBase {
     std::vector<uint16_t> prots_;
     std::vector<uint8_t> priorities_;
     std::vector<uint64_t> leases_;
+    std::vector<uint64_t> leaseTimeoutTtlMs_;
     std::vector<Result> results_;
 
     BatchAllocResponse() : MsgBase{0, ML_BATCH_ALLOC_RESP, 0} {}
@@ -325,6 +359,7 @@ struct BatchAllocResponse : MsgBase {
         packer.Serialize(prots_);
         packer.Serialize(priorities_);
         packer.Serialize(leases_);
+        packer.Serialize(leaseTimeoutTtlMs_);
         packer.Serialize(numBlobs_);
         packer.Serialize(blobs_);
         packer.Serialize(results_);
@@ -339,6 +374,7 @@ struct BatchAllocResponse : MsgBase {
         packer.Deserialize(prots_);
         packer.Deserialize(priorities_);
         packer.Deserialize(leases_);
+        packer.Deserialize(leaseTimeoutTtlMs_);
         packer.Deserialize(numBlobs_);
         packer.Deserialize(blobs_);
         packer.Deserialize(results_);
@@ -429,11 +465,13 @@ struct AllocResponse : MsgBase {
     uint8_t numBlobs_{0};               /* number of blob that the memory object, i.e. replica count */
     uint16_t prot_{0};                  /* prot of the mem object, i.e. accessibility */
     uint8_t priority_{0};               /* priority of the memory object, used for eviction */
+    uint64_t leaseTimeoutTtlMs_{0};     /* remaining read lease TTL in milliseconds */
     Result result_{0};                  /* result of the operation */
 
     AllocResponse() : MsgBase{0, ML_ALLOC_RESP, 0} {}
     AllocResponse(const uint8_t &numBlobs, const uint16_t &prot, const uint8_t &priority, const uint64_t &lease)
-        : MsgBase{0, ML_ALLOC_RESP, 0}, numBlobs_(numBlobs), prot_(prot), priority_(priority)
+        : MsgBase{0, ML_ALLOC_RESP, 0}, numBlobs_(numBlobs), prot_(prot), priority_(priority),
+          leaseTimeoutTtlMs_(lease)
     {}
 
     Result Serialize(NetMsgPacker &packer) const override
@@ -443,6 +481,7 @@ struct AllocResponse : MsgBase {
         packer.Serialize(destRankId);
         packer.Serialize(prot_);
         packer.Serialize(priority_);
+        packer.Serialize(leaseTimeoutTtlMs_);
         packer.Serialize(numBlobs_);
         packer.Serialize(blobs_);
         packer.Serialize(result_);
@@ -456,6 +495,7 @@ struct AllocResponse : MsgBase {
         packer.Deserialize(destRankId);
         packer.Deserialize(prot_);
         packer.Deserialize(priority_);
+        packer.Deserialize(leaseTimeoutTtlMs_);
         packer.Deserialize(numBlobs_);
         packer.Deserialize(blobs_);
         packer.Deserialize(result_);
@@ -541,6 +581,7 @@ struct Response : MsgBase {
 
 struct BatchUpdateResponse : MsgBase {
     std::vector<Result> results_;
+    std::vector<uint64_t> leaseTimeoutTtlMs_;
 
     BatchUpdateResponse() : MsgBase{0, ML_BATCH_UPDATE_RESP, 0} {}
 
@@ -554,6 +595,7 @@ struct BatchUpdateResponse : MsgBase {
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
         packer.Serialize(results_);
+        packer.Serialize(leaseTimeoutTtlMs_);
         return MMC_OK;
     }
 
@@ -563,6 +605,7 @@ struct BatchUpdateResponse : MsgBase {
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
         packer.Deserialize(results_);
+        packer.Deserialize(leaseTimeoutTtlMs_);
         return MMC_OK;
     }
 };

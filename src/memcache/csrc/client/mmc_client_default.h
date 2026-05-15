@@ -136,6 +136,9 @@ private:
     void AsyncUpdateState(BatchUpdateRequest &updateRequest);
     void SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
     void AsyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
+    Result SyncReadLeaseByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
+                              BlobActionResult actionResult, uint64_t operateId,
+                              std::vector<uint64_t> *leaseTimeoutTtlMs = nullptr);
     std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     Result BatchDataOperation(std::vector<void *> &gvas, std::vector<void *> &buffers, std::vector<size_t> &sizes,

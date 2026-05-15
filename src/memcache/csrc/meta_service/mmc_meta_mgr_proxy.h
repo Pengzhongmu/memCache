@@ -79,6 +79,8 @@ public:
 
     Result BatchUpdateBlobState(const BatchUpdateBlobRequest &req, BatchUpdateResponse &resp);
 
+    Result BatchReadByGva(const BatchReadByGvaRequest &req, BatchUpdateResponse &resp);
+
     Result Get(const GetRequest &req, AllocResponse &resp);
 
     Result BatchGet(const BatchGetRequest &req, BatchAllocResponse &resp);

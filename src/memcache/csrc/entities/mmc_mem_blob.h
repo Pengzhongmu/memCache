@@ -151,6 +151,8 @@ public:
 
     inline bool IsLeaseExpired();
 
+    inline uint64_t LeaseTimeoutTtlMs() const;
+
     friend std::ostream &operator<<(std::ostream &os, const MmcMemBlob &blob)
     {
         os << "Blob{rank=" << blob.rank_ << ",gva=" << blob.gva_ << ",size=" << blob.size_
@@ -240,6 +242,11 @@ bool MmcMemBlob::IsLeaseExpired()
     }
     metaLeaseManager_.Wait();
     return true;
+}
+
+inline uint64_t MmcMemBlob::LeaseTimeoutTtlMs() const
+{
+    return metaLeaseManager_.RemainingLeaseTtlMs();
 }
 
 } // namespace mmc

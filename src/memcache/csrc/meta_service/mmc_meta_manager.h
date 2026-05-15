@@ -36,6 +36,7 @@ struct MmcMemMetaDesc {
     uint8_t priority_{0};
     uint8_t numBlobs_{0};
     uint64_t size_{0};
+    uint64_t leaseTimeoutTtlMs_{0};
     std::vector<MmcMemBlobDesc> blobs_;
 
     MmcMemMetaDesc() = default;
@@ -158,6 +159,9 @@ public:
 
     Result UpdateBlobState(const uint64_t gva, const uint64_t size, const BlobActionResult &actRet);
 
+    Result UpdateReadLeaseByGva(const uint64_t gva, const uint64_t size, uint64_t operateId,
+                                const BlobActionResult &actRet, uint64_t &leaseTimeoutTtlMs);
+
     /**
      * @brief remove the meta object
      * @param key          [in] key of the to-be-removed meta object
@@ -267,6 +271,7 @@ private:
     struct GvaMapInfo {
         std::string key_;
         uint64_t operateId_ = 0;
+        MmcMemObjMetaPtr objMeta_;
         MmcMemBlobPtr blob_;
         std::map<size_t, size_t> ranges_; // key: start, value: end
 
@@ -316,8 +321,25 @@ private:
         }
     };
 
+    struct ReadableGvaInfo {
+        std::string key_;
+        MmcMemObjMetaPtr objMeta_;
+        MmcMemBlobPtr blob_;
+
+        bool operator==(const ReadableGvaInfo &other) const
+        {
+            return key_ == other.key_ && objMeta_ == other.objMeta_ && blob_ == other.blob_;
+        }
+    };
+
+    Result RegisterReadableBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta, const MmcMemBlobPtr &blob);
+
+    void UnregisterReadableBlob(const MmcMemBlobPtr &blob);
+
     std::mutex gvaMutex_;
     MmcIntervalMap<GvaMapInfo> gva2updateMap_;
+    std::mutex readableGvaMutex_;
+    MmcIntervalMap<ReadableGvaInfo> readableGvaMap_;
 };
 using MmcMetaManagerPtr = MmcRef<MmcMetaManager>;
 } // namespace mmc
