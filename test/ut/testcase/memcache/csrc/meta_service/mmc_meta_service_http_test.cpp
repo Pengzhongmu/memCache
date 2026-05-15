@@ -389,9 +389,11 @@ TEST_F(MmcMetaServiceHttpTest, RoutesContract)
     EXPECT_EQ(segmentRemainingJson.at("segments").at(kHttpSecondItemIndex).at("segment_name"),
               kHttpDramSegmentName);
 
-    auto removeAllKeysResponse = client.Delete("/remove_all_keys");
+    auto removeAllKeysResponse = client.Get("/remove_all_keys");
     ASSERT_NE(removeAllKeysResponse, nullptr);
-    EXPECT_EQ(removeAllKeysResponse->body, "all keys deleted");
+    auto removeAllKeysJson = nlohmann::json::parse(removeAllKeysResponse->body);
+    EXPECT_TRUE(removeAllKeysJson.at("success").get<bool>());
+    EXPECT_EQ(removeAllKeysJson.at("message"), "all keys deleted");
 
     auto allKeysAfterRemoveAllResponse = WaitForResponse(client, "/get_all_keys");
     ASSERT_NE(allKeysAfterRemoveAllResponse, nullptr);
@@ -399,9 +401,11 @@ TEST_F(MmcMetaServiceHttpTest, RoutesContract)
 
     PrepareAllocatedKey();
 
-    auto removeKeyResponse = client.Delete((std::string("/remove_key?key=") + kHttpAllocKey).c_str());
+    auto removeKeyResponse = client.Get((std::string("/remove_key?key=") + kHttpAllocKey).c_str());
     ASSERT_NE(removeKeyResponse, nullptr);
-    EXPECT_EQ(removeKeyResponse->body, "key deleted");
+    auto removeKeyJson = nlohmann::json::parse(removeKeyResponse->body);
+    EXPECT_TRUE(removeKeyJson.at("success").get<bool>());
+    EXPECT_EQ(removeKeyJson.at("message"), "key deleted");
 
     auto queryRemovedKeyResponse = WaitForResponse(client, std::string("/query_key?key=") + kHttpAllocKey);
     ASSERT_NE(queryRemovedKeyResponse, nullptr);

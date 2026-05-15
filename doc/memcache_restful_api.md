@@ -902,7 +902,7 @@ curl "http://127.0.0.1:8000/batch_query_keys?keys=key_a,key_b"
 | `error_message` | 实际错误原因；此处仅为格式示例 | 全局错误返回格式规则 |
 | `timestamp` | 错误返回格式中的时间戳字段 | 全局错误返回格式规则 |
 
-### 13 `DELETE /remove_key?key=...`
+### 13 `GET /remove_key?key=...`
 
 #### 作用
 删除指定业务 KVCache key 及其关联数据。
@@ -910,7 +910,7 @@ curl "http://127.0.0.1:8000/batch_query_keys?keys=key_a,key_b"
 #### curl
 
 ```bash
-curl -X DELETE "http://127.0.0.1:8000/remove_key?key=demo_key"
+curl "http://127.0.0.1:8000/remove_key?key=demo_key"
 ```
 
 #### 请求参数
@@ -921,17 +921,21 @@ curl -X DELETE "http://127.0.0.1:8000/remove_key?key=demo_key"
 
 #### 成功示例
 
-`text/plain; charset=utf-8`：
+`application/json; charset=utf-8`：
 
-```text
-key deleted
+```json
+{
+  "success": true,
+  "message": "key deleted"
+}
 ```
 
 **解释**
 
-| 内容 | 含义 | 来源 |
+| 字段 | 含义 | 来源 |
 |---|---|---|
-| `key deleted` | 业务 KVCache key 删除成功后的固定文本 | 接口成功返回约定 |
+| `success` | 请求是否成功；成功场景固定为 `true` | 接口成功返回约定 |
+| `message` | 成功提示信息 | 接口成功返回约定 |
 
 #### 错误示例
 
@@ -953,7 +957,7 @@ key deleted
 | `error_message` | 实际错误原因；此处仅为格式示例 | 全局错误返回格式规则 |
 | `timestamp` | 错误返回格式中的时间戳字段 | 全局错误返回格式规则 |
 
-### 14 `DELETE /remove_all_keys`
+### 14 `GET /remove_all_keys`
 
 #### 作用
 删除所有业务 KVCache key 及其关联数据。
@@ -961,7 +965,7 @@ key deleted
 #### curl
 
 ```bash
-curl -X DELETE "http://127.0.0.1:8000/remove_all_keys"
+curl "http://127.0.0.1:8000/remove_all_keys"
 ```
 
 #### 请求参数
@@ -970,17 +974,21 @@ curl -X DELETE "http://127.0.0.1:8000/remove_all_keys"
 
 #### 成功示例
 
-`text/plain; charset=utf-8`：
+`application/json; charset=utf-8`：
 
-```text
-all keys deleted
+```json
+{
+  "success": true,
+  "message": "all keys deleted"
+}
 ```
 
 **解释**
 
-| 内容 | 含义 | 来源 |
+| 字段 | 含义 | 来源 |
 |---|---|---|
-| `all keys deleted` | 所有业务 KVCache key 删除成功后的固定文本 | 接口成功返回约定 |
+| `success` | 请求是否成功；成功场景固定为 `true` | 接口成功返回约定 |
+| `message` | 成功提示信息 | 接口成功返回约定 |
 
 #### 错误示例
 

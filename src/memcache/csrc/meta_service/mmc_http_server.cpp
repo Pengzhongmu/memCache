@@ -222,7 +222,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         ReplyTextOk(res, kMetadataDeletedText);
     });
 
-    server_.Delete("/remove_key", [this](const httplib::Request &req, httplib::Response &res) {
+    server_.Get("/remove_key", [this](const httplib::Request &req, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
             ReplyJsonError200(res, kErrorInternalServer);
             return;
@@ -239,10 +239,13 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
             ReplyJsonError200(res, message);
             return;
         }
-        ReplyTextOk(res, kKeyDeletedText);
+        nlohmann::json body;
+        body["success"] = true;
+        body["message"] = kKeyDeletedText;
+        ReplyJsonOk(res, body);
     });
 
-    server_.Delete("/remove_all_keys", [this](const httplib::Request &, httplib::Response &res) {
+    server_.Get("/remove_all_keys", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
             ReplyJsonError200(res, kErrorInternalServer);
             return;
@@ -253,7 +256,10 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
             ReplyJsonError200(res, kErrorInternalServer);
             return;
         }
-        ReplyTextOk(res, kAllKeysDeletedText);
+        nlohmann::json body;
+        body["success"] = true;
+        body["message"] = kAllKeysDeletedText;
+        ReplyJsonOk(res, body);
     });
 
     server_.Get("/get_all_keys", [this](const httplib::Request &, httplib::Response &res) {
