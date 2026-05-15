@@ -31,6 +31,7 @@ constexpr char kContentTypePrometheus[] = "text/plain; version=0.0.4";
 constexpr char kMetadataUpdatedText[] = "metadata updated";
 constexpr char kMetadataDeletedText[] = "metadata deleted";
 constexpr char kKeyDeletedText[] = "key deleted";
+constexpr char kAllKeysDeletedText[] = "all keys deleted";
 constexpr char kErrorNotSupported[] = "Not supported";
 constexpr char kErrorInternalServer[] = "Internal server error";
 constexpr char kErrorKeyNotFound[] = "Key not found";
@@ -239,6 +240,20 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
             return;
         }
         ReplyTextOk(res, kKeyDeletedText);
+    });
+
+    server_.Delete("/remove_all_keys", [this](const httplib::Request &, httplib::Response &res) {
+        if (restApiFacade_ == nullptr) {
+            ReplyJsonError200(res, kErrorInternalServer);
+            return;
+        }
+
+        const Result ret = restApiFacade_->RemoveAllKeys();
+        if (ret != MMC_OK) {
+            ReplyJsonError200(res, kErrorInternalServer);
+            return;
+        }
+        ReplyTextOk(res, kAllKeysDeletedText);
     });
 
     server_.Get("/get_all_keys", [this](const httplib::Request &, httplib::Response &res) {
