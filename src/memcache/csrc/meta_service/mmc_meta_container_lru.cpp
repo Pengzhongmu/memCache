@@ -100,12 +100,13 @@ public:
         }
         auto valueItem = iter->second;
         value = valueItem.value_;
-        metaMap_.erase(iter);
-        if (valueItem.mediaType_ != MEDIA_NONE) {
+        if (metaMap_.erase(key) > 0 && valueItem.mediaType_ != MEDIA_NONE) {
             ock::mf::WriteGuard lruLockGuard(lruLock_);
             lruLists_[valueItem.mediaType_].erase(valueItem.lruIter_);
+            return MMC_OK;
         }
-        return MMC_OK;
+        MMC_LOG_ERROR("Fail to erase " << key << " from MmcMetaContainer. ErrCode: " << MMC_ERROR);
+        return MMC_ERROR;
     }
 
     Result EraseAll(std::function<void(const Key &, const Value &)> removeFunc) override
@@ -221,9 +222,9 @@ public:
         // 3、回调处理key，value
         EvictResult res = moveFunc(key, value);
         if (res == EvictResult::REMOVE) {
+            metaMap_.erase(mapIter);
             lruLists_[mediaType].erase(iter);
-            mapIter->second.mediaType_ = MEDIA_NONE;
-            MMC_LOG_DEBUG("Key " << key << " was evicted.");
+            MMC_LOG_INFO("Key " << key << " was evicted.");
             return true;
         }
         if (res == EvictResult::MOVE_DOWN) {
@@ -261,8 +262,8 @@ public:
                 EvictOneLeastRecentlyUsed(moveFunc, mediaType);
             }
 
-            MMC_LOG_DEBUG("Evicted " << numEvictObjs << " keys from " << mediaType << ". Number of keys: " << oriNum
-                                     << " => " << (oriNum - numEvictObjs) << ".");
+            MMC_LOG_INFO("Evicted " << numEvictObjs << " keys from " << mediaType << ". Number of keys: " << oriNum
+                                    << " => " << (oriNum - numEvictObjs) << ".");
         }
     }
 

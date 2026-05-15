@@ -80,12 +80,6 @@ public:
      */
     std::vector<MmcMemBlobPtr> GetBlobs(const MmcBlobFilterPtr &filter = nullptr, bool revert = false);
 
-    /**
-     * @brief Detach blobs passing the filter from this meta object.
-     *        Caller must hold Mutex().
-     */
-    std::vector<MmcMemBlobPtr> DetachBlobs(const MmcBlobFilterPtr &filter = nullptr, bool revert = false);
-
     void GetBlobsDesc(std::vector<MmcMemBlobDesc> &blobsDesc, const MmcBlobFilterPtr &filter = nullptr,
                       bool revert = false);
 

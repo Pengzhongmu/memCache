@@ -78,8 +78,7 @@ enum BlobActionResult : uint8_t {
     MMC_READ_START,
     MMC_READ_FINISH,
 
-    MMC_REMOVE_START,
-    MMC_EVICT_REMOVE_START
+    MMC_REMOVE_START
 };
 
 inline std::ostream &operator<<(std::ostream &os, BlobActionResult ret)
@@ -102,9 +101,6 @@ inline std::ostream &operator<<(std::ostream &os, BlobActionResult ret)
             break;
         case MMC_REMOVE_START:
             os << "MMC_REMOVE_START";
-            break;
-        case MMC_EVICT_REMOVE_START:
-            os << "MMC_EVICT_REMOVE_START";
             break;
         default:
             os << "UNEXCEPTION";

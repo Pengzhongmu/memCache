@@ -107,28 +107,21 @@ void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
     if (!evictCheck_.compare_exchange_strong(expected, true)) {
         return;
     }
+    auto moveFunc = [this](const std::string &key, const MmcMemObjMetaPtr &objMeta) -> EvictResult {
+        return this->EvictCallBackFunction(key, objMeta);
+    };
+
     auto evictFuture = threadPool_->Enqueue(
-        [&](const std::vector<MediaType> &needEvictListL, const std::vector<uint16_t> &nowMemoryThresholds) {
-            std::vector<EvictRemoveItem> evictRemoveItems;
-            auto moveFunc = [this, &evictRemoveItems](const std::string &key,
-                                                      const MmcMemObjMetaPtr &objMeta) -> EvictResult {
-                return this->EvictCallBackFunction(key, objMeta, evictRemoveItems);
-            };
+        [&](const std::vector<MediaType> &needEvictListL, const std::vector<uint16_t> &nowMemoryThresholds,
+            const std::function<EvictResult(const std::string &key, const MmcMemObjMetaPtr &objMeta)> &moveFuncL) {
             metaContainer_->MultiLevelElimination(evictThresholdHigh_, evictThresholdLow_, needEvictListL,
-                                                  nowMemoryThresholds, moveFunc);
-            auto cleanupRet = RemoveEvictedBlobsBatch(evictRemoveItems, globalAllocator_);
-            if (cleanupRet != MMC_OK) {
-                MMC_LOG_ERROR("Evict remove batch cleanup failed:" << cleanupRet
-                                                                   << ", keys:" << evictRemoveItems.size());
-            }
+                                                  nowMemoryThresholds, moveFuncL);
             bool expected = true;
             evictCheck_.compare_exchange_strong(expected, false);
         },
-        needEvictList, nowMemoryThresholds);
+        needEvictList, nowMemoryThresholds, moveFunc);
     if (!evictFuture.valid()) {
         MMC_LOG_ERROR("submit evict task failed");
-        bool expected = true;
-        evictCheck_.compare_exchange_strong(expected, false);
     }
 }
 
@@ -325,74 +318,6 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
             gva2updateMap_.RemoveAt(blob->Gva());
         }
     }
-}
-
-Result MmcMetaManager::RemoveEvictedBlobs(const std::string &key, const MmcMemObjMetaPtr &meta,
-                                          MmcGlobalAllocatorPtr allocator)
-{
-    if (meta == nullptr || allocator == nullptr) {
-        MMC_LOG_ERROR("Remove evicted blobs failed for key " << key << ", invalid input");
-        return MMC_INVALID_PARAM;
-    }
-
-    Result result = MMC_OK;
-    std::vector<MmcMemBlobPtr> blobs;
-    {
-        std::unique_lock<std::mutex> guard(meta->Mutex());
-        blobs = meta->GetBlobs();
-        for (auto &blob : blobs) {
-            auto ret = blob->UpdateState(key, 0, 0, MMC_EVICT_REMOVE_START);
-            if (ret != MMC_OK) {
-                MMC_LOG_ERROR("Evict remove update state failed:" << ret << " for blob:" << blob->GetDesc()
-                                                                  << " for key:" << key);
-                result = MMC_ERROR;
-            }
-        }
-    }
-
-    for (auto &blob : blobs) {
-        blob->IsLeaseExpired();
-    }
-
-    std::vector<MmcMemBlobPtr> detachedBlobs;
-    {
-        std::unique_lock<std::mutex> guard(meta->Mutex());
-        detachedBlobs = meta->DetachBlobs();
-    }
-
-    for (auto &blob : detachedBlobs) {
-        auto ret = blob->BackupRemove(key);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("Evict remove backup failed:" << ret << " for blob:" << blob->GetDesc()
-                                                        << " for key:" << key);
-        }
-        ret = allocator->Free(blob);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("Evict remove free blob failed:" << ret << " for blob:" << blob->GetDesc()
-                                                           << " for key:" << key);
-            result = MMC_ERROR;
-        }
-    }
-
-    auto eraseRet = metaContainer_->Erase(key);
-    if (eraseRet != MMC_OK) {
-        MMC_LOG_ERROR("Evict remove erase key failed:" << eraseRet << " for key:" << key);
-        result = MMC_ERROR;
-    }
-    return result;
-}
-
-Result MmcMetaManager::RemoveEvictedBlobsBatch(const std::vector<EvictRemoveItem> &evictRemoveItems,
-                                               MmcGlobalAllocatorPtr allocator)
-{
-    Result result = MMC_OK;
-    for (const auto &evictRemoveItem : evictRemoveItems) {
-        auto ret = RemoveEvictedBlobs(evictRemoveItem.key, evictRemoveItem.meta, allocator);
-        if (ret != MMC_OK) {
-            result = MMC_ERROR;
-        }
-    }
-    return result;
 }
 
 Result MmcMetaManager::Remove(const std::string &key)
@@ -733,8 +658,7 @@ Result MmcMetaManager::ReplicateBlob(const std::string &key, const MmcLocation &
     return CopyBlob(key, objMeta, blobsDesc[0], loc);
 }
 
-EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                                  std::vector<EvictRemoveItem> &evictRemoveItems)
+EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta)
 {
     if (objMeta == nullptr) {
         MMC_LOG_ERROR("objMeta is null");
@@ -742,28 +666,26 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     }
 
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
-    auto removeEvicted = [&]() -> EvictResult {
-        guard.unlock();
-        evictRemoveItems.push_back({key, objMeta});
-        return EvictResult::REMOVE;
-    };
 
     MediaType dstMedium = objMeta->MoveTo(true);
     MediaType srcMedium = MoveUp(dstMedium);
     MmcLocation src{UINT32_MAX, srcMedium};
     MmcLocation dst{UINT32_MAX, dstMedium};
     if (dstMedium == MEDIA_NONE || srcMedium == MEDIA_NONE) {
-        return removeEvicted(); // 向下淘汰已无可能，直接删除
+        PushRemoveList(key, objMeta);
+        return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
     } else if (dstMedium == MEDIA_SSD && ubsIoEnable_) {
         if (ubsIoProxy_->Exist(key) == 1) {
-            return removeEvicted(); // 向下淘汰已无可能，直接删除
+            PushRemoveList(key, objMeta);
+            return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
         }
     } else {
         uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
         if (freeSize < objMeta->Size()) {
-            MMC_LOG_DEBUG("key: " << key << " move to " << dst << " no space:" << freeSize
-                                  << ", need:" << objMeta->Size());
-            return removeEvicted(); // 向下淘汰已无可能，直接删除
+            MMC_LOG_WARN("key: " << key << " move to " << dst << " no space:" << freeSize << ", need:"
+                                 << objMeta->Size());
+            PushRemoveList(key, objMeta);
+            return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
         }
     }
 
@@ -780,7 +702,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         key, src, dst);
     if (!future.valid()) {
         MMC_LOG_WARN("key: " << key << " move blob from " << src << " to " << dst << " failed");
-        return removeEvicted(); // 向下淘汰失败，直接删除
+        PushRemoveList(key, objMeta);
+        return EvictResult::REMOVE; // 向下淘汰失败，直接删除
     }
     return EvictResult::MOVE_DOWN;
 }

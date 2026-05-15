@@ -13,8 +13,6 @@
 #ifndef MF_HYBRID_MMC_META_LEASE_MANAGER_H
 #define MF_HYBRID_MMC_META_LEASE_MANAGER_H
 
-#include <condition_variable>
-#include <mutex>
 #include <unordered_set>
 
 #include "mmc_logger.h"
@@ -39,7 +37,6 @@ public:
 
     friend std::ostream &operator<<(std::ostream &os, const MmcMetaLeaseManager &leaseMgr)
     {
-        std::lock_guard<std::mutex> guard(leaseMgr.mutex_);
         os << "lease={" << leaseMgr.lease_ << ",client:";
         for (const auto &c : leaseMgr.useClient) {
             os << c << ",";
@@ -51,15 +48,12 @@ public:
 private:
     uint64_t lease_{0}; /* lease of the memory object */
     std::unordered_set<uint64_t> useClient;
-    mutable std::mutex mutex_;
-    std::condition_variable condition_;
 };
 
 using MmcMetaLeaseManagerPtr = MmcRef<MmcMetaLeaseManager>;
 
 inline uint32_t MmcMetaLeaseManager::UseCount()
 {
-    std::lock_guard<std::mutex> guard(mutex_);
     return useClient.size();
 }
 

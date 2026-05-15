@@ -59,17 +59,11 @@ StateTransTable BlobStateMachine::GetGlobalTransTable()
         {ALLOCATED, MMC_WRITE_OK, READABLE, LeaseRemove},   // write ok,    remove <client, reqid> --> lease
         {ALLOCATED, MMC_WRITE_FAIL, REMOVING, LeaseRemove}, // write fail,  remove <client, reqid> --> lease
 
-        {ALLOCATED, MMC_REMOVE_START, REMOVING, nullptr},       // remove blob
-        {ALLOCATED, MMC_EVICT_REMOVE_START, REMOVING, nullptr}, // evict blob without waiting under meta lock
+        {ALLOCATED, MMC_REMOVE_START, REMOVING, nullptr}, // remove blob
 
-        {READABLE, MMC_READ_START, READABLE, LeaseAdd},        // prepare read，add <client, reqid> --> lease
-        {READABLE, MMC_READ_FINISH, READABLE, LeaseRemove},    // read finish, remove <client, reqid> --> lease
-        {READABLE, MMC_REMOVE_START, REMOVING, LeaseWait},     // remove blob, wait all lease timeout or no lease
-        {READABLE, MMC_EVICT_REMOVE_START, REMOVING, nullptr}, // evict blob without waiting under meta lock
-
-        {REMOVING, MMC_READ_FINISH, REMOVING, LeaseRemove}, // late read finish, remove lease
-        {REMOVING, MMC_WRITE_OK, REMOVING, LeaseRemove},    // late write ok, remove lease
-        {REMOVING, MMC_WRITE_FAIL, REMOVING, LeaseRemove},  // late write fail, remove lease
+        {READABLE, MMC_READ_START, READABLE, LeaseAdd},     // prepare read，add <client, reqid> --> lease
+        {READABLE, MMC_READ_FINISH, READABLE, LeaseRemove}, // read finish, remove <client, reqid> --> lease
+        {READABLE, MMC_REMOVE_START, REMOVING, LeaseWait},  // remove blob, wait all lease timeout or no lease
     };
     for (size_t i = 0; i < sizeof(g_metaStateTransItemTable) / sizeof(StateTransitionItem); i++) {
         BlobStateAction action(g_metaStateTransItemTable[i].nextState, g_metaStateTransItemTable[i].function);
