@@ -389,6 +389,16 @@ TEST_F(MmcMetaServiceHttpTest, RoutesContract)
     EXPECT_EQ(segmentRemainingJson.at("segments").at(kHttpSecondItemIndex).at("segment_name"),
               kHttpDramSegmentName);
 
+    auto removeKeyResponse = client.Delete((std::string("/remove_key?key=") + kHttpAllocKey).c_str());
+    ASSERT_NE(removeKeyResponse, nullptr);
+    EXPECT_EQ(removeKeyResponse->body, "key deleted");
+
+    auto queryRemovedKeyResponse = WaitForResponse(client, std::string("/query_key?key=") + kHttpAllocKey);
+    ASSERT_NE(queryRemovedKeyResponse, nullptr);
+    auto queryRemovedKeyJson = nlohmann::json::parse(queryRemovedKeyResponse->body);
+    EXPECT_FALSE(queryRemovedKeyJson.at("success").get<bool>());
+    EXPECT_EQ(queryRemovedKeyJson.at("error_message"), "Key not found");
+
     auto drainJobResponse = client.Post("/api/v1/drain_jobs", "{}", "application/json");
     ASSERT_NE(drainJobResponse, nullptr);
     auto drainJobJson = nlohmann::json::parse(drainJobResponse->body);
