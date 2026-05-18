@@ -1168,7 +1168,8 @@ void MmcClientDefault::NotifyUpdateBlobByGva(const std::vector<void *> &gvas, co
     updateGva.sizes_ = sizes;
     updateGva.actionResults_.assign(sizes.size(), (operationResult == MMC_OK ? MMC_WRITE_OK : MMC_WRITE_FAIL));
 
-    AsyncUpdateBlobByGva(updateGva);
+    // 写需要同步更新，异步更新会出现立即读查询blob不可读的情况
+    SyncUpdateBlobByGva(updateGva);
 }
 
 Result MmcClientDefault::BatchDataOperation(std::vector<void *> &gvas, std::vector<void *> &buffers,
