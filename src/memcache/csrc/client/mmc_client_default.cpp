@@ -42,6 +42,21 @@ std::vector<uint64_t> ToLocalLeaseDeadlinesMs(const std::vector<uint64_t> &lease
     return deadlines;
 }
 
+uint64_t GetLeaseTimeoutFromBlob(const MmcMemBlobDesc &blob)
+{
+    return blob.leaseTimeoutTtlMs_;
+}
+
+std::vector<uint64_t> GetLeaseTimeoutsFromBlobs(const std::vector<std::vector<MmcMemBlobDesc>> &blobs)
+{
+    std::vector<uint64_t> leaseTimeoutTtlMsVec;
+    leaseTimeoutTtlMsVec.reserve(blobs.size());
+    for (const auto &blobList : blobs) {
+        leaseTimeoutTtlMsVec.push_back(blobList.empty() ? 0 : blobList[0].leaseTimeoutTtlMs_);
+    }
+    return leaseTimeoutTtlMsVec;
+}
+
 Result CheckLeaseDeadline(const uint64_t localLeaseDeadlineMs)
 {
     if (localLeaseDeadlineMs != 0 && NowMs() > localLeaseDeadlineMs) {
@@ -398,7 +413,7 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
         }
     }
     auto &blob = response.blobs_[0];
-    uint64_t localLeaseDeadlineMs = ToLocalLeaseDeadlineMs(response.leaseTimeoutTtlMs_);
+    uint64_t localLeaseDeadlineMs = ToLocalLeaseDeadlineMs(GetLeaseTimeoutFromBlob(blob));
     auto ret = bmProxy_->BatchGet(bufArr, blob);
     Result leaseCheckRet = CheckLeaseDeadline(localLeaseDeadlineMs);
 
@@ -535,7 +550,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     WaitFeatures(futures, batchResult);
     TP_TRACE_END(TP_MMC_LOCAL_GET_WAIT_FUTURE, 0);
     bool hasExpiredLease = false;
-    std::vector<uint64_t> localLeaseDeadlinesMs = ToLocalLeaseDeadlinesMs(response.leaseTimeoutTtlMs_);
+    std::vector<uint64_t> localLeaseDeadlinesMs = ToLocalLeaseDeadlinesMs(GetLeaseTimeoutsFromBlobs(response.blobs_));
     const uint64_t leaseCheckNowMs = NowMs();
     for (size_t i = 0; i < localLeaseDeadlinesMs.size() && i < batchResult.size(); ++i) {
         if (localLeaseDeadlinesMs[i] != 0 && leaseCheckNowMs > localLeaseDeadlinesMs[i] &&
@@ -669,9 +684,9 @@ Result MmcClientDefault::Query(const std::string &key, mmc_data_info &query_info
         response.queryInfo_.numBlobs_ > MAX_BLOB_COPIES ? MAX_BLOB_COPIES : response.queryInfo_.numBlobs_;
     query_info.valid = response.queryInfo_.valid_;
     for (int i = 0; i < query_info.numBlobs && i < MAX_BLOB_COPIES; i++) {
-        query_info.ranks[i] = response.queryInfo_.blobRanks_[i];
-        query_info.types[i] = response.queryInfo_.blobTypes_[i];
-        query_info.gvas[i] = response.queryInfo_.blobGvas_[i];
+        query_info.ranks[i] = response.queryInfo_.blobs_[i].rank_;
+        query_info.types[i] = response.queryInfo_.blobs_[i].mediaType_;
+        query_info.gvas[i] = response.queryInfo_.blobs_[i].gva_;
     }
     return MMC_OK;
 }
@@ -707,9 +722,9 @@ Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::v
         }
 
         for (int i = 0; i < info.numBlobs_ && i < MAX_BLOB_COPIES; i++) {
-            outInfo.ranks[i] = info.blobRanks_[i];
-            outInfo.types[i] = info.blobTypes_[i];
-            outInfo.gvas[i] = info.blobGvas_[i];
+            outInfo.ranks[i] = info.blobs_[i].rank_;
+            outInfo.types[i] = info.blobs_[i].mediaType_;
+            outInfo.gvas[i] = info.blobs_[i].gva_;
         }
         outInfo.size = info.size_;
         outInfo.prot = info.prot_;

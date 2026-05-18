@@ -90,7 +90,6 @@ Result MmcMetaManager::Get(const std::string &key, uint64_t operateId, MmcBlobFi
             continue;
         }
         objMeta.blobs_.push_back(blob->GetDesc());
-        objMeta.leaseTimeoutTtlMs_ = blob->LeaseTimeoutTtlMs();
         break; // 只需返回一个
     }
     objMeta.numBlobs_ = objMeta.blobs_.size();
@@ -505,8 +504,9 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
     for (auto &blob : blobMap) {
         std::string key = blob.first;
         MmcMemBlobDesc desc = blob.second;
-        MmcMemBlobPtr blobPtr = MmcMakeRef<MmcMemBlob>(desc.rank_, desc.gva_, desc.size_,
-                                                       static_cast<MediaType>(desc.mediaType_), READABLE);
+        BlobState state = (desc.state_ == NONE ? READABLE : desc.state_);
+        MmcMemBlobPtr blobPtr =
+            MmcMakeRef<MmcMemBlob>(desc.rank_, desc.gva_, desc.size_, static_cast<MediaType>(desc.mediaType_), state);
         MmcMemObjMetaPtr objMeta;
 
         if (metaContainer_->Get(key, objMeta) == MMC_OK) {
@@ -599,9 +599,7 @@ Result MmcMetaManager::Query(const std::string &key, MemObjQueryInfo &queryInfo)
         if (i >= MAX_BLOB_COPIES) {
             break;
         }
-        queryInfo.blobRanks_[i] = blob.rank_;
-        queryInfo.blobTypes_[i] = blob.mediaType_;
-        queryInfo.blobGvas_[i] = blob.gva_;
+        queryInfo.blobs_[i] = blob;
         i++;
     }
     queryInfo.numBlobs_ = i;

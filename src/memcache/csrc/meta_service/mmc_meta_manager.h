@@ -36,7 +36,6 @@ struct MmcMemMetaDesc {
     uint8_t priority_{0};
     uint8_t numBlobs_{0};
     uint64_t size_{0};
-    uint64_t leaseTimeoutTtlMs_{0};
     std::vector<MmcMemBlobDesc> blobs_;
 
     MmcMemMetaDesc() = default;

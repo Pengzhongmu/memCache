@@ -28,10 +28,8 @@ struct MemObjQueryInfo {
     uint16_t prot_;
     uint8_t numBlobs_;
     bool valid_;
-    uint32_t blobRanks_[MAX_BLOB_COPIES];
-    uint16_t blobTypes_[MAX_BLOB_COPIES];
-    uint64_t blobGvas_[MAX_BLOB_COPIES];
-    MemObjQueryInfo() : size_(0), prot_(0), numBlobs_(0), valid_(false), blobTypes_{0}, blobRanks_{0}, blobGvas_{0} {}
+    MmcMemBlobDesc blobs_[MAX_BLOB_COPIES];
+    MemObjQueryInfo() : size_(0), prot_(0), numBlobs_(0), valid_(false), blobs_{} {}
     MemObjQueryInfo(const uint64_t size, const uint16_t prot, const uint8_t numBlobs, const bool valid)
         : size_(size), prot_(prot), numBlobs_(numBlobs), valid_(valid)
     {}
@@ -48,8 +46,11 @@ struct MemObjQueryInfo {
         nlohmann::json blobsArray = nlohmann::json::array();
         for (uint32_t i = 0; i < numBlobs_; i++) {
             nlohmann::json blobJson;
-            blobJson["rank"] = blobRanks_[i];
-            blobJson["medium"] = MediumTypeToString(static_cast<MediaType>(blobTypes_[i]));
+            blobJson["rank"] = blobs_[i].rank_;
+            blobJson["medium"] = MediumTypeToString(static_cast<MediaType>(blobs_[i].mediaType_));
+            blobJson["gva"] = blobs_[i].gva_;
+            blobJson["state"] = blobs_[i].state_;
+            blobJson["leaseTimeoutTtlMs"] = blobs_[i].leaseTimeoutTtlMs_;
             blobsArray.push_back(blobJson);
         }
         queryInfo["blobs"] = blobsArray;
@@ -227,7 +228,7 @@ inline bool MmcMemBlob::MatchFilter(const MmcBlobFilterPtr &filter) const
 
 inline MmcMemBlobDesc MmcMemBlob::GetDesc() const
 {
-    return MmcMemBlobDesc{rank_, gva_, size_, mediaType_};
+    return MmcMemBlobDesc{rank_, gva_, size_, mediaType_, LeaseTimeoutTtlMs(), state_};
 }
 
 Result MmcMemBlob::ExtendLease(const uint32_t id, const uint32_t requestId, uint64_t ttl)

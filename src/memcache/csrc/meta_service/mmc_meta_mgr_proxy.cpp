@@ -84,14 +84,12 @@ Result MmcMetaMgrProxy::BatchAlloc(const BatchAllocRequest &req, BatchAllocRespo
             resp.prots_.push_back(0);
             resp.priorities_.push_back(0);
             resp.leases_.push_back(0);
-            resp.leaseTimeoutTtlMs_.push_back(0);
             resp.blobs_[i] = {};
         } else {
             resp.numBlobs_.push_back(objMeta.numBlobs_);
             resp.prots_.push_back(objMeta.prot_);
             resp.priorities_.push_back(objMeta.priority_);
             resp.leases_.push_back(0);
-            resp.leaseTimeoutTtlMs_.push_back(0);
             resp.blobs_[i] = objMeta.blobs_;
         }
         resp.results_[i] = ret;
@@ -209,7 +207,6 @@ Result MmcMetaMgrProxy::Get(const GetRequest &req, AllocResponse &resp)
     resp.numBlobs_ = objMeta.blobs_.size();
     resp.prot_ = objMeta.prot_;
     resp.priority_ = objMeta.priority_;
-    resp.leaseTimeoutTtlMs_ = objMeta.leaseTimeoutTtlMs_;
     return MMC_OK;
 }
 
@@ -271,7 +268,6 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
     resp.prots_.resize(req.keys_.size(), 0);
     resp.priorities_.resize(req.keys_.size(), 0);
     resp.leases_.resize(req.keys_.size(), 0);
-    resp.leaseTimeoutTtlMs_.resize(req.keys_.size(), 0);
     resp.blobs_.resize(req.keys_.size());
 
     MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
@@ -292,7 +288,6 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
             resp.blobs_[i] = objMeta.blobs_;
             resp.prots_[i] = objMeta.prot_;
             resp.priorities_[i] = objMeta.priority_;
-            resp.leaseTimeoutTtlMs_[i] = objMeta.leaseTimeoutTtlMs_;
         }
         IncrementResultCounter(metricManager, RestMetricType::GET, ret);
         resp.results_.push_back(ret);

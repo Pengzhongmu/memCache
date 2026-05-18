@@ -340,7 +340,6 @@ struct BatchAllocResponse : MsgBase {
     std::vector<uint16_t> prots_;
     std::vector<uint8_t> priorities_;
     std::vector<uint64_t> leases_;
-    std::vector<uint64_t> leaseTimeoutTtlMs_;
     std::vector<Result> results_;
 
     BatchAllocResponse() : MsgBase{0, ML_BATCH_ALLOC_RESP, 0} {}
@@ -359,7 +358,6 @@ struct BatchAllocResponse : MsgBase {
         packer.Serialize(prots_);
         packer.Serialize(priorities_);
         packer.Serialize(leases_);
-        packer.Serialize(leaseTimeoutTtlMs_);
         packer.Serialize(numBlobs_);
         packer.Serialize(blobs_);
         packer.Serialize(results_);
@@ -374,7 +372,6 @@ struct BatchAllocResponse : MsgBase {
         packer.Deserialize(prots_);
         packer.Deserialize(priorities_);
         packer.Deserialize(leases_);
-        packer.Deserialize(leaseTimeoutTtlMs_);
         packer.Deserialize(numBlobs_);
         packer.Deserialize(blobs_);
         packer.Deserialize(results_);
@@ -465,13 +462,11 @@ struct AllocResponse : MsgBase {
     uint8_t numBlobs_{0};               /* number of blob that the memory object, i.e. replica count */
     uint16_t prot_{0};                  /* prot of the mem object, i.e. accessibility */
     uint8_t priority_{0};               /* priority of the memory object, used for eviction */
-    uint64_t leaseTimeoutTtlMs_{0};     /* remaining read lease TTL in milliseconds */
     Result result_{0};                  /* result of the operation */
 
     AllocResponse() : MsgBase{0, ML_ALLOC_RESP, 0} {}
-    AllocResponse(const uint8_t &numBlobs, const uint16_t &prot, const uint8_t &priority, const uint64_t &lease)
-        : MsgBase{0, ML_ALLOC_RESP, 0}, numBlobs_(numBlobs), prot_(prot), priority_(priority),
-          leaseTimeoutTtlMs_(lease)
+    AllocResponse(const uint8_t &numBlobs, const uint16_t &prot, const uint8_t &priority)
+        : MsgBase{0, ML_ALLOC_RESP, 0}, numBlobs_(numBlobs), prot_(prot), priority_(priority)
     {}
 
     Result Serialize(NetMsgPacker &packer) const override
@@ -481,7 +476,6 @@ struct AllocResponse : MsgBase {
         packer.Serialize(destRankId);
         packer.Serialize(prot_);
         packer.Serialize(priority_);
-        packer.Serialize(leaseTimeoutTtlMs_);
         packer.Serialize(numBlobs_);
         packer.Serialize(blobs_);
         packer.Serialize(result_);
@@ -495,7 +489,6 @@ struct AllocResponse : MsgBase {
         packer.Deserialize(destRankId);
         packer.Deserialize(prot_);
         packer.Deserialize(priority_);
-        packer.Deserialize(leaseTimeoutTtlMs_);
         packer.Deserialize(numBlobs_);
         packer.Deserialize(blobs_);
         packer.Deserialize(result_);
