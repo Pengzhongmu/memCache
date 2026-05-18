@@ -233,7 +233,9 @@ Result MetaNetServer::HandleBatchReadByGva(const NetContextPtr &context)
     context->GetRequest<BatchReadByGvaRequest>(req);
 
     auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
+    TP_TRACE_BEGIN(TP_MMC_META_BATCH_READ_GVA);
     auto ret = metaMgrProxy->BatchReadByGva(req, resp);
+    TP_TRACE_END(TP_MMC_META_BATCH_READ_GVA, ret);
     return context->Reply(req.msgId, resp);
 }
 
