@@ -63,7 +63,7 @@ private:
     MmcMetaMgrProxyPtr metaMgrProxy_;
     MMCMetaBackUpMgrPtr metaBackUpMgrPtr_;
     MmcUbsIoProxyPtr ubsIoProxyPtr_;
-    std::unique_ptr<MmcPeriodicTask> metricsPeriodicTask_;
+    std::unordered_map<std::string, std::unique_ptr<MmcPeriodicTask>> periodicTasks_;
 
     std::mutex mutex_;
     bool started_ = false;
@@ -71,6 +71,9 @@ private:
     mmc_meta_service_config_t options_;
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
     ock::smem::StorePtr confStore_ = nullptr;
+
+    bool StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
+    void StopPeriodicTasks();
 };
 inline const std::string &MmcMetaService::Name() const
 {

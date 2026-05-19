@@ -79,9 +79,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     MMC_VALIDATE_RETURN(confStore_ != nullptr, "Failed to start config store server", MMC_ERROR);
 
     if (options_.metricsReportIntervalSeconds > 0) {
-        metricsPeriodicTask_ = std::make_unique<MmcPeriodicTask>();
         const uint32_t intervalSeconds = options_.metricsReportIntervalSeconds;
-        const bool started = metricsPeriodicTask_->Start(
+        const bool started = StartPeriodicTask(
             "metrics_report", intervalSeconds,
             [this]() {
                 if (metaMgrProxy_ == nullptr) {
@@ -90,14 +89,13 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
                 MmcRestApiFacade facade(this, metaMgrProxy_);
                 std::string metricsSummary;
                 if (facade.BuildMetricsSummary(true, metricsSummary) == MMC_OK) {
-                    MMC_AUDIT_LOG("Metrics summary: " << metricsSummary);
+                    MMC_AUDIT_LOG("Metrics summary: " + metricsSummary);
                 } else {
                     MMC_LOG_WARN("Failed to build periodic metrics summary");
                 }
             });
         if (!started) {
             MMC_LOG_ERROR("Failed to start metrics report task");
-            metricsPeriodicTask_.reset();
         }
     }
 
@@ -198,10 +196,7 @@ void MmcMetaService::Stop()
         MMC_LOG_WARN("MmcClientDefault has not been started");
         return;
     }
-    if (metricsPeriodicTask_ != nullptr) {
-        metricsPeriodicTask_->Stop();
-        metricsPeriodicTask_.reset();
-    }
+    StopPeriodicTasks();
     metaBackUpMgrPtr_->Stop();
     metaMgrProxy_->Stop();
     metaNetServer_->Stop();
@@ -213,6 +208,29 @@ void MmcMetaService::Stop()
     ock::smem::StoreFactory::DestroyStore(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
     started_ = false;
+}
+
+bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task)
+{
+    if (intervalSeconds == 0 || !task) {
+        return false;
+    }
+    auto periodicTask = std::make_unique<MmcPeriodicTask>();
+    if (!periodicTask->Start(taskName, intervalSeconds, std::move(task))) {
+        return false;
+    }
+    periodicTasks_[taskName] = std::move(periodicTask);
+    return true;
+}
+
+void MmcMetaService::StopPeriodicTasks()
+{
+    for (auto &item : periodicTasks_) {
+        if (item.second != nullptr) {
+            item.second->Stop();
+        }
+    }
+    periodicTasks_.clear();
 }
 
 Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs) const

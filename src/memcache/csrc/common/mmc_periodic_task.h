@@ -45,7 +45,7 @@ public:
             return false;
         }
 
-        std::lock_guard<std::mutex> lock(stateMutex_);
+        std::lock_guard<std::mutex> lock(mutex_);
         if (running_.load()) {
             return true;
         }
@@ -63,7 +63,7 @@ public:
     {
         std::thread workerToJoin;
         {
-            std::lock_guard<std::mutex> lock(stateMutex_);
+            std::lock_guard<std::mutex> lock(mutex_);
             if (!running_.load()) {
                 return;
             }
