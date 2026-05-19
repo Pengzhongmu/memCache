@@ -26,14 +26,14 @@ struct MmcMemBlobDesc {
     uint64_t gva_ = UINT64_MAX;       /* global virtual address */
     uint32_t rank_ = UINT32_MAX;      /* rank id of the blob located */
     uint16_t mediaType_ = UINT16_MAX; /* media type where blob located */
-    uint64_t leaseTimeoutTtlMs_ = 0;  /* remaining read lease TTL in milliseconds */
     BlobState state_ = NONE;          /* blob state on meta side when descriptor is filled */
+    uint64_t leaseTimeoutTtlMs_ = 0;  /* remaining read lease TTL in milliseconds */
 
     MmcMemBlobDesc() = default;
     MmcMemBlobDesc(const uint32_t &rank, const uint64_t &gva, const uint64_t &size, const uint16_t &mediaType,
-                   uint64_t leaseTimeoutTtlMs = 0, BlobState state = NONE)
-        : size_(size), gva_(gva), rank_(rank), mediaType_(mediaType), leaseTimeoutTtlMs_(leaseTimeoutTtlMs),
-          state_(state)
+                   BlobState state = NONE, uint64_t leaseTimeoutTtlMs = 0)
+        : size_(size), gva_(gva), rank_(rank), mediaType_(mediaType), state_(state),
+          leaseTimeoutTtlMs_(leaseTimeoutTtlMs)
     {}
 
     friend bool operator==(const MmcMemBlobDesc &lhs, const MmcMemBlobDesc &rhs)

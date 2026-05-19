@@ -228,7 +228,7 @@ inline bool MmcMemBlob::MatchFilter(const MmcBlobFilterPtr &filter) const
 
 inline MmcMemBlobDesc MmcMemBlob::GetDesc() const
 {
-    return MmcMemBlobDesc{rank_, gva_, size_, mediaType_, LeaseTimeoutTtlMs(), state_};
+    return MmcMemBlobDesc{rank_, gva_, size_, mediaType_, state_, LeaseTimeoutTtlMs()};
 }
 
 Result MmcMemBlob::ExtendLease(const uint32_t id, const uint32_t requestId, uint64_t ttl)
