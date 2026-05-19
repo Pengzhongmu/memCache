@@ -51,6 +51,7 @@ enum LOCAL_META_OPCODE_REQ : int16_t {
     LM_BLOB_COPY_REQ = 17,     /* copy blob for other rank */
     LM_REMOVE_ALL_REQ = 18,    /* remove all keys */
     ML_BATCH_UPDATE_BLOB_REQ = 19,    /* update blob state by gva */
+    ML_BATCH_READ_GVA_REQ = 20,       /* update read lease state by gva */
 };
 
 enum LOCAL_META_OPCODE_RESP : int16_t {

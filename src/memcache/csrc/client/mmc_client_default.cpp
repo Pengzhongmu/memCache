@@ -20,6 +20,63 @@
 
 namespace ock {
 namespace mmc {
+namespace {
+uint64_t NowMs()
+{
+    return ock::dagger::Monotonic::TimeUs() / 1000ULL;
+}
+
+uint64_t ToLocalLeaseDeadlineMs(const uint64_t leaseTimeoutTtlMs)
+{
+    return leaseTimeoutTtlMs == 0 ? 0 : (NowMs() + leaseTimeoutTtlMs);
+}
+
+std::vector<uint64_t> ToLocalLeaseDeadlinesMs(const std::vector<uint64_t> &leaseTimeoutTtlMsVec)
+{
+    const uint64_t nowMs = NowMs();
+    std::vector<uint64_t> deadlines;
+    deadlines.reserve(leaseTimeoutTtlMsVec.size());
+    for (const auto &leaseTimeoutTtlMs : leaseTimeoutTtlMsVec) {
+        deadlines.push_back(leaseTimeoutTtlMs == 0 ? 0 : (nowMs + leaseTimeoutTtlMs));
+    }
+    return deadlines;
+}
+
+uint64_t GetLeaseTimeoutFromBlob(const MmcMemBlobDesc &blob)
+{
+    return blob.leaseTimeoutTtlMs_;
+}
+
+std::vector<uint64_t> GetLeaseTimeoutsFromBlobs(const std::vector<std::vector<MmcMemBlobDesc>> &blobs)
+{
+    std::vector<uint64_t> leaseTimeoutTtlMsVec;
+    leaseTimeoutTtlMsVec.reserve(blobs.size());
+    for (const auto &blobList : blobs) {
+        leaseTimeoutTtlMsVec.push_back(blobList.empty() ? 0 : blobList[0].leaseTimeoutTtlMs_);
+    }
+    return leaseTimeoutTtlMsVec;
+}
+
+Result CheckLeaseDeadline(const uint64_t localLeaseDeadlineMs)
+{
+    if (localLeaseDeadlineMs != 0 && NowMs() > localLeaseDeadlineMs) {
+        return MMC_LEASE_EXPIRED;
+    }
+    return MMC_OK;
+}
+
+Result CheckLeaseDeadlines(const std::vector<uint64_t> &localLeaseDeadlineMsVec)
+{
+    for (const auto &localLeaseDeadlineMs : localLeaseDeadlineMsVec) {
+        Result ret = CheckLeaseDeadline(localLeaseDeadlineMs);
+        if (ret != MMC_OK) {
+            return ret;
+        }
+    }
+    return MMC_OK;
+}
+} // namespace
+
 constexpr int CLIENT_THREAD_COUNT = 2;
 constexpr uint32_t MMC_REGISTER_SET_MARK_BIT = 1U;
 constexpr uint32_t MMC_REGISTER_SET_LEFT_MARK = 1U;
@@ -356,7 +413,9 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
         }
     }
     auto &blob = response.blobs_[0];
+    uint64_t localLeaseDeadlineMs = ToLocalLeaseDeadlineMs(GetLeaseTimeoutFromBlob(blob));
     auto ret = bmProxy_->BatchGet(bufArr, blob);
+    Result leaseCheckRet = CheckLeaseDeadline(localLeaseDeadlineMs);
 
     BatchUpdateRequest updateRequest{};
     updateRequest.actionResults_.push_back(MMC_READ_FINISH);
@@ -369,6 +428,10 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("client " << name_ << " get " << key << " read data failed.");
         return ret;
+    }
+    if (leaseCheckRet != MMC_OK) {
+        MMC_LOG_ERROR("client " << name_ << " get " << key << " lease expired after read.");
+        return leaseCheckRet;
     }
     return MMC_OK;
 }
@@ -486,6 +549,16 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     TP_TRACE_BEGIN(TP_MMC_LOCAL_GET_WAIT_FUTURE);
     WaitFeatures(futures, batchResult);
     TP_TRACE_END(TP_MMC_LOCAL_GET_WAIT_FUTURE, 0);
+    bool hasExpiredLease = false;
+    std::vector<uint64_t> localLeaseDeadlinesMs = ToLocalLeaseDeadlinesMs(GetLeaseTimeoutsFromBlobs(response.blobs_));
+    const uint64_t leaseCheckNowMs = NowMs();
+    for (size_t i = 0; i < localLeaseDeadlinesMs.size() && i < batchResult.size(); ++i) {
+        if (localLeaseDeadlinesMs[i] != 0 && leaseCheckNowMs > localLeaseDeadlinesMs[i] &&
+            batchResult[i] == MMC_OK) {
+            batchResult[i] = MMC_LEASE_EXPIRED;
+            hasExpiredLease = true;
+        }
+    }
     // update read state
     BatchUpdateRequest updateRequest{};
     updateRequest.operateId_ = operateId;
@@ -498,6 +571,9 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         }
     }
     AsyncUpdateState(updateRequest);
+    if (hasExpiredLease) {
+        return MMC_LEASE_EXPIRED;
+    }
     return MMC_OK;
 }
 
@@ -608,9 +684,9 @@ Result MmcClientDefault::Query(const std::string &key, mmc_data_info &query_info
         response.queryInfo_.numBlobs_ > MAX_BLOB_COPIES ? MAX_BLOB_COPIES : response.queryInfo_.numBlobs_;
     query_info.valid = response.queryInfo_.valid_;
     for (int i = 0; i < query_info.numBlobs && i < MAX_BLOB_COPIES; i++) {
-        query_info.ranks[i] = response.queryInfo_.blobRanks_[i];
-        query_info.types[i] = response.queryInfo_.blobTypes_[i];
-        query_info.gvas[i] = response.queryInfo_.blobGvas_[i];
+        query_info.ranks[i] = response.queryInfo_.blobs_[i].rank_;
+        query_info.types[i] = response.queryInfo_.blobs_[i].mediaType_;
+        query_info.gvas[i] = response.queryInfo_.blobs_[i].gva_;
     }
     return MMC_OK;
 }
@@ -646,9 +722,9 @@ Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::v
         }
 
         for (int i = 0; i < info.numBlobs_ && i < MAX_BLOB_COPIES; i++) {
-            outInfo.ranks[i] = info.blobRanks_[i];
-            outInfo.types[i] = info.blobTypes_[i];
-            outInfo.gvas[i] = info.blobGvas_[i];
+            outInfo.ranks[i] = info.blobs_[i].rank_;
+            outInfo.types[i] = info.blobs_[i].mediaType_;
+            outInfo.gvas[i] = info.blobs_[i].gva_;
         }
         outInfo.size = info.size_;
         outInfo.prot = info.prot_;
@@ -782,6 +858,45 @@ void MmcClientDefault::AsyncUpdateBlobByGva(BatchUpdateBlobRequest &updateReques
     if (!future.valid()) {
         SyncUpdateBlobByGva(updateRequest);
     }
+}
+
+Result MmcClientDefault::SyncReadLeaseByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
+                                            BlobActionResult actionResult, uint64_t operateId,
+                                            std::vector<uint64_t> *leaseTimeoutTtlMs)
+{
+    BatchReadByGvaRequest request{};
+    request.actionResult_ = actionResult;
+    request.operateId_ = operateId;
+    request.gvas_.reserve(gvas.size());
+    for (auto gva : gvas) {
+        request.gvas_.push_back(reinterpret_cast<uint64_t>(gva));
+    }
+    request.sizes_ = sizes;
+
+    BatchUpdateResponse updateResponse;
+    Result updateResult = metaNetClient_->SyncCall(request, updateResponse, rpcRetryTimeOut_);
+    if (updateResult != MMC_OK || updateResponse.results_.size() != request.gvas_.size()) {
+        MMC_LOG_ERROR("client " << name_ << " read lease update failed:" << updateResult << ", gva size:"
+                                << request.gvas_.size() << ", ret size:" << updateResponse.results_.size());
+        return updateResult != MMC_OK ? updateResult : MMC_ERROR;
+    }
+    if (leaseTimeoutTtlMs != nullptr) {
+        if (updateResponse.leaseTimeoutTtlMs_.size() != request.gvas_.size()) {
+            MMC_LOG_ERROR("client " << name_ << " read lease timeout size mismatch, gva size:"
+                                    << request.gvas_.size() << ", lease size:"
+                                    << updateResponse.leaseTimeoutTtlMs_.size());
+            return MMC_ERROR;
+        }
+        *leaseTimeoutTtlMs = updateResponse.leaseTimeoutTtlMs_;
+    }
+
+    Result finalResult = MMC_OK;
+    for (const auto &result : updateResponse.results_) {
+        if (result != MMC_OK && finalResult == MMC_OK) {
+            finalResult = result;
+        }
+    }
+    return finalResult;
 }
 
 Result MmcClientDefault::PrepareBlob(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob, MediaType &mediaType,
@@ -1011,7 +1126,29 @@ Result MmcClientDefault::BatchCopy(std::vector<void *> &gvas, std::vector<void *
         return putResult;
     } else if (direct == SMEMB_COPY_G2L || direct == SMEMB_COPY_G2H) {
         // Read 方向
-        return BatchDataOperation(gvas, buffers, sizes, direct);
+        uint64_t operateId = GenerateOperateId(rankId_);
+        std::vector<uint64_t> leaseTimeoutTtlMs;
+        Result leaseRet = SyncReadLeaseByGva(gvas, sizes, MMC_READ_START, operateId, &leaseTimeoutTtlMs);
+        if (leaseRet != MMC_OK) {
+            MMC_LOG_ERROR("client " << name_ << " prepare read lease failed:" << leaseRet);
+            return leaseRet;
+        }
+
+        std::vector<uint64_t> localLeaseDeadlinesMs = ToLocalLeaseDeadlinesMs(leaseTimeoutTtlMs);
+        Result readResult = BatchDataOperation(gvas, buffers, sizes, direct);
+        Result leaseCheckRet = CheckLeaseDeadlines(localLeaseDeadlinesMs);
+        Result finishRet = SyncReadLeaseByGva(gvas, sizes, MMC_READ_FINISH, operateId);
+        if (finishRet != MMC_OK) {
+            MMC_LOG_ERROR("client " << name_ << " finish read lease failed:" << finishRet);
+        }
+        if (readResult != MMC_OK) {
+            return readResult;
+        }
+        if (leaseCheckRet != MMC_OK) {
+            MMC_LOG_ERROR("client " << name_ << " batch copy read lease expired.");
+            return leaseCheckRet;
+        }
+        return finishRet;
     }
 
     MMC_LOG_ERROR("Invalid direct " << direct << " for batch copy, count:" << sizes.size());
@@ -1031,7 +1168,8 @@ void MmcClientDefault::NotifyUpdateBlobByGva(const std::vector<void *> &gvas, co
     updateGva.sizes_ = sizes;
     updateGva.actionResults_.assign(sizes.size(), (operationResult == MMC_OK ? MMC_WRITE_OK : MMC_WRITE_FAIL));
 
-    AsyncUpdateBlobByGva(updateGva);
+    // 写需要同步更新，异步更新会出现立即读查询blob不可读的情况
+    SyncUpdateBlobByGva(updateGva);
 }
 
 Result MmcClientDefault::BatchDataOperation(std::vector<void *> &gvas, std::vector<void *> &buffers,

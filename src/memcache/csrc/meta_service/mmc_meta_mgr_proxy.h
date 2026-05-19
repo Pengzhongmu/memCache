@@ -79,6 +79,8 @@ public:
 
     Result BatchUpdateBlobState(const BatchUpdateBlobRequest &req, BatchUpdateResponse &resp);
 
+    Result BatchReadByGva(const BatchReadByGvaRequest &req, BatchUpdateResponse &resp);
+
     Result Get(const GetRequest &req, AllocResponse &resp);
 
     Result BatchGet(const BatchGetRequest &req, BatchAllocResponse &resp);
@@ -190,8 +192,7 @@ public:
                 resp.queryInfo_.valid_ = true;
                 resp.queryInfo_.size_ = length;
                 resp.queryInfo_.numBlobs_ = ssdQueryBlobCount;
-                resp.queryInfo_.blobRanks_[0] = UINT32_MAX;
-                resp.queryInfo_.blobTypes_[0] = MEDIA_SSD;
+                resp.queryInfo_.blobs_[0] = MmcMemBlobDesc{UINT32_MAX, 0, length, MEDIA_SSD};
                 resp.queryInfo_.prot_ = 0;
                 return MMC_OK;
             }
@@ -243,8 +244,8 @@ public:
                         resp.batchQueryInfos_[resultIndex].valid_ = true;
                         resp.batchQueryInfos_[resultIndex].size_ = ubsIoLengths[idx];
                         resp.batchQueryInfos_[resultIndex].numBlobs_ = ssdQueryBlobCount;
-                        resp.batchQueryInfos_[resultIndex].blobRanks_[0] = UINT32_MAX;
-                        resp.batchQueryInfos_[resultIndex].blobTypes_[0] = MEDIA_SSD;
+                        resp.batchQueryInfos_[resultIndex].blobs_[0] =
+                            MmcMemBlobDesc{UINT32_MAX, 0, ubsIoLengths[idx], MEDIA_SSD};
                         resp.batchQueryInfos_[resultIndex].prot_ = 0;
                     }
                 }

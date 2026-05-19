@@ -21,6 +21,44 @@ namespace mmc {
 
 constexpr int TIMEOUT_SECOND = 60;
 
+Result MmcMetaManager::RegisterReadableBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                            const MmcMemBlobPtr &blob)
+{
+    if (objMeta == nullptr || blob == nullptr) {
+        return MMC_INVALID_PARAM;
+    }
+
+    return gvaIndex_.RegisterReadable(key, objMeta, blob);
+}
+
+void MmcMetaManager::UnregisterReadableBlob(const MmcMemBlobPtr &blob)
+{
+    if (blob == nullptr) {
+        return;
+    }
+
+    gvaIndex_.UnregisterReadable(blob);
+}
+
+Result MmcMetaManager::RegisterPendingWriteBlob(const std::string &key, uint64_t operateId,
+                                                const MmcMemObjMetaPtr &objMeta, const MmcMemBlobPtr &blob)
+{
+    if (objMeta == nullptr || blob == nullptr) {
+        return MMC_INVALID_PARAM;
+    }
+
+    return gvaIndex_.RegisterPendingWrite(key, operateId, objMeta, blob);
+}
+
+void MmcMetaManager::UnregisterPendingWriteBlob(const MmcMemBlobPtr &blob)
+{
+    if (blob == nullptr) {
+        return;
+    }
+
+    gvaIndex_.UnregisterPendingWrite(blob);
+}
+
 Result MmcMetaManager::Get(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
                            MmcMemMetaDesc &objMeta)
 {
@@ -179,12 +217,7 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         // 但是重复key不需要重复记录了
         if ((allocOpt.flags_ & ALLOC_FLAGS_GVA_MALLOC_MASK) && ret != MMC_DUPLICATED_OBJECT) {
             for (auto &blob : blobs) {
-                GvaMapInfo mapInfo{};
-                mapInfo.key_ = key;
-                mapInfo.operateId_ = operateId;
-                mapInfo.blob_ = blob;
-                std::unique_lock<std::mutex> guard(gvaMutex_);
-                if (!gva2updateMap_.Add(blob->Gva(), blob->Size(), mapInfo)) {
+                if (RegisterPendingWriteBlob(key, operateId, tempMetaObj, blob) != MMC_OK) {
                     MMC_LOG_ERROR("Add gva2updateMap failed, gva:" << blob->Gva() << ", size:" << blob->Size()
                                                                    << ", key:" << key << ", operateId:" << operateId);
                 }
@@ -234,6 +267,14 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
                 MMC_LOG_ERROR("Update rank:" << opRankId << ", seq:" << opSeq << " blob state by "
                                              << std::to_string(actRet) << " Fail!");
                 result = MMC_ERROR;
+                continue;
+            }
+            if (actRet == MMC_WRITE_OK) {
+                ret = RegisterReadableBlob(key, metaObj, blob);
+                if (ret != MMC_OK) {
+                    MMC_LOG_ERROR("failed to register readable blob for key:" << key << ", blob:" << blob);
+                    result = MMC_ERROR;
+                }
             }
         }
     }
@@ -242,23 +283,27 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
 
 Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, const BlobActionResult &actRet)
 {
-    std::unique_lock<std::mutex> gvaGuard(gvaMutex_);
-    GvaMapInfo *gvaInfo = gva2updateMap_.Query(gva, size);
-    if (gvaInfo == nullptr) {
-        MMC_LOG_DEBUG("query interval failed, gva:" << gva << ", size:" << size);
+    MmcMetaGvaIndex::PendingWriteInfo infoCopy;
+    bool filled = false;
+    {
+        if (!gvaIndex_.UpdatePendingWrite(gva, size, actRet == MMC_WRITE_FAIL, infoCopy, filled)) {
+            MMC_LOG_DEBUG("query pending gva failed, gva:" << gva << ", size:" << size);
+            return MMC_OK;
+        }
+    }
+
+    auto key = infoCopy.key_;
+    uint32_t opRankId = GetRankIdByOperateId(infoCopy.operateId_);
+    uint32_t opSeq = GetSequenceByOperateId(infoCopy.operateId_);
+    MmcMemObjMetaPtr metaObj = infoCopy.objMeta_;
+    MmcMemBlobPtr blobPtr = infoCopy.blob_;
+
+    if (blobPtr == nullptr) {
         return MMC_OK;
     }
 
-    auto key = gvaInfo->key_;
-    uint32_t opRankId = GetRankIdByOperateId(gvaInfo->operateId_);
-    uint32_t opSeq = GetSequenceByOperateId(gvaInfo->operateId_);
-    MmcMemBlobPtr blobPtr = gvaInfo->blob_;
-
     Result ret;
     if (actRet == MMC_WRITE_FAIL) {
-        gva2updateMap_.RemoveAt(gva); // lease是否联动删除??
-        gvaGuard.unlock();            // 先解锁
-
         ret = Remove(key);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("UpdateBlobState: Failed remove key " << key << ", ret: " << ret);
@@ -266,17 +311,17 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
         return ret;
     }
 
-    if (!gvaInfo->Fill(gva, size)) {
-        return MMC_OK; // 未填满，不更新
+    if (!filled) {
+        return MMC_OK;
     }
-    gvaGuard.unlock(); // 先解锁
 
     // when update state, do not update the lru
-    MmcMemObjMetaPtr metaObj = nullptr;
-    ret = metaContainer_->Get(key, metaObj);
+    if (metaObj == nullptr) {
+        ret = metaContainer_->Get(key, metaObj);
+    } else {
+        ret = MMC_OK;
+    }
     if (ret != MMC_OK || metaObj == nullptr) {
-        std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
-        gva2updateMap_.RemoveAt(gva);
         MMC_LOG_ERROR("UpdateState: Cannot find " << key << " memObjMeta! ret:" << ret << ", action:" << actRet
                                                   << ", gva:" << gva << ", size:" << size);
         return MMC_UNMATCHED_KEY;
@@ -288,10 +333,44 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("failed to update gva:" << gva << ", size: " << size << ", key:" << key << " with " << actRet
                                               << ", ret:" << ret);
+    } else if (actRet == MMC_WRITE_OK) {
+        auto registerRet = RegisterReadableBlob(key, metaObj, blobPtr);
+        if (registerRet != MMC_OK) {
+            MMC_LOG_ERROR("failed to register readable blob for key:" << key << ", gva:" << gva
+                                                                      << ", size:" << size);
+            ret = registerRet;
+        }
     }
 
-    std::unique_lock<std::mutex> tmpGuard2(gvaMutex_);
-    gva2updateMap_.RemoveAt(gva);
+    return ret;
+}
+
+Result MmcMetaManager::UpdateReadLeaseByGva(const uint64_t gva, const uint64_t size, uint64_t operateId,
+                                            const BlobActionResult &actRet, uint64_t &leaseTimeoutTtlMs)
+{
+    MMC_VALIDATE_RETURN(actRet == MMC_READ_START || actRet == MMC_READ_FINISH, "invalid action", MMC_INVALID_PARAM);
+    leaseTimeoutTtlMs = 0;
+
+    MmcMetaGvaIndex::ReadableInfo info;
+    {
+        if (!gvaIndex_.QueryReadable(gva, size, info)) {
+            MMC_LOG_ERROR("query readable gva failed, gva:" << gva << ", size:" << size);
+            return MMC_UNMATCHED_KEY;
+        }
+    }
+
+    if (info.objMeta_ == nullptr || info.blob_ == nullptr) {
+        MMC_LOG_ERROR("readable gva info invalid, gva:" << gva << ", size:" << size);
+        return MMC_ERROR;
+    }
+
+    uint32_t opRankId = GetRankIdByOperateId(operateId);
+    uint32_t opSeq = GetSequenceByOperateId(operateId);
+    std::unique_lock<std::mutex> metaGuard(info.objMeta_->Mutex());
+    Result ret = info.blob_->UpdateState(info.key_, opRankId, opSeq, actRet);
+    if (ret == MMC_OK && actRet == MMC_READ_START) {
+        leaseTimeoutTtlMs = info.blob_->LeaseTimeoutTtlMs();
+    }
     return ret;
 }
 
@@ -301,9 +380,9 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
         [&](const std::string keyL, const MmcMemObjMetaPtr metaL, MmcGlobalAllocatorPtr allocator) {
             std::unique_lock<std::mutex> guard(metaL->Mutex());
             auto blobs = metaL->FreeBlobs(keyL, allocator);
-            std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
             for (auto &blob : blobs) {
-                gva2updateMap_.RemoveAt(blob->Gva());
+                UnregisterReadableBlob(blob);
+                UnregisterPendingWriteBlob(blob);
             }
             return MMC_OK;
         },
@@ -313,9 +392,9 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
     if (!future.valid()) {
         // already locked when call, no need lock again
         blobs = meta->FreeBlobs(key, globalAllocator_);
-        std::unique_lock<std::mutex> tmpGuard1(gvaMutex_); // 这里这一步在meta锁内操作，是否会有ABA问题？
         for (auto &blob : blobs) {
-            gva2updateMap_.RemoveAt(blob->Gva());
+            UnregisterReadableBlob(blob);
+            UnregisterPendingWriteBlob(blob);
         }
     }
 }
@@ -358,11 +437,21 @@ Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo 
         MMC_LOG_ERROR("allocator mount failed, loc rank: " << loc.rank_ << " mediaType_: " << loc.mediaType_);
         return ret;
     }
+    ret = gvaIndex_.RegisterSegment(loc, localMemInitInfo);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("register segment failed, loc rank: " << loc.rank_ << " mediaType_: " << loc.mediaType_);
+        return ret;
+    }
     if (blobMap.empty()) {
-        return globalAllocator_->Start(loc);
+        ret = globalAllocator_->Start(loc);
+        if (ret != MMC_OK) {
+            gvaIndex_.UnregisterSegment(loc);
+        }
+        return ret;
     }
     ret = globalAllocator_->BuildFromBlobs(loc, blobMap);
     if (ret != MMC_OK) {
+        gvaIndex_.UnregisterSegment(loc);
         MMC_LOG_ERROR("build from blobs failed, loc rank: " << loc.rank_ << " mediaType_: " << loc.mediaType_);
         return ret;
     }
@@ -370,6 +459,7 @@ Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo 
     if (!blobMap.empty()) {
         ret = RebuildMeta(blobMap);
         if (ret != MMC_OK) {
+            gvaIndex_.UnregisterSegment(loc);
             MMC_LOG_ERROR("rebuild meta failed, loc rank: " << loc.rank_ << " mediaType_: " << loc.mediaType_);
             return ret;
         }
@@ -414,14 +504,17 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
     for (auto &blob : blobMap) {
         std::string key = blob.first;
         MmcMemBlobDesc desc = blob.second;
-        MmcMemBlobPtr blobPtr = MmcMakeRef<MmcMemBlob>(desc.rank_, desc.gva_, desc.size_,
-                                                       static_cast<MediaType>(desc.mediaType_), READABLE);
+        BlobState state = (desc.state_ == NONE ? READABLE : desc.state_);
+        MmcMemBlobPtr blobPtr =
+            MmcMakeRef<MmcMemBlob>(desc.rank_, desc.gva_, desc.size_, static_cast<MediaType>(desc.mediaType_), state);
         MmcMemObjMetaPtr objMeta;
 
         if (metaContainer_->Get(key, objMeta) == MMC_OK) {
             std::unique_lock<std::mutex> guard(objMeta->Mutex());
             if (objMeta->AddBlob(blobPtr) != MMC_OK) {
                 globalAllocator_->Free(blobPtr);
+            } else {
+                (void)RegisterReadableBlob(key, objMeta, blobPtr);
             }
             continue;
         }
@@ -431,6 +524,7 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
             objMeta->AddBlob(blobPtr);
             ret = metaContainer_->Insert(key, objMeta);
             if (ret == MMC_OK) {
+                (void)RegisterReadableBlob(key, objMeta, blobPtr);
                 continue;
             }
         }
@@ -439,6 +533,8 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
             std::unique_lock<std::mutex> guard(objMeta->Mutex());
             if (objMeta->AddBlob(blobPtr) != MMC_OK) {
                 globalAllocator_->Free(blobPtr);
+            } else {
+                (void)RegisterReadableBlob(key, objMeta, blobPtr);
             }
         } else {
             globalAllocator_->Free(blobPtr);
@@ -463,22 +559,23 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
         }
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter, false);
-        if (objMeta->NumBlobs() == 0) {
-            return true;
-        }
+        const bool shouldErase = (objMeta->NumBlobs() == 0);
         guard.unlock();
 
-        std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
         for (auto &blob : blobs) {
-            gva2updateMap_.RemoveAt(blob->Gva());
+            UnregisterReadableBlob(blob);
+            UnregisterPendingWriteBlob(blob);
         }
 
-        return false;
+        return shouldErase;
     };
 
     metaContainer_->EraseIf(matchFunc);
 
     ret = globalAllocator_->Unmount(loc);
+    if (ret == MMC_OK) {
+        gvaIndex_.UnregisterSegment(loc);
+    }
     return ret;
 }
 
@@ -502,9 +599,7 @@ Result MmcMetaManager::Query(const std::string &key, MemObjQueryInfo &queryInfo)
         if (i >= MAX_BLOB_COPIES) {
             break;
         }
-        queryInfo.blobRanks_[i] = blob.rank_;
-        queryInfo.blobTypes_[i] = blob.mediaType_;
-        queryInfo.blobGvas_[i] = blob.gva_;
+        queryInfo.blobs_[i] = blob;
         i++;
     }
     queryInfo.numBlobs_ = i;
@@ -576,6 +671,11 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
                 MMC_LOG_ERROR("AddBlob failed, ret " << ret);
                 break;
             }
+            ret = RegisterReadableBlob(key, objMeta, blobs[0]);
+            if (ret != MMC_OK) {
+                MMC_LOG_ERROR("RegisterReadableBlob failed, ret " << ret);
+                break;
+            }
         }
     } while (0);
 
@@ -625,9 +725,9 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         MMC_LOG_INFO("move " << key << " from " << src << " to " << dst << " " << blobsDesc[0] << ", " << objMeta);
         guard.unlock();
 
-        std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
         for (auto &blob : blobs) {
-            gva2updateMap_.RemoveAt(blob->Gva());
+            UnregisterReadableBlob(blob);
+            UnregisterPendingWriteBlob(blob);
         }
     }
     if (ubsIoEnable_ && dst.mediaType_ == MEDIA_SSD) {

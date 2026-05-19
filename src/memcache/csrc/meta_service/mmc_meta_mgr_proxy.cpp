@@ -156,6 +156,34 @@ Result MmcMetaMgrProxy::BatchUpdateBlobState(const BatchUpdateBlobRequest &req, 
     return MMC_OK;
 }
 
+Result MmcMetaMgrProxy::BatchReadByGva(const BatchReadByGvaRequest &req, BatchUpdateResponse &resp)
+{
+    const size_t gvaCount = req.gvas_.size();
+    if (gvaCount != req.sizes_.size()) {
+        MMC_LOG_ERROR("BatchReadByGva input size mismatch {gvaNum:" << req.gvas_.size()
+                                                                    << ", sizeNum:" << req.sizes_.size() << "}");
+        return MMC_ERROR;
+    }
+    if (req.actionResult_ != MMC_READ_START && req.actionResult_ != MMC_READ_FINISH) {
+        MMC_LOG_ERROR("BatchReadByGva unsupported action: " << req.actionResult_);
+        return MMC_INVALID_PARAM;
+    }
+
+    for (size_t i = 0; i < gvaCount; ++i) {
+        uint64_t leaseTimeoutTtlMs = 0;
+        Result ret = metaMangerPtr_->UpdateReadLeaseByGva(req.gvas_[i], req.sizes_[i], req.operateId_,
+                                                          req.actionResult_, leaseTimeoutTtlMs);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("read lease update for gva: " << req.gvas_[i] << ", size:" << req.sizes_[i]
+                                                        << ", action:" << req.actionResult_ << " failed, error: "
+                                                        << ret);
+        }
+        resp.results_.push_back(ret);
+        resp.leaseTimeoutTtlMs_.push_back(leaseTimeoutTtlMs);
+    }
+    return MMC_OK;
+}
+
 Result MmcMetaMgrProxy::Get(const GetRequest &req, AllocResponse &resp)
 {
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();

@@ -81,6 +81,8 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
                                       std::bind(&MetaNetServer::HandleBatchAlloc, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_UPDATE_BLOB_REQ,
                                       std::bind(&MetaNetServer::HandleBatchUpdateBlob, this, std::placeholders::_1));
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_READ_GVA_REQ,
+                                      std::bind(&MetaNetServer::HandleBatchReadByGva, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_PING_REQ, nullptr);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_META_REPLICATE_REQ, nullptr);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BLOB_COPY_REQ, nullptr);
@@ -221,6 +223,19 @@ Result MetaNetServer::HandleBatchUpdateBlob(const NetContextPtr &context)
     TP_TRACE_BEGIN(TP_MMC_META_BATCH_UPDATE_BLOB);
     auto ret = metaMgrProxy->BatchUpdateBlobState(req, resp);
     TP_TRACE_END(TP_MMC_META_BATCH_UPDATE_BLOB, ret);
+    return context->Reply(req.msgId, resp);
+}
+
+Result MetaNetServer::HandleBatchReadByGva(const NetContextPtr &context)
+{
+    BatchReadByGvaRequest req{};
+    BatchUpdateResponse resp{};
+    context->GetRequest<BatchReadByGvaRequest>(req);
+
+    auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
+    TP_TRACE_BEGIN(TP_MMC_META_BATCH_READ_GVA);
+    auto ret = metaMgrProxy->BatchReadByGva(req, resp);
+    TP_TRACE_END(TP_MMC_META_BATCH_READ_GVA, ret);
     return context->Reply(req.msgId, resp);
 }
 

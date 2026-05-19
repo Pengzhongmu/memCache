@@ -30,6 +30,7 @@ public:
     Result Remove(uint32_t id, uint32_t requestId);
     Result Extend(uint64_t ttl);
     void Wait();
+    inline uint64_t RemainingLeaseTtlMs() const;
     inline uint32_t UseCount();
     inline uint64_t GenerateClientId(uint32_t rankId, uint32_t requestId);
     inline uint32_t RankId(uint64_t clientId);
@@ -55,6 +56,12 @@ using MmcMetaLeaseManagerPtr = MmcRef<MmcMetaLeaseManager>;
 inline uint32_t MmcMetaLeaseManager::UseCount()
 {
     return useClient.size();
+}
+
+inline uint64_t MmcMetaLeaseManager::RemainingLeaseTtlMs() const
+{
+    const uint64_t nowMs = ock::dagger::Monotonic::TimeUs() / 1000ULL;
+    return lease_ > nowMs ? (lease_ - nowMs) : 0;
 }
 
 uint64_t MmcMetaLeaseManager::GenerateClientId(uint32_t rankId, uint32_t requestId)
