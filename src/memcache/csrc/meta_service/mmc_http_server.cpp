@@ -245,7 +245,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         ReplyJsonOk(res, body);
     });
 
-    server_.Delete("/keys", [this](const httplib::Request &, httplib::Response &res) {
+    server_.Delete("/all_keys", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
             ReplyJsonError200(res, kErrorInternalServer);
             return;

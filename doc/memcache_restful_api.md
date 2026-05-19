@@ -957,7 +957,7 @@ curl -X DELETE "http://127.0.0.1:8000/key?key=demo_key"
 | `error_message` | 实际错误原因；此处仅为格式示例 | 全局错误返回格式规则 |
 | `timestamp` | 错误返回格式中的时间戳字段 | 全局错误返回格式规则 |
 
-### 14 `DELETE /keys`
+### 14 `DELETE /all_keys`
 
 #### 作用
 删除所有业务 KVCache key 及其关联数据。
@@ -965,7 +965,7 @@ curl -X DELETE "http://127.0.0.1:8000/key?key=demo_key"
 #### curl
 
 ```bash
-curl -X DELETE "http://127.0.0.1:8000/keys"
+curl -X DELETE "http://127.0.0.1:8000/all_keys"
 ```
 
 #### 请求参数
