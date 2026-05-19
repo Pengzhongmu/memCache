@@ -11,9 +11,13 @@
 */
 #include "mmc_meta_service.h"
 
+#include <memory>
+
+#include "mmc_logger.h"
 #include "mmc_ref.h"
 #include "mmc_meta_mgr_proxy.h"
 #include "mmc_meta_net_server.h"
+#include "mmc_rest_api_facade.h"
 #include "mmc_smem_bm_helper.h"
 #include "spdlogger4c.h"
 #include "spdlogger.h"
@@ -73,6 +77,29 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     smem::StoreFactory::SetTlsInfo(MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig));
     confStore_ = ock::smem::StoreFactory::CreateStoreByUrl(options_.configStoreURL, true);
     MMC_VALIDATE_RETURN(confStore_ != nullptr, "Failed to start config store server", MMC_ERROR);
+
+    if (options_.metricsReportIntervalSeconds > 0) {
+        metricsPeriodicTask_ = std::make_unique<MmcPeriodicTask>();
+        const uint32_t intervalSeconds = options_.metricsReportIntervalSeconds;
+        const bool started = metricsPeriodicTask_->Start(
+            "metrics_report", intervalSeconds,
+            [this]() {
+                if (metaMgrProxy_ == nullptr) {
+                    return;
+                }
+                MmcRestApiFacade facade(this, metaMgrProxy_);
+                std::string metricsSummary;
+                if (facade.BuildMetricsSummary(true, metricsSummary) == MMC_OK) {
+                    MMC_AUDIT_LOG("Metrics summary: " << metricsSummary);
+                } else {
+                    MMC_LOG_WARN("Failed to build periodic metrics summary");
+                }
+            });
+        if (!started) {
+            MMC_LOG_ERROR("Failed to start metrics report task");
+            metricsPeriodicTask_.reset();
+        }
+    }
 
     started_ = true;
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
@@ -170,6 +197,10 @@ void MmcMetaService::Stop()
     if (!started_) {
         MMC_LOG_WARN("MmcClientDefault has not been started");
         return;
+    }
+    if (metricsPeriodicTask_ != nullptr) {
+        metricsPeriodicTask_->Stop();
+        metricsPeriodicTask_.reset();
     }
     metaBackUpMgrPtr_->Stop();
     metaMgrProxy_->Stop();
