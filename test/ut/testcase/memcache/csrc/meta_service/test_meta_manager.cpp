@@ -562,7 +562,6 @@ TEST_F(TestMmcMetaManager, GvaUnmount_CleansSegmentIndex)
     const auto &blob = objMeta.blobs_[0];
     ASSERT_EQ(metaMng->UpdateBlobState(blob.gva_, blob.size_, MMC_WRITE_OK), MMC_OK);
 
-    MmcLocation loc{0, MEDIA_DRAM};
     ASSERT_EQ(metaMng->Unmount(loc), MMC_OK);
 
     uint64_t leaseTimeoutTtlMs = 0;
