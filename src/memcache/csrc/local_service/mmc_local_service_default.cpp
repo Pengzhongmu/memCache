@@ -104,6 +104,12 @@ void MmcLocalServiceDefault::Stop()
 
 Result MmcLocalServiceDefault::InitBm()
 {
+    uint32_t createFlags = options_.flags;
+    if (options_.ubsIoEnable && options_.localDRAMSize > 0) {
+        createFlags |= SMEM_BM_FLAG_DRAM_MAP_HOST_VA;
+        MMC_LOG_INFO("Enable DRAM host VA mapping for UBS IO eviction.");
+    }
+
     mmc_bm_init_config_t initConfig = {.deviceId = options_.deviceId,
                                        .worldSize = options_.worldSize,
                                        .ipPort = options_.bmIpPort,
@@ -121,7 +127,7 @@ Result MmcLocalServiceDefault::InitBm()
                                            .localMaxDRAMSize = options_.localMaxDRAMSize,
                                            .localHBMSize = options_.localHBMSize,
                                            .localMaxHBMSize = options_.localMaxHBMSize,
-                                           .flags = options_.flags};
+                                           .flags = createFlags};
 
     MmcBmProxyPtr bmProxy = MmcBmProxyFactory::GetInstance("bmProxyDefault");
     MMC_ASSERT_RETURN(bmProxy != nullptr, MMC_ERROR);
