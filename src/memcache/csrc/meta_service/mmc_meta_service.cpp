@@ -81,27 +81,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     started_ = true;
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
 
-    if (options_.metricsReportIntervalSeconds > 0) {
-        const uint32_t intervalSeconds = options_.metricsReportIntervalSeconds;
-        const bool started = StartPeriodicTask(
-            "metrics_report", intervalSeconds,
-            [this]() {
-                if (metaMgrProxy_ == nullptr) {
-                    return;
-                }
-                MmcRestApiFacade facade(this, metaMgrProxy_);
-                std::string metricsSummary;
-                if (facade.BuildMetricsSummary(true, metricsSummary) == MMC_OK) {
-                    MMC_AUDIT_LOG("Metrics summary: " + metricsSummary);
-                } else {
-                    MMC_LOG_WARN("Failed to build periodic metrics summary");
-                }
-            });
-        if (!started) {
-            MMC_LOG_ERROR("Failed to start metrics report task");
-        }
-    }
-
+    StartMetricsReportTask();
     return MMC_OK;
 }
 
@@ -211,7 +191,8 @@ void MmcMetaService::Stop()
     started_ = false;
 }
 
-bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task)
+bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds,
+                                       MmcPeriodicTask::Task task)
 {
     if (intervalSeconds == 0 || !task) {
         return false;
@@ -232,6 +213,31 @@ void MmcMetaService::StopPeriodicTasks()
         }
     }
     periodicTasks_.clear();
+}
+
+void MmcMetaService::StartMetricsReportTask()
+{
+    if (options_.metricsReportIntervalSeconds == 0) {
+        return;
+    }
+    const uint32_t intervalSeconds = options_.metricsReportIntervalSeconds;
+    const bool started = StartPeriodicTask(
+        "metrics_report", intervalSeconds,
+        [this]() {
+            if (metaMgrProxy_ == nullptr) {
+                return;
+            }
+            MmcRestApiFacade facade(this, metaMgrProxy_);
+            std::string metricsSummary;
+            if (facade.BuildMetricsSummary(true, metricsSummary) == MMC_OK) {
+                MMC_AUDIT_LOG("Metrics summary: " + metricsSummary);
+            } else {
+                MMC_LOG_WARN("Failed to build periodic metrics summary");
+            }
+        });
+    if (!started) {
+        MMC_LOG_ERROR("Failed to start metrics report task");
+    }
 }
 
 Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs) const

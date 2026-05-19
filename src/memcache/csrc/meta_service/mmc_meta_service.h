@@ -74,6 +74,7 @@ private:
 
     bool StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void StopPeriodicTasks();
+    void StartMetricsReportTask();
 };
 inline const std::string &MmcMetaService::Name() const
 {
