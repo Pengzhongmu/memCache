@@ -902,7 +902,7 @@ curl "http://127.0.0.1:8000/batch_query_keys?keys=key_a,key_b"
 | `error_message` | 实际错误原因；此处仅为格式示例 | 全局错误返回格式规则 |
 | `timestamp` | 错误返回格式中的时间戳字段 | 全局错误返回格式规则 |
 
-### 13 `GET /remove_key?key=...`
+### 13 `DELETE /key?key=...`
 
 #### 作用
 删除指定业务 KVCache key 及其关联数据。
@@ -910,7 +910,7 @@ curl "http://127.0.0.1:8000/batch_query_keys?keys=key_a,key_b"
 #### curl
 
 ```bash
-curl "http://127.0.0.1:8000/remove_key?key=demo_key"
+curl -X DELETE "http://127.0.0.1:8000/key?key=demo_key"
 ```
 
 #### 请求参数
@@ -957,7 +957,7 @@ curl "http://127.0.0.1:8000/remove_key?key=demo_key"
 | `error_message` | 实际错误原因；此处仅为格式示例 | 全局错误返回格式规则 |
 | `timestamp` | 错误返回格式中的时间戳字段 | 全局错误返回格式规则 |
 
-### 14 `GET /remove_all_keys`
+### 14 `DELETE /keys`
 
 #### 作用
 删除所有业务 KVCache key 及其关联数据。
@@ -965,7 +965,7 @@ curl "http://127.0.0.1:8000/remove_key?key=demo_key"
 #### curl
 
 ```bash
-curl "http://127.0.0.1:8000/remove_all_keys"
+curl -X DELETE "http://127.0.0.1:8000/keys"
 ```
 
 #### 请求参数

@@ -389,7 +389,7 @@ TEST_F(MmcMetaServiceHttpTest, RoutesContract)
     EXPECT_EQ(segmentRemainingJson.at("segments").at(kHttpSecondItemIndex).at("segment_name"),
               kHttpDramSegmentName);
 
-    auto removeAllKeysResponse = client.Get("/remove_all_keys");
+    auto removeAllKeysResponse = client.Delete("/keys");
     ASSERT_NE(removeAllKeysResponse, nullptr);
     auto removeAllKeysJson = nlohmann::json::parse(removeAllKeysResponse->body);
     EXPECT_TRUE(removeAllKeysJson.at("success").get<bool>());
@@ -401,7 +401,7 @@ TEST_F(MmcMetaServiceHttpTest, RoutesContract)
 
     PrepareAllocatedKey();
 
-    auto removeKeyResponse = client.Get((std::string("/remove_key?key=") + kHttpAllocKey).c_str());
+    auto removeKeyResponse = client.Delete((std::string("/key?key=") + kHttpAllocKey).c_str());
     ASSERT_NE(removeKeyResponse, nullptr);
     auto removeKeyJson = nlohmann::json::parse(removeKeyResponse->body);
     EXPECT_TRUE(removeKeyJson.at("success").get<bool>());
