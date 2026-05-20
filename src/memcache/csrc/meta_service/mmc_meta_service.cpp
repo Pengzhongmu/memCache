@@ -177,7 +177,7 @@ void MmcMetaService::Stop()
         MMC_LOG_WARN("MmcClientDefault has not been started");
         return;
     }
-    StopPeriodicTasks();
+    StopPeriodicTask();
     metaBackUpMgrPtr_->Stop();
     metaMgrProxy_->Stop();
     metaNetServer_->Stop();
@@ -199,14 +199,32 @@ bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t int
                       << ", intervalSeconds=" << intervalSeconds);
         return false;
     }
-    auto periodicTask = std::make_unique<MmcPeriodicTask>();
-    if (!periodicTask->Start(taskName, intervalSeconds, std::move(task))) {
-        MMC_LOG_ERROR("Failed to start periodic task: " << taskName << ", intervalSeconds=" << intervalSeconds);
+    if (periodicTask_ == nullptr) {
+        periodicTask_ = std::make_unique<MmcPeriodicTask>();
+    }
+
+    if (!periodicTask_->RegisterTask(taskName, intervalSeconds, std::move(task))) {
+        MMC_LOG_ERROR("Failed to register periodic task: " << taskName << ", intervalSeconds=" << intervalSeconds);
         return false;
     }
-    periodicTasks_[taskName] = std::move(periodicTask);
-    MMC_LOG_INFO("Registered periodic task in meta service: " << taskName);
+
+    if (!periodicTask_->IsRunning() && !periodicTask_->Start()) {
+        MMC_LOG_ERROR("Failed to start periodic task scheduler");
+        return false;
+    }
+
+    MMC_LOG_INFO("Registered periodic task in meta service: " << taskName
+                 << ", intervalSeconds=" << intervalSeconds);
     return true;
+}
+
+void MmcMetaService::StopPeriodicTask()
+{
+    if (periodicTask_ != nullptr) {
+        periodicTask_->Stop();
+        periodicTask_.reset();
+    }
+    MMC_LOG_INFO("Stopped periodic task worker in meta service");
 }
 
 void MmcMetaService::StartMetricsReportTask()
@@ -234,16 +252,6 @@ void MmcMetaService::StartMetricsReportTask()
     if (!started) {
         MMC_LOG_ERROR("Failed to start metrics report task");
     }
-}
-
-void MmcMetaService::StopPeriodicTasks()
-{
-    for (auto &item : periodicTasks_) {
-        if (item.second != nullptr) {
-            item.second->Stop();
-        }
-    }
-    periodicTasks_.clear();
 }
 
 Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs) const

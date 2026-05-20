@@ -11,6 +11,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <stdexcept>
 #include <thread>
 
 #include "gtest/gtest.h"
@@ -24,70 +25,140 @@ public:
     void TearDown() override {}
 };
 
-TEST_F(TestMmcPeriodicTask, StartReturnsFalseWhenIntervalIsZero)
+TEST_F(TestMmcPeriodicTask, RegisterTaskReturnsFalseWhenIntervalIsZero)
 {
-    MmcPeriodicTask task;
-    EXPECT_FALSE(task.Start("zero_interval", 0, []() {}));
-    EXPECT_FALSE(task.IsRunning());
+    MmcPeriodicTask scheduler;
+    EXPECT_FALSE(scheduler.RegisterTask("zero_interval", 0, []() {}));
+    EXPECT_FALSE(scheduler.IsRunning());
 }
 
-TEST_F(TestMmcPeriodicTask, StartReturnsFalseWhenTaskIsEmpty)
+TEST_F(TestMmcPeriodicTask, RegisterTaskReturnsFalseWhenTaskIsEmpty)
 {
-    MmcPeriodicTask task;
+    MmcPeriodicTask scheduler;
     MmcPeriodicTask::Task emptyTask;
-    EXPECT_FALSE(task.Start("empty_task", 1, emptyTask));
-    EXPECT_FALSE(task.IsRunning());
+    EXPECT_FALSE(scheduler.RegisterTask("empty_task", 1, emptyTask));
+    EXPECT_FALSE(scheduler.IsRunning());
+}
+
+TEST_F(TestMmcPeriodicTask, StartReturnsFalseWithoutRegisteredTasks)
+{
+    MmcPeriodicTask scheduler;
+    EXPECT_FALSE(scheduler.Start());
+    EXPECT_FALSE(scheduler.IsRunning());
 }
 
 TEST_F(TestMmcPeriodicTask, StartTwiceReturnsTrueWhenAlreadyRunning)
 {
-    MmcPeriodicTask task;
+    MmcPeriodicTask scheduler;
     std::atomic<int> counter{0};
-    EXPECT_TRUE(task.Start("double_start_task", 1, [&counter]() { ++counter; }));
-    EXPECT_TRUE(task.IsRunning());
-    EXPECT_TRUE(task.Start("double_start_task_again", 1, [&counter]() { ++counter; }));
-    task.Stop();
-    EXPECT_FALSE(task.IsRunning());
-    EXPECT_GE(counter.load(), 1);
+    ASSERT_TRUE(scheduler.RegisterTask("double_start_task", 1, [&counter]() { ++counter; }));
+
+    EXPECT_TRUE(scheduler.Start());
+    EXPECT_TRUE(scheduler.IsRunning());
+    EXPECT_TRUE(scheduler.Start());
+
+    scheduler.Stop();
+    EXPECT_FALSE(scheduler.IsRunning());
 }
 
 TEST_F(TestMmcPeriodicTask, StartAndStopWorkCorrectly)
 {
-    MmcPeriodicTask task;
+    MmcPeriodicTask scheduler;
     std::atomic<int> counter{0};
-    EXPECT_TRUE(task.Start("count_task", 1, [&counter]() { ++counter; }));
-    EXPECT_TRUE(task.IsRunning());
+    ASSERT_TRUE(scheduler.RegisterTask("count_task", 1, [&counter]() { ++counter; }));
+    EXPECT_TRUE(scheduler.Start());
+    EXPECT_TRUE(scheduler.IsRunning());
 
     for (int i = 0; i < 20 && counter.load() == 0; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    task.Stop();
-    EXPECT_FALSE(task.IsRunning());
+
+    scheduler.Stop();
+    EXPECT_FALSE(scheduler.IsRunning());
     EXPECT_GE(counter.load(), 1);
 }
 
-TEST_F(TestMmcPeriodicTask, TaskExceptionDoesNotStopTask)
+TEST_F(TestMmcPeriodicTask, RegisterSameNameUpdatesTaskAndInterval)
 {
-    MmcPeriodicTask task;
+    MmcPeriodicTask scheduler;
+    std::atomic<int> oldTaskCounter{0};
+    std::atomic<int> newTaskCounter{0};
+
+    ASSERT_TRUE(scheduler.RegisterTask("dup_task", 1, [&oldTaskCounter]() { ++oldTaskCounter; }));
+    ASSERT_TRUE(scheduler.RegisterTask("dup_task", 1, [&newTaskCounter]() { ++newTaskCounter; }));
+    ASSERT_TRUE(scheduler.Start());
+
+    for (int i = 0; i < 20 && newTaskCounter.load() == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+
+    scheduler.Stop();
+    EXPECT_EQ(oldTaskCounter.load(), 0);
+    EXPECT_GE(newTaskCounter.load(), 1);
+}
+
+TEST_F(TestMmcPeriodicTask, TaskExceptionDoesNotStopScheduler)
+{
+    MmcPeriodicTask scheduler;
     std::atomic<int> counter{0};
-    EXPECT_TRUE(task.Start("throw_task", 1, [&counter]() {
+    ASSERT_TRUE(scheduler.RegisterTask("throw_task", 1, [&counter]() {
         ++counter;
         if (counter.load() == 1) {
             throw std::runtime_error("expected");
         }
     }));
+    ASSERT_TRUE(scheduler.Start());
 
-    for (int i = 0; i < 20 && counter.load() < 2; ++i) {
+    for (int i = 0; i < 30 && counter.load() < 2; ++i) {
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
     }
-    task.Stop();
-    EXPECT_FALSE(task.IsRunning());
+
+    scheduler.Stop();
+    EXPECT_FALSE(scheduler.IsRunning());
+    EXPECT_GE(counter.load(), 2);
+}
+
+TEST_F(TestMmcPeriodicTask, UnknownExceptionDoesNotStopScheduler)
+{
+    MmcPeriodicTask scheduler;
+    std::atomic<int> counter{0};
+    ASSERT_TRUE(scheduler.RegisterTask("unknown_throw_task", 1, [&counter]() {
+        ++counter;
+        if (counter.load() == 1) {
+            throw 1;
+        }
+    }));
+    ASSERT_TRUE(scheduler.Start());
+
+    for (int i = 0; i < 30 && counter.load() < 2; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+
+    scheduler.Stop();
+    EXPECT_FALSE(scheduler.IsRunning());
     EXPECT_GE(counter.load(), 2);
 }
 
 TEST_F(TestMmcPeriodicTask, StopWithoutStartIsSafe)
 {
-    MmcPeriodicTask task;
-    task.Stop();
-    EXPECT_FALSE(task.IsRunning());
+    MmcPeriodicTask scheduler;
+    scheduler.Stop();
+    EXPECT_FALSE(scheduler.IsRunning());
+}
+
+TEST_F(TestMmcPeriodicTask, RegisterTaskWhileRunningCanWakeWorkerAndExecute)
+{
+    MmcPeriodicTask scheduler;
+    std::atomic<int> counter{0};
+
+    ASSERT_TRUE(scheduler.RegisterTask("slow_task", 10, []() {}));
+    ASSERT_TRUE(scheduler.Start());
+    ASSERT_TRUE(scheduler.RegisterTask("fast_task", 1, [&counter]() { ++counter; }));
+
+    for (int i = 0; i < 20 && counter.load() == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    }
+
+    scheduler.Stop();
+    EXPECT_GE(counter.load(), 1);
 }
