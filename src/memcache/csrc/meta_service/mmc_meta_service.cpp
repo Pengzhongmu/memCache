@@ -71,7 +71,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     NetEngineOptions configStoreOpt{};
     NetEngineOptions::ExtractIpPortFromUrl(options_.configStoreURL, configStoreOpt);
     smem::StoreFactory::SetTlsInfo(MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig));
-    confStore_ = ock::smem::StoreFactory::CreateStoreByUrl(options_.configStoreURL, true);
+    confStore_ = ock::smem::StoreFactory::CreateStoreByUrl(options_.configStoreURL,
+                                                           ock::smem::ConfigStoreModel::CSM_SERVER);
     MMC_VALIDATE_RETURN(confStore_ != nullptr, "Failed to start config store server", MMC_ERROR);
 
     started_ = true;
