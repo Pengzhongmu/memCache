@@ -9,8 +9,8 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#ifndef __MEMFABRIC_HYBRID_MMC_PERIODIC_TASK_H__
-#define __MEMFABRIC_HYBRID_MMC_PERIODIC_TASK_H__
+#ifndef MEM_FABRIC_MMC_PERIODIC_TASK_H
+#define MEM_FABRIC_MMC_PERIODIC_TASK_H
 
 #include <atomic>
 #include <chrono>
@@ -42,11 +42,14 @@ public:
     bool Start(std::string name, uint32_t intervalSeconds, Task task)
     {
         if (intervalSeconds == 0 || !task) {
+            MMC_LOG_ERROR("Failed to start periodic task, invalid param: name=" << name
+                           << ", intervalSeconds=" << intervalSeconds << ", task=" << (task ? "set" : "null"));
             return false;
         }
 
         std::lock_guard<std::mutex> lock(mutex_);
         if (running_.load()) {
+            MMC_LOG_WARN("Periodic task already running: " << name_);
             return true;
         }
 
@@ -55,6 +58,7 @@ public:
         task_ = std::move(task);
         stop_.store(false);
         running_.store(true);
+        MMC_LOG_INFO("Starting periodic task: " << name_ << ", interval_seconds=" << interval_.count());
         worker_ = std::thread([this]() { Run(); });
         return true;
     }
@@ -65,8 +69,10 @@ public:
         {
             std::lock_guard<std::mutex> lock(mutex_);
             if (!running_.load()) {
+                MMC_LOG_DEBUG("Periodic task not running, skip stop: " << name_);
                 return;
             }
+            MMC_LOG_INFO("Stopping periodic task: " << name_);
             stop_.store(true);
             workerToJoin = std::move(worker_);
         }
@@ -75,6 +81,7 @@ public:
             workerToJoin.join();
         }
         running_.store(false);
+        MMC_LOG_INFO("Periodic task stopped: " << name_);
     }
 
     bool IsRunning() const
@@ -85,7 +92,7 @@ public:
 private:
     void Run()
     {
-        MMC_LOG_INFO("Periodic task started: " << name_ << ", interval_seconds=" << interval_.count());
+        MMC_LOG_INFO("Periodic task worker entered: " << name_);
         while (!stop_.load()) {
             try {
                 task_();
@@ -96,9 +103,10 @@ private:
             }
 
             std::unique_lock<std::mutex> lock(mutex_);
+            MMC_LOG_DEBUG("Periodic task waiting next round: " << name_ << ", interval_seconds=" << interval_.count());
             cv_.wait_for(lock, interval_, [this]() { return stop_.load(); });
         }
-        MMC_LOG_INFO("Periodic task stopped: " << name_);
+        MMC_LOG_INFO("Periodic task worker exiting: " << name_);
     }
 
 private:

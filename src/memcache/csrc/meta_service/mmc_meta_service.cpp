@@ -195,29 +195,24 @@ bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t int
                                        MmcPeriodicTask::Task task)
 {
     if (intervalSeconds == 0 || !task) {
+        MMC_LOG_ERROR("Failed to start periodic task in meta service, invalid param: taskName=" << taskName
+                      << ", intervalSeconds=" << intervalSeconds);
         return false;
     }
     auto periodicTask = std::make_unique<MmcPeriodicTask>();
     if (!periodicTask->Start(taskName, intervalSeconds, std::move(task))) {
+        MMC_LOG_ERROR("Failed to start periodic task: " << taskName << ", intervalSeconds=" << intervalSeconds);
         return false;
     }
     periodicTasks_[taskName] = std::move(periodicTask);
+    MMC_LOG_INFO("Registered periodic task in meta service: " << taskName);
     return true;
-}
-
-void MmcMetaService::StopPeriodicTasks()
-{
-    for (auto &item : periodicTasks_) {
-        if (item.second != nullptr) {
-            item.second->Stop();
-        }
-    }
-    periodicTasks_.clear();
 }
 
 void MmcMetaService::StartMetricsReportTask()
 {
     if (options_.metricsReportIntervalSeconds == 0) {
+        MMC_LOG_INFO("Metrics report task disabled by config");
         return;
     }
     const uint32_t intervalSeconds = options_.metricsReportIntervalSeconds;
@@ -225,6 +220,7 @@ void MmcMetaService::StartMetricsReportTask()
         "metrics_report", intervalSeconds,
         [this]() {
             if (metaMgrProxy_ == nullptr) {
+                MMC_LOG_WARN("Skip metrics report task because metaMgrProxy is null");
                 return;
             }
             MmcRestApiFacade facade(this, metaMgrProxy_);
@@ -238,6 +234,16 @@ void MmcMetaService::StartMetricsReportTask()
     if (!started) {
         MMC_LOG_ERROR("Failed to start metrics report task");
     }
+}
+
+void MmcMetaService::StopPeriodicTasks()
+{
+    for (auto &item : periodicTasks_) {
+        if (item.second != nullptr) {
+            item.second->Stop();
+        }
+    }
+    periodicTasks_.clear();
 }
 
 Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs) const
