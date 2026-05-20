@@ -44,14 +44,10 @@ Result DlUbsioApi::LoadLibrary()
     }
 
 #ifdef UT_ENABLED
-    /* UT：dlopen(nullptr) 仅含主程序符号；mock 在 libubsio_kvc.so 中，需探测后再加载。 */
+    /* UT 链接 mock_ubsio（libubsio_kvc.so）或解析可执行文件内符号，避免强依赖环境里的真实 libubsio_kvc.so */
     ubsioHandle = dlopen(nullptr, RTLD_NOW | RTLD_GLOBAL);
-    if (ubsioHandle != nullptr && dlsym(ubsioHandle, "UbsioKvCacheInit") == nullptr) {
-        dlclose(ubsioHandle);
-        ubsioHandle = nullptr;
-    }
     if (ubsioHandle == nullptr) {
-        ubsioHandle = dlopen(gUbsioLibName.c_str(), RTLD_NOW | RTLD_GLOBAL);
+        ubsioHandle = dlopen(gUbsioLibName.c_str(), RTLD_LAZY | RTLD_GLOBAL);
     }
 #else
     ubsioHandle = dlopen(gUbsioLibName.c_str(), RTLD_LAZY | RTLD_GLOBAL);

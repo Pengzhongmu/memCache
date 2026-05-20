@@ -12,6 +12,8 @@
 #ifndef MEM_FABRIC_MMC_META_SERVICE_DEFAULT_H
 #define MEM_FABRIC_MMC_META_SERVICE_DEFAULT_H
 
+#include <mutex>
+
 #include "mmc_def.h"
 #include "mmc_global_allocator.h"
 #include "mmc_meta_net_server.h"
