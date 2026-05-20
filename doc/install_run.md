@@ -27,23 +27,33 @@ git clean -xdf
 git reset --hard
 ```
 
-**2. 拉取第三方库**
+**2. 拉取 MemCache 第三方子模块**
 
 ```bash
-# Initialize and update only the required submodules (excluding test dependencies)
+# 仅初始化 memcache 自身 3rdparty（如 spdlog），不包含 MemFabric 源码
 git submodule update --init 3rdparty/
-
-# Update memfabric_hybrid to the latest version of a specific branch (e.g., master)
-# Replace 'master' with your target branch name
-git -c submodule.3rdparty/memfabric_hybrid.branch=master submodule update --remote 3rdparty/memfabric_hybrid
 ```
 
-**说明：**
-- `--init 3rdparty` 只初始化并更新指定的子模块，避免拉取 test 目录等不必要的依赖
-- 通过 `-c submodule.3rdparty/memfabric_hybrid.branch=<branch_name>` 参数可以指定拉取的目标分支
-- 若需拉取所有子模块（包括测试依赖），可使用 `git submodule update --recursive --init`
+**3. 安装 MemFabric run 包（运行时依赖）**
 
-**3. 编译**
+MemCache **编译不依赖** MemFabric 源码；运行时通过 `dlopen` 加载 `libmf_smem.so`、`libacc_tcp_net.so` 等。请先安装 MemFabric run 包并加载环境变量：
+
+```bash
+# 安装方式见 MemFabric 文档；安装后加载环境（默认路径示例）
+source /usr/local/memfabric_hybrid/set_env.sh
+```
+
+`set_env.sh` 会设置 `MEMFABRIC_HYBRID_HOME_PATH`、`MEMFABRIC_HYBRID_EXTEND_LIB_PATH` 并将 MF 的 `lib64` 加入 `LD_LIBRARY_PATH`。
+
+可选：显式指定 MF 库目录（与 run 包 `lib64` 一致即可）：
+
+```bash
+export MMC_MF_LIB_DIR="${MEMFABRIC_HYBRID_EXTEND_LIB_PATH}"
+```
+
+详细安装说明见 [MemFabric 使用指导](https://gitcode.com/Ascend/memfabric_hybrid/blob/master/doc/installation.md)。
+
+**4. 编译 MemCache**
 
 执行如下命令进行编译
 
@@ -55,7 +65,9 @@ bash script/build_and_pack_run.sh --build_mode RELEASE --build_test OFF
 - build_mode: 编译类型，可填RELEASE或DEBUG，默认RELEASE
 - build_test: 是否打包测试工具，可填ON或OFF，默认OFF
 
-编译成功后，生成的run包在output目录下，生成的whl包在output/memcache/wheel目录下
+编译成功后，生成的run包在output目录下，生成的whl包在output/memcache/wheel目录下。
+
+若通过 `script/build.sh` 生成 whl，请在同一 shell 中先执行 `source .../memfabric_hybrid/set_env.sh`，以便打包时正确解析 MF 共享库路径。
 
 ## run包安装
 
@@ -97,7 +109,8 @@ cat /usr/local/memcache_hybrid/latest/version.info
 ```bash
 # 这里使用的是默认安装路径，请修改为实际路径
 source /usr/local/memcache_hybrid/set_env.sh
-source /usr/local/memfabric_hybrid/set_env.sh
+source /usr/local/memfabric_hybrid/set_env.sh   # MF 运行时库（libmf_smem.so 等）
+# 可选：export MMC_MF_LIB_DIR="${MEMFABRIC_HYBRID_EXTEND_LIB_PATH}"
 ```
 
 ### 启动MetaService

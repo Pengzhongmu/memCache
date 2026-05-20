@@ -31,7 +31,7 @@ std::string Join(const std::vector<std::string> &vec)
     return result;
 }
 
-MetaNetServer::MetaNetServer(const MmcMetaServicePtr &metaService, const std::string inputName)
+MetaNetServer::MetaNetServer(MmcMetaService *metaService, const std::string inputName)
     : metaService_(metaService), name_(inputName)
 {}
 MetaNetServer::~MetaNetServer() {}
@@ -43,7 +43,7 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
         return MMC_OK;
     }
 
-    MMC_ASSERT_RETURN(metaService_.Get() != nullptr, MMC_INVALID_PARAM);
+    MMC_ASSERT_RETURN(metaService_ != nullptr, MMC_INVALID_PARAM);
 
     NetEnginePtr server = NetEngine::Create();
     MMC_ASSERT_RETURN(server != nullptr, MMC_MALLOC_FAILED);

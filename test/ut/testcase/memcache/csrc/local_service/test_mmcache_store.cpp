@@ -62,7 +62,7 @@ static int GenerateLocalConf(std::string confPath)
         return 1;
     }
 
-    outFile << "ock.mmc.meta_service_url = tcp://127.0.0.1:5869" << std::endl;
+    outFile << "ock.mmc.meta_service_url = tcp://127.0.0.1:5899" << std::endl;
     outFile << " ock.mmc.log_level = info " << std::endl;
 
     outFile << "ock.mmc.tls.enable = false" << std::endl;
@@ -149,7 +149,7 @@ static void TestStore(std::shared_ptr<ObjectStore> &store, const std::vector<voi
 TEST_F(TestMmcacheStore, Init)
 {
     // 1、启动 meta
-    std::string metaUrl = "tcp://127.0.0.1:5869";
+    std::string metaUrl = "tcp://127.0.0.1:5899";
     std::string bmUrl = "tcp://127.0.0.1:5882";
 
     mmc_meta_service_config_t metaServiceConfig{};
@@ -206,7 +206,7 @@ TEST_F(TestMmcacheStore, Init)
 static mmc_meta_service_t StartMetaService()
 {
     // 1、启动 meta
-    std::string metaUrl = "tcp://127.0.0.1:5869";
+    std::string metaUrl = "tcp://127.0.0.1:5899";
     std::string bmUrl = "tcp://127.0.0.1:5882";
 
     mmc_meta_service_config_t metaServiceConfig{};
@@ -336,7 +336,7 @@ TEST_F(TestMmcacheStore, BatchIsExist)
 
 TEST_F(TestMmcacheStore, BatchMalloc)
 {
-    std::string metaUrl = "tcp://127.0.0.1:5869";
+    std::string metaUrl = "tcp://127.0.0.1:5899";
     std::string bmUrl = "tcp://127.0.0.1:5882";
 
     mmc_meta_service_config_t metaServiceConfig{};

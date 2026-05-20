@@ -84,7 +84,7 @@ static bool CheckData(void *base, void *ptr)
 
 TEST_F(TestMmcServiceInterface, MultiLevelEvict)
 {
-    std::string metaUrl = "tcp://127.0.0.1:5869";
+    std::string metaUrl = "tcp://127.0.0.1:5879";
     std::string bmUrl = "tcp://127.0.0.1:5882";
     std::string hcomUrl = "tcp://127.0.0.1:5883";
 
@@ -175,7 +175,7 @@ TEST_F(TestMmcServiceInterface, MultiLevelEvict)
 
 TEST_F(TestMmcServiceInterface, metaServiceStart)
 {
-    std::string metaUrl = "tcp://127.0.0.1:5869";
+    std::string metaUrl = "tcp://127.0.0.1:5879";
     std::string bmUrl = "tcp://127.0.0.1:5882";
     std::string hcomUrl = "tcp://127.0.0.1:5883";
     std::string localUrl = "";
