@@ -15,22 +15,11 @@
 
 using namespace ock::mmc;
 
-class MFSmemApiTest : public testing::Test {
-public:
-    static void SetUpTestCase() {}
+class MFSmemApiTest : public testing::Test {};
 
-    static void TearDownTestCase() {}
-
-    void SetUp() override {}
-
-    void TearDown() override {}
-};
-
-TEST_F(MFSmemApiTest, smem_bm_api_test)
+TEST_F(MFSmemApiTest, load_via_ut_mock_symbols)
 {
-    std::string outLibPath = OUT_LIB_PATH;
-    ASSERT_EQ(MFSmemApi::LoadLibrary("") != 0, true);
-    ASSERT_EQ(MFSmemApi::LoadLibrary(outLibPath + "/smem/lib64/") == 0, true);
-
-    ASSERT_EQ(MFSmemApi::SmemInit(0) != 0, true);
+    // UT_ENABLED：LoadLibrary("") -> dlopen(nullptr)，从可执行文件解析 mock_smem / mock_smem_bm
+    ASSERT_EQ(MFSmemApi::LoadLibrary(""), MMC_OK);
+    ASSERT_EQ(MFSmemApi::SmemInit(0), 0);
 }

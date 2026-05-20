@@ -19,13 +19,19 @@ namespace ock {
 namespace mmc {
 class MetaNetServer : public MmcReferable {
 public:
-    explicit MetaNetServer(const MmcMetaServicePtr &metaService, const std::string inputName = "");
+    /* 使用裸指针：MetaNetServer 生命周期由 MmcMetaService 管理，避免 MmcRef 回环导致 Start 失败回滚时析构误删 this */
+    explicit MetaNetServer(MmcMetaService *metaService, const std::string inputName = "");
 
     ~MetaNetServer() override;
 
     Result Start(NetEngineOptions &options);
 
     void Stop();
+
+    bool IsStarted() const
+    {
+        return started_;
+    }
 
     template<typename REQ, typename RESP>
     Result SyncCall(uint32_t rankId, const REQ &req, RESP &resp, int32_t timeoutInSecond)
@@ -74,7 +80,7 @@ private:
 
 private:
     NetEnginePtr engine_;
-    MmcMetaServicePtr metaService_;
+    MmcMetaService *metaService_ = nullptr;
 
     /* not hot used variables */
     std::mutex mutex_;

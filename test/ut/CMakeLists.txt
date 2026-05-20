@@ -26,6 +26,7 @@ include_directories(
         ${MMC_MF_ACC_INCLUDE}
         ${MMC_MF_UTIL_INCLUDE}
         ${PROJECT_SOURCE_DIR}/test/ut/testcase/memcache/include
+        ${PROJECT_SOURCE_DIR}/test/ut/testcase/memcache/include/mf_vendor
         ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/include/
         ${PROJECT_3RDPARTY_SRC_DIR}/log/spdlog/include
         ${PROJECT_3RDPARTY_SRC_DIR}/cpp-httplib

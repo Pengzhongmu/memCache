@@ -22,7 +22,6 @@
 
 #include "mmc_logger.h"
 #include "mmc_meta_metric_manager.h"
-#include "smem_config_store_errno.h"
 
 namespace {
 
