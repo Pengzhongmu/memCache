@@ -69,8 +69,8 @@ TEST_F(TestMmcPeriodicTask, StartAndStopWorkCorrectly)
     EXPECT_TRUE(scheduler.Start());
     EXPECT_TRUE(scheduler.IsRunning());
 
-    for (int i = 0; i < 20 && counter.load() == 0; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    for (int i = 0; i < 20UL && counter.load() == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100UL));
     }
 
     scheduler.Stop();
@@ -88,8 +88,8 @@ TEST_F(TestMmcPeriodicTask, RegisterSameNameUpdatesTaskAndInterval)
     ASSERT_TRUE(scheduler.RegisterTask("dup_task", 1, [&newTaskCounter]() { ++newTaskCounter; }));
     ASSERT_TRUE(scheduler.Start());
 
-    for (int i = 0; i < 20 && newTaskCounter.load() == 0; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    for (int i = 0; i < 20UL && newTaskCounter.load() == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100UL));
     }
 
     scheduler.Stop();
@@ -109,13 +109,13 @@ TEST_F(TestMmcPeriodicTask, TaskExceptionDoesNotStopScheduler)
     }));
     ASSERT_TRUE(scheduler.Start());
 
-    for (int i = 0; i < 30 && counter.load() < 2; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    for (int i = 0; i < 30UL && counter.load() < 2UL; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100UL));
     }
 
     scheduler.Stop();
     EXPECT_FALSE(scheduler.IsRunning());
-    EXPECT_GE(counter.load(), 2);
+    EXPECT_GE(counter.load(), 2UL);
 }
 
 TEST_F(TestMmcPeriodicTask, UnknownExceptionDoesNotStopScheduler)
@@ -130,13 +130,13 @@ TEST_F(TestMmcPeriodicTask, UnknownExceptionDoesNotStopScheduler)
     }));
     ASSERT_TRUE(scheduler.Start());
 
-    for (int i = 0; i < 30 && counter.load() < 2; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    for (int i = 0; i < 30UL && counter.load() < 2UL; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100UL));
     }
 
     scheduler.Stop();
     EXPECT_FALSE(scheduler.IsRunning());
-    EXPECT_GE(counter.load(), 2);
+    EXPECT_GE(counter.load(), 2UL);
 }
 
 TEST_F(TestMmcPeriodicTask, StopWithoutStartIsSafe)
@@ -151,12 +151,12 @@ TEST_F(TestMmcPeriodicTask, RegisterTaskWhileRunningCanWakeWorkerAndExecute)
     MmcPeriodicTask scheduler;
     std::atomic<int> counter{0};
 
-    ASSERT_TRUE(scheduler.RegisterTask("slow_task", 10, []() {}));
+    ASSERT_TRUE(scheduler.RegisterTask("slow_task", 10UL, []() {}));
     ASSERT_TRUE(scheduler.Start());
     ASSERT_TRUE(scheduler.RegisterTask("fast_task", 1, [&counter]() { ++counter; }));
 
-    for (int i = 0; i < 20 && counter.load() == 0; ++i) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    for (int i = 0; i < 20UL && counter.load() == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100UL));
     }
 
     scheduler.Stop();
