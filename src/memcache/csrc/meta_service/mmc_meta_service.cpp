@@ -65,8 +65,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 
     metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
     MMC_RETURN_ERROR(metaMgrProxy_->Start(MMC_DATA_TTL_MS, options.evictThresholdHigh,
-        options.evictThresholdLow, options.ubsIoEnable),
-        "Failed to start meta mgr proxy of meta service " << name_);
+                                          options.evictThresholdLow, options.ubsIoEnable),
+                   "Failed to start meta mgr proxy of meta service " << name_);
 
     NetEngineOptions configStoreOpt{};
     NetEngineOptions::ExtractIpPortFromUrl(options_.configStoreURL, configStoreOpt);
@@ -167,18 +167,14 @@ Result MmcMetaService::ClearResource(uint32_t rank)
 
 void MmcMetaService::Stop()
 {
-    std::unique_lock<std::mutex> guard(mutex_);
+    std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
         MMC_LOG_WARN("MmcClientDefault has not been started");
         return;
     }
     metaBackUpMgrPtr_->Stop();
     metaMgrProxy_->Stop();
-    /* MetaNetServer 的 Acc 线程池任务会调用 BmRegister/BmUnregister 等，其内部会再次 lock(mutex_)。
-     * 若此处持锁并调用 metaNetServer_->Stop() -> 排空线程池，将与正在处理请求的 worker 互相等待。 */
-    guard.unlock();
     metaNetServer_->Stop();
-    guard.lock();
     if (options_.ubsIoEnable && ubsIoProxyPtr_ != nullptr) {
         ubsIoProxyPtr_->DestroyUbsIo();
         ubsIoProxyPtr_ = nullptr;

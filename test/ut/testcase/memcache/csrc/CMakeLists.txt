@@ -11,6 +11,6 @@ file(GLOB_RECURSE mmc_test_src
 ADD_UNIT_TEST(test_mmc_test
         FILES ${mmc_test_src} ${TEST_SRC_PATHS}/ut_main.cpp
         INCLUDE_PATHS ${TEST_INCLUDE_PATHS}
-        LINK_LIBRARIES ${TEST_DEPEND_LIBS}
+        LINK_LIBRARIES ${TEST_DEPEND_LIBS} mock_ubsio
         BUILD_FLAGS -fpermissive --coverage
 )

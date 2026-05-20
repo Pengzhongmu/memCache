@@ -101,8 +101,6 @@ cmake \
 
 ${MAKE_CMD} install -j"${MMC_BUILD_JOBS}" -C build/
 
-FABRIC_PROJ_DIR=${PROJ_DIR}/3rdparty/memfabric_hybrid
-
 mkdir -p "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
 \cp -v "${PROJ_DIR}/output/memcache/lib64/libmf_memcache.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
 mkdir -p "${PROJ_DIR}/src/memcache/python/memcache_hybrid/config"
@@ -114,8 +112,26 @@ rm -f "${PROJ_DIR}"/src/memcache/python/memcache_hybrid/_pymmc.cpython*.so
 cd "${PROJ_DIR}/src/memcache/python"
 rm -rf build memcache_hybrid.egg-info
 export LD_LIBRARY_PATH="${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib":$LD_LIBRARY_PATH # fix `auditwheel repair` failed
-export LD_LIBRARY_PATH="${FABRIC_PROJ_DIR}/output/smem/lib64":$LD_LIBRARY_PATH # fix `auditwheel repair` failed
-export LD_LIBRARY_PATH="${FABRIC_PROJ_DIR}/output/hybm/lib64":$LD_LIBRARY_PATH # fix `auditwheel repair` failed
+# MF 共享库：编译期已解耦，wheel 打包时若需解析 MF 依赖，请先 source MemFabric run 包的 set_env.sh
+if [[ -n "${MEMFABRIC_HYBRID_EXTEND_LIB_PATH:-}" && -d "${MEMFABRIC_HYBRID_EXTEND_LIB_PATH}" ]]; then
+    export LD_LIBRARY_PATH="${MEMFABRIC_HYBRID_EXTEND_LIB_PATH}:$LD_LIBRARY_PATH"
+elif [[ -n "${MEMFABRIC_HYBRID_HOME_PATH:-}" ]]; then
+    _mf_lib=""
+    for _d in "${MEMFABRIC_HYBRID_HOME_PATH}"/*/lib64 "${MEMFABRIC_HYBRID_HOME_PATH}/lib64"; do
+        if [[ -d "${_d}" && -f "${_d}/libmf_smem.so" ]]; then
+            _mf_lib="${_d}"
+            break
+        fi
+    done
+    if [[ -n "${_mf_lib}" ]]; then
+        export LD_LIBRARY_PATH="${_mf_lib}:$LD_LIBRARY_PATH"
+    else
+        echo "[build.sh] WARN: MEMFABRIC_HYBRID_HOME_PATH is set but libmf_smem.so not found under */lib64; run 'source .../set_env.sh' or set MEMFABRIC_HYBRID_EXTEND_LIB_PATH."
+    fi
+    unset _mf_lib _d
+else
+    echo "[build.sh] WARN: MEMFABRIC_HYBRID_HOME_PATH / MEMFABRIC_HYBRID_EXTEND_LIB_PATH not set; skipping MF libs in LD_LIBRARY_PATH (install MF run package and source set_env.sh before wheel build if auditwheel needs them)."
+fi
 python3 setup.py bdist_wheel
 
 mkdir -p "${PROJ_DIR}/output/memcache/wheel"
