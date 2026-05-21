@@ -2,7 +2,7 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
  * MemCache_Hybrid is licensed under Mulan PSL v2.
  *
- * UT mock：链入可执行文件，供 MFAccTcpApi::LoadLibrary 在 UT_ENABLED 下 dlopen(nullptr) 解析 mf_acc_*。
+ * UT mock：链入可执行文件，供 MFAccTcpApi::LoadLibrary 在 UT_ENABLED 下 dlopen(nullptr) 解析 acc_* 符号。
  * 解耦：不链接 libacc_tcp_net.so；在进程内配对 link 并转发 request/reply，支撑 MetaNetClient↔MetaNetServer。
  */
 #include <algorithm>
@@ -14,7 +14,7 @@
 #include <set>
 #include <thread>
 #include <vector>
-#include "mf_acc_capi.h"
+#include "acc_capi.h"
 
 std::mutex gNotifyMutex;
 std::mutex gBrokenCbMutex;
@@ -42,14 +42,14 @@ struct MockAccServer {
     int started;
     int enableListener;
     uint16_t listenPort;
-    mf_acc_new_link_cb newLinkCb;
+    AccNewLinkFn newLinkCb;
     void *newLinkUd;
-    mf_acc_new_req_cb newReqCb;
+    AccNewReqFn newReqCb;
     void *newReqUd;
     int16_t newReqMsgType;
-    mf_acc_req_sent_cb reqSentCb;
+    AccReqSentFn reqSentCb;
     void *reqSentUd;
-    mf_acc_link_broken_cb linkBrokenCb;
+    AccLinkBrokenFn linkBrokenCb;
     void *linkBrokenUd;
 };
 
@@ -64,9 +64,9 @@ void NotifyLinkBrokenAsync(MockAccLink *clientLink)
     if (clientLink == nullptr || clientLink->owner == nullptr || clientLink->owner->linkBrokenCb == nullptr) {
         return;
     }
-    mf_acc_link_broken_cb cb = clientLink->owner->linkBrokenCb;
+    AccLinkBrokenFn cb = clientLink->owner->linkBrokenCb;
     void *ud = clientLink->owner->linkBrokenUd;
-    mf_acc_link_t *link = reinterpret_cast<mf_acc_link_t *>(clientLink);
+    AccTcpLink *link = reinterpret_cast<AccTcpLink *>(clientLink);
     {
         std::lock_guard<std::mutex> lock(gNotifyMutex);
         if (!gBrokenNotified.insert(clientLink).second) {
@@ -86,17 +86,17 @@ void NotifyBrokenLinks(const std::vector<MockAccLink *> &clientLinks)
     }
 }
 
-MockAccDatabuf *AsDatabuf(mf_acc_databuf_t *buf)
+MockAccDatabuf *AsDatabuf(AccDataBuffer *buf)
 {
     return reinterpret_cast<MockAccDatabuf *>(buf);
 }
 
-MockAccLink *AsLink(mf_acc_link_t *link)
+MockAccLink *AsLink(AccTcpLink *link)
 {
     return reinterpret_cast<MockAccLink *>(link);
 }
 
-MockAccServer *AsServer(mf_acc_server_t *srv)
+MockAccServer *AsServer(AccTcpServer *srv)
 {
     return reinterpret_cast<MockAccServer *>(srv);
 }
@@ -186,17 +186,17 @@ void DeliverRequest(MockAccLink *dstLink, int16_t msgType, int16_t opCode, uint3
     if (dstLink->owner->newReqMsgType != 0 && dstLink->owner->newReqMsgType != msgType) {
         return;
     }
-    mf_acc_msg_header_t hdr{};
+    AccMsgHeader hdr{};
     hdr.type = msgType;
     hdr.result = opCode;
-    hdr.seq_no = seqNo;
-    hdr.body_len = dataLen;
-    (void)dstLink->owner->newReqCb(&hdr, data, dataLen, reinterpret_cast<mf_acc_link_t *>(dstLink),
+    hdr.seqNo = seqNo;
+    hdr.bodyLen = dataLen;
+    (void)dstLink->owner->newReqCb(&hdr, data, dataLen, reinterpret_cast<AccTcpLink *>(dstLink),
                                    dstLink->owner->newReqUd);
 }
 
-void DeliverReply(MockAccLink *clientLink, const mf_acc_msg_header_t *reqHdr, int16_t responseResult,
-                  mf_acc_databuf_t *body)
+void DeliverReply(MockAccLink *clientLink, const AccMsgHeader *reqHdr, int16_t responseResult,
+                  AccDataBuffer *body)
 {
     if (clientLink == nullptr || clientLink->owner == nullptr || clientLink->owner->newReqCb == nullptr ||
         reqHdr == nullptr) {
@@ -205,15 +205,15 @@ void DeliverReply(MockAccLink *clientLink, const mf_acc_msg_header_t *reqHdr, in
     const void *data = nullptr;
     uint32_t dataLen = 0;
     if (body != nullptr) {
-        data = mf_acc_databuf_data_ptr(body);
-        dataLen = mf_acc_databuf_data_len(body);
+        data = acc_databuf_data_ptr(body);
+        dataLen = acc_databuf_data_len(body);
     }
-    mf_acc_msg_header_t hdr{};
+    AccMsgHeader hdr{};
     hdr.type = reqHdr->type;
     hdr.result = responseResult;
-    hdr.seq_no = reqHdr->seq_no;
-    hdr.body_len = dataLen;
-    (void)clientLink->owner->newReqCb(&hdr, data, dataLen, reinterpret_cast<mf_acc_link_t *>(clientLink),
+    hdr.seqNo = reqHdr->seqNo;
+    hdr.bodyLen = dataLen;
+    (void)clientLink->owner->newReqCb(&hdr, data, dataLen, reinterpret_cast<AccTcpLink *>(clientLink),
                                       clientLink->owner->newReqUd);
 }
 
@@ -221,7 +221,7 @@ void DeliverReply(MockAccLink *clientLink, const mf_acc_msg_header_t *reqHdr, in
 
 extern "C" {
 
-mf_acc_server_t *mf_acc_server_create(void)
+AccTcpServer *acc_tcp_server_create(void)
 {
     std::lock_guard<std::mutex> lock(gMockMutex);
     auto *srv = new (std::nothrow) MockAccServer{};
@@ -241,10 +241,10 @@ mf_acc_server_t *mf_acc_server_create(void)
     srv->linkBrokenCb = nullptr;
     srv->linkBrokenUd = nullptr;
     gServers.push_back(srv);
-    return reinterpret_cast<mf_acc_server_t *>(srv);
+    return reinterpret_cast<AccTcpServer *>(srv);
 }
 
-void mf_acc_server_destroy(mf_acc_server_t *srv)
+void acc_tcp_server_destroy(AccTcpServer *srv)
 {
     if (srv == nullptr) {
         return;
@@ -266,17 +266,17 @@ void mf_acc_server_destroy(mf_acc_server_t *srv)
     NotifyBrokenLinks(brokenLinks);
 }
 
-int32_t mf_acc_server_load_dynamic_lib(mf_acc_server_t * /*srv*/, const char * /*dynLibPath*/)
+int32_t acc_tcp_server_load_dynamic_lib(AccTcpServer * /*srv*/, const char * /*dynLibPath*/)
 {
     return 0;
 }
 
-int32_t mf_acc_server_register_decrypt_handler(mf_acc_server_t * /*srv*/, mf_acc_decrypt_fn /*fn*/)
+int32_t acc_tcp_server_register_decrypt_handler(AccTcpServer * /*srv*/, AccDecryptFn /*fn*/)
 {
     return 0;
 }
 
-int32_t mf_acc_server_register_new_link(mf_acc_server_t *srv, mf_acc_new_link_cb cb, void *userData)
+int32_t acc_tcp_server_register_new_link(AccTcpServer *srv, AccNewLinkFn cb, void *userData)
 {
     if (srv == nullptr) {
         return -1;
@@ -287,7 +287,7 @@ int32_t mf_acc_server_register_new_link(mf_acc_server_t *srv, mf_acc_new_link_cb
     return 0;
 }
 
-int32_t mf_acc_server_register_new_request(mf_acc_server_t *srv, int16_t msgType, mf_acc_new_req_cb cb, void *userData)
+int32_t acc_tcp_server_register_new_request(AccTcpServer *srv, int16_t msgType, AccNewReqFn cb, void *userData)
 {
     if (srv == nullptr) {
         return -1;
@@ -299,7 +299,7 @@ int32_t mf_acc_server_register_new_request(mf_acc_server_t *srv, int16_t msgType
     return 0;
 }
 
-int32_t mf_acc_server_register_request_sent(mf_acc_server_t *srv, int16_t /*msgType*/, mf_acc_req_sent_cb cb,
+int32_t acc_tcp_server_register_request_sent(AccTcpServer *srv, int16_t /*msgType*/, AccReqSentFn cb,
                                             void *userData)
 {
     if (srv == nullptr) {
@@ -311,7 +311,7 @@ int32_t mf_acc_server_register_request_sent(mf_acc_server_t *srv, int16_t /*msgT
     return 0;
 }
 
-int32_t mf_acc_server_register_link_broken(mf_acc_server_t *srv, mf_acc_link_broken_cb cb, void *userData)
+int32_t acc_tcp_server_register_link_broken(AccTcpServer *srv, AccLinkBrokenFn cb, void *userData)
 {
     if (srv == nullptr) {
         return -1;
@@ -322,8 +322,8 @@ int32_t mf_acc_server_register_link_broken(mf_acc_server_t *srv, mf_acc_link_bro
     return 0;
 }
 
-int32_t mf_acc_server_start(mf_acc_server_t *srv, const mf_acc_server_options_t *opt,
-                            const mf_acc_tls_options_t * /*tls*/)
+int32_t acc_tcp_server_start(AccTcpServer *srv, const AccTcpServerOptions *opt,
+                            const AccTlsOption * /*tls*/)
 {
     if (srv == nullptr) {
         return -1;
@@ -332,13 +332,13 @@ int32_t mf_acc_server_start(mf_acc_server_t *srv, const mf_acc_server_options_t 
     auto *impl = AsServer(srv);
     impl->started = 1;
     if (opt != nullptr) {
-        impl->enableListener = opt->enable_listener;
-        impl->listenPort = opt->listen_port;
+        impl->enableListener = opt->enableListener;
+        impl->listenPort = opt->listenPort;
     }
     return 0;
 }
 
-void mf_acc_server_stop(mf_acc_server_t *srv)
+void acc_tcp_server_stop(AccTcpServer *srv)
 {
     if (srv == nullptr) {
         return;
@@ -353,8 +353,8 @@ void mf_acc_server_stop(mf_acc_server_t *srv)
     NotifyBrokenLinks(brokenLinks);
 }
 
-int32_t mf_acc_server_connect_peer(mf_acc_server_t *srv, const char * /*peerIp*/, uint16_t port,
-                                   const mf_acc_conn_req_t *req, uint32_t /*maxRetry*/, mf_acc_link_t **outLink)
+int32_t acc_tcp_server_connect_peer(AccTcpServer *srv, const char * /*peerIp*/, uint16_t port,
+                                   const AccConnReq *req, uint32_t /*maxRetry*/, AccTcpLink **outLink)
 {
     if (srv == nullptr || outLink == nullptr) {
         return -1;
@@ -396,29 +396,29 @@ int32_t mf_acc_server_connect_peer(mf_acc_server_t *srv, const char * /*peerIp*/
     serverLink->peer = clientLink;
     gBrokenNotified.erase(clientLink);
     if (req != nullptr) {
-        clientLink->upctx = req->rank_id;
+        clientLink->upctx = req->rankId;
     }
 
     if (listener->newLinkCb != nullptr) {
-        mf_acc_conn_req_t connReq{};
+        AccConnReq connReq{};
         if (req != nullptr) {
             connReq = *req;
         }
-        (void)listener->newLinkCb(&connReq, reinterpret_cast<mf_acc_link_t *>(serverLink), listener->newLinkUd);
+        (void)listener->newLinkCb(&connReq, reinterpret_cast<AccTcpLink *>(serverLink), listener->newLinkUd);
     }
 
-    *outLink = reinterpret_cast<mf_acc_link_t *>(clientLink);
+    *outLink = reinterpret_cast<AccTcpLink *>(clientLink);
     return 0;
 }
 
-void mf_acc_link_ref(mf_acc_link_t *link)
+void acc_tcp_link_ref(AccTcpLink *link)
 {
     if (link != nullptr) {
         ++AsLink(link)->refCount;
     }
 }
 
-void mf_acc_link_unref(mf_acc_link_t *link)
+void acc_tcp_link_unref(AccTcpLink *link)
 {
     if (link == nullptr) {
         return;
@@ -435,93 +435,80 @@ void mf_acc_link_unref(mf_acc_link_t *link)
     delete impl;
 }
 
-uint32_t mf_acc_link_id(const mf_acc_link_t *link)
+uint32_t acc_tcp_link_id(const AccTcpLink *link)
 {
-    return link != nullptr ? AsLink(const_cast<mf_acc_link_t *>(link))->id : 0;
+    return link != nullptr ? AsLink(const_cast<AccTcpLink *>(link))->id : 0;
 }
 
-void mf_acc_link_set_upctx(mf_acc_link_t *link, uint64_t ctx)
+void acc_tcp_link_set_upctx(AccTcpLink *link, uint64_t ctx)
 {
     if (link != nullptr) {
         AsLink(link)->upctx = ctx;
     }
 }
 
-uint64_t mf_acc_link_get_upctx(const mf_acc_link_t *link)
+uint64_t acc_tcp_link_get_upctx(const AccTcpLink *link)
 {
-    return link != nullptr ? AsLink(const_cast<mf_acc_link_t *>(link))->upctx : 0;
+    return link != nullptr ? AsLink(const_cast<AccTcpLink *>(link))->upctx : 0;
 }
 
-int32_t mf_acc_link_nonblock_send(mf_acc_link_t *link, int16_t msgType, int16_t opCode, uint32_t seqNo,
-                                  mf_acc_databuf_t *data, mf_acc_databuf_t *cbCtx)
+int32_t acc_tcp_link_nonblock_send(AccTcpLink *link, int16_t msgType, int16_t opCode, uint32_t seqNo,
+                                  AccDataBuffer *data, AccDataBuffer *cbCtx)
 {
     MockAccLink *srcLink = AsLink(link);
     if (srcLink == nullptr) {
-        mf_acc_databuf_unref(data);
+        acc_databuf_unref(data);
         return -1;
     }
     if (srcLink->peer == nullptr) {
-        mf_acc_databuf_unref(data);
+        acc_databuf_unref(data);
         return -1;
     }
 
     const void *payload = nullptr;
     uint32_t payloadLen = 0;
     if (data != nullptr) {
-        payload = mf_acc_databuf_data_ptr(data);
-        payloadLen = mf_acc_databuf_data_len(data);
+        payload = acc_databuf_data_ptr(data);
+        payloadLen = acc_databuf_data_len(data);
     }
 
     std::lock_guard<std::mutex> lock(gMockMutex);
     DeliverRequest(srcLink->peer, msgType, opCode, seqNo, payload, payloadLen);
 
     if (srcLink->owner != nullptr && srcLink->owner->reqSentCb != nullptr) {
-        mf_acc_msg_header_t hdr{};
+        AccMsgHeader hdr{};
         hdr.type = msgType;
         hdr.result = opCode;
-        hdr.seq_no = seqNo;
-        hdr.body_len = payloadLen;
+        hdr.seqNo = seqNo;
+        hdr.bodyLen = payloadLen;
         (void)srcLink->owner->reqSentCb(0, &hdr, cbCtx, srcLink->owner->reqSentUd);
     }
 
-    mf_acc_databuf_unref(data);
+    acc_databuf_unref(data);
     return 0;
 }
 
-int32_t mf_acc_link_reply_to_request(mf_acc_link_t *link, const mf_acc_msg_header_t *reqHdr, int16_t responseResult,
-                                     mf_acc_databuf_t *body)
+int32_t acc_tcp_link_reply_to_request(AccTcpLink *link, const AccMsgHeader *reqHdr, int16_t responseResult,
+                                     AccDataBuffer *body)
 {
     MockAccLink *serverLink = AsLink(link);
     if (serverLink == nullptr || serverLink->peer == nullptr) {
-        mf_acc_databuf_unref(body);
+        acc_databuf_unref(body);
         return -1;
     }
 
     std::lock_guard<std::mutex> lock(gMockMutex);
     DeliverReply(serverLink->peer, reqHdr, responseResult, body);
-    mf_acc_databuf_unref(body);
+    acc_databuf_unref(body);
     return 0;
 }
 
-mf_acc_databuf_t *mf_acc_databuf_create_alloc(uint32_t memSize)
+AccDataBuffer *acc_databuf_create_alloc(uint32_t memSize)
 {
-    return reinterpret_cast<mf_acc_databuf_t *>(CreateDatabuf(memSize));
+    return reinterpret_cast<AccDataBuffer *>(CreateDatabuf(memSize));
 }
 
-mf_acc_databuf_t *mf_acc_databuf_create_view(const void *data, uint32_t size)
-{
-    auto *buf = CreateDatabuf(size);
-    if (buf == nullptr) {
-        return nullptr;
-    }
-    if (data != nullptr && size > 0) {
-        std::memcpy(buf->data, data, size);
-        buf->dataLen = size;
-    }
-    return reinterpret_cast<mf_acc_databuf_t *>(buf);
-}
-
-void mf_acc_databuf_unref(mf_acc_databuf_t *buf)
+void acc_databuf_unref(AccDataBuffer *buf)
 {
     if (buf == nullptr) {
         return;
@@ -536,7 +523,7 @@ void mf_acc_databuf_unref(mf_acc_databuf_t *buf)
     delete impl;
 }
 
-int32_t mf_acc_databuf_alloc_if_need(mf_acc_databuf_t *buf, uint32_t newSize)
+int32_t acc_databuf_alloc_if_need(AccDataBuffer *buf, uint32_t newSize)
 {
     if (buf == nullptr) {
         return -1;
@@ -554,33 +541,33 @@ int32_t mf_acc_databuf_alloc_if_need(mf_acc_databuf_t *buf, uint32_t newSize)
     return 0;
 }
 
-void *mf_acc_databuf_data_ptr(mf_acc_databuf_t *buf)
+void *acc_databuf_data_ptr(AccDataBuffer *buf)
 {
     return buf != nullptr ? AsDatabuf(buf)->data : nullptr;
 }
 
-uint32_t mf_acc_databuf_data_len(const mf_acc_databuf_t *buf)
+uint32_t acc_databuf_data_len(const AccDataBuffer *buf)
 {
-    return buf != nullptr ? AsDatabuf(const_cast<mf_acc_databuf_t *>(buf))->dataLen : 0;
+    return buf != nullptr ? AsDatabuf(const_cast<AccDataBuffer *>(buf))->dataLen : 0;
 }
 
-void mf_acc_databuf_set_data_size(mf_acc_databuf_t *buf, uint32_t size)
+void acc_databuf_set_data_size(AccDataBuffer *buf, uint32_t size)
 {
     if (buf != nullptr) {
         AsDatabuf(buf)->dataLen = size;
     }
 }
 
-void mf_tls_util_close_lib(void)
+void acc_tls_util_close_lib(void)
 {
 }
 
-mf_acc_decrypt_fn mf_tls_util_default_decrypter(void)
+AccDecryptFn acc_tls_util_default_decrypter(void)
 {
     return nullptr;
 }
 
-mf_acc_decrypt_fn mf_tls_util_load_decrypt_function(const char * /*decrypterLibPath*/)
+AccDecryptFn acc_tls_util_load_decrypt_function(const char * /*decrypterLibPath*/)
 {
     return nullptr;
 }

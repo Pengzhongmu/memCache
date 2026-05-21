@@ -7,7 +7,7 @@
 namespace ock {
 namespace mmc {
 
-NetLinkAcc::NetLinkAcc(int32_t id, mf_acc_link_t *accLink, bool adoptExistingRef) : id_(id), accLink_(accLink)
+NetLinkAcc::NetLinkAcc(int32_t id, AccTcpLink *accLink, bool adoptExistingRef) : id_(id), accLink_(accLink)
 {
     if (accLink_ != nullptr && !adoptExistingRef) {
         MFAccTcpApi::LinkRef(accLink_);

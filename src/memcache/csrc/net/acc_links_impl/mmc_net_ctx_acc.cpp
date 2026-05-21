@@ -8,7 +8,7 @@
 namespace ock {
 namespace mmc {
 
-NetContextAcc::NetContextAcc(mf_acc_msg_header_t hdr, std::vector<uint8_t> body, mf_acc_link_t *link)
+NetContextAcc::NetContextAcc(AccMsgHeader hdr, std::vector<uint8_t> body, AccTcpLink *link)
     : hdr_(hdr), body_(std::move(body)), link_(link)
 {
     if (link_ != nullptr) {
@@ -26,7 +26,7 @@ NetContextAcc::~NetContextAcc()
 
 int32_t NetContextAcc::Reply(int16_t responseCode, const char *respData, uint32_t &respDataLen)
 {
-    mf_acc_databuf_t *db = MFAccTcpApi::DatabufCreateAlloc(respDataLen);
+    AccDataBuffer *db = MFAccTcpApi::DatabufCreateAlloc(respDataLen);
     MMC_ASSERT_RETURN(db != nullptr, MMC_NEW_OBJECT_FAILED);
     MMC_ASSERT_RETURN(MFAccTcpApi::DatabufAllocIfNeed(db, respDataLen) == 0, MMC_NEW_OBJECT_FAILED);
     void *dp = MFAccTcpApi::DatabufDataPtr(db);
@@ -42,7 +42,7 @@ int32_t NetContextAcc::Reply(int16_t responseCode, const char *respData, uint32_
 
 uint32_t NetContextAcc::SeqNo() const
 {
-    return hdr_.seq_no;
+    return hdr_.seqNo;
 }
 
 int16_t NetContextAcc::OpCode() const

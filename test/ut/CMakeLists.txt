@@ -80,6 +80,8 @@ ENDFUNCTION()
 
 set(TEST_INCLUDE_PATHS ../../src/memcache/)
 set(TEST_SRC_PATHS ${CMAKE_CURRENT_SOURCE_DIR})
+# UT：链入可执行文件供 DlUbsioApi::LoadLibrary(dlopen(nullptr)) 解析，与 mock_smem_bm 一致。
+set(MOCK_UBSIO_MOCK_SRC ${CMAKE_CURRENT_SOURCE_DIR}/mock/ubsio/mock_ubsio_api.cpp)
 # mmc_static 已含 memcache 对象库；dl 供 MFSmemApi/MFAccTcpApi 等在 UT 下 dlopen(nullptr) 解析符号。
 set(TEST_DEPEND_LIBS gtest dl mmc_static gcov pthread)
 

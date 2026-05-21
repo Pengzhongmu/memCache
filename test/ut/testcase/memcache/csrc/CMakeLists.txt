@@ -9,8 +9,8 @@ file(GLOB_RECURSE mmc_test_src
         #        ${CMAKE_CURRENT_SOURCE_DIR}/net/*
 )
 ADD_UNIT_TEST(test_mmc_test
-        FILES ${mmc_test_src} ${TEST_SRC_PATHS}/ut_main.cpp
+        FILES ${mmc_test_src} ${MOCK_UBSIO_MOCK_SRC} ${TEST_SRC_PATHS}/ut_main.cpp
         INCLUDE_PATHS ${TEST_INCLUDE_PATHS}
-        LINK_LIBRARIES ${TEST_DEPEND_LIBS} mock_ubsio
+        LINK_LIBRARIES ${TEST_DEPEND_LIBS}
         BUILD_FLAGS -fpermissive --coverage
 )

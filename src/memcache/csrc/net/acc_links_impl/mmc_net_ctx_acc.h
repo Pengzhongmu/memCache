@@ -14,7 +14,7 @@ namespace ock {
 namespace mmc {
 class NetContextAcc final : public NetContext {
 public:
-    NetContextAcc(mf_acc_msg_header_t hdr, std::vector<uint8_t> body, mf_acc_link_t *link);
+    NetContextAcc(AccMsgHeader hdr, std::vector<uint8_t> body, AccTcpLink *link);
     ~NetContextAcc() override;
 
     int32_t Reply(int16_t responseCode, const char *respData, uint32_t &respDataLen) override;
@@ -30,9 +30,9 @@ public:
     void *Data() const override;
 
 private:
-    mf_acc_msg_header_t hdr_{};
+    AccMsgHeader hdr_{};
     std::vector<uint8_t> body_;
-    mf_acc_link_t *link_ = nullptr;
+    AccTcpLink *link_ = nullptr;
 };
 using NetContextAccPtr = MmcRef<NetContextAcc>;
 

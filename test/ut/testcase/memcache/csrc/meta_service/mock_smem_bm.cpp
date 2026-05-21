@@ -15,7 +15,7 @@
 #include <mutex>
 #include <string>
 #include "mf_smem_cs_capi.h"
-#include "smem_bm.h"
+#include "ut_smem_bm_mock_api.h"
 
 static uint64_t g_spaces[SMEM_MEM_TYPE_BUTT] = {0};
 static std::map<uint64_t, uint64_t> g_registBuffer{};
@@ -35,7 +35,9 @@ extern "C" void MockSmemBmResetLastCreate2Option()
     g_lastCreate2Option = {};
 }
 
-// 实现所有函数返回0或默认值
+// UT：MFSmemApi::LoadLibrary(dlopen(nullptr)) 会 dlsym smem_bm_*，须 extern "C" 导出。
+extern "C" {
+
 int32_t smem_bm_config_init(smem_bm_config_t *config)
 {
     return 0;
@@ -160,6 +162,8 @@ uint32_t smem_bm_get_rank_id_by_gva(smem_bm_t handle, void *gva)
 {
     return 0;
 }
+
+} // extern "C"
 
 namespace {
 std::mutex g_csMutex;

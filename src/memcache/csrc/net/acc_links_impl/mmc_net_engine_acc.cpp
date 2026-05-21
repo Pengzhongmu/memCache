@@ -20,7 +20,7 @@ namespace mmc {
 constexpr int16_t kNetServerMagic = 3867;
 constexpr int kNetPoolBase = 16;
 
-/* mf_acc_server_options_t 经 C 传入时无 C++ 默认成员；须与 MF acc_def.h 中 AccTcpServerOptions 默认一致，否则 ValidateOptions 拒 0 */
+/* AccTcpServerOptions 经 C 传入时无 C++ 默认成员；须与 MF acc_def.h 中 AccTcpServerOptions 默认一致，否则 ValidateOptions 拒 0 */
 constexpr uint16_t kAccKeepaliveIdleSec = 32;
 constexpr uint16_t kAccKeepaliveProbeTimes = 7;
 constexpr uint16_t kAccKeepaliveProbeIntervalSec = 2;
@@ -33,29 +33,29 @@ std::string MmcMfLibDir()
     return e != nullptr ? std::string(e) : std::string();
 }
 
-void CopyTlsToMf(const mmc_tls_config &in, mf_acc_tls_options_t *out)
+void CopyTlsToAcc(const mmc_tls_config &in, AccTlsOption *out)
 {
     std::memset(out, 0, sizeof(*out));
-    out->enable_tls = in.tlsEnable ? 1 : 0;
+    out->enableTls = in.tlsEnable ? 1 : 0;
     if (!in.tlsEnable) {
         return;
     }
-    strncpy(out->package_path, in.packagePath, sizeof(out->package_path) - 1);
-    strncpy(out->ca_path, in.caPath, sizeof(out->ca_path) - 1);
-    strncpy(out->crl_path, in.crlPath, sizeof(out->crl_path) - 1);
-    strncpy(out->cert_path, in.certPath, sizeof(out->cert_path) - 1);
-    strncpy(out->key_path, in.keyPath, sizeof(out->key_path) - 1);
-    strncpy(out->key_pass_path, in.keyPassPath, sizeof(out->key_pass_path) - 1);
-    strncpy(out->decrypter_lib_path, in.decrypterLibPath, sizeof(out->decrypter_lib_path) - 1);
+    strncpy(out->packagePath, in.packagePath, sizeof(out->packagePath) - 1);
+    strncpy(out->caPath, in.caPath, sizeof(out->caPath) - 1);
+    strncpy(out->crlPath, in.crlPath, sizeof(out->crlPath) - 1);
+    strncpy(out->certPath, in.certPath, sizeof(out->certPath) - 1);
+    strncpy(out->keyPath, in.keyPath, sizeof(out->keyPath) - 1);
+    strncpy(out->keyPassPath, in.keyPassPath, sizeof(out->keyPassPath) - 1);
+    strncpy(out->decrypterLibPath, in.decrypterLibPath, sizeof(out->decrypterLibPath) - 1);
 }
 
-int32_t AccCbNewLink(const mf_acc_conn_req_t *req, mf_acc_link_t *link, void *ud)
+int32_t AccCbNewLink(const AccConnReq *req, AccTcpLink *link, void *ud)
 {
     auto *self = static_cast<NetEngineAcc *>(ud);
     return static_cast<int32_t>(self->OnNewLink(req, link));
 }
 
-int32_t AccCbNewReq(const mf_acc_msg_header_t *hdr, const void *data, uint32_t data_len, mf_acc_link_t *link,
+int32_t AccCbNewReq(const AccMsgHeader *hdr, const void *data, uint32_t data_len, AccTcpLink *link,
                     void *ud)
 {
     auto *self = static_cast<NetEngineAcc *>(ud);
@@ -68,13 +68,13 @@ int32_t AccCbNewReq(const mf_acc_msg_header_t *hdr, const void *data, uint32_t d
     return static_cast<int32_t>(self->HandleNeqRequestSnap(std::move(snap)));
 }
 
-int32_t AccCbReqSent(int32_t result, const mf_acc_msg_header_t *hdr, mf_acc_databuf_t *cb_ctx, void *ud)
+int32_t AccCbReqSent(int32_t result, const AccMsgHeader *hdr, AccDataBuffer *cb_ctx, void *ud)
 {
     auto *self = static_cast<NetEngineAcc *>(ud);
     return static_cast<int32_t>(self->HandleMsgSent(result, hdr, cb_ctx));
 }
 
-int32_t AccCbLinkBroken(mf_acc_link_t *link, void *ud)
+int32_t AccCbLinkBroken(AccTcpLink *link, void *ud)
 {
     auto *self = static_cast<NetEngineAcc *>(ud);
     return static_cast<int32_t>(self->OnLinkBroken(link));
@@ -256,29 +256,29 @@ Result NetEngineAcc::VerifyOptions(const NetEngineOptions &options)
 
 Result NetEngineAcc::StartInner()
 {
-    mf_acc_server_options_t sopt{};
+    AccTcpServerOptions sopt{};
     std::memset(&sopt, 0, sizeof(sopt));
     sopt.magic = kNetServerMagic;
     sopt.version = static_cast<int16_t>(NetProtoVersion::VERSION_1);
     if (options_.startListener) {
-        sopt.enable_listener = 1;
-        strncpy(sopt.listen_ip, options_.ip.c_str(), sizeof(sopt.listen_ip) - 1);
-        sopt.listen_port = options_.port;
+        sopt.enableListener = 1;
+        strncpy(sopt.listenIp, options_.ip.c_str(), sizeof(sopt.listenIp) - 1);
+        sopt.listenPort = options_.port;
     }
-    sopt.worker_count = options_.threadCount;
-    sopt.link_send_queue_size = UN32;
-    sopt.keepalive_idle_time = kAccKeepaliveIdleSec;
-    sopt.keepalive_probe_times = kAccKeepaliveProbeTimes;
-    sopt.keepalive_probe_interval = kAccKeepaliveProbeIntervalSec;
-    sopt.worker_poll_timeout_ms = 500;
-    sopt.worker_start_cpu_id = -1;
-    sopt.reuse_port = 1;
-    sopt.max_world_size = 1024U;
+    sopt.workerCount = options_.threadCount;
+    sopt.linkSendQueueSize = UN32;
+    sopt.keepaliveIdleTime = kAccKeepaliveIdleSec;
+    sopt.keepaliveProbeTimes = kAccKeepaliveProbeTimes;
+    sopt.keepaliveProbeInterval = kAccKeepaliveProbeIntervalSec;
+    sopt.workerPollTimeoutMs = 500;
+    sopt.workerStartCpuId = -1;
+    sopt.reusePort = 1;
+    sopt.maxWorldSize = 1024U;
 
-    mf_acc_tls_options_t tls{};
-    const mf_acc_tls_options_t *tlsPtr = nullptr;
+    AccTlsOption tls{};
+    const AccTlsOption *tlsPtr = nullptr;
     if (options_.tlsOption.tlsEnable) {
-        CopyTlsToMf(options_.tlsOption, &tls);
+        CopyTlsToAcc(options_.tlsOption, &tls);
         tlsPtr = &tls;
         MMC_VALIDATE_RETURN(MFAccTcpApi::ServerLoadDynamicLib(server_, options_.tlsOption.packagePath) == 0,
                             "Failed to load openssl dynamic library", MMC_ERROR);
@@ -318,7 +318,7 @@ Result NetEngineAcc::Call(uint32_t targetId, int16_t opCode, const char *reqData
         return MMC_LINK_NOT_FOUND;
     }
 
-    mf_acc_databuf_t *dataBuf = MFAccTcpApi::DatabufCreateAlloc(reqDataLen);
+    AccDataBuffer *dataBuf = MFAccTcpApi::DatabufCreateAlloc(reqDataLen);
     MMC_ASSERT_RETURN(dataBuf != nullptr, MMC_NEW_OBJECT_FAILED);
     MMC_ASSERT_RETURN(MFAccTcpApi::DatabufAllocIfNeed(dataBuf, reqDataLen) == 0, MMC_NEW_OBJECT_FAILED);
     void *dp = MFAccTcpApi::DatabufDataPtr(dataBuf);
@@ -460,12 +460,12 @@ Result NetEngineAcc::RegisterTcpServerHandler()
     return MMC_OK;
 }
 
-Result NetEngineAcc::OnNewLink(const mf_acc_conn_req_t *req, mf_acc_link_t *link)
+Result NetEngineAcc::OnNewLink(const AccConnReq *req, AccTcpLink *link)
 {
     MMC_ASSERT_RETURN(link != nullptr, MMC_INVALID_PARAM);
     MMC_ASSERT_RETURN(req != nullptr, MMC_INVALID_PARAM);
 
-    const auto peerId = static_cast<uint32_t>(req->rank_id);
+    const auto peerId = static_cast<uint32_t>(req->rankId);
     MFAccTcpApi::LinkSetUpctx(link, static_cast<uint64_t>(peerId));
 
     auto newLinkAcc = MmcMakeRef<NetLinkAcc>(static_cast<int32_t>(peerId), link, false);
@@ -473,7 +473,7 @@ Result NetEngineAcc::OnNewLink(const mf_acc_conn_req_t *req, mf_acc_link_t *link
     MMC_LOG_DEBUG("NEW Link");
 
     peerLinkMap_->Add(peerId, newLinkAcc);
-    MMC_LOG_INFO("HandleNewLink with peer rankId: " << req->rank_id);
+    MMC_LOG_INFO("HandleNewLink with peer rankId: " << req->rankId);
     if (newLinkHandler_ != nullptr) {
         (void)newLinkHandler_(newLinkAcc.Get());
     }
@@ -490,9 +490,9 @@ Result NetEngineAcc::HandleNeqRequestSnap(MmcAccReqSnapshot snap)
                             MMC_ERROR);
     }
 
-    mf_acc_link_t *lnk = snap.link;
+    AccTcpLink *lnk = snap.link;
     snap.link = nullptr;
-    const uint32_t seqForLog = snap.hdr.seq_no;
+    const uint32_t seqForLog = snap.hdr.seqNo;
     auto asynCtxPtr = MmcMakeRef<NetContextAcc>(snap.hdr, std::move(snap.body), lnk);
     if (asynCtxPtr.Get() == nullptr) {
         if (lnk != nullptr) {
@@ -512,7 +512,7 @@ Result NetEngineAcc::HandleNeqRequestSnap(MmcAccReqSnapshot snap)
     return MMC_OK;
 }
 
-Result NetEngineAcc::HandleMsgSent(int32_t result, const mf_acc_msg_header_t *hdr, mf_acc_databuf_t *cb_ctx)
+Result NetEngineAcc::HandleMsgSent(int32_t result, const AccMsgHeader *hdr, AccDataBuffer *cb_ctx)
 {
     (void)result;
     (void)hdr;
@@ -520,7 +520,7 @@ Result NetEngineAcc::HandleMsgSent(int32_t result, const mf_acc_msg_header_t *hd
     return MMC_OK;
 }
 
-Result NetEngineAcc::OnLinkBroken(mf_acc_link_t *link)
+Result NetEngineAcc::OnLinkBroken(AccTcpLink *link)
 {
     MMC_ASSERT_RETURN(link != nullptr, MMC_INVALID_PARAM);
 
@@ -546,9 +546,9 @@ Result NetEngineAcc::ConnectToPeer(uint32_t peerId, const std::string &peerIp, u
     MMC_ASSERT_RETURN(!peerIp.empty(), MMC_INVALID_PARAM);
     MMC_ASSERT_RETURN(port != 0, MMC_INVALID_PARAM);
 
-    mf_acc_conn_req_t connReq{};
+    AccConnReq connReq{};
     std::memset(&connReq, 0, sizeof(connReq));
-    connReq.rank_id = peerId;
+    connReq.rankId = peerId;
     connReq.version = static_cast<int16_t>(NetProtoVersion::VERSION_1);
     connReq.magic = kNetServerMagic;
 
@@ -565,7 +565,7 @@ Result NetEngineAcc::ConnectToPeer(uint32_t peerId, const std::string &peerIp, u
 
     MMC_LOG_DEBUG("Connecting to " << peerIp << ":" << port << "");
 
-    mf_acc_link_t *realLink = nullptr;
+    AccTcpLink *realLink = nullptr;
     const int32_t cr =
         MFAccTcpApi::ServerConnectPeer(server_, peerIp.c_str(), port, &connReq, 30U, &realLink);
     if (cr != 0 || realLink == nullptr) {
@@ -586,22 +586,22 @@ Result NetEngineAcc::ConnectToPeer(uint32_t peerId, const std::string &peerIp, u
 
 Result NetEngineAcc::HandleAllRequests4Response(const MmcAccReqSnapshot &snap)
 {
-    MMC_LOG_DEBUG("Get request with seqNo " << snap.hdr.seq_no);
+    MMC_LOG_DEBUG("Get request with seqNo " << snap.hdr.seqNo);
     NetWaitHandler *out = nullptr;
-    auto result = ctxStore_->GetSeqNoAndRemove<NetWaitHandler>(snap.hdr.seq_no, out, false);
+    auto result = ctxStore_->GetSeqNoAndRemove<NetWaitHandler>(snap.hdr.seqNo, out, false);
     MMC_ASSERT_RETURN(out != nullptr, MMC_ERROR);
     if (result != MMC_OK) {
         if (out != nullptr) {
             out->DecreaseRef();
         }
-        MMC_LOG_WARN("Failed to get waiter from ctx store with seqNo " << snap.hdr.seq_no << ", probably timeout");
+        MMC_LOG_WARN("Failed to get waiter from ctx store with seqNo " << snap.hdr.seqNo << ", probably timeout");
         return MMC_OK;
     }
 
     NetWaitHandlerPtr waiter = out;
     out->DecreaseRef();
 
-    mf_acc_databuf_t *dbAlloc = MFAccTcpApi::DatabufCreateAlloc(snap.body.size());
+    AccDataBuffer *dbAlloc = MFAccTcpApi::DatabufCreateAlloc(snap.body.size());
     MMC_ASSERT_RETURN(dbAlloc != nullptr, MMC_NEW_OBJECT_FAILED);
     MMC_ASSERT_RETURN(MFAccTcpApi::DatabufAllocIfNeed(dbAlloc, static_cast<uint32_t>(snap.body.size())) == 0,
                      MMC_NEW_OBJECT_FAILED);
@@ -616,7 +616,7 @@ Result NetEngineAcc::HandleAllRequests4Response(const MmcAccReqSnapshot &snap)
 
     result = waiter->Notify(snap.hdr.result, dbShared);
     if (result == MMC_ALREADY_NOTIFIED) {
-        MMC_LOG_WARN("Already notify wait handler for seqNo " << snap.hdr.seq_no);
+        MMC_LOG_WARN("Already notify wait handler for seqNo " << snap.hdr.seqNo);
         return MMC_OK;
     }
 
@@ -633,7 +633,7 @@ Result NetEngineAcc::RegisterDecryptHandler(const std::string &decryptLibPath)
         return MMC_OK;
     }
 
-    const mf_acc_decrypt_fn decrypter = MFAccTcpApi::TlsUtilLoadDecryptFunction(decryptLibPath.c_str());
+    const AccDecryptFn decrypter = MFAccTcpApi::TlsUtilLoadDecryptFunction(decryptLibPath.c_str());
     MMC_VALIDATE_RETURN(decrypter != nullptr, "failed to load customized decrypt function", MMC_ERROR);
     MMC_VALIDATE_RETURN(MFAccTcpApi::ServerRegisterDecryptHandler(server_, decrypter) == 0,
                         "register decrypt handler failed", MMC_ERROR);

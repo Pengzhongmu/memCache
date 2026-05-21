@@ -16,9 +16,9 @@ namespace ock {
 namespace mmc {
 
 struct MmcAccReqSnapshot {
-    mf_acc_msg_header_t hdr{};
+    AccMsgHeader hdr{};
     std::vector<uint8_t> body;
-    mf_acc_link_t *link = nullptr;
+    AccTcpLink *link = nullptr;
 };
 
 class NetEngineAcc final : public NetEngine {
@@ -36,11 +36,11 @@ public:
 
     Result Send(uint32_t peerId, const char *reqData, uint32_t reqDataLen, int32_t timeoutInSecond) override;
 
-    /** mf_acc_tcp C callbacks call into these entry points. */
-    Result OnNewLink(const mf_acc_conn_req_t *req, mf_acc_link_t *link);
+    /** Acc TCP C callbacks call into these entry points. */
+    Result OnNewLink(const AccConnReq *req, AccTcpLink *link);
     Result HandleNeqRequestSnap(MmcAccReqSnapshot snap);
-    Result HandleMsgSent(int32_t result, const mf_acc_msg_header_t *hdr, mf_acc_databuf_t *cbCtx);
-    Result OnLinkBroken(mf_acc_link_t *link);
+    Result HandleMsgSent(int32_t result, const AccMsgHeader *hdr, AccDataBuffer *cbCtx);
+    Result OnLinkBroken(AccTcpLink *link);
 
 private:
     static Result VerifyOptions(const NetEngineOptions &options);
@@ -54,7 +54,7 @@ private:
 
     Result RegisterDecryptHandler(const std::string &decryptLibPath);
 
-    mf_acc_server_t *server_ = nullptr;
+    AccTcpServer *server_ = nullptr;
     NetLinkMapAccPtr peerLinkMap_;
     NetContextStorePtr ctxStore_;
 

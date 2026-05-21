@@ -6,7 +6,7 @@
 #define MEM_FABRIC_MMC_NET_COMMON_ACC_H
 
 #include <sstream>
-#include "mf_acc_capi.h"
+#include "acc_capi_types.h"
 #include "mmc_common_includes.h"
 #include "mmc_net_link_map.h"
 
@@ -29,10 +29,10 @@ using NetLinkMapAccPtr = MmcRef<NetLinkMapAcc>;
 constexpr int16_t MSG_TYPE_DATA = 0;
 constexpr int16_t MSG_TYPE_CTRL = 1;
 
-inline std::string MmcAccMsgHeaderToString(const mf_acc_msg_header_t &h)
+inline std::string MmcAccMsgHeaderToString(const AccMsgHeader &h)
 {
     std::ostringstream oss;
-    oss << "type: " << h.type << ", result: " << h.result << ", body_len: " << h.body_len << ", seq_no: " << h.seq_no
+    oss << "type: " << h.type << ", result: " << h.result << ", bodyLen: " << h.bodyLen << ", seqNo: " << h.seqNo
         << ", crc: " << h.crc;
     return oss.str();
 }

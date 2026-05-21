@@ -14,22 +14,22 @@ namespace mmc {
 class NetLinkAcc final : public NetLink {
 public:
     /**
-     * @param adoptExistingRef  if true, accLink already has +1 ref from mf_acc_server_connect_peer and this object
+     * @param adoptExistingRef  if true, accLink already has +1 ref from acc_tcp_server_connect_peer and this object
      *                            consumes it (dtor will unref once). If false, ctor bumps ref for server accept path.
      */
-    NetLinkAcc(int32_t id, mf_acc_link_t *accLink, bool adoptExistingRef);
+    NetLinkAcc(int32_t id, AccTcpLink *accLink, bool adoptExistingRef);
     ~NetLinkAcc() override;
 
     int32_t Id() const override;
 
-    mf_acc_link_t *AccLink() const
+    AccTcpLink *AccLink() const
     {
         return accLink_;
     }
 
 private:
     const int32_t id_;
-    mf_acc_link_t *accLink_;
+    AccTcpLink *accLink_;
 };
 
 inline int32_t NetLinkAcc::Id() const
