@@ -162,3 +162,27 @@ TEST_F(TestMmcPeriodicTask, RegisterTaskWhileRunningCanWakeWorkerAndExecute)
     scheduler.Stop();
     EXPECT_GE(counter.load(), 1);
 }
+
+TEST_F(TestMmcPeriodicTask, MultipleDueTasksExecuteInRegistrationOrder)
+{
+    MmcPeriodicTask scheduler;
+    std::atomic<int> step{0};
+    std::atomic<int> firstOrder{0};
+    std::atomic<int> secondOrder{0};
+
+    ASSERT_TRUE(scheduler.RegisterTask("first_task", 1, [&step, &firstOrder]() {
+        firstOrder.store(++step);
+    }));
+    ASSERT_TRUE(scheduler.RegisterTask("second_task", 1, [&step, &secondOrder]() {
+        secondOrder.store(++step);
+    }));
+    ASSERT_TRUE(scheduler.Start());
+
+    for (int i = 0; i < 20UL && secondOrder.load() == 0; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(100UL));
+    }
+
+    scheduler.Stop();
+    EXPECT_EQ(firstOrder.load(), 1);
+    EXPECT_EQ(secondOrder.load(), 2);
+}
