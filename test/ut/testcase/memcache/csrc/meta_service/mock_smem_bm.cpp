@@ -8,14 +8,18 @@
  * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
-*/
+ *
+ * UT mock：链入可执行文件，供 MFSmemApi::LoadLibrary("") 在 UT_ENABLED 下 dlopen(nullptr) 解析 smem_bm_* / mf_cs_*。
+ * 解耦：不链接 libmf_smem.so，声明见 ut_smem_bm_mock_api.h + smem_bm_def.h（与主库 vendor 一致）。
+ */
 #include <algorithm>
 #include <cstring>
 #include <map>
 #include <mutex>
 #include <string>
 #include "mf_smem_cs_capi.h"
-#include "smem_bm.h"
+#include "smem_bm_def.h"
+#include "ut_smem_bm_mock_api.h"
 
 static uint64_t g_spaces[SMEM_MEM_TYPE_BUTT] = {0};
 static std::map<uint64_t, uint64_t> g_registBuffer{};
@@ -185,8 +189,7 @@ extern "C" mf_cs_store_t *mf_cs_factory_create_store_by_url(const char *store_ur
 extern "C" void mf_cs_factory_destroy_store(const char *store_url)
 {
     (void)store_url;
-    std::lock_guard<std::mutex> lk(g_csMutex);
-    g_csKv.clear();
+    /* UT：meta Stop 会 destroy store；保留 g_csKv 以支撑 HA/重启类用例。 */
 }
 
 extern "C" void mf_cs_store_unref(mf_cs_store_t *store)

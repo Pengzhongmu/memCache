@@ -15,9 +15,9 @@
 #include "mmc_meta_mgr_proxy.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_smem_bm_helper.h"
+#include "smem_bm_api.h"
 #include "spdlogger4c.h"
 #include "spdlogger.h"
-#include "smem_store_factory.h"
 
 namespace ock {
 namespace mmc {
@@ -33,6 +33,9 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     options_ = options;
     MMC_VALIDATE_RETURN(options.evictThresholdHigh > options.evictThresholdLow,
                         "invalid param, evictThresholdHigh must large than evictThresholdLow", MMC_INVALID_PARAM);
+
+    /* 解耦：ConfigStore/BM 走 libmf_smem.so，编译期不链接 MF；运行前 dlopen。 */
+    MMC_RETURN_ERROR(MFSmemApi::LoadLibrary(""), "Failed to dlopen libmf_smem.so (set MMC_MF_LIB_DIR or install mf)");
 
     metaNetServer_ = MmcMakeRef<MetaNetServer>(this, name_ + "_MetaServer").Get();
     MMC_ASSERT_RETURN(metaNetServer_.Get() != nullptr, MMC_NEW_OBJECT_FAILED);
@@ -70,10 +73,13 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 
     NetEngineOptions configStoreOpt{};
     NetEngineOptions::ExtractIpPortFromUrl(options_.configStoreURL, configStoreOpt);
-    smem::StoreFactory::SetTlsInfo(MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig));
-    confStore_ = ock::smem::StoreFactory::CreateStoreByUrl(options_.configStoreURL,
-                                                           ock::smem::ConfigStoreModel::CSM_SERVER);
-    MMC_VALIDATE_RETURN(confStore_ != nullptr, "Failed to start config store server", MMC_ERROR);
+    /* 解耦：原 smem::StoreFactory（C++，需 MF 头文件）改为 mf_cs_* C ABI + MFSmemApi。
+     * is_server=1 对应原 ConfigStoreModel::CSM_SERVER，行为不变。 */
+    smem_tls_config tlsCfg = MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig);
+    MFSmemApi::MfCsFactorySetTlsInfo(&tlsCfg);
+    mf_cs_store_t *rawStore = MFSmemApi::MfCsFactoryCreateStoreByUrl(options_.configStoreURL, 1);
+    MMC_VALIDATE_RETURN(rawStore != nullptr, "Failed to start config store server", MMC_ERROR);
+    confStore_ = std::make_shared<MmcMfConfigStore>(rawStore);
 
     started_ = true;
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
@@ -179,30 +185,33 @@ void MmcMetaService::Stop()
         ubsIoProxyPtr_->DestroyUbsIo();
         ubsIoProxyPtr_ = nullptr;
     }
-    confStore_ = nullptr;
+    confStore_.reset();
     metadata_.clear();
-    ock::smem::StoreFactory::DestroyStore(options_.configStoreURL);
+    /* 解耦：对应原 StoreFactory::DestroyStore，经 MFSmemApi dlsym。 */
+    MFSmemApi::MfCsFactoryDestroyStore(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
     started_ = false;
 }
 
 Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs)
 {
+    (void)timeoutMs;
     std::lock_guard<std::mutex> guard(mutex_);
     auto it = metadata_.find(key);
     if (it == metadata_.end()) {
-        return ock::smem::StoreErrorCode::NOT_EXIST;
-    } else {
-        value = it->second;
-        return ock::smem::StoreErrorCode::SUCCESS;
+        /* 解耦连带：原 ock::smem::StoreErrorCode 在 smem_config_store.h（MF C++ 头）中定义，已移除；
+         * 仍用 MF_CS_ERR_NOT_EXIST，与 mmc_http_server 对 metadata 404 的判断一致。 */
+        return MF_CS_ERR_NOT_EXIST;
     }
+    value = it->second;
+    return MMC_OK;
 }
 
 Result MmcMetaService::PutMetadata(const std::string &key, const std::string &value)
 {
     std::lock_guard<std::mutex> guard(mutex_);
     metadata_[key] = value;
-    return ock::smem::StoreErrorCode::SUCCESS;
+    return MMC_OK;
 }
 
 Result MmcMetaService::DeleteMetadata(const std::string &key)
@@ -210,11 +219,10 @@ Result MmcMetaService::DeleteMetadata(const std::string &key)
     std::lock_guard<std::mutex> guard(mutex_);
     auto it = metadata_.find(key);
     if (it == metadata_.end()) {
-        return ock::smem::StoreErrorCode::NOT_EXIST;
-    } else {
-        metadata_.erase(it);
-        return ock::smem::StoreErrorCode::SUCCESS;
+        return MF_CS_ERR_NOT_EXIST; /* 见 GetMetadata 注释 */
     }
+    metadata_.erase(it);
+    return MMC_OK;
 }
 
 } // namespace mmc
