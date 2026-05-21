@@ -184,5 +184,5 @@ TEST_F(TestMmcPeriodicTask, MultipleDueTasksExecuteInRegistrationOrder)
 
     scheduler.Stop();
     EXPECT_EQ(firstOrder.load(), 1);
-    EXPECT_EQ(secondOrder.load(), 2);
+    EXPECT_EQ(secondOrder.load(), 2UL);
 }

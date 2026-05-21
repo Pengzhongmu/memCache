@@ -122,6 +122,9 @@ constexpr unsigned long PATH_MAX_LEN = 1023;
 
 constexpr uint64_t DEFAULT_BATCH_CHUNK_SIZE = 8 * MB_MEM_BYTES;
 
+constexpr uint64_t MIN_INTERVAL_SECONDS = 0;
+constexpr uint64_t MAX_INTERVAL_SECONDS = 86400;
+
 } // namespace mmc
 } // namespace ock
 
