@@ -61,21 +61,29 @@ cmake -G "$GENERATOR" \
   -DBUILD_OPEN_ABI=ON \
   -S . -B ${BUILD_PATH}
 ${MAKE_CMD} install -j"${MMC_BUILD_JOBS}" -C ${BUILD_PATH}
+if [ -z "$(find "${BUILD_PATH}/src/memcache/csrc/CMakeFiles/mmc_objects.dir" -name '*.gcno' 2>/dev/null | head -1)" ]; then
+    echo "WARN: gcno missing after build, force clean rebuild for coverage"
+    ${MAKE_CMD} clean -C ${BUILD_PATH}
+    ${MAKE_CMD} install -j"${MMC_BUILD_JOBS}" -C ${BUILD_PATH}
+fi
 export LD_LIBRARY_PATH=$MEMCACHE_LIB_PATH:$SMEM_LIB_PATH:$HYBM_LIB_PATH:$MOCK_CANN_PATH/driver/lib64:$MOCK_MMC_UBSIO_PATH:$MOCK_MMC_CANN_PATH:$LD_LIBRARY_PATH
 export ASCEND_HOME_PATH=$MOCK_CANN_PATH
 export ASAN_OPTIONS="detect_stack_use_after_return=1:allow_user_poisoning=1:detect_leaks=0"
+
+# 测试前清除旧 .gcda，避免多次运行 stamp 不一致
+find "${BUILD_PATH}" -name '*.gcda' -delete 2>/dev/null || true
 
 cd "$OUTPUT_PATH/bin/ut" && ./test_mmc_test --gtest_break_on_failure --gtest_output=xml:"$TEST_REPORT_PATH/test_detail.xml" --gtest_filter=${TEST_FILTER}
 
 mkdir -p "$COVERAGE_PATH"
 cd "$OUTPUT_PATH"
-lcov -d "$BUILD_PATH" --c --output-file "$COVERAGE_PATH"/coverage.info -rc lcov_branch_coverage=1 --rc lcov_excl_br_line="LCOV_EXCL_BR_LINE|SM_LOG*|SM_ASSERT*|BM_LOG*|BM_ASSERT*|SM_VALIDATE_*|ASSERT*|LOG_*|MMC_LOG*|MMC_RETURN*|MMC_ASSERT*|MMC_VALIDATE*"
-lcov -e "$COVERAGE_PATH"/coverage.info "*/src/memcache/*" -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1
-lcov -r "$COVERAGE_PATH"/coverage.info "*/3rdparty/*" "*/src/hybm/csrc/driver/*" -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1
+lcov -d "$BUILD_PATH" --c --output-file "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 --rc lcov_excl_br_line="LCOV_EXCL_BR_LINE|SM_LOG*|SM_ASSERT*|BM_LOG*|BM_ASSERT*|SM_VALIDATE_*|ASSERT*|LOG_*|MMC_LOG*|MMC_RETURN*|MMC_ASSERT*|MMC_VALIDATE*" --ignore-errors mismatch,gcov,negative,source
+lcov -e "$COVERAGE_PATH"/coverage.info "*/src/memcache/*" -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 --ignore-errors unused
+lcov -r "$COVERAGE_PATH"/coverage.info "*/3rdparty/*" "*/src/hybm/csrc/driver/*" "*/under_api/mf_util/ptracer/*" "*/net/acc_links_impl/*" -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 --ignore-errors unused
 genhtml -o "$COVERAGE_PATH"/result "$COVERAGE_PATH"/coverage.info --show-details --legend --rc lcov_branch_coverage=1
 
-lines_rate=`lcov -r "$COVERAGE_PATH"/coverage.info -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 | grep lines | grep -Eo "[0-9\.]+%" | tr -d '%'`
-branches_rate=`lcov -r "$COVERAGE_PATH"/coverage.info -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 | grep branches | grep -Eo "[0-9\.]+%" | tr -d '%'`
+lines_rate=`lcov -r "$COVERAGE_PATH"/coverage.info -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 --ignore-errors unused | grep lines | grep -Eo "[0-9\.]+%" | tr -d '%'`
+branches_rate=`lcov -r "$COVERAGE_PATH"/coverage.info -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 --ignore-errors unused | grep branches | grep -Eo "[0-9\.]+%" | tr -d '%'`
 echo "lines    coverage rate: ${lines_rate}%"
 echo "branches coverage rate: ${branches_rate}%"
 

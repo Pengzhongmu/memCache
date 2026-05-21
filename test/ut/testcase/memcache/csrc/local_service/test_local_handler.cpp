@@ -12,7 +12,7 @@
 #include "mmc_meta_manager.h"
 #include "mmc_bm_proxy.h"
 #include "mmc_ref.h"
-#include "smem_bm.h"
+#include "smem_bm_def.h"
 #include "gtest/gtest.h"
 #include <iostream>
 #include <memory>

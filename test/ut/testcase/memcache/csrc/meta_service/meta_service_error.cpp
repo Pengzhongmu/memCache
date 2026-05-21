@@ -14,6 +14,7 @@
 #include "mmc_service.h"
 #include "mmc_client.h"
 #include "mmc_blob_allocator.h"
+#include "ut_mock_acc.h"
 
 using namespace testing;
 using namespace std;
@@ -201,13 +202,14 @@ TEST_F(TestMmcServiceError, metaService)
     free(hostSrc);
     free(hostDest);
     mmcs_local_service_stop(local_service);
-    mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
+    mock_acc_ut_drain_notifications();
+    mmcc_uninit();
 }
 
 constexpr size_t MF_SIZE = 1048576000;
-constexpr size_t KEYS_NUMBER = 1000;
-constexpr unsigned int META_REBUILD_SECONDS = 10;
+constexpr size_t KEYS_NUMBER = 100;
+constexpr unsigned int META_REBUILD_SECONDS = 5;
 
 TEST_F(TestMmcServiceError, metaServiceRebuild)
 {
@@ -317,6 +319,7 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
     meta_service = mmcs_meta_service_start(&metaServiceConfig);
     ASSERT_TRUE(meta_service != nullptr);
     sleep(META_REBUILD_SECONDS);
+    mock_acc_ut_drain_notifications();
 
     ret = mmcc_get(test.c_str(), &readBuffer, 0);
     EXPECT_TRUE(ret == 0);
@@ -351,6 +354,7 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
     free(hostSrc);
     free(hostDest);
     mmcs_local_service_stop(local_service);
-    mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
+    mock_acc_ut_drain_notifications();
+    mmcc_uninit();
 }

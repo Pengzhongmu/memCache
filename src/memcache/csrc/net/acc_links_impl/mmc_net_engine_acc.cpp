@@ -4,6 +4,7 @@
  */
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 
 #include "mmc_net_engine_acc.h"
 

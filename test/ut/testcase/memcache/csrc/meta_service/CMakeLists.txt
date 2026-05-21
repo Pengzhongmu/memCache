@@ -4,6 +4,7 @@ file(GLOB_RECURSE meta_service_src
         ${CMAKE_CURRENT_SOURCE_DIR}/mmc_meta_service_http_test.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem_bm.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/mock_mf_acc.cpp
 )
 ADD_UNIT_TEST(test_meta_service
         FILES ${meta_service_src} ${TEST_SRC_PATHS}/ut_main.cpp
@@ -36,6 +37,7 @@ file(GLOB_RECURSE service_interface
         ${CMAKE_CURRENT_SOURCE_DIR}/test_service_interface.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem_bm.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/mock_mf_acc.cpp
 )
 ADD_UNIT_TEST(test_service_interface
         FILES ${service_interface} ${TEST_SRC_PATHS}/ut_main.cpp
@@ -48,6 +50,7 @@ file(GLOB_RECURSE service_error
         ${CMAKE_CURRENT_SOURCE_DIR}/meta_service_error.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem_bm.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/mock_mf_acc.cpp
 )
 ADD_UNIT_TEST(test_service_error
         FILES ${service_error} ${TEST_SRC_PATHS}/ut_main.cpp
@@ -60,6 +63,7 @@ file(GLOB_RECURSE bm_init_src
         ${CMAKE_CURRENT_SOURCE_DIR}/test_bm_init.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem_bm.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/mock_mf_acc.cpp
 )
 ADD_UNIT_TEST(test_bm_init
         FILES ${bm_init_src} ${TEST_SRC_PATHS}/ut_main.cpp
@@ -72,6 +76,7 @@ file(GLOB_RECURSE bm_proxy_src
         ${CMAKE_CURRENT_SOURCE_DIR}/test_bm_proxy.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem_bm.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/mock_mf_acc.cpp
 )
 ADD_UNIT_TEST(test_bm_proxy
         FILES ${bm_proxy_src} ${TEST_SRC_PATHS}/ut_main.cpp
@@ -104,6 +109,7 @@ file(GLOB_RECURSE ubs_io_enabled_src
         ${CMAKE_CURRENT_SOURCE_DIR}/test_ubs_io_enabled.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mock_smem_bm.cpp
+        ${CMAKE_CURRENT_SOURCE_DIR}/mock_mf_acc.cpp
 )
 ADD_UNIT_TEST(test_ubs_io_enabled
         FILES ${ubs_io_enabled_src} ${TEST_SRC_PATHS}/ut_main.cpp
