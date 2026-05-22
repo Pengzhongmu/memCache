@@ -25,18 +25,14 @@ smemInitFunc MFSmemApi::gSmemInit = nullptr;
 smemUnInitFunc MFSmemApi::gSmemUnInit = nullptr;
 smemSetExternLoggerFunc MFSmemApi::gSmemSetExternLogger = nullptr;
 smemSetLogLevelFunc MFSmemApi::gSmemSetLogLevel = nullptr;
-smemGetLastErrMsgFunc MFSmemApi::gSemGetLastErrMsg = nullptr;
-smemGetAndClearLastErrMsgFunc MFSmemApi::gSmemGetAndClearLastErrMsg = nullptr;
 
 smemBmConfigInitFunc MFSmemApi::gSmemBmConfigInit = nullptr;
 smemBmInitFunc MFSmemApi::gSmemBmInit = nullptr;
 smemBmUnInitFunc MFSmemApi::gSmemBmUnInit = nullptr;
 smemBmGetRankIdFunc MFSmemApi::gSmemBmGetRankId = nullptr;
-smemBmCreateFunc MFSmemApi::gSmemBmCreate = nullptr;
 smemBmCreate2Func MFSmemApi::gSmemBmCreate2 = nullptr;
 smemBmDestroyFunc MFSmemApi::gSmemBmDestroy = nullptr;
 smemBmJoinFunc MFSmemApi::gSmemBmJoin = nullptr;
-smemBmLeaveFunc MFSmemApi::gSmemBmLeave = nullptr;
 smemBmPtrByMemTypeFunc MFSmemApi::gSmemBmPtrByMemType = nullptr;
 smemBmGetLocalMemSizeByMemTypeFunc MFSmemApi::gSmemBmGetLocalMemSizeByMemType = nullptr;
 smemBmCopyParamsFunc MFSmemApi::gSmemBmCopyParams = nullptr;
@@ -102,18 +98,14 @@ Result MFSmemApi::LoadLibrary(const std::string &libDirPath)
     DL_LOAD_SYM(gSmemUnInit, smemUnInitFunc, gSmemHandle, "smem_uninit");
     DL_LOAD_SYM(gSmemSetExternLogger, smemSetExternLoggerFunc, gSmemHandle, "smem_set_extern_logger");
     DL_LOAD_SYM(gSmemSetLogLevel, smemSetLogLevelFunc, gSmemHandle, "smem_set_log_level");
-    DL_LOAD_SYM(gSemGetLastErrMsg, smemGetLastErrMsgFunc, gSmemHandle, "smem_get_last_err_msg");
-    DL_LOAD_SYM(gSmemGetAndClearLastErrMsg, smemGetAndClearLastErrMsgFunc, gSmemHandle, "smem_get_and_clear_last_err_msg");
 
     DL_LOAD_SYM(gSmemBmConfigInit, smemBmConfigInitFunc, gSmemHandle, "smem_bm_config_init");
     DL_LOAD_SYM(gSmemBmInit, smemBmInitFunc, gSmemHandle, "smem_bm_init");
     DL_LOAD_SYM(gSmemBmUnInit, smemBmUnInitFunc, gSmemHandle, "smem_bm_uninit");
     DL_LOAD_SYM(gSmemBmGetRankId, smemBmGetRankIdFunc, gSmemHandle, "smem_bm_get_rank_id");
-    DL_LOAD_SYM(gSmemBmCreate, smemBmCreateFunc, gSmemHandle, "smem_bm_create");
     DL_LOAD_SYM(gSmemBmCreate2, smemBmCreate2Func, gSmemHandle, "smem_bm_create2");
     DL_LOAD_SYM(gSmemBmDestroy, smemBmDestroyFunc, gSmemHandle, "smem_bm_destroy");
     DL_LOAD_SYM(gSmemBmJoin, smemBmJoinFunc, gSmemHandle, "smem_bm_join");
-    DL_LOAD_SYM(gSmemBmLeave, smemBmLeaveFunc, gSmemHandle, "smem_bm_leave");
     DL_LOAD_SYM(gSmemBmPtrByMemType, smemBmPtrByMemTypeFunc, gSmemHandle, "smem_bm_ptr_by_mem_type");
     DL_LOAD_SYM(gSmemBmGetLocalMemSizeByMemType, smemBmGetLocalMemSizeByMemTypeFunc, gSmemHandle,
                 "smem_bm_get_local_mem_size_by_mem_type");

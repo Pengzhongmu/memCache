@@ -43,15 +43,8 @@ Result DlUbsioApi::LoadLibrary()
         return MMC_OK;
     }
 
-#ifdef UT_ENABLED
-    /* UT 链接 mock_ubsio（libubsio_kvc.so）或解析可执行文件内符号，避免强依赖环境里的真实 libubsio_kvc.so */
-    ubsioHandle = dlopen(nullptr, RTLD_NOW | RTLD_GLOBAL);
-    if (ubsioHandle == nullptr) {
-        ubsioHandle = dlopen(gUbsioLibName.c_str(), RTLD_LAZY | RTLD_GLOBAL);
-    }
-#else
+    /* dlopen library */
     ubsioHandle = dlopen(gUbsioLibName.c_str(), RTLD_LAZY | RTLD_GLOBAL);
-#endif
     if (ubsioHandle == nullptr) {
         MMC_LOG_ERROR("Failed to open library [" << gUbsioLibName << "], error: " << dlerror());
         return MMC_ERROR;

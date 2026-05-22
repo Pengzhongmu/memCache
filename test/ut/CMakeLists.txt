@@ -1,6 +1,5 @@
 # Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
 # MemCache_Hybrid is licensed under Mulan PSL v2.
-# UT 与主库一致：不链接 3rdparty/memfabric_hybrid 中的 smem/acc 静态库；mf 能力由运行时 dlopen（或 UT mock）提供。
 
 include_directories(
         ${CMAKE_CURRENT_SOURCE_DIR}/include

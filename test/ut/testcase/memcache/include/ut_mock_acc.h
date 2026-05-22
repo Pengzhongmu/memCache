@@ -12,6 +12,9 @@ extern "C" {
 #endif
 
 void mock_acc_ut_drain_notifications(void);
+void mock_acc_ut_drain_notifications_strict(void);
+void mock_acc_ut_purge_stale_acc_links(void);
+void mock_acc_ut_retry_broken_links(void);
 
 #ifdef __cplusplus
 }

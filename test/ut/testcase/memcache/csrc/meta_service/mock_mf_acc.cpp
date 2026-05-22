@@ -9,17 +9,20 @@
 #include <cstdlib>
 #include <chrono>
 #include <cstring>
+#include <future>
 #include <mutex>
 #include <new>
 #include <set>
-#include <thread>
 #include <vector>
-#include "acc_capi.h"
+#include "acc_capi_types.h"
 
 std::mutex gNotifyMutex;
-std::mutex gBrokenCbMutex;
+static std::mutex gBrokenFutureMutex;
+static std::vector<std::future<void>> gBrokenFutures;
 
 namespace {
+
+extern "C" void acc_tcp_link_unref(AccTcpLink *link);
 
 struct MockAccDatabuf {
     char *data;
@@ -59,6 +62,19 @@ std::vector<MockAccLink *> gAllLinks;
 uint32_t gNextLinkId = 1;
 std::set<MockAccLink *> gBrokenNotified;
 
+bool IsLinkAlive(MockAccLink *link)
+{
+    if (link == nullptr) {
+        return false;
+    }
+    for (auto *known : gAllLinks) {
+        if (known == link) {
+            return true;
+        }
+    }
+    return false;
+}
+
 void NotifyLinkBrokenAsync(MockAccLink *clientLink)
 {
     if (clientLink == nullptr || clientLink->owner == nullptr || clientLink->owner->linkBrokenCb == nullptr) {
@@ -68,15 +84,38 @@ void NotifyLinkBrokenAsync(MockAccLink *clientLink)
     void *ud = clientLink->owner->linkBrokenUd;
     AccTcpLink *link = reinterpret_cast<AccTcpLink *>(clientLink);
     {
+        std::lock_guard<std::mutex> lock(gMockMutex);
+        for (auto *other : gAllLinks) {
+            if (other != nullptr && other->owner == clientLink->owner && other->peer != nullptr && other != clientLink) {
+                return;
+            }
+        }
+    }
+    {
         std::lock_guard<std::mutex> lock(gNotifyMutex);
         if (!gBrokenNotified.insert(clientLink).second) {
             return;
         }
     }
-    std::thread([cb, ud, link]() {
-        std::lock_guard<std::mutex> cbLock(gBrokenCbMutex);
+    ++clientLink->refCount;
+    std::lock_guard<std::mutex> futureLock(gBrokenFutureMutex);
+    gBrokenFutures.push_back(std::async(std::launch::async, [cb, ud, link]() {
+        struct LinkRefGuard {
+            AccTcpLink *heldLink;
+            explicit LinkRefGuard(AccTcpLink *linkIn) : heldLink(linkIn) {}
+            ~LinkRefGuard()
+            {
+                acc_tcp_link_unref(heldLink);
+            }
+        } guard(link);
+        {
+            std::lock_guard<std::mutex> lock(gMockMutex);
+            if (!IsLinkAlive(reinterpret_cast<MockAccLink *>(link))) {
+                return;
+            }
+        }
         cb(link, ud);
-    }).detach();
+    }));
 }
 
 void NotifyBrokenLinks(const std::vector<MockAccLink *> &clientLinks)
@@ -84,6 +123,43 @@ void NotifyBrokenLinks(const std::vector<MockAccLink *> &clientLinks)
     for (auto *clientLink : clientLinks) {
         NotifyLinkBrokenAsync(clientLink);
     }
+}
+
+void RetryAllBrokenClientLinksUnlocked()
+{
+    std::vector<MockAccLink *> toNotify;
+    std::set<MockAccServer *> notifiedClients;
+    for (auto *link : gAllLinks) {
+        if (link == nullptr || link->peer != nullptr || link->owner == nullptr || link->owner->enableListener ||
+            link->owner->linkBrokenCb == nullptr) {
+            continue;
+        }
+        bool hasActiveLink = false;
+        for (auto *other : gAllLinks) {
+            if (other != nullptr && other->owner == link->owner && other->peer != nullptr) {
+                hasActiveLink = true;
+                break;
+            }
+        }
+        if (hasActiveLink) {
+            continue;
+        }
+        if (!notifiedClients.insert(link->owner).second) {
+            continue;
+        }
+        {
+            std::lock_guard<std::mutex> notifyLock(gNotifyMutex);
+            gBrokenNotified.erase(link);
+        }
+        toNotify.push_back(link);
+    }
+    NotifyBrokenLinks(toNotify);
+}
+
+void RetryAllBrokenClientLinks()
+{
+    std::lock_guard<std::mutex> lock(gMockMutex);
+    RetryAllBrokenClientLinksUnlocked();
 }
 
 MockAccDatabuf *AsDatabuf(AccDataBuffer *buf)
@@ -139,6 +215,10 @@ MockAccLink *CreateLink(MockAccServer *owner)
 
 void UnregisterLink(MockAccLink *link)
 {
+    {
+        std::lock_guard<std::mutex> notifyLock(gNotifyMutex);
+        gBrokenNotified.erase(link);
+    }
     for (auto it = gAllLinks.begin(); it != gAllLinks.end(); ++it) {
         if (*it == link) {
             gAllLinks.erase(it);
@@ -147,22 +227,55 @@ void UnregisterLink(MockAccLink *link)
     }
 }
 
+void PurgeStaleLinksForClient(MockAccServer *clientSrv)
+{
+    if (clientSrv == nullptr) {
+        return;
+    }
+    for (auto it = gAllLinks.begin(); it != gAllLinks.end();) {
+        auto *link = *it;
+        if (link == nullptr || link->owner != clientSrv || link->peer != nullptr || link->refCount > 1) {
+            ++it;
+            continue;
+        }
+        {
+            std::lock_guard<std::mutex> notifyLock(gNotifyMutex);
+            if (gBrokenNotified.count(link) > 0) {
+                ++it;
+                continue;
+            }
+            gBrokenNotified.erase(link);
+        }
+        it = gAllLinks.erase(it);
+        delete link;
+    }
+}
+
+void PurgeAllStaleClientLinks()
+{
+    for (auto *srv : gServers) {
+        if (srv != nullptr && !srv->enableListener) {
+            PurgeStaleLinksForClient(srv);
+        }
+    }
+}
+
 std::vector<MockAccLink *> BreakLinksForServer(MockAccServer *srv)
 {
     std::vector<MockAccLink *> clientLinks;
+    std::set<MockAccServer *> notifiedClients;
     for (auto *link : gAllLinks) {
         if (link == nullptr || link->peer == nullptr) {
             continue;
         }
-        if (link->peer->owner == srv) {
+        if (link->peer->owner != srv) {
+            continue;
+        }
+        if (notifiedClients.insert(link->owner).second) {
             clientLinks.push_back(link);
         }
-    }
-    for (auto *clientLink : clientLinks) {
-        if (clientLink->peer != nullptr) {
-            clientLink->peer->peer = nullptr;
-            clientLink->peer = nullptr;
-        }
+        link->peer->peer = nullptr;
+        link->peer = nullptr;
     }
     return clientLinks;
 }
@@ -205,8 +318,9 @@ void DeliverReply(MockAccLink *clientLink, const AccMsgHeader *reqHdr, int16_t r
     const void *data = nullptr;
     uint32_t dataLen = 0;
     if (body != nullptr) {
-        data = acc_databuf_data_ptr(body);
-        dataLen = acc_databuf_data_len(body);
+        auto *db = AsDatabuf(body);
+        data = db->data;
+        dataLen = db->dataLen;
     }
     AccMsgHeader hdr{};
     hdr.type = reqHdr->type;
@@ -220,6 +334,8 @@ void DeliverReply(MockAccLink *clientLink, const AccMsgHeader *reqHdr, int16_t r
 } // namespace
 
 extern "C" {
+
+void acc_databuf_unref(AccDataBuffer *buf);
 
 AccTcpServer *acc_tcp_server_create(void)
 {
@@ -249,12 +365,13 @@ void acc_tcp_server_destroy(AccTcpServer *srv)
     if (srv == nullptr) {
         return;
     }
-    std::vector<MockAccLink *> brokenLinks;
     {
         std::lock_guard<std::mutex> lock(gMockMutex);
         auto *impl = AsServer(srv);
-        brokenLinks = BreakLinksForServer(impl);
+        (void)BreakLinksForServer(impl);
         impl->started = 0;
+        impl->linkBrokenCb = nullptr;
+        impl->linkBrokenUd = nullptr;
         for (auto it = gServers.begin(); it != gServers.end(); ++it) {
             if (*it == impl) {
                 gServers.erase(it);
@@ -263,7 +380,6 @@ void acc_tcp_server_destroy(AccTcpServer *srv)
         }
         delete impl;
     }
-    NotifyBrokenLinks(brokenLinks);
 }
 
 int32_t acc_tcp_server_load_dynamic_lib(AccTcpServer * /*srv*/, const char * /*dynLibPath*/)
@@ -366,24 +482,7 @@ int32_t acc_tcp_server_connect_peer(AccTcpServer *srv, const char * /*peerIp*/, 
         return -1;
     }
 
-    /* 丢弃 peer 已断开的 stale link，避免 ConnectToPeer(isForce=false) 误判已连接 */
-    for (auto it = gAllLinks.begin(); it != gAllLinks.end();) {
-        auto *link = *it;
-        if (link != nullptr && link->owner == clientSrv && link->peer == nullptr && link->refCount <= 1) {
-            {
-                std::lock_guard<std::mutex> notifyLock(gNotifyMutex);
-                if (gBrokenNotified.count(link) != 0) {
-                    ++it;
-                    continue;
-                }
-            }
-            UnregisterLink(link);
-            delete link;
-            it = gAllLinks.erase(it);
-        } else {
-            ++it;
-        }
-    }
+    PurgeStaleLinksForClient(clientSrv);
 
     MockAccLink *clientLink = CreateLink(clientSrv);
     MockAccLink *serverLink = CreateLink(listener);
@@ -468,8 +567,9 @@ int32_t acc_tcp_link_nonblock_send(AccTcpLink *link, int16_t msgType, int16_t op
     const void *payload = nullptr;
     uint32_t payloadLen = 0;
     if (data != nullptr) {
-        payload = acc_databuf_data_ptr(data);
-        payloadLen = acc_databuf_data_len(data);
+        auto *db = AsDatabuf(data);
+        payload = db->data;
+        payloadLen = db->dataLen;
     }
 
     std::lock_guard<std::mutex> lock(gMockMutex);
@@ -574,9 +674,46 @@ AccDecryptFn acc_tls_util_load_decrypt_function(const char * /*decrypterLibPath*
 
 } // extern "C"
 
+static void WaitBrokenFutures(bool strict)
+{
+    std::vector<std::future<void>> pending;
+    {
+        std::lock_guard<std::mutex> futureLock(gBrokenFutureMutex);
+        pending.swap(gBrokenFutures);
+    }
+    for (auto &f : pending) {
+        if (!f.valid()) {
+            continue;
+        }
+        if (strict) {
+            f.wait();
+        } else {
+            (void)f.wait_for(std::chrono::milliseconds(100));
+        }
+    }
+}
+
 extern "C" void mock_acc_ut_drain_notifications(void)
 {
-    std::this_thread::sleep_for(std::chrono::milliseconds(500));
+    WaitBrokenFutures(false);
     std::lock_guard<std::mutex> lock(gNotifyMutex);
     gBrokenNotified.clear();
+}
+
+extern "C" void mock_acc_ut_drain_notifications_strict(void)
+{
+    WaitBrokenFutures(true);
+    std::lock_guard<std::mutex> lock(gNotifyMutex);
+    gBrokenNotified.clear();
+}
+
+extern "C" void mock_acc_ut_purge_stale_acc_links(void)
+{
+    std::lock_guard<std::mutex> lock(gMockMutex);
+    PurgeAllStaleClientLinks();
+}
+
+extern "C" void mock_acc_ut_retry_broken_links(void)
+{
+    RetryAllBrokenClientLinks();
 }

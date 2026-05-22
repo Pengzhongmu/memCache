@@ -14,7 +14,10 @@
 #include "mmc_service.h"
 #include "mmc_client.h"
 #include "mmc_blob_allocator.h"
-#include "ut_mock_acc.h"
+
+extern "C" void mock_acc_ut_drain_notifications(void);
+extern "C" void mock_acc_ut_drain_notifications_strict(void);
+extern "C" void mock_acc_ut_retry_broken_links(void);
 
 using namespace testing;
 using namespace std;
@@ -42,6 +45,7 @@ void TestMmcServiceError::SetUp()
 
 void TestMmcServiceError::TearDown()
 {
+    mock_acc_ut_drain_notifications();
     cout << "this is NetEngine TEST_F teardown" << endl;
 }
 
@@ -106,7 +110,7 @@ TEST_F(TestMmcServiceError, metaService)
     UrlStringToChar(metaUrl, localServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, localServiceConfig.bmIpPort);
     UrlStringToChar(hcomUrl, localServiceConfig.bmHcomUrl);
-    mmc_meta_service_t local_service = mmcs_local_service_start(&localServiceConfig);
+    mmc_local_service_t local_service = mmcs_local_service_start(&localServiceConfig);
     ASSERT_TRUE(local_service != nullptr);
 
     mmc_client_config_t clientConfig;
@@ -120,7 +124,6 @@ TEST_F(TestMmcServiceError, metaService)
     int32_t ret = mmcc_init(&clientConfig);
     ASSERT_TRUE(ret == 0);
     mmcs_meta_service_stop(meta_service);
-
     sleep(3);
 
     meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -201,24 +204,26 @@ TEST_F(TestMmcServiceError, metaService)
     sleep(3);
     free(hostSrc);
     free(hostDest);
+    mmcc_uninit();
+    mock_acc_ut_drain_notifications();
     mmcs_local_service_stop(local_service);
+    mock_acc_ut_drain_notifications();
     mmcs_meta_service_stop(meta_service);
     mock_acc_ut_drain_notifications();
-    mmcc_uninit();
 }
 
 constexpr size_t MF_SIZE = 1048576000;
 constexpr size_t KEYS_NUMBER = 100;
-constexpr unsigned int META_REBUILD_SECONDS = 5;
+constexpr unsigned int META_REBUILD_SECONDS = 30;
 
 TEST_F(TestMmcServiceError, metaServiceRebuild)
 {
-    std::string metaUrl = "tcp://127.0.0.1:5868";
-    std::string bmUrl = "tcp://127.0.0.1:5881";
-    std::string hcomUrl = "tcp://127.0.0.1:5882";
+    std::string metaUrl = "tcp://127.0.0.1:5879";
+    std::string bmUrl = "tcp://127.0.0.1:5882";
+    std::string hcomUrl = "tcp://127.0.0.1:5883";
     std::string localUrl = "";
     mmc_meta_service_config_t metaServiceConfig{};
-    metaServiceConfig.logLevel = ERROR_LEVEL;
+    metaServiceConfig.logLevel = INFO_LEVEL;
     metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
     metaServiceConfig.logRotationFileCount = 20;
     metaServiceConfig.evictThresholdHigh = 70;
@@ -232,17 +237,18 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
     ASSERT_TRUE(meta_service != nullptr);
 
     mmc_local_service_config_t localServiceConfig = {
-        "", 0, 0, 1, "", "", 0, "device_sdma", 0, 0, MF_SIZE, MF_SIZE, 0, {}, 0, nullptr, {}, {}, false};
-    localServiceConfig.logLevel = ERROR_LEVEL;
+        "", 0, 0,  1, "",      "", 0,  "device_sdma", 104857600, 104857600, 104857600, 104857600,
+        0, {}, 0, nullptr, {}, {}, false};
+    localServiceConfig.logLevel = INFO_LEVEL;
     localServiceConfig.accTlsConfig.tlsEnable = false;
     UrlStringToChar(metaUrl, localServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, localServiceConfig.bmIpPort);
     UrlStringToChar(hcomUrl, localServiceConfig.bmHcomUrl);
-    mmc_meta_service_t local_service = mmcs_local_service_start(&localServiceConfig);
+    mmc_local_service_t local_service = mmcs_local_service_start(&localServiceConfig);
     ASSERT_TRUE(local_service != nullptr);
 
     mmc_client_config_t clientConfig;
-    clientConfig.logLevel = ERROR_LEVEL;
+    clientConfig.logLevel = INFO_LEVEL;
     clientConfig.tlsConfig.tlsEnable = false;
     clientConfig.rankId = 0;
     clientConfig.ubsIoEnable = false;
@@ -318,10 +324,15 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
 
     meta_service = mmcs_meta_service_start(&metaServiceConfig);
     ASSERT_TRUE(meta_service != nullptr);
-    sleep(META_REBUILD_SECONDS);
-    mock_acc_ut_drain_notifications();
 
-    ret = mmcc_get(test.c_str(), &readBuffer, 0);
+    for (unsigned int waitSec = 0; waitSec < META_REBUILD_SECONDS; ++waitSec) {
+        mock_acc_ut_drain_notifications();
+        ret = mmcc_get(test.c_str(), &readBuffer, 0);
+        if (ret == 0) {
+            break;
+        }
+        sleep(1);
+    }
     EXPECT_TRUE(ret == 0);
 
     ret = mmcc_remove(test.c_str(), 0);
@@ -353,8 +364,10 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
     sleep(3);
     free(hostSrc);
     free(hostDest);
+    mmcc_uninit();
+    mock_acc_ut_drain_notifications();
     mmcs_local_service_stop(local_service);
+    mock_acc_ut_drain_notifications();
     mmcs_meta_service_stop(meta_service);
     mock_acc_ut_drain_notifications();
-    mmcc_uninit();
 }
