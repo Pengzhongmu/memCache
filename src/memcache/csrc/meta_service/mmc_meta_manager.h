@@ -249,14 +249,15 @@ private:
 
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta);
 
-    Result RegisterReadableBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta, const MmcMemBlobPtr &blob);
+    Result RegisterGvaReadableBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                   const MmcMemBlobPtr &blob);
 
-    void UnregisterReadableBlob(const MmcMemBlobPtr &blob);
+    void UnregisterGvaReadableBlob(const MmcMemBlobPtr &blob);
 
-    Result RegisterPendingWriteBlob(const std::string &key, uint64_t operateId, const MmcMemObjMetaPtr &objMeta,
-                                    const MmcMemBlobPtr &blob);
+    Result RegisterGvaPendingWriteBlob(const std::string &key, uint64_t operateId, const MmcMemObjMetaPtr &objMeta,
+                                       const MmcMemBlobPtr &blob);
 
-    void UnregisterPendingWriteBlob(const MmcMemBlobPtr &blob);
+    void UnregisterGvaPendingWriteBlob(const MmcMemBlobPtr &blob);
 
 private:
     std::mutex mutex_;

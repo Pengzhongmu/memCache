@@ -21,8 +21,8 @@ namespace mmc {
 
 constexpr int TIMEOUT_SECOND = 60;
 
-Result MmcMetaManager::RegisterReadableBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                            const MmcMemBlobPtr &blob)
+Result MmcMetaManager::RegisterGvaReadableBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                               const MmcMemBlobPtr &blob)
 {
     if (objMeta == nullptr || blob == nullptr) {
         return MMC_INVALID_PARAM;
@@ -31,7 +31,7 @@ Result MmcMetaManager::RegisterReadableBlob(const std::string &key, const MmcMem
     return gvaIndex_.RegisterReadable(key, objMeta, blob);
 }
 
-void MmcMetaManager::UnregisterReadableBlob(const MmcMemBlobPtr &blob)
+void MmcMetaManager::UnregisterGvaReadableBlob(const MmcMemBlobPtr &blob)
 {
     if (blob == nullptr) {
         return;
@@ -40,8 +40,8 @@ void MmcMetaManager::UnregisterReadableBlob(const MmcMemBlobPtr &blob)
     gvaIndex_.UnregisterReadable(blob);
 }
 
-Result MmcMetaManager::RegisterPendingWriteBlob(const std::string &key, uint64_t operateId,
-                                                const MmcMemObjMetaPtr &objMeta, const MmcMemBlobPtr &blob)
+Result MmcMetaManager::RegisterGvaPendingWriteBlob(const std::string &key, uint64_t operateId,
+                                                   const MmcMemObjMetaPtr &objMeta, const MmcMemBlobPtr &blob)
 {
     if (objMeta == nullptr || blob == nullptr) {
         return MMC_INVALID_PARAM;
@@ -50,7 +50,7 @@ Result MmcMetaManager::RegisterPendingWriteBlob(const std::string &key, uint64_t
     return gvaIndex_.RegisterPendingWrite(key, operateId, objMeta, blob);
 }
 
-void MmcMetaManager::UnregisterPendingWriteBlob(const MmcMemBlobPtr &blob)
+void MmcMetaManager::UnregisterGvaPendingWriteBlob(const MmcMemBlobPtr &blob)
 {
     if (blob == nullptr) {
         return;
@@ -217,7 +217,7 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         // 但是重复key不需要重复记录了
         if ((allocOpt.flags_ & ALLOC_FLAGS_GVA_MALLOC_MASK) && ret != MMC_DUPLICATED_OBJECT) {
             for (auto &blob : blobs) {
-                if (RegisterPendingWriteBlob(key, operateId, tempMetaObj, blob) != MMC_OK) {
+                if (RegisterGvaPendingWriteBlob(key, operateId, tempMetaObj, blob) != MMC_OK) {
                     MMC_LOG_ERROR("Add gva2updateMap failed, gva:" << blob->Gva() << ", size:" << blob->Size()
                                                                    << ", key:" << key << ", operateId:" << operateId);
                 }
@@ -269,13 +269,8 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
                 result = MMC_ERROR;
                 continue;
             }
-            if (actRet == MMC_WRITE_OK) {
-                ret = RegisterReadableBlob(key, metaObj, blob);
-                if (ret != MMC_OK) {
-                    MMC_LOG_ERROR("failed to register readable blob for key:" << key << ", blob:" << blob);
-                    result = MMC_ERROR;
-                }
-            }
+            // Regular key-based put/get only relies on metaContainer_ and blob state.
+            // The GVA index is reserved for batch_alloc/batch_copy flows.
         }
     }
     return result;
@@ -334,7 +329,7 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
         MMC_LOG_ERROR("failed to update gva:" << gva << ", size: " << size << ", key:" << key << " with " << actRet
                                               << ", ret:" << ret);
     } else if (actRet == MMC_WRITE_OK) {
-        auto registerRet = RegisterReadableBlob(key, metaObj, blobPtr);
+        auto registerRet = RegisterGvaReadableBlob(key, metaObj, blobPtr);
         if (registerRet != MMC_OK) {
             MMC_LOG_ERROR("failed to register readable blob for key:" << key << ", gva:" << gva
                                                                       << ", size:" << size);
@@ -381,8 +376,8 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
             std::unique_lock<std::mutex> guard(metaL->Mutex());
             auto blobs = metaL->FreeBlobs(keyL, allocator);
             for (auto &blob : blobs) {
-                UnregisterReadableBlob(blob);
-                UnregisterPendingWriteBlob(blob);
+                UnregisterGvaReadableBlob(blob);
+                UnregisterGvaPendingWriteBlob(blob);
             }
             return MMC_OK;
         },
@@ -393,8 +388,8 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
         // already locked when call, no need lock again
         blobs = meta->FreeBlobs(key, globalAllocator_);
         for (auto &blob : blobs) {
-            UnregisterReadableBlob(blob);
-            UnregisterPendingWriteBlob(blob);
+            UnregisterGvaReadableBlob(blob);
+            UnregisterGvaPendingWriteBlob(blob);
         }
     }
 }
@@ -514,7 +509,6 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
             if (objMeta->AddBlob(blobPtr) != MMC_OK) {
                 globalAllocator_->Free(blobPtr);
             } else {
-                (void)RegisterReadableBlob(key, objMeta, blobPtr);
             }
             continue;
         }
@@ -524,7 +518,6 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
             objMeta->AddBlob(blobPtr);
             ret = metaContainer_->Insert(key, objMeta);
             if (ret == MMC_OK) {
-                (void)RegisterReadableBlob(key, objMeta, blobPtr);
                 continue;
             }
         }
@@ -533,8 +526,6 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
             std::unique_lock<std::mutex> guard(objMeta->Mutex());
             if (objMeta->AddBlob(blobPtr) != MMC_OK) {
                 globalAllocator_->Free(blobPtr);
-            } else {
-                (void)RegisterReadableBlob(key, objMeta, blobPtr);
             }
         } else {
             globalAllocator_->Free(blobPtr);
@@ -563,8 +554,8 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
         guard.unlock();
 
         for (auto &blob : blobs) {
-            UnregisterReadableBlob(blob);
-            UnregisterPendingWriteBlob(blob);
+            UnregisterGvaReadableBlob(blob);
+            UnregisterGvaPendingWriteBlob(blob);
         }
 
         return shouldErase;
@@ -671,11 +662,6 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
                 MMC_LOG_ERROR("AddBlob failed, ret " << ret);
                 break;
             }
-            ret = RegisterReadableBlob(key, objMeta, blobs[0]);
-            if (ret != MMC_OK) {
-                MMC_LOG_ERROR("RegisterReadableBlob failed, ret " << ret);
-                break;
-            }
         }
     } while (0);
 
@@ -726,8 +712,8 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         guard.unlock();
 
         for (auto &blob : blobs) {
-            UnregisterReadableBlob(blob);
-            UnregisterPendingWriteBlob(blob);
+            UnregisterGvaReadableBlob(blob);
+            UnregisterGvaPendingWriteBlob(blob);
         }
     }
     if (ubsIoEnable_ && dst.mediaType_ == MEDIA_SSD) {
