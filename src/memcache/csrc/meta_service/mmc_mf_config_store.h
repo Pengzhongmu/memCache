@@ -9,7 +9,7 @@
 #include <string>
 
 #include "mmc_common_includes.h"
-#include "mf_smem_cs_capi.h"
+#include "smem_bm_def.h"
 
 namespace ock {
 namespace mmc {

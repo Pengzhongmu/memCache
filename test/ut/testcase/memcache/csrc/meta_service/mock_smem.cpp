@@ -9,34 +9,40 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include "smem.h"
+#include "ut_smem_mock_api.h"
+
+extern "C" {
 
 int32_t smem_init(uint32_t flags)
 {
+    (void)flags;
     return 0;
 }
 
 int32_t smem_set_extern_logger(void (*func)(int level, const char *msg))
 {
+    (void)func;
     return 0;
 }
 
 int32_t smem_set_log_level(int level)
 {
+    (void)level;
     return 0;
 }
 
-void smem_uninit()
+void smem_uninit(void)
 {
-    return;
 }
 
-const char *smem_get_last_err_msg()
+const char *smem_get_last_err_msg(void)
 {
     return "";
 }
 
-const char *smem_get_and_clear_last_err_msg()
+const char *smem_get_and_clear_last_err_msg(void)
 {
     return "";
 }
+
+} // extern "C"

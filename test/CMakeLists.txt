@@ -11,7 +11,6 @@
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/googletest/googletest/include)
 include_directories(${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/googletest/googlemock/include)
 
-# 与主工程一致：mf 头文件在 memcache vendor 树内，UT 不依赖 3rdparty/memfabric_hybrid 源码路径。
 include_directories(
         ${MMC_MF_SMEM_INCLUDE}
         ${MMC_MF_ACC_INCLUDE}

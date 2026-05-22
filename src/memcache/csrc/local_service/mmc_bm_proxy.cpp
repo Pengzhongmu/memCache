@@ -15,7 +15,6 @@
 #include "mmc_logger.h"
 #include "mmc_smem_bm_helper.h"
 #include "mmc_ptracer.h"
-#include "smem.h"
 #include "smem_bm_api.h"
 
 namespace ock {

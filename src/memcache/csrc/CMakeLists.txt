@@ -32,6 +32,7 @@ include_directories(
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem/include
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_util/include
+        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/acc_links/include
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/ubs_io
         ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/include/
         ${PROJECT_3RDPARTY_SRC_DIR}/log/spdlog/include

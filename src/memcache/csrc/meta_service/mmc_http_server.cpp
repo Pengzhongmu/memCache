@@ -17,7 +17,7 @@
 #include "nlohmann/json.hpp"
 
 #include "mmc_logger.h"
-#include "mf_smem_cs_capi.h"
+#include "smem_bm_def.h"
 
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wstack-usage="

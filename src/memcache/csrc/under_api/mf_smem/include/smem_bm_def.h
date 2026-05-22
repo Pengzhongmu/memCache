@@ -34,6 +34,14 @@ typedef void *smem_bm_t;
 // SMEM_BM_FLAG_DRAM_MAP_HOST_VA map host virtual address space
 #define SMEM_BM_FLAG_DRAM_MAP_HOST_VA (1U << 9)
 
+/* smem_bm_copy / batch flags (from MF smem.h) */
+#define ASYNC_COPY_FLAG  (1UL << (0))
+#define COPY_EXTEND_FLAG (1UL << (1))
+
+/** Opaque ConfigStore handle (loaded via MFSmemApi / libmf_smem.so). */
+typedef struct mf_cs_store mf_cs_store_t;
+#define MF_CS_ERR_NOT_EXIST ((int32_t)-404)
+
 /**
 * @brief Smem memory type
 */

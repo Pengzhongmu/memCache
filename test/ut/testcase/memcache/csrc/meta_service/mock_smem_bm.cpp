@@ -14,7 +14,7 @@
 #include <map>
 #include <mutex>
 #include <string>
-#include "mf_smem_cs_capi.h"
+#include "smem_bm_def.h"
 #include "ut_smem_bm_mock_api.h"
 
 static uint64_t g_spaces[SMEM_MEM_TYPE_BUTT] = {0};

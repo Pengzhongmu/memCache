@@ -13,7 +13,6 @@
 #define __SMEM_HYBM_CORE_API_H__
 
 #include "include/smem_bm_def.h"
-#include "mf_smem_cs_capi.h"
 #include "mmc_common_includes.h"
 
 namespace ock {
@@ -23,19 +22,13 @@ using smemInitFunc = int32_t (*)(uint32_t);
 using smemUnInitFunc = void (*)();
 using smemSetExternLoggerFunc = int32_t (*)(void (*)(int level, const char *));
 using smemSetLogLevelFunc = int32_t (*)(int);
-using smemGetLastErrMsgFunc = const char *(*)();
-using smemGetAndClearLastErrMsgFunc = const char *(*)();
-
 using smemBmConfigInitFunc = int32_t (*)(smem_bm_config_t *);
 using smemBmInitFunc = int32_t (*)(const char *, uint32_t, uint16_t, const smem_bm_config_t *);
 using smemBmUnInitFunc = void (*)(uint32_t);
 using smemBmGetRankIdFunc = uint32_t (*)();
-using smemBmCreateFunc = smem_bm_t (*)(uint32_t, uint32_t, smem_bm_data_op_type_t, uint64_t, uint64_t, uint32_t);
 using smemBmCreate2Func = smem_bm_t (*)(uint32_t, const smem_bm_create_option_t *);
 using smemBmDestroyFunc = void (*)(smem_bm_t);
 using smemBmJoinFunc = int32_t (*)(smem_bm_t, uint32_t);
-using smemBmLeaveFunc = int32_t (*)(smem_bm_t, uint32_t);
-using smemBmGetLocalMemSizeFunc = uint64_t (*)(smem_bm_t);
 using smemBmPtrByMemTypeFunc = void *(*)(smem_bm_t, smem_bm_mem_type_t, uint16_t);
 using smemBmGetLocalMemSizeByMemTypeFunc = uint64_t (*)(smem_bm_t, smem_bm_mem_type_t);
 using smemBmCopyParamsFunc = int32_t (*)(smem_bm_t, smem_copy_params_t *, smem_bm_copy_type_t, uint32_t);
@@ -107,26 +100,6 @@ public:
     }
 
     /**
-     * @brief Get the last error message
-     *
-     * @return last error message
-     */
-    static const char *SmemGetLastErrMsg()
-    {
-        return gSemGetLastErrMsg();
-    }
-
-    /**
-     * @brief Get the last error message and clear
-     *
-     * @return last error message
-     */
-    static const char *smem_get_and_clear_last_err_msg()
-    {
-        return gSmemGetAndClearLastErrMsg();
-    }
-
-    /**
      * @brief Set the config to default values
      *
      * @param config           [in] the config to be set
@@ -174,25 +147,12 @@ public:
     }
 
     /**
-     * @brief Create a Big Memory object locally after initialized, this only create local memory segment and after
-     * call <i>smem_bm_join</i> the local memory segment will be joined into global space. One Big Memory object is
-     * a global memory space, data operation does work across different Big Memory object.
-     * We need to specify different <i>id</i> for different Big Memory object.
+     * @brief Create a Big Memory object locally after initialized.
      *
      * @param id               [in] identity of the Big Memory object
-     * @param memberSize       [in] number of guys participating, which should equal or less the world size
-     * @param memType          [in] memory type, device HBM memory, host dram memory or both
-     * @param dataOpType       [in] data operation type, SDMA or RoCE etc
-     * @param localMemorySize  [in] the size of local memory contributes to Big Memory object
-     * @param flags            [in] optional flags
+     * @param option           [in] create options
      * @return Big Memory object handle if successful, nullptr if failed
      */
-    static smem_bm_t SmemBmCreate(uint32_t id, uint32_t memberSize, smem_bm_data_op_type_t dataOpType,
-                                  uint64_t localDRAMSize, uint64_t localHBMSize, uint32_t flags)
-    {
-        return gSmemBmCreate(id, memberSize, dataOpType, localDRAMSize, localHBMSize, flags);
-    }
-
     static smem_bm_t SmemBmCreate2(uint32_t id, const smem_bm_create_option_t *option)
     {
         return gSmemBmCreate2(id, option);
@@ -219,28 +179,6 @@ public:
     static int32_t SmemBmJoin(smem_bm_t handle, uint32_t flags)
     {
         return gSmemBmJoin(handle, flags);
-    }
-
-    /**
-     * @brief Leave the global Big Memory space actively, after this, we cannot operate on the global space anymore
-     *
-     * @param handle           [in] Big Memory object handle created by <i>SmemBmcreate</i>
-     * @param flags            [in] optional flags
-     * @return 0 if successful
-     */
-    static int32_t SmemBmLeave(smem_bm_t handle, uint32_t flags)
-    {
-        return gSmemBmLeave(handle, flags);
-    }
-
-    /**
-     * @brief Get peer GVA of device (HBM) segment by rank id
-     *
-     * MF 侧已不导出独立符号 smem_bm_ptr，由 smem_bm_ptr_by_mem_type(..., SMEM_MEM_TYPE_DEVICE, ...) 实现。
-     */
-    static void *SmemBmPtr(smem_bm_t handle, uint16_t peerRankId)
-    {
-        return gSmemBmPtrByMemType(handle, SMEM_MEM_TYPE_DEVICE, peerRankId);
     }
 
     static void *SmemBmPtrByMemType(smem_bm_t handle, smem_bm_mem_type_t memType, uint16_t peerRankId)
@@ -325,18 +263,14 @@ private:
     static smemUnInitFunc gSmemUnInit;
     static smemSetExternLoggerFunc gSmemSetExternLogger;
     static smemSetLogLevelFunc gSmemSetLogLevel;
-    static smemGetLastErrMsgFunc gSemGetLastErrMsg;
-    static smemGetAndClearLastErrMsgFunc gSmemGetAndClearLastErrMsg;
 
     static smemBmConfigInitFunc gSmemBmConfigInit;
     static smemBmInitFunc gSmemBmInit;
     static smemBmUnInitFunc gSmemBmUnInit;
     static smemBmGetRankIdFunc gSmemBmGetRankId;
-    static smemBmCreateFunc gSmemBmCreate;
     static smemBmCreate2Func gSmemBmCreate2;
     static smemBmDestroyFunc gSmemBmDestroy;
     static smemBmJoinFunc gSmemBmJoin;
-    static smemBmLeaveFunc gSmemBmLeave;
     static smemBmPtrByMemTypeFunc gSmemBmPtrByMemType;
     static smemBmGetLocalMemSizeByMemTypeFunc gSmemBmGetLocalMemSizeByMemType;
     static smemBmCopyParamsFunc gSmemBmCopyParams;

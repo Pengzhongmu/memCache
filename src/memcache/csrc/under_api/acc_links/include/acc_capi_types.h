@@ -2,8 +2,8 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
  * MemFabric_Hybrid is licensed under Mulan PSL v2.
  *
- * Acc TCP stable C ABI — layout-compatible POD types and opaque handles only.
- * MemCache should include this header instead of acc_capi.h where possible.
+ * Acc TCP layout-compatible POD types and opaque handles for MemCache compile-time use.
+ * Full function ABI lives in MF libacc_tcp_net.so (acc_capi.h), loaded via MFAccTcpApi dlopen.
  */
 #ifndef ACC_CAPI_TYPES_H
 #define ACC_CAPI_TYPES_H

@@ -29,7 +29,7 @@ public:
     explicit MmcUbsIoProxy(const std::string &name) : name_(name) {}
     ~MmcUbsIoProxy() override = default;
 
-    // 删除拷贝构造函数和赋值运算符
+    // Deleted copy constructor and assignment operator.
     MmcUbsIoProxy(const MmcUbsIoProxy&) = delete;
     MmcUbsIoProxy& operator=(const MmcUbsIoProxy&) = delete;
 
