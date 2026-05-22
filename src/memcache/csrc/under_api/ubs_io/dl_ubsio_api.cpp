@@ -43,8 +43,11 @@ Result DlUbsioApi::LoadLibrary()
         return MMC_OK;
     }
 
-    /* dlopen library */
+#ifdef UT_ENABLED
+    ubsioHandle = dlopen(nullptr, RTLD_NOW);
+#else
     ubsioHandle = dlopen(gUbsioLibName.c_str(), RTLD_LAZY | RTLD_GLOBAL);
+#endif
     if (ubsioHandle == nullptr) {
         MMC_LOG_ERROR("Failed to open library [" << gUbsioLibName << "], error: " << dlerror());
         return MMC_ERROR;

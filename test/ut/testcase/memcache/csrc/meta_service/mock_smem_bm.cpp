@@ -168,37 +168,37 @@ uint32_t smem_bm_get_rank_id_by_gva(smem_bm_t handle, void *gva)
 namespace {
 std::mutex g_csMutex;
 std::map<std::string, std::string> g_csKv;
-/* 非空不透明句柄，满足 meta 启动时 MfCsFactoryCreateStoreByUrl 非空校验；数据存进程内 map。 */
+/* 非空不透明句柄，满足 meta 启动时 SmemConfigStoreOpenByUrl 非空校验；数据存进程内 map。 */
 static uintptr_t g_csStoreNonce = 0xC5000000u;
 } // namespace
 
-/* UT：MFSmemApi::LoadLibrary(dlopen(nullptr)) 会 dlsym mf_cs_*；与 mock BM 一并链进可执行文件供解析 */
-extern "C" void mf_cs_factory_set_tls_info(const smem_tls_config_t *tls)
+/* UT：MFSmemApi::LoadLibrary(dlopen(nullptr)) 会 dlsym smem_config_store_*；与 mock BM 一并链进可执行文件供解析 */
+extern "C" void smem_config_store_set_tls_info(const smem_tls_config_t *tls)
 {
     (void)tls;
 }
 
-extern "C" mf_cs_store_t *mf_cs_factory_create_store_by_url(const char *store_url, int32_t is_server)
+extern "C" smem_config_store_t *smem_config_store_open_by_url(const char *store_url, int32_t is_server)
 {
     (void)store_url;
     (void)is_server;
     ++g_csStoreNonce;
-    return reinterpret_cast<mf_cs_store_t *>(g_csStoreNonce);
+    return reinterpret_cast<smem_config_store_t *>(g_csStoreNonce);
 }
 
-extern "C" void mf_cs_factory_destroy_store(const char *store_url)
+extern "C" void smem_config_store_close_by_url(const char *store_url)
 {
     (void)store_url;
     std::lock_guard<std::mutex> lk(g_csMutex);
     g_csKv.clear();
 }
 
-extern "C" void mf_cs_store_unref(mf_cs_store_t *store)
+extern "C" void smem_config_store_unref(smem_config_store_t *store)
 {
     (void)store;
 }
 
-extern "C" int32_t mf_cs_store_set(mf_cs_store_t *store, const char *key, const char *value)
+extern "C" int32_t smem_config_store_set(smem_config_store_t *store, const char *key, const char *value)
 {
     (void)store;
     if (key == nullptr || value == nullptr) {
@@ -209,8 +209,8 @@ extern "C" int32_t mf_cs_store_set(mf_cs_store_t *store, const char *key, const 
     return 0;
 }
 
-extern "C" int32_t mf_cs_store_get_str(mf_cs_store_t *store, const char *key, char *value_out, uint32_t value_cap,
-                                       uint32_t *value_len, int64_t timeout_ms)
+extern "C" int32_t smem_config_store_get_str(smem_config_store_t *store, const char *key, char *value_out,
+                                             uint32_t value_cap, uint32_t *value_len, int64_t timeout_ms)
 {
     (void)store;
     (void)timeout_ms;
@@ -218,7 +218,7 @@ extern "C" int32_t mf_cs_store_get_str(mf_cs_store_t *store, const char *key, ch
         if (value_len != nullptr) {
             *value_len = 0;
         }
-        return MF_CS_ERR_NOT_EXIST;
+        return SMEM_CONFIG_STORE_NOT_EXIST;
     }
     std::lock_guard<std::mutex> lk(g_csMutex);
     auto it = g_csKv.find(std::string(key));
@@ -226,7 +226,7 @@ extern "C" int32_t mf_cs_store_get_str(mf_cs_store_t *store, const char *key, ch
         if (value_len != nullptr) {
             *value_len = 0;
         }
-        return MF_CS_ERR_NOT_EXIST;
+        return SMEM_CONFIG_STORE_NOT_EXIST;
     }
     const std::string &v = it->second;
     if (value_out != nullptr && value_cap > 0U) {
@@ -241,7 +241,7 @@ extern "C" int32_t mf_cs_store_get_str(mf_cs_store_t *store, const char *key, ch
     return 0;
 }
 
-extern "C" int32_t mf_cs_store_remove(mf_cs_store_t *store, const char *key)
+extern "C" int32_t smem_config_store_remove(smem_config_store_t *store, const char *key)
 {
     (void)store;
     if (key == nullptr) {

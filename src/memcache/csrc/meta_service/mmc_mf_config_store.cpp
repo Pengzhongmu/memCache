@@ -15,21 +15,21 @@ namespace mmc {
 MmcMfConfigStore::~MmcMfConfigStore()
 {
     if (store_ != nullptr) {
-        MFSmemApi::MfCsStoreUnref(store_);
+        MFSmemApi::SmemConfigStoreUnref(store_);
         store_ = nullptr;
     }
 }
 
 Result MmcMfConfigStore::Set(const std::string &key, const std::string &value) noexcept
 {
-    return MFSmemApi::MfCsStoreSet(store_, key.c_str(), value.c_str());
+    return MFSmemApi::SmemConfigStoreSet(store_, key.c_str(), value.c_str());
 }
 
 Result MmcMfConfigStore::Get(const std::string &key, std::string &value, int64_t timeoutMs) noexcept
 {
     uint32_t len = 0;
     std::vector<char> buf(65536);
-    int32_t r = MFSmemApi::MfCsStoreGetStr(store_, key.c_str(), buf.data(), static_cast<uint32_t>(buf.size()), &len,
+    int32_t r = MFSmemApi::SmemConfigStoreGetStr(store_, key.c_str(), buf.data(), static_cast<uint32_t>(buf.size()), &len,
                                            timeoutMs);
     if (r == 0) {
         const size_t cap = buf.empty() ? 0U : buf.size() - 1U;
@@ -43,7 +43,7 @@ Result MmcMfConfigStore::Get(const std::string &key, std::string &value, int64_t
 
 Result MmcMfConfigStore::Remove(const std::string &key) noexcept
 {
-    return MFSmemApi::MfCsStoreRemove(store_, key.c_str());
+    return MFSmemApi::SmemConfigStoreRemove(store_, key.c_str());
 }
 
 } // namespace mmc

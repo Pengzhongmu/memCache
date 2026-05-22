@@ -39,8 +39,8 @@ typedef void *smem_bm_t;
 #define COPY_EXTEND_FLAG (1UL << (1))
 
 /** Opaque ConfigStore handle (loaded via MFSmemApi / libmf_smem.so). */
-typedef struct mf_cs_store mf_cs_store_t;
-#define MF_CS_ERR_NOT_EXIST ((int32_t)-404)
+typedef struct smem_config_store smem_config_store_t;
+#define SMEM_CONFIG_STORE_NOT_EXIST ((int32_t)-404)
 
 /**
 * @brief Smem memory type

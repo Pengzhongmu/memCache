@@ -71,8 +71,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
                    "Failed to start meta mgr proxy of meta service " << name_);
 
     smem_tls_config tlsCfg = MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig);
-    MFSmemApi::MfCsFactorySetTlsInfo(&tlsCfg);
-    mf_cs_store_t *rawStore = MFSmemApi::MfCsFactoryCreateStoreByUrl(options_.configStoreURL, 1);
+    MFSmemApi::SmemConfigStoreSetTlsInfo(&tlsCfg);
+    smem_config_store_t *rawStore = MFSmemApi::SmemConfigStoreOpenByUrl(options_.configStoreURL, 1);
     MMC_VALIDATE_RETURN(rawStore != nullptr, "Failed to start config store server", MMC_ERROR);
     confStore_ = std::make_shared<MmcMfConfigStore>(rawStore);
 
@@ -181,7 +181,7 @@ void MmcMetaService::Stop()
         ubsIoProxyPtr_ = nullptr;
     }
     confStore_.reset();
-    MFSmemApi::MfCsFactoryDestroyStore(options_.configStoreURL);
+    MFSmemApi::SmemConfigStoreCloseByUrl(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
     started_ = false;
 }

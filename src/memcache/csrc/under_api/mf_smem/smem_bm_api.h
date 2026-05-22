@@ -37,13 +37,14 @@ using smemBmRegisterUserMemFunc = int32_t (*)(smem_bm_t, uint64_t, uint64_t);
 using smemBmUnregisterUserMemFunc = int32_t (*)(smem_bm_t, uint64_t);
 using smemBmWaitFunc = int32_t (*)(smem_bm_t);
 
-using mfCsFactorySetTlsFunc = void (*)(const smem_tls_config_t *);
-using mfCsFactoryCreateFunc = mf_cs_store_t *(*)(const char *, int32_t);
-using mfCsFactoryDestroyFunc = void (*)(const char *);
-using mfCsStoreUnrefFunc = void (*)(mf_cs_store_t *);
-using mfCsStoreSetFunc = int32_t (*)(mf_cs_store_t *, const char *, const char *);
-using mfCsStoreGetStrFunc = int32_t (*)(mf_cs_store_t *, const char *, char *, uint32_t, uint32_t *, int64_t);
-using mfCsStoreRemoveFunc = int32_t (*)(mf_cs_store_t *, const char *);
+using smemConfigStoreSetTlsFunc = void (*)(const smem_tls_config_t *);
+using smemConfigStoreOpenFunc = smem_config_store_t *(*)(const char *, int32_t);
+using smemConfigStoreCloseFunc = void (*)(const char *);
+using smemConfigStoreUnrefFunc = void (*)(smem_config_store_t *);
+using smemConfigStoreSetFunc = int32_t (*)(smem_config_store_t *, const char *, const char *);
+using smemConfigStoreGetStrFunc = int32_t (*)(smem_config_store_t *, const char *, char *, uint32_t, uint32_t *,
+                                              int64_t);
+using smemConfigStoreRemoveFunc = int32_t (*)(smem_config_store_t *, const char *);
 
 class MFSmemApi {
 public:
@@ -217,40 +218,40 @@ public:
         return gSmemBmWait(handle);
     }
 
-    static void MfCsFactorySetTlsInfo(const smem_tls_config_t *tls)
+    static void SmemConfigStoreSetTlsInfo(const smem_tls_config_t *tls)
     {
-        gMfCsFactorySetTls(tls);
+        gSmemConfigStoreSetTls(tls);
     }
 
-    static mf_cs_store_t *MfCsFactoryCreateStoreByUrl(const char *storeUrl, int32_t isServer)
+    static smem_config_store_t *SmemConfigStoreOpenByUrl(const char *storeUrl, int32_t isServer)
     {
-        return gMfCsFactoryCreate(storeUrl, isServer);
+        return gSmemConfigStoreOpen(storeUrl, isServer);
     }
 
-    static void MfCsFactoryDestroyStore(const char *storeUrl)
+    static void SmemConfigStoreCloseByUrl(const char *storeUrl)
     {
-        gMfCsFactoryDestroy(storeUrl);
+        gSmemConfigStoreClose(storeUrl);
     }
 
-    static void MfCsStoreUnref(mf_cs_store_t *store)
+    static void SmemConfigStoreUnref(smem_config_store_t *store)
     {
-        gMfCsStoreUnref(store);
+        gSmemConfigStoreUnref(store);
     }
 
-    static int32_t MfCsStoreSet(mf_cs_store_t *store, const char *key, const char *value)
+    static int32_t SmemConfigStoreSet(smem_config_store_t *store, const char *key, const char *value)
     {
-        return gMfCsStoreSet(store, key, value);
+        return gSmemConfigStoreSet(store, key, value);
     }
 
-    static int32_t MfCsStoreGetStr(mf_cs_store_t *store, const char *key, char *valueOut, uint32_t valueCap,
-                                   uint32_t *valueLen, int64_t timeoutMs)
+    static int32_t SmemConfigStoreGetStr(smem_config_store_t *store, const char *key, char *valueOut,
+                                         uint32_t valueCap, uint32_t *valueLen, int64_t timeoutMs)
     {
-        return gMfCsStoreGetStr(store, key, valueOut, valueCap, valueLen, timeoutMs);
+        return gSmemConfigStoreGetStr(store, key, valueOut, valueCap, valueLen, timeoutMs);
     }
 
-    static int32_t MfCsStoreRemove(mf_cs_store_t *store, const char *key)
+    static int32_t SmemConfigStoreRemove(smem_config_store_t *store, const char *key)
     {
-        return gMfCsStoreRemove(store, key);
+        return gSmemConfigStoreRemove(store, key);
     }
 
 private:
@@ -279,13 +280,13 @@ private:
     static smemBmUnregisterUserMemFunc gSmemBmUnregisterUserMem;
     static smemBmWaitFunc gSmemBmWait;
 
-    static mfCsFactorySetTlsFunc gMfCsFactorySetTls;
-    static mfCsFactoryCreateFunc gMfCsFactoryCreate;
-    static mfCsFactoryDestroyFunc gMfCsFactoryDestroy;
-    static mfCsStoreUnrefFunc gMfCsStoreUnref;
-    static mfCsStoreSetFunc gMfCsStoreSet;
-    static mfCsStoreGetStrFunc gMfCsStoreGetStr;
-    static mfCsStoreRemoveFunc gMfCsStoreRemove;
+    static smemConfigStoreSetTlsFunc gSmemConfigStoreSetTls;
+    static smemConfigStoreOpenFunc gSmemConfigStoreOpen;
+    static smemConfigStoreCloseFunc gSmemConfigStoreClose;
+    static smemConfigStoreUnrefFunc gSmemConfigStoreUnref;
+    static smemConfigStoreSetFunc gSmemConfigStoreSet;
+    static smemConfigStoreGetStrFunc gSmemConfigStoreGetStr;
+    static smemConfigStoreRemoveFunc gSmemConfigStoreRemove;
 };
 } // namespace mmc
 } // namespace ock

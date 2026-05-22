@@ -15,12 +15,12 @@ namespace ock {
 namespace mmc {
 
 /**
- * Thin wrapper around mf_cs_store_t (loaded via MFSmemApi / libmf_smem.so).
+ * Thin wrapper around smem_config_store_t (loaded via MFSmemApi / libmf_smem.so).
  * Avoids linking C++ symbols from StoreFactory / ConfigStore.
  */
 class MmcMfConfigStore {
 public:
-    explicit MmcMfConfigStore(mf_cs_store_t *store) : store_(store) {}
+    explicit MmcMfConfigStore(smem_config_store_t *store) : store_(store) {}
     ~MmcMfConfigStore();
 
     MmcMfConfigStore(const MmcMfConfigStore &) = delete;
@@ -31,7 +31,7 @@ public:
     [[nodiscard]] Result Remove(const std::string &key) noexcept;
 
 private:
-    mf_cs_store_t *store_;
+    smem_config_store_t *store_;
 };
 
 using MmcMfConfigStorePtr = std::shared_ptr<MmcMfConfigStore>;

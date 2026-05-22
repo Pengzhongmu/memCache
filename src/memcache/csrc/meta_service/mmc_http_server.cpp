@@ -173,7 +173,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         std::string value;
         const Result ret = restApiFacade_->GetMetadata(key, value);
         if (ret != MMC_OK) {
-            const std::string message = ret == MF_CS_ERR_NOT_EXIST ? kErrorMetadataNotFound : kErrorInternalServer;
+            const std::string message = ret == SMEM_CONFIG_STORE_NOT_EXIST ? kErrorMetadataNotFound : kErrorInternalServer;
             ReplyJsonError200(res, message);
             return;
         }
@@ -212,7 +212,7 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
 
         const Result ret = restApiFacade_->DeleteMetadata(key);
         if (ret != MMC_OK) {
-            const std::string message = ret == MF_CS_ERR_NOT_EXIST ? kErrorMetadataNotFound : kErrorInternalServer;
+            const std::string message = ret == SMEM_CONFIG_STORE_NOT_EXIST ? kErrorMetadataNotFound : kErrorInternalServer;
             ReplyJsonError200(res, message);
             return;
         }

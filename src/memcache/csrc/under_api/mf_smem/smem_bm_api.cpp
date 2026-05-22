@@ -41,13 +41,13 @@ smemBmRegisterUserMemFunc MFSmemApi::gSmemBmRegisterUserMem = nullptr;
 smemBmUnregisterUserMemFunc MFSmemApi::gSmemBmUnregisterUserMem = nullptr;
 smemBmWaitFunc MFSmemApi::gSmemBmWait = nullptr;
 
-mfCsFactorySetTlsFunc MFSmemApi::gMfCsFactorySetTls = nullptr;
-mfCsFactoryCreateFunc MFSmemApi::gMfCsFactoryCreate = nullptr;
-mfCsFactoryDestroyFunc MFSmemApi::gMfCsFactoryDestroy = nullptr;
-mfCsStoreUnrefFunc MFSmemApi::gMfCsStoreUnref = nullptr;
-mfCsStoreSetFunc MFSmemApi::gMfCsStoreSet = nullptr;
-mfCsStoreGetStrFunc MFSmemApi::gMfCsStoreGetStr = nullptr;
-mfCsStoreRemoveFunc MFSmemApi::gMfCsStoreRemove = nullptr;
+smemConfigStoreSetTlsFunc MFSmemApi::gSmemConfigStoreSetTls = nullptr;
+smemConfigStoreOpenFunc MFSmemApi::gSmemConfigStoreOpen = nullptr;
+smemConfigStoreCloseFunc MFSmemApi::gSmemConfigStoreClose = nullptr;
+smemConfigStoreUnrefFunc MFSmemApi::gSmemConfigStoreUnref = nullptr;
+smemConfigStoreSetFunc MFSmemApi::gSmemConfigStoreSet = nullptr;
+smemConfigStoreGetStrFunc MFSmemApi::gSmemConfigStoreGetStr = nullptr;
+smemConfigStoreRemoveFunc MFSmemApi::gSmemConfigStoreRemove = nullptr;
 
 void MFSmemApi::SmemBmUninit(uint32_t flags)
 {
@@ -115,13 +115,13 @@ Result MFSmemApi::LoadLibrary(const std::string &libDirPath)
     DL_LOAD_SYM(gSmemBmUnregisterUserMem, smemBmUnregisterUserMemFunc, gSmemHandle, "smem_bm_unregister_user_mem");
     DL_LOAD_SYM(gSmemBmWait, smemBmWaitFunc, gSmemHandle, "smem_bm_wait");
 
-    DL_LOAD_SYM(gMfCsFactorySetTls, mfCsFactorySetTlsFunc, gSmemHandle, "mf_cs_factory_set_tls_info");
-    DL_LOAD_SYM(gMfCsFactoryCreate, mfCsFactoryCreateFunc, gSmemHandle, "mf_cs_factory_create_store_by_url");
-    DL_LOAD_SYM(gMfCsFactoryDestroy, mfCsFactoryDestroyFunc, gSmemHandle, "mf_cs_factory_destroy_store");
-    DL_LOAD_SYM(gMfCsStoreUnref, mfCsStoreUnrefFunc, gSmemHandle, "mf_cs_store_unref");
-    DL_LOAD_SYM(gMfCsStoreSet, mfCsStoreSetFunc, gSmemHandle, "mf_cs_store_set");
-    DL_LOAD_SYM(gMfCsStoreGetStr, mfCsStoreGetStrFunc, gSmemHandle, "mf_cs_store_get_str");
-    DL_LOAD_SYM(gMfCsStoreRemove, mfCsStoreRemoveFunc, gSmemHandle, "mf_cs_store_remove");
+    DL_LOAD_SYM(gSmemConfigStoreSetTls, smemConfigStoreSetTlsFunc, gSmemHandle, "smem_config_store_set_tls_info");
+    DL_LOAD_SYM(gSmemConfigStoreOpen, smemConfigStoreOpenFunc, gSmemHandle, "smem_config_store_open_by_url");
+    DL_LOAD_SYM(gSmemConfigStoreClose, smemConfigStoreCloseFunc, gSmemHandle, "smem_config_store_close_by_url");
+    DL_LOAD_SYM(gSmemConfigStoreUnref, smemConfigStoreUnrefFunc, gSmemHandle, "smem_config_store_unref");
+    DL_LOAD_SYM(gSmemConfigStoreSet, smemConfigStoreSetFunc, gSmemHandle, "smem_config_store_set");
+    DL_LOAD_SYM(gSmemConfigStoreGetStr, smemConfigStoreGetStrFunc, gSmemHandle, "smem_config_store_get_str");
+    DL_LOAD_SYM(gSmemConfigStoreRemove, smemConfigStoreRemoveFunc, gSmemHandle, "smem_config_store_remove");
 
     gLoaded = true;
     return MMC_OK;
