@@ -12,7 +12,7 @@ run包没有发布二进制包，需要用户自行编译
 - OS: Ubuntu 22.04 LTS+
 - cmake: 最低 3.12.0（建议 3.20.x 及以上）
 - gcc: 11.4+
-- python 3.11.10
+- python >= 3.8
 - pybind11
 - make 或 ninja
 
@@ -95,13 +95,13 @@ run包的默认安装根路径为 /usr/local/
 
 ```bash
 cd output
-bash memcache_hybrid-*_linux_*.run # 请修改为实际架构和文件名
+bash memcache_hybrid-*_linux_*.run # 通配符自动匹配架构和文件名
 ```
 
 如果想要自定义安装路径，可以添加--install-path参数
 
 ```bash
-bash memcache_hybrid-*_linux_*.run --install-path=${your path}  # 请修改为实际架构和文件名
+bash memcache_hybrid-*_linux_*.run --install-path=${your path}  # 通配符自动匹配架构和文件名
 ```
 
 安装的run包可以通过如下命令查看版本及验证安装结果（此处以默认安装路径为例）

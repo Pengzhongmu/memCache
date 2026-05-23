@@ -918,7 +918,6 @@ from memcache_hybrid import LocalConfig, DistributedObjectStore
 # 创建配置和客户端
 config = LocalConfig()
 config.meta_service_url = "tcp://192.168.1.1:5000"
-    config.meta_service_url = "tcp://192.168.1.1:5000"
 config.protocol = "device_sdma"
 
 store = DistributedObjectStore()

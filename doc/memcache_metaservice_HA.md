@@ -15,17 +15,17 @@
 
 ![metaservice-ha.png](./source/memcache_metaservice_ha.png)
 
-### 1. 环境准备
+## 1. 环境准备
 
 测试验证推荐用2个节点，本文档基于2个节点，要求910b或最新的芯片，2个节点能互相访问。
 
-注
+> **注意**：请确保两台机器已安装 MemFabric 和 MemCache。
 
 ```text
 修改本文档命令中的目录或者IP为自己的目录或者正确的IP
 ```
 
-#### 1.1 确保2台机器时间一致
+### 1.1 确保2台机器时间一致
 
 **推荐方式（NTP时间同步）**：配置NTP服务自动同步时间，避免手动设置时间破坏TLS证书有效性。
 ```shell
@@ -41,7 +41,7 @@ sudo timedatectl set-time "2025-10-17 17:30:00"
 ```
 > **注意**：手动设置系统时间可能导致TLS证书校验失败（证书有效期校验依赖于系统时钟），建议优先使用NTP方式。
 
-#### 1.2 安装k8s
+### 1.2 安装k8s
 
 请按照k8s安装指南安装好环境。
 
@@ -98,7 +98,7 @@ kube-system   replicaset.apps/calico-kube-controllers-d864bb84b   1         1   
 kube-system   replicaset.apps/coredns-88f77f6b5                   2         2         2       29h   coredns                   127.0.0.1:5000/coredns:v1.11.1                   k8s-app=kube-dns,pod-template-hash=88f77f6b5
 ```
 
-#### 1.3 启动一个镜像仓服务
+### 1.3 启动一个镜像仓服务
 查看本地是否具有镜像仓服务：
 ```shell
 nerdctl ps -a | grep registry
@@ -119,7 +119,7 @@ CONTAINER ID    IMAGE                           COMMAND                   CREATE
 98e7e3607d31    docker.io/library/registry:2    "/entrypoint.sh /etc…"    13 days ago    Up                 registry
 ```
 
-### 2. 配置文件、日志目录、软件包、镜像准备
+## 2. 配置文件、日志目录、软件包、镜像准备
 在2个节点上，建立下面目录结构
 
 ```text
@@ -132,11 +132,11 @@ CONTAINER ID    IMAGE                           COMMAND                   CREATE
 │   └── libhcom.so
 ├── logs
 │   └── logs
-└── memfabric_hybrid-<version>_linux_<arch>.run  # 请修改为实际路径和文件名
+├── memfabric_hybrid-<version>_linux_<arch>.run  # 请修改为实际路径和文件名
 └── memcache_hybrid-<version>_linux_<arch>.run   # 请修改为实际路径和文件名
 ```
 
-#### 2.1 配置文件
+### 2.1 配置文件
 先往config目录下拷贝一份配置文件模板（配置文件可以通过安装run包方式获取）
 ```shell
 bash memcache_hybrid-1.0.0_linux_aarch64.run  # 请修改为实际路径和文件名
@@ -205,7 +205,7 @@ cp -rf /usr/local/memcache_hybrid/latest/config/* /home/meta/config
    META_LEASE_NAME     # Lease资源名称，例如 lease-memcache
    ```
 
-#### 2.2 依赖库
+### 2.2 依赖库
 
 使用host_rdma数据传输协议时，需要将libhcom.so拷贝至/home/meta/lib下，  
 请参考[hcom项目](https://atomgit.com/openeuler/ubs-comm/tree/br_dev_container_20260228)获取最新的so文件。
@@ -215,14 +215,14 @@ K8S Lease高可用模式依赖 `kubernetes` Python包，请确保容器环境已
 pip install kubernetes
 ```
 
-#### 2.3 软件包
+### 2.3 软件包
 下载源码，并参考README内容，编译构建安装包，并放置到/home/meta目录下（pod启动时会自动安装这个目录下的包）
 
-#### 2.4 镜像准备
+### 2.4 镜像准备
 
-##### 2.4.1 准备一个已安装好MemCache所有运行依赖的镜像
+#### 2.4.1 准备一个已安装好MemCache所有运行依赖的镜像
 
-##### 2.4.2 将docker镜像导入到nerdctl
+#### 2.4.2 将docker镜像导入到nerdctl
 ```shell
 # 查询已有镜像
 nerdctl images
@@ -232,7 +232,7 @@ docker save my-image:latest -o my-image.tar
 nerdctl load -i my-image.tar
 ```
 
-##### 2.4.3 将准备好的镜像推送至之前创建的镜像仓
+#### 2.4.3 将准备好的镜像推送至之前创建的镜像仓
 ```shell
 # 推送
 nerdctl push <name:tag>
@@ -242,14 +242,14 @@ curl http://127.0.0.1:5000/v2/_catalog
 curl http://127.0.0.1:5000/v2/<image-name>/tags/list
 ```
 
-### 3. 启动高可用服务集群
+## 3. 启动高可用服务集群
 
 进行测试前，先删掉之前所有资源
 ```shell
 kubectl delete ns ns-memcache
 ```
 代码仓`/test/k8s_deploy`目录存放了相关的测试验证主备高可用的样例yaml文件，
-需要修改meta-pods-demo.yaml和local-pods-demo.yaml文件内容，将 **containers:image** 和 **InitContarners:image** 改为第二步push的镜像。
+需要修改meta-pods-demo.yaml和local-pods-demo.yaml文件内容，将 **containers:image** 和 **InitContainers:image** 改为第二步push的镜像。
 
 **注意：`./test`目录下所有的文件，仅作样例参考，存在安全风险，不能直接用于生产环境，
 用户可以参考样例进行修改定制**
@@ -309,9 +309,9 @@ meta-service-pod-1    1/1     Running   0          164m
 * 为了方便测试，在样例yaml文件中，均采用了host网络启动Pod；在生产环境中需要修改，但是要保证客户端的PodIP可以互相访问。
 * 所有K8S资源均需要置于同一命名空间中
 
-### 4. 查询服务运行状态，并验证选主流程
+## 4. 查询服务运行状态，并验证选主流程
 
-#### 4.1 通过以下命令，查询服务运行状况
+### 4.1 通过以下命令，查询服务运行状况
 
 创建成功后查看集群中的Pods
 ```
@@ -342,7 +342,7 @@ kubectl describe service service-cluster-ip-memcache -n ns-memcache
 kubectl describe lease lease-memcache -n ns-memcache
 ```
 
-#### 4.2 测试MemCache功能正常
+### 4.2 测试MemCache功能正常
 ```shell
 # 其中，local-service-pod-0为pod名称，local-service为容器名称
 # 进入启动一个local 容器
@@ -368,7 +368,7 @@ python interactive_app.py
 ```
 ```
 
-#### 4.3 通过以下命令，验证主备HA功能
+### 4.3 通过以下命令，验证主备HA功能
 ```shell
 # 获取主节点pod
 kubectl get leases -n ns-memcache 
@@ -404,9 +404,9 @@ python interactive_app.py
 同时注意观察ClusterIP和Lease详情，是否一同变化
 
 
-### 5. FAQ
+## 5. FAQ
 
-#### 5.1 常见问题排查方法
+### 5.1 常见问题排查方法
 直接查看local-pod-0日志
 `kubectl logs local-service-pod-0 -n ns-memcache `
 
@@ -422,14 +422,11 @@ kubectl exec -it meta-service-pod-0 -n ns-memcache -c meta-service -- bash
 其中，local-service-pod-0为pod名称，local-service为容器名称
 ```
 
-**建议**：<br>启动容器服务时，将服务日志写入宿主机或共享目录中，便于观察业务运行状况，或定位问题。需要将宿主机目录挂在到Pod容器中。
-<br>在样例yaml文件中，已经将home目录挂载到了容器内部，因此可以：
-<br>将meta日志路径配置为`/home/memcache`，则对应的业务日志会写到`/home/memcache/logs/mmc-meta.log`文件中
-<br>将local的测试输出重定向到`/home/memcache/logs/mmc-local.log`文件中<br>
+**建议**：<br>关于双层 `logs` 目录的详细说明，参见上文配置说明第5点。
 （注意local-pods-demo.yaml中的业务启动命令
 `exec python3 /usr/local/memfabric_hybrid/latest/aarch64-linux/script/ha/test-mmc-meta-ha.py > /home/memcache/logs/mmc-local.log 2>&1`）
 
 
-### 6. 注意事项
+## 6. 注意事项
 
 1. 建议参考k8s官方文档对k8s集群进行安全加固

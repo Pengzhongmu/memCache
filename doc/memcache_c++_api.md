@@ -279,7 +279,6 @@ virtual std::vector<int> BatchIsExist(const std::vector<std::string> &keys) = 0;
 返回 std::vector<int>，每个元素对应该键的存在状态（1: 存在，0: 不存在，其他: 失败）
 
 #### BatchGetKeyInfo
-
 ```c++
 virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &keys) = 0;
 ```
@@ -335,7 +334,6 @@ virtual int BatchCopy(std::vector<void *> &gvas, std::vector<void *> &buffers, s
 virtual int PutFromLayers(const std::string &key, const std::vector<void *> &buffers,
                               const std::vector<size_t> &sizes, const int32_t direct = 3,
                               const ReplicateConfig &replicateConfig = {}) = 0;
-
 ```
 **功能**: 将多个内存块（layers）拼接后作为一个逻辑对象写入缓存，并关联到指定键。
 
@@ -480,5 +478,5 @@ virtual int GetLocalServiceId(uint32_t &localServiceId) = 0;
 ## 注意事项
 
 - 所有键的长度必须小于256个字节
-- 当前公开 API 为同步调用模式（内部采用异步 I/O 实现）
+- 当前公开 API 为同步调用模式（内部采用异步 I/O）
 - 批量操作可以提高处理效率
