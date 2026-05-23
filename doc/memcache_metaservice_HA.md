@@ -127,7 +127,7 @@ CONTAINER ID    IMAGE                           COMMAND                   CREATE
 ### 2.1 配置文件
 先往config目录下拷贝一份配置文件模板（配置文件可以通过安装run包方式获取）
 ```shell
-bash memcache_hybrid-1.0.0_linux_aarch64.run  # 请修改为实际路径和文件名
+bash memcache_hybrid-1.2.0_linux_<arch>.run  # 请修改为实际路径和文件名
 cp -rf /usr/local/memcache_hybrid/latest/config/* /home/meta/config
 ```
 
@@ -397,7 +397,7 @@ kubectl exec -it meta-service-pod-0 -n ns-memcache -c meta-service -- bash
 
 **建议**：<br>启动容器服务时，建议将服务日志写入宿主机或共享目录中，便于观察业务运行状况。
 （注意local-pods-demo.yaml中的业务启动命令
-`exec python3 /usr/local/memfabric_hybrid/latest/aarch64-linux/script/ha/test-mmc-meta-ha.py > /home/memcache/logs/mmc-local.log 2>&1`）
+`exec python3 /usr/local/memfabric_hybrid/latest/*-linux/script/ha/test-mmc-meta-ha.py > /home/memcache/logs/mmc-local.log 2>&1`）
 
 
 ## 6. 注意事项

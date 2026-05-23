@@ -22,8 +22,8 @@
 memfabric_hybrid参考安装命令
 
 ```bash
-bash memfabric_hybrid-1.0.0_linux_aarch64.run # 修改为实际的安装包名
-bash memcache_hybrid-1.0.0_linux_aarch64.run  # 修改为实际的安装包名
+bash memfabric_hybrid-1.2.0_linux_<arch>.run # 修改为实际的安装包名
+bash memcache_hybrid-1.2.0_linux_<arch>.run  # 修改为实际的安装包名
 ```
 > **说明**：`memfabric_hybrid` 的 run 包提供底层网络通信和内存池基础能力，`memcache_hybrid` 的 run 包提供上层缓存接口（ObjectStore API）。**两个包均需安装**，顺序不限。
 
