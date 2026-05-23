@@ -71,7 +71,7 @@ MemFabric 详细安装方法可参考 [MemFabric 使用指导](https://gitcode.c
 **1. 启动MetaService**
 
 MetaService作为独立进程运行，进入python控制台或者编写python脚本如下即可拉起进程：
-```bash
+```python
 from memcache_hybrid import MetaService, MetaConfig
 
 config = MetaConfig()
@@ -91,7 +91,7 @@ LocalService作为客户端，以whl形式作为共享库提供API供应用进�
 
 进入python控制台或者编写python脚本如下即可拉起示例进程：
 
-```bash
+```python
 from memcache_hybrid import DistributedObjectStore, LocalConfig
 
 config = LocalConfig()
@@ -169,7 +169,7 @@ export MMC_LOCAL_CONFIG_PATH=${CONFIG_DIR}/mmc-local.conf
 
 > **说明**：使用方式二时，`MetaService.setup(config)` 配置已通过环境变量和配置文件完成，因此可直接调用 `MetaService.main()` 启动。请确保在前一步中已正确设置 `MMC_META_CONFIG_PATH` 环境变量。
 
-```bash
+```python
 from memcache_hybrid import MetaService
 MetaService.main()
 ```

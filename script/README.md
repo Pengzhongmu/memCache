@@ -30,7 +30,7 @@ support offline upgrade
 ### 4 where is the package
 built from gitcode.com and placed on gitcode.com for downloading
 
-### 6 脚本功能一览
+### 5 脚本功能一览
 
 | 脚本 | 功能 |
 | --- | --- |
@@ -40,9 +40,9 @@ built from gitcode.com and placed on gitcode.com for downloading
 | `run_fuzz.sh` | 运行模糊测试 |
 | `performance_compare.sh` | 性能对比测试 |
 | `ci-pre-commit-pr.sh` | CI pre-commit 检查 |
-| `run_pkg_maker` | 打包工具（生成 release 包） |
+| `run_pkg_maker/` | 打包工具目录（含 `install.sh`、`make_run.sh`、`run_header.sh`、`uninstall.sh`） |
 
-### 7 使用示例
+### 6 使用示例
 
 编译并打包：
 ```bash
@@ -59,7 +59,7 @@ built from gitcode.com and placed on gitcode.com for downloading
 strings libmf_smem.so | grep commit
 ```
 
-### 8 check library version
+### 7 check library version
 user can get library version by linux 'strings' command
 
 example to get the library version using 'strings' as following:

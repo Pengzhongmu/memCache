@@ -26,16 +26,27 @@ pre-commit run <hook-id> --all-files
 
 ## 检查项
 
-当前配置的检查项定义在 `pre-commit/pyproject.toml` 中，主要包括：
+当前配置的检查项定义在项目根目录的 `.pre-commit-config.yaml` 中，主要包括：
 
+- **trailing-whitespace**：尾随空白检查
+- **end-of-file-fixer**：文件末尾换行符修正
+- **check-yaml** / **check-json**：YAML / JSON 格式检查
+- **check-added-large-files**：大文件提交拦截
+- **check-merge-conflict**：合并冲突标记检查
+- **detect-private-key**：私钥泄露检测
+- **ruff-check** / **ruff-format**：Python 代码检查与格式化
+- **codespell**：常见拼写错误检查
+- **pylint**：Python 代码质量检查
+- **bandit**：Python 安全漏洞检查
 - **typos**：拼写检查（配置见 `pre-commit/typos.toml`）
-- 其他格式/风格检查（按需扩展）
+- **clang-format**：C/C++ 代码格式化
 
 ## 配置文件位置
 
 | 文件 | 说明 |
 | --- | --- |
-| `pre-commit/pyproject.toml` | pre-commit 主配置（钩子源、版本等） |
+| `.pre-commit-config.yaml` | pre-commit 主配置（钩子源、版本等） |
+| `pre-commit/pyproject.toml` | ruff / pylint / bandit 的补充配置 |
 | `pre-commit/typos.toml` | typos 拼写检查自定义配置 |
 
 ## 跳过/临时禁用钩子

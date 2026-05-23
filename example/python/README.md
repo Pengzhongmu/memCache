@@ -2,7 +2,7 @@
 
 本样例简单验证了`memcache_hybrid`相关`python`接口
 
-本样例需要在npu环境下编译运行
+本样例需要在npu环境下运行
 
 目录说明：
 - `test_mmc_meta_service.py`：仅启动元数据服务
@@ -81,8 +81,8 @@ MetaService.main()
 ## 配置大页
 注：仅device rdma/host rdma等protocol需要设置
 ```shell
- cat /proc/meminfo
- echo 2048 | sudo tee /sys/devices/system/node/node0/hugepages/hugepages-2048kB/nr_hugepages
+cat /proc/meminfo
+echo 2048 | sudo tee /sys/devices/system/node/node0/hugepages/hugepages-2048kB/nr_hugepages
 ```
 
 ## 执行脚本

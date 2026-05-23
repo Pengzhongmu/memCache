@@ -193,7 +193,7 @@ export MMC_LOCAL_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-local.
 
 **3. 导入头文件**
 
-```bash
+```cpp
 #include "mmcache.h"
 ```
 

@@ -50,7 +50,7 @@ MemCache包含LocalService和MetaService两大核心组件：
   - MetaService作为独立进程运行，提供两种启动方式：python API启动；二进制启动，详见 [whl安装使用](./doc/install_whl.md) 和 [run安装使用](./doc/install_run.md)
   - MetaService支持两种部署形态：
   ***1、单点模式***：MetaService由单个进程组成，部署方式简单，但存在单点故障的问题。如果MetaService进程崩溃或无法访问，系统将无法继续提供服务，直至重新恢复为止。
-  ***2、HA模式***：该模式基于K8S的的ClusterIP Service和Lease资源构建，部署较为复杂，该模式会部署多个MetaService进程实例，实现多活高可用。部署详见 [MetaService HA](./doc/memcache_metaservice_HA.md)      
+   ***2、HA模式***：该模式基于K8S的ClusterIP Service和Lease资源构建，部署较为复杂，该模式会部署多个MetaService进程实例，实现多活高可用。部署详见 [MetaService HA](./doc/memcache_metaservice_HA.md)      
                 
 
 - **LocalService**：负责承担如下功能：
@@ -97,7 +97,7 @@ MemCache核心能力是提供大容量内存池和高性能的H2D、D2H、**D2RH
 │  ├── run_fuzz.sh                          # 模糊测试脚本
 │  ├── performance_compare.sh               # 性能对比脚本
 │  ├── ci-pre-commit-pr.sh                  # CI pre-commit 脚本
-│  └── run_pkg_maker                        # 打包工具
+│  └── run_pkg_maker/                       # 打包工具（含 install.sh/make_run.sh 等）
 ├── test                                    # test目录
 │  ├── python                               # python测试用例
 │  ├── k8s_deploy                           # k8s ha样例脚本

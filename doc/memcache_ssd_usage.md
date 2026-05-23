@@ -15,7 +15,7 @@ MemCache的UBS_IO功能是一种扩展存储能力的特性，允许系统在内
 
 - **数据淘汰**：当DRAM池空间不足时，触发淘汰机制，将冷数据写入SSD
 - **数据查询**：使用exist接口时，先查元数据服务，未命中再查SSD
-- **数据读取**：使用get接口时，先尝试从内存池读取，未命中则从SSD直接读取返回
+- **数据读取**：使用get接口时，先尝试从内存池读取，未命中则从SSD读取并同步提升回内存池后返回
 - **数据写入**：使用put接口时，数据先写入内存池，后续根据热度可能迁移到SSD
 
 ## 2. 架构设计
@@ -26,24 +26,27 @@ MemCache的SSD功能基于UBS_IO（Unified Block Storage IO）子系统实现，
 
 ```
 ┌─────────────────┐
-│    应用层       │
+│       应用层       │
 │ (MemCache API)  │
 └────────┬────────┘
+
          │
 ┌────────▼────────┐
-│  UBS_IO代理层   │
+│    UBS_IO代理层    │
 │ (MmcUbsIoProxy) │
 └────────┬────────┘
+
          │
 ┌────────▼──────────────┐
-│ UBS_IO KV Cache接口层 │
+│  UBS_IO KV Cache接口层   │
 │ (DlUbsioApi)          │
 └────────┬──────────────┘
+
          │
 ┌────────▼──────────────────┐
-│      存储层               │
-│ (UBS_IO KV Cache库 + SSD) │
-└──────────────────────────┘
+│            存储层            │
+│ (UBS_IO KV Cache库 + SSD)  │
+└───────────────────────────┘
 ```
 
 ### 2.2 核心组件
@@ -58,7 +61,7 @@ MemCache的SSD功能基于UBS_IO（Unified Block Storage IO）子系统实现，
 
 1. **写入路径**：应用 → MemCache API → 内存池 → (淘汰) → UBS_IO代理 → UBS_IO KV Cache库 → SSD
 2. **读取路径**：应用 → MemCache API → 内存池(命中) → 返回
-   - 未命中：应用 → MemCache API → UBS_IO代理 → UBS_IO KV Cache库 → SSD → 直接返回
+   - 未命中：应用 → MemCache API → UBS_IO代理 → UBS_IO KV Cache库 → SSD读取 → 同步提升至内存池 → 返回
 
 ## 3. 环境准备
 
@@ -96,8 +99,6 @@ MemCache的SSD功能基于UBS_IO（Unified Block Storage IO）子系统实现，
 ```ini
 # 启用UBS IO功能
 ock.mmc.ubs_io.enable = true
-# 指定SSD设备ID（默认为0，根据实际设备调整）
-ock.mmc.ubs_io.deviceId = 0
 ```
 
 #### 4.1.2 MetaService配置
@@ -107,8 +108,6 @@ ock.mmc.ubs_io.deviceId = 0
 ```ini
 # 启用UBS IO功能
 ock.mmc.ubs_io.enable = true
-# 指定SSD设备ID（默认为0，根据实际设备调整）
-ock.mmc.ubs_io.deviceId = 0
 ```
 
 ### 4.2 配置参数说明
@@ -116,7 +115,6 @@ ock.mmc.ubs_io.deviceId = 0
 | 配置项 | 默认值 | 说明 |
 |--------|--------|------|
 | ock.mmc.ubs_io.enable | false | 是否启用UBS IO功能，true为启用，false为禁用 |
-| ock.mmc.ubs_io.deviceId | 0 | SSD块设备ID，用于指定UBS_IO操作的SSD设备 |
 
 ## 5. 使用示例
 
@@ -125,7 +123,7 @@ ock.mmc.ubs_io.deviceId = 0
 启用SSD功能后，用户无需修改任何应用代码，完全无感知使用：
 
 - **自动数据管理**：当DRAM池空间达到阈值时，系统会自动触发淘汰机制，将冷数据写入SSD存储
-- **透明读取路径**：使用get接口时，系统会先从DRAM池中读取数据，若未命中则自动从SSD中直接读取返回
+- **透明读取路径**：使用get接口时，系统会先从DRAM池中读取数据，若未命中则自动从SSD中读取并同步提升回内存池后返回
 - **统一操作接口**：所有API调用与未启用SSD功能时完全一致，包括Put、Get、Exist、Delete等操作
 
 ### 5.2 批量操作
@@ -177,14 +175,14 @@ SSD功能同样支持批量操作，使用方式与原逻辑完全一致，系�
 | UBS_IO库加载失败 | dlopen无法加载libubsio_kvc.so | 确认库文件路径已加入LD_LIBRARY_PATH，或执行`ldconfig`更新动态链接器缓存 |
 | 性能下降 | 内存配置过小 | 增加DRAM内存池大小，减少SSD访问频率 |
 | 数据丢失 | SSD故障 | 确保SSD健康状态良好，考虑使用RAID配置 |
-| 初始化失败 | 配置错误 | 检查配置文件中的`ock.mmc.ubs_io.enable`和`ock.mmc.ubs_io.deviceId`是否正确设置 |
-| SSD初始化验证失败 | deviceId与实际设备不匹配 | 通过`lsblk`或`fdisk -l`确认SSD设备ID，确保与配置中的deviceId一致 |
+| 初始化失败 | 配置错误 | 检查配置文件中的`ock.mmc.ubs_io.enable`是否正确设置 |
+| SSD初始化验证失败 | deviceId与实际设备不匹配 | 通过`lsblk`或`fdisk -l`确认SSD设备ID，确保与传入的deviceId参数一致 |
 
 ## 8. 注意事项
 
 1. **功能状态**：SSD功能目前处于"支持中"状态，存在以下已知限制：
-   - SSD中的数据不会自动提升回DRAM/HBM内存池，冷数据迁移到SSD后需通过显式读取重新进入内存
-   - 数据淘汰为单向流程（DRAM → SSD），不支持反向提升
+   - SSD中的数据不会主动（后台）提升回DRAM/HBM内存池，冷数据迁移到SSD后需通过显式Get读取操作重新进入内存
+   - 数据淘汰为单向流程（DRAM → SSD），无后台自动反向提升机制
 2. **性能差异**：SSD的读写性能比内存低，主要用于存储冷数据
 3. **数据一致性**：系统确保数据一致性，但在极端情况下可能需要额外的数据备份策略
 4. **依赖管理**：确保UBS_IO KV Cache库版本与MemCache版本兼容
@@ -195,7 +193,7 @@ SSD功能同样支持批量操作，使用方式与原逻辑完全一致，系�
 以下是当前UBS_IO SSD功能已知的限制，使用前请评估是否满足您的场景需求：
 
 1. **单向数据流**：数据淘汰为单向流程（DRAM → SSD），SSD中的数据不会自动提升回DRAM/HBM内存池，需通过显式读取操作重新进入内存。
-2. **无异步写回**：从SSD读取数据时直接返回，不会自动写回内存池，不存在"SSD → 内存池"的异步提升路径。
+2. **同步提升**：通过Get接口从SSD读取数据时，系统会自动同步写回DRAM内存池（详见第1.2节数据读取路径），不存在独立的"SSD → 内存池"异步提升路径。
 3. **块级存储**：UBS_IO直接操作SSD块设备，不依赖文件系统（ext4/xfs等），无需挂载点。
 4. **无跨节点共享**：SSD数据仅对当前节点可见，不支持跨节点共享访问。
 5. **配置热加载**：ubs_io相关配置项不支持运行时热加载，修改后需重启服务生效。

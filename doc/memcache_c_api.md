@@ -349,15 +349,11 @@ int32_t mmc_set_log_level(int level);
 ### smem_bm_copy_type 枚举类型（内部辅助类型）
 
 用于指定数据拷贝方向的枚举类型（内部使用，不暴露在C API中）：
-- `SMEMB_COPY_L2G = 0`: 从卡上内存到全局内存
-- `SMEMB_COPY_G2L = 1`: 从全局内存到卡上内存
-- `SMEMB_COPY_G2H = 2`: 从全局内存到主机内存
-- `SMEMB_COPY_H2G = 3`: 从主机内存到全局内存
-- `SMEMB_COPY_L2GH = 4`: 从卡上内存到全局主机空间
-- `SMEMB_COPY_GH2L = 5`: 从全局主机空间到卡上内存
-- `SMEMB_COPY_GH2H = 6`: 从全局主机空间到主机内存
-- `SMEMB_COPY_H2GH = 7`: 从主机内存到全局主机空间
-- `SMEMB_COPY_G2G = 8`: 从全局空间到全局空间
+- `SMEMB_COPY_L2G = 0`: 从本地HBM拷贝到全局空间
+- `SMEMB_COPY_G2L = 1`: 从全局空间拷贝到本地HBM
+- `SMEMB_COPY_G2H = 2`: 从全局空间拷贝到本地主机DRAM
+- `SMEMB_COPY_H2G = 3`: 从本地主机DRAM拷贝到全局空间
+- `SMEMB_COPY_G2G = 4`: 从全局空间拷贝到全局空间
 - `SMEMB_COPY_AUTO = 9`: 自动选择拷贝方向
 - `SMEMB_COPY_BUTT`: 边界标记
 
@@ -466,10 +462,10 @@ int32_t mmc_set_log_level(int level);
 - `localHBMSize`: 本地HBM大小
 - `localMaxHBMSize`: 本地最大HBM大小
 - `flags`: 标志
-- `accTlsConfig`: 本地服务的TLS配置
+- `accTlsConfig`: 加速器（ACC）的TLS配置
 - `logLevel`: 日志级别
 - `logFunc`: 外部日志函数
-- `hcomTlsConfig`: 本地服务的TLS配置
+- `hcomTlsConfig`: HCOM通信的TLS配置
 - `configStoreTlsConfig`: config store的TLS配置
 - `ubsIoEnable`: UBS IO使能标志
 

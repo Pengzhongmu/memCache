@@ -295,7 +295,7 @@ store.get_local_service_id()
 
 **返回值**:
 
-- `uint32_t`: 本地服务ID
+- `int`: 本地服务ID
 
 #### close
 
@@ -882,7 +882,9 @@ store.close()
 
 以下示例展示了如何使用环境变量配置客户端（兼容原有方式）：
 
+```bash
 export MMC_LOCAL_CONFIG_PATH=/path/to/local_config.conf
+```
 
 ```python
 import os

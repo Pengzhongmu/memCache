@@ -36,11 +36,11 @@ source /usr/local/memcache_hybrid/set_env.sh
 
 在当前目录(memcache/example/cpp)执行如下命令即可
 
-  ```bash
-  mkdir build
-  cmake . -B build
-  make -C build
-  ```
+```bash
+mkdir build
+cmake . -B build
+make -C build
+```
 
 ## 启动元数据服务
 
@@ -55,8 +55,8 @@ mmc_meta_service &
 设置大页（注：仅device rdma/host rdma等protocol需要设置）
 
 ```shell
- cat /proc/meminfo
- echo 2048 | sudo tee /sys/devices/system/node/node0/hugepages/hugepages-2048kB/nr_hugepages
+cat /proc/meminfo
+echo 2048 | sudo tee /sys/devices/system/node/node0/hugepages/hugepages-2048kB/nr_hugepages
 ```
 
 编译完成后,会在当前目录生成build/memcache_cpp_test可执行文件
@@ -74,7 +74,6 @@ root@localhost:/home/memcache/example/cpp# ./build/memcache_cpp_test
 - 写入默认数据（key: test1）并进行 BatchPutFrom 验证
 
 ```text
-change device id to 0
 Initialized with put hash value: 18356023244072079545
 Checking if key exists: test1
 Initial PutFrom result: 0

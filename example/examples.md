@@ -14,10 +14,10 @@
 ## 目录说明
 
 ```
-├── examples        
-│   ├── benchmark        # memcache性能测试bench mark     
-│   ├── cpp              # c++样例
-│   ├── python           # python样例
+├── example        
+│   ├── benchmark        # memcache性能测试benchmark     
+│   ├── cpp              # C++样例
+│   ├── python           # Python样例
 ```
 
 ## 开发样例

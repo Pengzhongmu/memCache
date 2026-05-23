@@ -175,7 +175,7 @@ cp -rf /usr/local/memcache_hybrid/latest/config/* /home/meta/config
 
    mmc-local.conf
    ```ini
-   ock.mmc.local_service.hcom_url = tcp://X.X.X.X:7000
+   ock.mmc.local_service.hcom_url = tcp://x.x.x.x:7000
    ```
 
    > **注意**：`hcom_url` 必须使用RDMA网卡的IP地址，而非管理网口IP。请通过 `show_gids` 命令确认正确的RDMA网卡IP。
@@ -222,6 +222,8 @@ pip install kubernetes
 
 #### 2.4.1 准备一个已安装好MemCache所有运行依赖的镜像
 
+使用包含 MemCache 所有运行时依赖（Python、MemFabric、Ascend NPU驱动等）的基础镜像。可从已有镜像仓库拉取或通过 Dockerfile 自行构建。
+
 #### 2.4.2 将docker镜像导入到nerdctl
 ```shell
 # 查询已有镜像
@@ -249,7 +251,7 @@ curl http://127.0.0.1:5000/v2/<image-name>/tags/list
 kubectl delete ns ns-memcache
 ```
 代码仓`/test/k8s_deploy`目录存放了相关的测试验证主备高可用的样例yaml文件，
-需要修改meta-pods-demo.yaml和local-pods-demo.yaml文件内容，将 **containers:image** 和 **InitContainers:image** 改为第二步push的镜像。
+需要修改meta-pods-demo.yaml和local-pods-demo.yaml文件内容，将 **containers:image** 和 **initContainers:image** 改为第二步push的镜像。
 
 **注意：`./test`目录下所有的文件，仅作样例参考，存在安全风险，不能直接用于生产环境，
 用户可以参考样例进行修改定制**
@@ -355,6 +357,7 @@ export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/home/meta/lib
 cd /usr/local/memcache_hybrid/latest/aarch64-linux/script/k8s_deploy;
 # 交互式测试，输入put/get/remove 等命令验证功能正常
 python interactive_app.py
+```
 
 交互示例（interactive_app.py 中可执行如下命令）：
 ```
@@ -365,7 +368,6 @@ python interactive_app.py
 [2025-10-17 17:30:03] >>> remove key1
 [2025-10-17 17:30:03] OK
 [2025-10-17 17:30:04] >>> quit
-```
 ```
 
 ### 4.3 通过以下命令，验证主备HA功能
@@ -408,19 +410,19 @@ python interactive_app.py
 
 ### 5.1 常见问题排查方法
 直接查看local-pod-0日志
-`kubectl logs local-service-pod-0 -n ns-memcache `
+`kubectl logs local-service-pod-0 -n ns-memcache`
 
 ```shell
- kubectl get events -n default --sort-by=.metadata.creationTimestamp -A
- kubectl -n ns-memcache logs local-service-pod-0 -c change-pod-ip --previous
+kubectl get events -n default --sort-by=.metadata.creationTimestamp -A
+kubectl -n ns-memcache logs local-service-pod-0 -c change-pod-ip --previous
 ```
 如何进入Pod容器内部
 ```
 kubectl exec -it local-service-pod-0 -n ns-memcache -c local-service -- bash
 kubectl exec -it local-service-pod-1 -n ns-memcache -c local-service -- bash
 kubectl exec -it meta-service-pod-0 -n ns-memcache -c meta-service -- bash
-其中，local-service-pod-0为pod名称，local-service为容器名称
 ```
+其中，local-service-pod-0为pod名称，local-service为容器名称
 
 **建议**：<br>关于双层 `logs` 目录的详细说明，参见上文配置说明第5点。
 （注意local-pods-demo.yaml中的业务启动命令

@@ -156,7 +156,7 @@ virtual int PutFrom(const std::string &key, void *buffer, size_t size, const int
 
 **参数**:
 - `key`: 数据键（长度 < 256字节）
-- `buffer`: 目标内存地址
+- `buffer`: 源内存地址
 - `size`: 缓冲区容量
 - `direct`: 数据流向
 - `replicateConfig`: 副本策略配置
@@ -247,7 +247,7 @@ virtual std::vector<int> BatchPutFrom(const std::vector<std::string> &keys, cons
 
 **参数**:
 - `keys`: 数据键列表（每个键长度 < 256字节）
-- `buffers`: 目标内存地址列表，必须与keys一一对应
+- `buffers`: 源内存地址列表，必须与keys一一对应
 - `sizes`: 缓冲区容量列表，必须与buffers长度一致
 - `direct`: 数据流向
 - `replicateConfig`: 副本策略配置
@@ -275,6 +275,7 @@ virtual std::vector<int> BatchIsExist(const std::vector<std::string> &keys) = 0;
 
 **参数**:
 - `keys`: 数据键列表（每个键长度 < 256字节）
+
 **返回值**:
 返回 std::vector<int>，每个元素对应该键的存在状态（1: 存在，0: 不存在，其他: 失败）
 
