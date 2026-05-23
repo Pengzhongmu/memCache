@@ -117,7 +117,7 @@ MemCache核心能力是提供大容量内存池和高性能的H2D、D2H、**D2RH
 - 安装使用：[whl安装和使用](./doc/install_whl.md)（适用于Python用户），[run编译、安装和使用](./doc/install_run.md)（适用于C++用户）
 - [配置文件](./doc/memcache_config.md)：涉及MetaService、LocalService公共配置
 - [样例执行](./example/examples.md)：介绍如何端到端执行样例代码，包括C++和Python样例
-- [最佳实践]：敬请期待
+- [最佳实践](https://gitcode.com/Ascend/memcache/wiki/MemCache%E6%9C%80%E4%BD%B3%E5%AE%9E%E8%B7%B5%E2%80%94%E2%80%94%E4%BB%A5GLM-4.7%E4%B8%BA%E4%BE%8B.md)：以GLM-4.7为例介绍MemCache最佳实践
 ## 📑学习教程
 
 - [c++接口](./doc/memcache_c++_api.md)：C++接口介绍以及C++接口对应的API列表

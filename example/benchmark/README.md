@@ -11,7 +11,7 @@
 
 ## 一、启动元数据服务
 
-> **注意**：环境变量 `MMC_META_CONFIG_PATH` 在脚本 `bench_start_meta.sh` 中已被注释（第5行），使用前请取消注释或通过 `export` 手动设置。
+> **注意**：使用前请确保已设置环境变量 `MMC_META_CONFIG_PATH`，可通过 `export` 手动设置。
 
 ```shell
 export MMC_META_CONFIG_PATH=${your config path}/mmc-meta.conf;
@@ -20,7 +20,7 @@ bash bench_start_meta.sh
 
 ## 二、写数据测试
 
-> **注意**：环境变量 `MMC_LOCAL_CONFIG_PATH` 和 `ASCEND_RT_VISIBLE_DEVICES` 在 `bench_start.sh` 中已被注释，使用前请取消注释或通过 `export` 手动设置。
+> **注意**：使用前请确保已设置环境变量 `MMC_LOCAL_CONFIG_PATH` 和 `ASCEND_RT_VISIBLE_DEVICES`，可通过 `export` 手动设置。
 
 ```shell
 export MMC_LOCAL_CONFIG_PATH=${your config path}/mmc-local.conf;
