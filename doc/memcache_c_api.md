@@ -100,7 +100,7 @@ int32_t mmcc_init(mmc_client_config_t *config);
 
 #### mmcc_uninit
 ```c
-void mmcc_uninit();
+void mmcc_uninit(void);
 ```
 **功能**: 反初始化客户端，释放相关资源。
 
@@ -279,7 +279,7 @@ int32_t mmcc_batch_exist(const char **keys, uint32_t keys_count, int32_t *exist_
 #### mmcc_batch_put
 ```c
 int32_t mmcc_batch_put(const char **keys, uint32_t keys_count, const mmc_buffer *bufs,
-                       mmc_put_options& options, uint32_t flags);
+                       mmc_put_options& options, uint32_t flags, int *results);
 ```
 **功能**: 批量将多个数据对象放入分布式内存缓存中。
 
@@ -296,7 +296,7 @@ int32_t mmcc_batch_put(const char **keys, uint32_t keys_count, const mmc_buffer 
 
 #### mmcc_batch_get
 ```c
-int32_t mmcc_batch_get(const char **keys, uint32_t keys_count, mmc_buffer *bufs, uint32_t flags);
+int32_t mmcc_batch_get(const char **keys, uint32_t keys_count, mmc_buffer *bufs, uint32_t flags, int *results);
 ```
 **功能**: 批量从分布式内存缓存中获取多个数据对象。
 
@@ -344,13 +344,20 @@ int32_t mmc_set_log_level(int level);
 - `0`: 成功
 - 其他: 失败
 
-### smem_bm_copy_type 枚举类型
+### smem_bm_copy_type 枚举类型（内部辅助类型）
 
-用于指定数据拷贝方向的枚举类型：
-- `SMEMB_COPY_H2G`: 从主机内存到全局内存
-- `SMEMB_COPY_L2G`: 从卡上内存到全局内存
-- `SMEMB_COPY_G2H`: 从全局内存到主机内存
-- `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+用于指定数据拷贝方向的枚举类型（内部使用，不暴露在C API中）：
+- `SMEMB_COPY_L2G = 0`: 从卡上内存到全局内存
+- `SMEMB_COPY_G2L = 1`: 从全局内存到卡上内存
+- `SMEMB_COPY_G2H = 2`: 从全局内存到主机内存
+- `SMEMB_COPY_H2G = 3`: 从主机内存到全局内存
+- `SMEMB_COPY_L2GH = 4`: 从卡上内存到全局主机空间
+- `SMEMB_COPY_GH2L = 5`: 从全局主机空间到卡上内存
+- `SMEMB_COPY_GH2H = 6`: 从全局主机空间到主机内存
+- `SMEMB_COPY_H2GH = 7`: 从主机内存到全局主机空间
+- `SMEMB_COPY_G2G = 8`: 从全局空间到全局空间
+- `SMEMB_COPY_AUTO = 9`: 自动选择拷贝方向
+- `SMEMB_COPY_BUTT`: 边界标记
 
 ## 数据结构
 
@@ -361,14 +368,68 @@ int32_t mmc_set_log_level(int level);
 - `rpcRetryTimeOut`: rpc重试超时时间
 - `timeOut`: 超时时间
 - `readThreadPoolNum`: 读线程池线程数
-- `aggregateIO`: 是否聚合IO，默认false
 - `writeThreadPoolNum`: 写线程池线程数
+- `aggregateIO`: 是否聚合IO，默认false
+- `aggregateNum`: 聚合IO数量
 - `logLevel`: 日志级别
 - `logFunc`: 外部日志函数
 - `tlsConfig`: TLS配置
+- `ubsIoEnable`: UBS IO使能标志
+- `dataOpType`: 数据操作类型
+- `batchChunkSize`: 批量操作块大小
+- `batchChunkCount`: 批量操作块数量
 
-### ReplicateConfig
-客户端配置结构体，包含以下字段：
+### local_config
+本地配置结构体，供 `mmc_setup` 使用，包含以下字段：
+- `config_path`: 配置文件路径（若设置则从文件加载配置）
+- `meta_service_url`: 元数据服务启动URL
+- `config_store_url`: 配置存储URL
+- `log_level`: 日志级别（debug/info/warn/error）
+- `world_size`: 最大支持rank数量
+- `protocol`: 数据传输协议
+- `hcom_url`: HCOM URL
+- `dram_size`: DRAM空间大小
+- `hbm_size`: HBM空间大小
+- `max_dram_size`: 最大DRAM大小
+- `max_hbm_size`: 最大HBM大小
+- `client_retry_milliseconds`: 客户端重试时长（毫秒）
+- `client_timeout_seconds`: 客户端请求超时（秒）
+- `read_thread_pool_size`: 读线程池大小
+- `write_thread_pool_size`: 写线程池大小
+- `aggregate_io`: 是否聚合IO
+- `aggregate_num`: 聚合IO数量
+- `ubs_io_enable`: UBS IO使能
+- `tls_enable`: TLS启用标志
+- `tls_ca_path`: 根证书文件路径
+- `tls_ca_crl_path`: 证书吊销列表文件路径
+- `tls_cert_path`: 证书文件路径
+- `tls_key_path`: 私钥文件路径
+- `tls_key_pass_path`: 私钥加密密码文件路径
+- `tls_package_path`: openssl动态库路径
+- `tls_decrypter_path`: 自定义口令解密算法动态库路径
+- `config_store_tls_enable`: config store TLS启用标志
+- `config_store_tls_ca_path`: config store根证书文件路径
+- `config_store_tls_ca_crl_path`: config store证书吊销列表文件路径
+- `config_store_tls_cert_path`: config store证书文件路径
+- `config_store_tls_key_path`: config store私钥文件路径
+- `config_store_tls_key_pass_path`: config store私钥加密密码文件路径
+- `config_store_tls_package_path`: config store openssl动态库路径
+- `config_store_tls_decrypter_path`: config store自定义口令解密算法动态库路径
+- `hcom_tls_enable`: HCOM TLS启用标志
+- `hcom_tls_ca_path`: HCOM根证书文件路径
+- `hcom_tls_ca_crl_path`: HCOM证书吊销列表文件路径
+- `hcom_tls_cert_path`: HCOM证书文件路径
+- `hcom_tls_key_path`: HCOM私钥文件路径
+- `hcom_tls_key_pass_path`: HCOM私钥加密密码文件路径
+- `hcom_tls_decrypter_path`: HCOM自定义口令解密算法动态库路径
+
+### mmc_init_config
+初始化配置结构体，供 `mmc_init` 使用，包含以下字段：
+- `deviceId`: 设备ID
+- `initBm`: 是否初始化本地服务并提供内存（`true` 启用，`false` 只读客户端）
+
+### ReplicateConfig（仅C++ API可用）
+副本配置类（C++ class，仅在C++ API中使用），包含以下字段：
 - `replicaNum`: 副本数，最大为8，默认为1
 - `preferredLocalServiceIDs`: 强制分配的实例id列表，列表大小必须小于或等于replicaNum
 
@@ -386,6 +447,7 @@ int32_t mmc_set_log_level(int level);
 - `evictThresholdLow`: 低水位驱逐阈值
 - `accTlsConfig`: 元数据服务TLS配置
 - `configStoreTlsConfig`: config store的TLS配置
+- `ubsIoEnable`: UBS IO使能标志
 
 ### mmc_local_service_config_t
 本地服务配置结构体，包含以下字段：
@@ -398,13 +460,16 @@ int32_t mmc_set_log_level(int level);
 - `createId`: 创建ID
 - `dataOpType`: 数据操作类型
 - `localDRAMSize`: 本地DRAM大小
+- `localMaxDRAMSize`: 本地最大DRAM大小
 - `localHBMSize`: 本地HBM大小
+- `localMaxHBMSize`: 本地最大HBM大小
 - `flags`: 标志
 - `accTlsConfig`: 本地服务的TLS配置
 - `logLevel`: 日志级别
 - `logFunc`: 外部日志函数
 - `hcomTlsConfig`: 本地服务的TLS配置
 - `configStoreTlsConfig`: config store的TLS配置
+- `ubsIoEnable`: UBS IO使能标志
 
 ### mmc_buffer
 内存缓冲区结构体，包含内存地址、类型和长度信息。
@@ -428,6 +493,7 @@ int32_t mmc_set_log_level(int level);
 - `valid`: 有效性标志
 - `ranks`: 各blob所在设备列表
 - `types`: 各blob所在介质类型
+- `gvas`: 各blob的全局虚拟地址列表
 
 ### mmc_tls_config
 TLS配置结构体，包含以下字段：

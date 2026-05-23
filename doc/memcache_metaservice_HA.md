@@ -1,11 +1,17 @@
 # K8S环境中MetaService主备高可用验证流程
+> **适用范围**：本文档仅覆盖基于K8S Lease的HA部署模式。其他HA模式（如基于etcd）不在本文档讨论范围内。
+
 本说明用于介绍如何在Kubernetes集群中，验证MetaService的主备高可用流程。在生产环境中，用户可以进行参考配置MetaService的主备高可用。
 
-原理机制：基于K8S的的Service（type=ClusterIP）和Lease资源，实现MetaService的选主功能：
-* Service(type=ClusterIp)：对所有的LocalService客户端，提供MetaService服务的统一访问能力，负责将客户端的访问请求路由转发到主MetaService（role=master的Pod为主节点）。
+原理机制：基于K8S的Service（type=ClusterIP）和Lease资源，实现MetaService的选主功能：
+* Service(type=ClusterIP)：对所有的LocalService客户端，提供MetaService服务的统一访问能力，负责将客户端的访问请求路由转发到主MetaService（role=master的Pod为主节点）。
 * Lease：提供分布式锁功能，记录主服务Pod名称和租约过期时间。
-每个MetaService定时检查Lease资源，判断租约是否过期，如果过期，则尝试更新租约进行选主； 
-主服务（leader）则定期续约。 当主节点故障，且租约过期后，其他MetaService节点竞争成为新的主节点（Leader），并更新自身标签role=master。
+* MMCMetaBackUpMgr：负责元数据的备份与复制。新当选的Leader通过LocalService的BmRegister接口重新注册重建内存元数据，确保集群元数据的一致性。
+
+每个MetaService定时检查Lease资源，判断租约是否过期，如果过期，则尝试更新租约进行选主；
+主服务（leader）则定期续约。当主节点故障，且租约过期后，其他MetaService节点竞争成为新的主节点（Leader），并更新自身标签role=master。
+
+> **注意**：`MMCMetaBackUpMgrDefault::Load()` 为空实现（无操作），不执行实际的元数据加载。元数据恢复依赖新Leader通过LocalService重新发起BmRegister来重建。
 
 ![metaservice-ha.png](./source/memcache_metaservice_ha.png)
 
@@ -20,10 +26,20 @@
 ```
 
 #### 1.1 确保2台机器时间一致
-同时执行如下命令
+
+**推荐方式（NTP时间同步）**：配置NTP服务自动同步时间，避免手动设置时间破坏TLS证书有效性。
+```shell
+# 安装NTP服务（以Ubuntu为例）
+sudo apt install -y ntp
+sudo systemctl enable ntp
+sudo systemctl start ntp
+```
+
+**备选方式（手动设置）**：两台机器同时执行如下命令
 ```shell
 sudo timedatectl set-time "2025-10-17 17:30:00"
 ```
+> **注意**：手动设置系统时间可能导致TLS证书校验失败（证书有效期校验依赖于系统时钟），建议优先使用NTP方式。
 
 #### 1.2 安装k8s
 
@@ -116,8 +132,8 @@ CONTAINER ID    IMAGE                           COMMAND                   CREATE
 │   └── libhcom.so
 ├── logs
 │   └── logs
-└── memfabric_hybrid-1.0.0_linux_aarch64.run  # 请修改为实际路径和文件名
-└── memcache_hybrid-1.0.0_linux_aarch64.run   # 请修改为实际路径和文件名
+└── memfabric_hybrid-<version>_linux_<arch>.run  # 请修改为实际路径和文件名
+└── memcache_hybrid-<version>_linux_<arch>.run   # 请修改为实际路径和文件名
 ```
 
 #### 2.1 配置文件
@@ -150,12 +166,19 @@ cp -rf /usr/local/memcache_hybrid/latest/config/* /home/meta/config
    ock.mmc.local_service.hcom.tls.enable = false
    ```
 
-3. 设置数据传输协议。这里以host_rdma为例，需要通过show_gids查询rdma网卡ip修改hcom_url中的ip
+3. 设置数据传输协议。这里以host_rdma为例，需要通过show_gids查询RDMA网卡IP修改hcom_url中的IP
+
+   ```shell
+   # 查询RDMA网卡IP（使用show_gids工具）
+   show_gids
+   ```
 
    mmc-local.conf
    ```ini
    ock.mmc.local_service.hcom_url = tcp://X.X.X.X:7000
    ```
+
+   > **注意**：`hcom_url` 必须使用RDMA网卡的IP地址，而非管理网口IP。请通过 `show_gids` 命令确认正确的RDMA网卡IP。
 
 4. 根据启动local-service数量设置world_size
    
@@ -171,10 +194,26 @@ cp -rf /usr/local/memcache_hybrid/latest/config/* /home/meta/config
    ock.mmc.log_path = /home/meta/logs
    ```
 
+   > **注意**：实际日志路径存在双层 `logs` 目录叠加现象。例如设置 `ock.mmc.log_path = /home/meta/logs`，实际日志文件位于 `/home/meta/logs/logs/mmc-meta.log`。这是因为框架内部在配置路径后自动追加了 `logs/` 子目录。
+
+6. 设置Kubernetes Lease相关环境变量（必需）：
+
+   MetaService容器中必须设置以下三个环境变量，用于基于K8S Lease的选主机制：
+   ```ini
+   META_POD_NAME       # 当前Pod名称，例如 meta-service-pod-0
+   META_NAMESPACE      # Pod所在命名空间，例如 ns-memcache
+   META_LEASE_NAME     # Lease资源名称，例如 lease-memcache
+   ```
+
 #### 2.2 依赖库
 
 使用host_rdma数据传输协议时，需要将libhcom.so拷贝至/home/meta/lib下，  
 请参考[hcom项目](https://atomgit.com/openeuler/ubs-comm/tree/br_dev_container_20260228)获取最新的so文件。
+
+K8S Lease高可用模式依赖 `kubernetes` Python包，请确保容器环境已安装：
+```shell
+pip install kubernetes
+```
 
 #### 2.3 软件包
 下载源码，并参考README内容，编译构建安装包，并放置到/home/meta目录下（pod启动时会自动安装这个目录下的包）
@@ -241,6 +280,14 @@ ock.mmc.meta_service_url = tcp://x.x.x.x:18080
 ock.mmc.local_service.config_store_url = tcp://x.x.x.x:18090
 ```
 
+验证ClusterIP连通性：
+```shell
+# 测试MetaService端口连通性
+nc -zv x.x.x.x 18080
+nc -zv x.x.x.x 18090
+# 若能正常连接，说明ClusterIP服务可用
+```
+
 创建Local客户端
 ```shell
 kubectl apply -f local-pods-demo.yaml
@@ -290,6 +337,7 @@ kubectl describe service service-cluster-ip-memcache -n ns-memcache
 ```
 
 查询租约Lease详情（Holder为当前主节点。此外，可以通过修改LeaseDurationSeconds，实时修改租约的过期时间）
+> **注意**：LeaseDurationSeconds 不宜设置过小，否则网络抖动可能导致频繁的租约过期和重新选主，引发不必要的HA切换。建议根据业务容忍度设置为合理的值（如15秒以上）。
 ```
 kubectl describe lease lease-memcache -n ns-memcache
 ```
@@ -306,21 +354,48 @@ source /usr/local/memcache_hybrid/set_env.sh;
 export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/home/meta/lib
 cd /usr/local/memcache_hybrid/latest/aarch64-linux/script/k8s_deploy;
 # 交互式测试，输入put/get/remove 等命令验证功能正常
-python interactive_app.py 
+python interactive_app.py
+
+交互示例（interactive_app.py 中可执行如下命令）：
+```
+[2025-10-17 17:30:01] >>> put key1 value1
+[2025-10-17 17:30:01] OK
+[2025-10-17 17:30:02] >>> get key1
+[2025-10-17 17:30:02] value1
+[2025-10-17 17:30:03] >>> remove key1
+[2025-10-17 17:30:03] OK
+[2025-10-17 17:30:04] >>> quit
+```
 ```
 
 #### 4.3 通过以下命令，验证主备HA功能
 ```shell
 # 获取主节点pod
 kubectl get leases -n ns-memcache 
-# 主节点执行，查询日志
+# 查看主节点日志（因hostNetwork+hostPath挂载，该cat命令可直接在宿主机执行）
 cat /home/meta/logs/logs/mmc-meta.log
 # 杀掉主节点 观察kubectl get leases -n ns-memcache  是否变化，功能是否正常
 kubectl delete pod meta-service-pod-0 -n ns-memcache
 ```
 
+**验证数据一致性**：故障转移完成后，在任意LocalService Pod中执行put/get操作，确认数据一致：
+```shell
+kubectl exec -it local-service-pod-0 -n ns-memcache -c local-service -- bash
+source /usr/local/Ascend/ascend-toolkit/set_env.sh;
+source /usr/local/memfabric_hybrid/set_env.sh;
+source /usr/local/memcache_hybrid/set_env.sh;
+export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:/home/meta/lib
+cd /usr/local/memcache_hybrid/latest/aarch64-linux/script/k8s_deploy;
+python interactive_app.py
+# 执行 put/get 验证
+```
+
+> **注意**：故障转移期间，客户端请求会短暂失败（约数秒至数十秒，取决于LeaseDurationSeconds配置），待新Leader选出后自动恢复。
+
 基于K8S机制，删除一个Pod后，K8S会自动拉起一个新的Pod，以维持Pod数量的稳定。
 所以当我们删除主节点Pod后，K8S会重新拉起该Pod；如果在租约有效期内，主节点无法恢复，则从节点会竞争成为新的主节点。
+
+> **注意**：被删除的原主Pod重建后以backup（从）角色启动，不会自动恢复为Leader。新Leader由存活的从节点通过Lease竞争产生。
 
 假设当前主节点为meta-service-pod-0，删除主Pod 0 
 `kubectl delete pod meta-service-pod-0 -n ns-memcache`

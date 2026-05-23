@@ -117,7 +117,7 @@ MetaService.setup(config)
 
 - `config`: MetaConfig对象，包含元数据服务的启动配置
 
-**返回值**: 无返回值
+**返回值**: 返回int，0=成功，非0=失败
 
 **使用示例**:
 
@@ -143,7 +143,7 @@ MetaService.main()
 
 **参数**: 无
 
-**返回值**: 无返回值。服务正常运行时会一直阻塞，服务异常退出时会抛出异常。
+**返回值**: 返回int，0=成功，非0=失败
 
 **异常处理**:
 - 服务启动失败时会抛出RuntimeError异常，包含具体错误信息
@@ -189,7 +189,7 @@ LocalConfig是分布式内存缓存的配置类，用于设置客户端的各种
 | config_store_url | str | "tcp://127.0.0.1:6000" | Config store的URL地址 |
 | log_level | str | "info" | 日志级别：debug, info, warn, error |
 | world_size | int | 256 | 最大支持的rank数量 |
-| protocol | str | "host_rdma" | 数据传输协议：host_rdma, host_urma, host_tcp, device_rdma, device_sdma |
+| protocol | str | "host_rdma" | 数据传输协议：host_rdma, host_urma, host_tcp, host_shm, device_rdma, device_sdma |
 | hcom_url | str | "tcp://127.0.0.1:7000" | HCOM URL for RDMA network |
 | dram_size | str | "1GB" | DRAM空间使用，支持格式如1GB, 2MB等 |
 | hbm_size | str | "0" | HBM空间使用 |
@@ -293,6 +293,10 @@ store.get_local_service_id()
 
 **功能**: 获取本地服务ID
 
+**返回值**:
+
+- `uint32_t`: 本地服务ID
+
 #### close
 
 ```python
@@ -301,10 +305,15 @@ store.close()
 
 **功能**: 关闭并清理分布式内存缓存客户端
 
+**返回值**:
+
+- `0`: 成功
+- 其他: 失败
+
 #### put
 
 ```python
-result = store.put(key, data, replicateConfig=defaultConfig)
+result = store.put(key, buf, replicateConfig=None)
 ```
 
 **功能**: 将指定key的数据写入分布式内存缓存中
@@ -312,7 +321,7 @@ result = store.put(key, data, replicateConfig=defaultConfig)
 **参数**:
 
 - `key`: 数据的键，字符串类型
-- `data`: 要存储的字节数据
+- `buf`: 要存储的字节数据
 - `replicateConfig`: 复制配置，具体请参考ReplicateConfig数据结构
 
 **返回值**:
@@ -332,7 +341,7 @@ def put_batch(self, keys: List[str], values: List[bytes], replicateConfig: Repli
 
 - `keys` (List[str]): 对象标识符列表
 - `values` (List[bytes]): 要存储的二进制数据列表
-- `replicateConfig` (ReplicateConfig, optional): 所有对象的复制配置
+- `replicateConfig` (ReplicateConfig, optional): 所有对象的复制配置，默认为 None，使用 replicaNum=1 的默认策略
 
 **返回值**:
 
@@ -355,7 +364,7 @@ assert result == 0, f"put_batch failed: {result}"
 #### put_from
 
 ```python
-result = store.put_from(key, buffer_ptr, size, direct=SMEMB_COPY_H2G, replicateConfig=defaultConfig)
+result = store.put_from(key, buffer_ptr, size, direct=3, replicateConfig=None)
 ```
 
 **功能**: 从预分配的缓冲区中写入数据，适用于需要高效内存管理的场景
@@ -365,9 +374,9 @@ result = store.put_from(key, buffer_ptr, size, direct=SMEMB_COPY_H2G, replicateC
 - `key`: 数据的键
 - `buffer_ptr`: 缓冲区指针
 - `size`: 数据大小
-- `direct`: 数据拷贝方向，可选值：
-    - `SMEMB_COPY_H2G`: 从主机内存到全局内存（默认）
-    - `SMEMB_COPY_L2G`: 从卡上内存到全局内存
+- `direct`: 数据拷贝方向，int类型，可选值见 [direct 参数取值表](#direct-参数取值表)：
+    - `3` (H2G): 从主机内存到全局内存（默认）
+    - `0` (L2G): 从卡上内存到全局内存
 - `replicateConfig`: 复制配置，具体请参考ReplicateConfig数据结构
 
 **返回值**:
@@ -378,7 +387,7 @@ result = store.put_from(key, buffer_ptr, size, direct=SMEMB_COPY_H2G, replicateC
 #### batch_put_from
 
 ```python
-result = store.batch_put_from(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, replicateConfig=defaultConfig)
+result = store.batch_put_from(keys, buffer_ptrs, sizes, direct=3, replicateConfig=None)
 ```
 
 **功能**: 从预分配的缓冲区中批量写入数据，提高处理效率
@@ -388,9 +397,9 @@ result = store.batch_put_from(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, r
 - `keys`: 键列表
 - `buffer_ptrs`: 缓冲区指针列表
 - `sizes`: 数据大小列表
-- `direct`: 数据拷贝方向，可选值：
-    - `SMEMB_COPY_H2G`: 从主机内存到全局内存（默认）
-    - `SMEMB_COPY_L2G`: 从卡上内存到全局内存
+- `direct`: 数据拷贝方向，int类型，可选值见 [direct 参数取值表](#direct-参数取值表)：
+    - `3` (H2G): 从主机内存到全局内存（默认）
+    - `0` (L2G): 从卡上内存到全局内存
 - `replicateConfig`: 复制配置，具体请参考ReplicateConfig数据结构
 
 **返回值**:
@@ -402,7 +411,7 @@ result = store.batch_put_from(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, r
 #### put_from_layers
 
 ```python
-result = store.put_from_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, replicateConfig=defaultConfig)
+result = store.put_from_layers(key, buffer_ptrs, sizes, direct=3, replicateConfig=None)
 ```
 
 **功能**: 从多个预分配的缓冲区中写入分层数据，适用于复杂数据结构的存储
@@ -412,9 +421,9 @@ result = store.put_from_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, r
 - `key`: 数据的键
 - `buffer_ptrs`: 缓冲区指针列表，每个指针对应一个数据层
 - `sizes`: 数据大小列表，每个元素对应一个数据层的大小
-- `direct`: 数据拷贝方向，可选值：
-    - `SMEMB_COPY_H2G`: 从主机内存到全局内存（默认）
-    - `SMEMB_COPY_L2G`: 从卡上内存到全局内存
+- `direct`: 数据拷贝方向，int类型，可选值见 [direct 参数取值表](#direct-参数取值表)：
+    - `3` (H2G): 从主机内存到全局内存（默认）
+    - `0` (L2G): 从卡上内存到全局内存
 - `replicateConfig`: 复制配置，具体请参考ReplicateConfig数据结构
 
 **返回值**:
@@ -425,8 +434,8 @@ result = store.put_from_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_H2G, r
 #### batch_put_from_layers
 
 ```python
-result = store.batch_put_from_layers(keys, buffer_ptrs_list, sizes_list, direct=SMEMB_COPY_H2G,
-                                     replicateConfig=defaultConfig)
+result = store.batch_put_from_layers(keys, buffer_ptrs_list, sizes_list, direct=3,
+                                     replicateConfig=None)
 ```
 
 **功能**: 从多个预分配的缓冲区中批量写入分层数据，提高处理效率
@@ -436,9 +445,9 @@ result = store.batch_put_from_layers(keys, buffer_ptrs_list, sizes_list, direct=
 - `keys`: 数据键列表，每个键对应一个分层数据对象
 - `buffer_ptrs_list`: 缓冲区指针二维列表，外层列表对应每个键，内层列表对应每个键的各个数据层指针
 - `sizes_list`: 数据大小二维列表，外层列表对应每个键，内层列表对应每个键的各个数据层大小
-- `direct`: 数据拷贝方向，可选值：
-    - `SMEMB_COPY_H2G`: 从主机内存到全局内存（默认）
-    - `SMEMB_COPY_L2G`: 从卡上内存到全局内存
+- `direct`: 数据拷贝方向，int类型，可选值见 [direct 参数取值表](#direct-参数取值表)：
+    - `3` (H2G): 从主机内存到全局内存（默认）
+    - `0` (L2G): 从卡上内存到全局内存
 - `replicateConfig`: 复制配置，具体请参考ReplicateConfig数据结构
 
 **返回值**:
@@ -446,6 +455,70 @@ result = store.batch_put_from_layers(keys, buffer_ptrs_list, sizes_list, direct=
 - 结果列表，每个元素表示对应写入操作的结果
     - `0`: 成功
     - 其他: 错误
+
+#### batch_alloc
+
+```python
+results = store.batch_alloc(keys, sizes, media=1)
+```
+
+**功能**: 批量预分配全局虚拟地址空间，用于高效内存管理
+
+**参数**:
+
+- `keys`: 数据键列表
+- `sizes`: 数据大小列表
+- `media`: 内存介质类型，默认为 1 (DRAM)
+
+**返回值**:
+
+- 结果列表，每个元素表示对应分配操作的结果
+    - `0`: 成功
+    - 其他: 错误
+
+#### batch_copy
+
+```python
+results = store.batch_copy(gva_ptrs, buffer_ptrs, sizes, direct=1)
+```
+
+**功能**: 批量在全局虚拟地址与本地缓冲区之间拷贝数据
+
+**参数**:
+
+- `gva_ptrs`: 全局虚拟地址指针列表
+- `buffer_ptrs`: 本地缓冲区指针列表
+- `sizes`: 数据大小列表
+- `direct`: 数据拷贝方向，int类型，可选值见 [direct 参数取值表](#direct-参数取值表)：
+    - `1` (G2L): 从全局内存拷贝到卡上内存（默认）
+    - `3` (H2G): 从主机内存拷贝到全局内存
+
+**返回值**:
+
+- `0`: 成功
+- 其他: 失败
+
+#### batch_copy_layers
+
+```python
+results = store.batch_copy_layers(gva_ptrs, buffer_ptrs, sizes, direct=1)
+```
+
+**功能**: 批量在全局虚拟地址与分层本地缓冲区之间拷贝数据
+
+**参数**:
+
+- `gva_ptrs`: 全局虚拟地址指针列表
+- `buffer_ptrs`: 本地缓冲区指针二维列表，每个键对应多个数据层指针
+- `sizes`: 数据大小二维列表
+- `direct`: 数据拷贝方向，int类型，可选值见 [direct 参数取值表](#direct-参数取值表)：
+    - `1` (G2L): 从全局内存拷贝到卡上内存（默认）
+    - `3` (H2G): 从主机内存拷贝到全局内存
+
+**返回值**:
+
+- `0`: 成功
+- 其他: 失败
 
 #### get
 
@@ -498,7 +571,7 @@ for key, value in zip(keys, values):
 #### get_into
 
 ```python
-result = store.get_into(key, buffer_ptr, size, direct=SMEMB_COPY_G2H)
+result = store.get_into(key, buffer_ptr, size, direct=2)
 ```
 
 **功能**: 将数据直接获取到预分配的缓冲区中，适用于需要高效内存管理的场景
@@ -508,9 +581,9 @@ result = store.get_into(key, buffer_ptr, size, direct=SMEMB_COPY_G2H)
 - `key`: 数据的键
 - `buffer_ptr`: 目标缓冲区指针
 - `size`: 缓冲区大小
-- `direct`: 数据拷贝方向，可选值：
-    - `SMEMB_COPY_G2H`: 从全局内存到主机内存（默认）
-    - `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+- `direct`: 数据拷贝方向，int类型，可选值见 [direct 参数取值表](#direct-参数取值表)：
+    - `2` (G2H): 从全局内存到主机内存（默认）
+    - `1` (G2L): 从全局内存到卡上内存
 
 **返回值**:
 
@@ -520,7 +593,7 @@ result = store.get_into(key, buffer_ptr, size, direct=SMEMB_COPY_G2H)
 #### batch_get_into
 
 ```python
-results = store.batch_get_into(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
+results = store.batch_get_into(keys, buffer_ptrs, sizes, direct=2)
 ```
 
 **功能**: 批量将数据获取到预分配的缓冲区中，提高处理效率
@@ -530,9 +603,9 @@ results = store.batch_get_into(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
 - `keys`: 键列表
 - `buffer_ptrs`: 缓冲区指针列表
 - `sizes`: 缓冲区大小列表
-- `direct`: 数据拷贝方向，可选值：
-    - `SMEMB_COPY_G2H`: 从全局内存到主机内存（默认）
-    - `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+- `direct`: 数据拷贝方向，int类型，可选值见 [direct 参数取值表](#direct-参数取值表)：
+    - `2` (G2H): 从全局内存到主机内存（默认）
+    - `1` (G2L): 从全局内存到卡上内存
 
 **返回值**:
 
@@ -543,7 +616,7 @@ results = store.batch_get_into(keys, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
 #### get_into_layers
 
 ```python
-result = store.get_into_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
+result = store.get_into_layers(key, buffer_ptrs, sizes, direct=2)
 ```
 
 **功能**: 将数据分层获取到预分配的缓冲区中，适用于复杂数据结构的读取
@@ -553,9 +626,9 @@ result = store.get_into_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
 - `key`: 数据的键
 - `buffer_ptrs`: 目标缓冲区指针列表，每个指针对应一个数据层
 - `sizes`: 缓冲区大小列表，每个元素对应一个数据层的大小
-- `direct`: 数据拷贝方向，可选值：
-    - `SMEMB_COPY_G2H`: 从全局内存到主机内存（默认）
-    - `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+- `direct`: 数据拷贝方向，int类型，可选值见 [direct 参数取值表](#direct-参数取值表)：
+    - `2` (G2H): 从全局内存到主机内存（默认）
+    - `1` (G2L): 从全局内存到卡上内存
 
 **返回值**:
 
@@ -565,7 +638,7 @@ result = store.get_into_layers(key, buffer_ptrs, sizes, direct=SMEMB_COPY_G2H)
 #### batch_get_into_layers
 
 ```python
-results = store.batch_get_into_layers(keys, buffer_ptrs_list, sizes_list, direct=SMEMB_COPY_G2H)
+results = store.batch_get_into_layers(keys, buffer_ptrs_list, sizes_list, direct=2)
 ```
 
 **功能**: 批量将分层数据获取到预分配的缓冲区中，提高处理效率
@@ -575,9 +648,9 @@ results = store.batch_get_into_layers(keys, buffer_ptrs_list, sizes_list, direct
 - `keys`: 数据键列表，每个键对应一个分层数据对象
 - `buffer_ptrs_list`: 缓冲区指针二维列表，外层列表对应每个键，内层列表对应每个键的各个目标数据层指针
 - `sizes_list`: 缓冲区大小二维列表，外层列表对应每个键，内层列表对应每个键的各个数据层大小
-- `direct`: 数据拷贝方向，可选值：
-    - `SMEMB_COPY_G2H`: 从全局内存到主机内存（默认）
-    - `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+- `direct`: 数据拷贝方向，int类型，可选值见 [direct 参数取值表](#direct-参数取值表)：
+    - `2` (G2H): 从全局内存到主机内存（默认）
+    - `1` (G2L): 从全局内存到卡上内存
 
 **返回值**:
 
@@ -688,6 +761,7 @@ key_info = store.get_key_info(key)
     - `size()`: 获取数据大小
     - `loc_list()`: 获取数据位置列表
     - `type_list()`: 获取数据类型列表
+    - `gva_list()`: 获取全局虚拟地址列表
     - `__str__()`: 获取信息的字符串表示
 
 #### batch_get_key_info
@@ -708,6 +782,7 @@ key_infos = store.batch_get_key_info(keys)
     - `size()`: 获取数据大小
     - `loc_list()`: 获取数据位置列表
     - `type_list()`: 获取数据类型列表
+    - `gva_list()`: 获取全局虚拟地址列表
     - `__str__()`: 获取信息的字符串表示
 
 #### register_buffer
@@ -843,7 +918,7 @@ from memcache_hybrid import LocalConfig, DistributedObjectStore
 # 创建配置和客户端
 config = LocalConfig()
 config.meta_service_url = "tcp://192.168.1.1:5000"
-config.meta_se·rvice_url = "tcp://192.168.1.1:5000"
+    config.meta_service_url = "tcp://192.168.1.1:5000"
 config.protocol = "device_sdma"
 
 store = DistributedObjectStore()
@@ -876,15 +951,18 @@ store.close()
 
 ## 数据结构与枚举类型
 
-### BmCopyType 枚举类型
+### direct 参数取值表
 
-用于指定数据拷贝方向的枚举类型：
+`direct` 参数为 int 类型，用于指定数据拷贝方向，取值如下：
 
-- `H2G`: 从主机内存到全局内存
-- `L2G`: 从卡上内存到全局内存
-- `G2H`: 从全局内存到主机内存
-- `G2L`: 从全局内存到卡上内存
-- `AUTO`: 根据内存类型自动选择拷贝方向
+| 值 | 含义 | 说明 |
+|---|------|------|
+| 0 | L2G | 从卡上内存拷贝到全局内存 |
+| 1 | G2L | 从全局内存拷贝到卡上内存 |
+| 2 | G2H | 从全局内存拷贝到主机内存 |
+| 3 | H2G | 从主机内存拷贝到全局内存 |
+| 4 | G2G | 全局内存到全局内存拷贝 |
+| 9 | AUTO | 根据内存类型自动选择拷贝方向 |
 
 ### LocalConfig 配置类
 

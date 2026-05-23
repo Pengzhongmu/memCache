@@ -7,14 +7,34 @@ run包没有发布二进制包，需要用户自行编译
 
 ### 环境准备
 
-编译工具建议版本
+编译工具要求
 
 - OS: Ubuntu 22.04 LTS+
-- cmake: 3.20.x
+- cmake: 最低 3.12.0（建议 3.20.x 及以上）
 - gcc: 11.4+
 - python 3.11.10
-- pybind11 2.10.3
-- make 4.3 or ninja 1.10.1
+- pybind11
+- make 或 ninja
+
+### 安装编译依赖
+
+编译前请确保已安装以下编译依赖：
+
+- cmake（最低 3.12.0，建议 3.20.x 及以上）
+- make 或 ninja
+- gcc/g++ 11.4+
+- python3 及 python3-dev
+- pybind11
+
+以 Ubuntu 22.04 为例，可通过以下命令安装：
+
+```bash
+# 安装编译工具链
+apt-get install -y cmake build-essential ninja-build python3-dev
+
+# 安装 pybind11
+apt-get install -y pybind11-dev
+```
 
 ### 编译
 
@@ -51,9 +71,9 @@ git -c submodule.3rdparty/memfabric_hybrid.branch=master submodule update --remo
 bash script/build_and_pack_run.sh --build_mode RELEASE --build_test OFF
 ```
 
-- build_and_pack_run.sh支持2个参数，分别是<build_mode> <build_test>
-- build_mode: 编译类型，可填RELEASE或DEBUG，默认RELEASE
-- build_test: 是否打包测试工具，可填ON或OFF，默认OFF
+- build_and_pack_run.sh支持2个命名参数：`--build_mode` 和 `--build_test`
+- `--build_mode`: 编译类型，可填 RELEASE/DEBUG/ASAN，默认 RELEASE
+- `--build_test`: 是否打包测试工具，可填 ON/OFF，默认 OFF
 
 编译成功后，生成的run包在output目录下，生成的whl包在output/memcache/wheel目录下
 
@@ -75,19 +95,31 @@ run包的默认安装根路径为 /usr/local/
 
 ```bash
 cd output
-bash memcache_hybrid-*_linux_aarch64.run # 请修改为实际路径和文件名
+bash memcache_hybrid-*_linux_*.run # 请修改为实际架构和文件名
 ```
 
 如果想要自定义安装路径，可以添加--install-path参数
 
 ```bash
-bash memcache_hybrid-*_linux_aarch64.run --install-path=${your path}  # 请修改为实际路径和文件名
+bash memcache_hybrid-*_linux_*.run --install-path=${your path}  # 请修改为实际架构和文件名
 ```
 
-安装的run包可以通过如下命令查看版本（此处以默认安装路径为例）
+安装的run包可以通过如下命令查看版本及验证安装结果（此处以默认安装路径为例）
 
 ```bash
+# 查看版本
 cat /usr/local/memcache_hybrid/latest/version.info
+
+# 查看安装目录结构
+ls /usr/local/memcache_hybrid/latest/
+
+# 查看各架构下的可执行文件和库
+ls /usr/local/memcache_hybrid/latest/<arch>-<os>/bin/
+ls /usr/local/memcache_hybrid/latest/<arch>-<os>/lib64/
+
+# 验证环境变量脚本
+source /usr/local/memcache_hybrid/latest/set_env.sh
+env | grep MEMCACHE
 ```
 
 ## 软件使用
@@ -95,14 +127,19 @@ cat /usr/local/memcache_hybrid/latest/version.info
 ### 设置环境变量
 
 ```bash
-# 这里使用的是默认安装路径，请修改为实际路径
+# 这里使用的是默认安装路径，请根据 MemCache 和 MemFabric 的实际安装路径修改
 source /usr/local/memcache_hybrid/set_env.sh
 source /usr/local/memfabric_hybrid/set_env.sh
 ```
 
 ### 启动MetaService
 
-MetaService作为独立进程运行，可以在设置配置项之后直接拉起
+MetaService作为独立进程运行，默认监听 5000（meta_service_url）、6000（config_store_url）、8000（metrics_url）端口，启动前请确认端口未被占用：
+
+```bash
+# 检查端口占用情况
+ss -tlnp | grep -E '5000|6000|8000'
+```
 
 **1. 修改配置文件**
 
@@ -111,6 +148,8 @@ MetaService作为独立进程运行，可以在设置配置项之后直接拉起
 **建议将配置文件复制到其他目录再进行修改，防止重新安装后被覆盖**
 
 运行前需要根据 [MetaService配置项](./memcache_config.md) 对配置文件 mmc-meta.conf 进行相关配置
+
+> 使用 whl 包的配置文件路径配置方法，请参见 [whl 包安装文档](./install_whl.md#方式二通过配置文件和环境变量设置配置项兼容原有方式)。
 
 **2. 设置配置文件路径**
 
@@ -122,8 +161,14 @@ export MMC_META_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-meta.co
 **3. 启动MetaService**
 
 ```bash
-/usr/local/memcache_hybrid/latest/aarch64-linux/bin/mmc_meta_service
+# 请根据实际架构替换 <arch>-<os>，例如 aarch64-linux 或 x86_64-linux
+/usr/local/memcache_hybrid/latest/<arch>-<os>/bin/mmc_meta_service
 ```
+
+> 如需后台运行，可在命令末尾添加 `&` 或使用 `nohup`：
+> ```bash
+> nohup /usr/local/memcache_hybrid/latest/<arch>-<os>/bin/mmc_meta_service > /var/log/mmc_meta_service.log 2>&1 &
+> ```
 
 ### LocalService
 
@@ -136,6 +181,8 @@ LocalService作为客户端，以共享库的形式提供API供应用进程调�
 **建议将配置文件复制到其他目录再进行修改，防止重新安装后被覆盖**
 
 运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件 mmc-local.conf 进行相关配置
+
+> 使用 whl 包的配置文件路径配置方法，请参见 [whl 包安装文档](./install_whl.md#方式二通过配置文件和环境变量设置配置项兼容原有方式)。
 
 **2. 设置配置文件路径**
 
@@ -164,3 +211,5 @@ export MMC_LOCAL_CONFIG_PATH=/usr/local/memcache_hybrid/latest/config/mmc-local.
 # 这里使用的是默认安装路径，请修改为实际路径
 bash /usr/local/memcache_hybrid/latest/uninstall.sh
 ```
+
+> **注意**：运行 uninstall.sh 会同时卸载 run 包安装的文件和通过 pip 安装的 whl 包。因此，使用 whl 包的用户也可通过 uninstall.sh 完成卸载。如需仅卸载 whl 包，请参见 [whl 包安装文档](./install_whl.md#软件卸载)。

@@ -2,6 +2,10 @@
 
 本样例简单验证了MemCache相关接口
 
+本目录包含以下子目录/文件：
+- `memcache_cpp_test.cpp`：主样例，演示基本 put/get/remove 操作。
+- `clusterResilienceExample/`：集群容灾示例（可选），演示断线重连和多节点故障切换场景。
+
 ### 如果编译选择CANN依赖
 
 本样例需要在npu环境下编译运行
@@ -20,6 +24,10 @@ memfabric_hybrid参考安装命令
 ```bash
 bash memfabric_hybrid-1.0.0_linux_aarch64.run # 修改为实际的安装包名
 bash memcache_hybrid-1.0.0_linux_aarch64.run  # 修改为实际的安装包名
+```
+> **说明**：`memfabric_hybrid` 的 run 包提供底层网络通信和内存池基础能力，`memcache_hybrid` 的 run 包提供上层缓存接口（ObjectStore API）。**两个包均需安装**，顺序不限。
+
+```bash
 source /usr/local/memfabric_hybrid/set_env.sh
 source /usr/local/memcache_hybrid/set_env.sh
 ```
@@ -55,15 +63,32 @@ mmc_meta_service &
 执行方式如下,可交互式的执行put，get等操作命令。
 
 ```text
-root@localhost:/home/memcache_hybrid/example/cpp# ./build/memcache_cpp_test
+root@localhost:/home/memcache/example/cpp# ./build/memcache_cpp_test
 ```
 
 ### 手动执行put，get，remove
 
+程序启动后会自动执行初始化（初始化阶段输出）：
+- 检查 NPU 设备并设置 device_id
+- 创建并初始化 ObjectStore
+- 写入默认数据（key: test1）并进行 BatchPutFrom 验证
+
+```text
+change device id to 0
+Initialized with put hash value: 18356023244072079545
+Checking if key exists: test1
+Initial PutFrom result: 0
+BatchPutFrom result: 0
+Retrieved data hash for key test1: 18356023244072079545
+Store operations ready. Type 'exit' to quit.
+```
+
+初始化完成后进入交互模式，可输入命令进行 put/get/remove：
+
 ```text
 put  1
 1
-PutFrom result: 0, key: , replicas: 1
+PutFrom result: 0, key: 1, replicas: 1
 put k 1
 PutFrom result: 0, key: k, replicas: 1
 get k

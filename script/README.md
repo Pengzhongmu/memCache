@@ -1,3 +1,5 @@
+# Script 说明
+
 ### 1 install dir
 ```
 ${INSTALL_PATH}/
@@ -26,14 +28,43 @@ memcache_hybrid-${version}_${os}_${arch}.run
 support offline upgrade
 
 ### 4 where is the package
-built from gitee and placed on gitee for downloading
+built from gitcode.com and placed on gitcode.com for downloading
 
-### 5 check library version
+### 6 脚本功能一览
+
+| 脚本 | 功能 |
+| --- | --- |
+| `build.sh` | 编译+打包，生成 `.run` 安装包 |
+| `build_and_pack_run.sh` | 编译+打包+运行一体化（含 ut） |
+| `run_ut.sh` | 编译并运行单元测试 |
+| `run_fuzz.sh` | 运行模糊测试 |
+| `performance_compare.sh` | 性能对比测试 |
+| `ci-pre-commit-pr.sh` | CI pre-commit 检查 |
+| `run_pkg_maker` | 打包工具（生成 release 包） |
+
+### 7 使用示例
+
+编译并打包：
+```bash
+./build.sh
+```
+
+编译并运行单元测试：
+```bash
+./run_ut.sh
+```
+
+查看构建产物版本：
+```bash
+strings libmf_smem.so | grep commit
+```
+
+### 8 check library version
 user can get library version by linux 'strings' command
 
 example to get the library version using 'strings' as following:
 ```
 strings libmf_smem.so | grep commit
 
-library version: 1.0.0, build time: Apr 27 2025 08:46:17, commit: 4ad27e5b4bd3353c5c20f16e8f3b6da41268d4e0
+library version: 1.2.0, build time: Nov 20 2025 10:30:00, commit: a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0
 ```

@@ -10,7 +10,7 @@ High-performance distributed key-value cache
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/memcache-hybrid)](https://pypi.org/project/memcache-hybrid/)
 [![PyPI - Downloads](https://img.shields.io/pypi/dm/memcache-hybrid)](https://pypi.org/project/memcache-hybrid/)
 [![GitCode commit activity](https://img.shields.io/badge/commit_activity-high-light)](https://gitcode.com/Ascend/memcache/analysis)
-[![license](https://img.shields.io/badge/license-MulanPSL2-orange)](https://gitcode.com/Ascend/memcache/blob/master/LICENSE)
+[![license](https://img.shields.io/badge/license-MulanPSL2-orange)](./LICENSE)
 
 </div>
 <br/>
@@ -91,9 +91,13 @@ MemCache核心能力是提供大容量内存池和高性能的H2D、D2H、**D2RH
 │  ├── cpp                                  # c++样例
 │  └── python                               # python样例
 ├── script                                  # 构建脚本
-│  ├── build_and_pack_run.sh                # 编译+打包脚本
-│  ├── build.sh                             # 编译脚本
+│  ├── build.sh                             # 编译+打包脚本
+│  ├── build_and_pack_run.sh                # 编译+打包+运行脚本
 │  ├── run_ut.sh                            # 编译+运行ut脚本
+│  ├── run_fuzz.sh                          # 模糊测试脚本
+│  ├── performance_compare.sh               # 性能对比脚本
+│  ├── ci-pre-commit-pr.sh                  # CI pre-commit 脚本
+│  └── run_pkg_maker                        # 打包工具
 ├── test                                    # test目录
 │  ├── python                               # python测试用例
 │  ├── k8s_deploy                           # k8s ha样例脚本
@@ -111,13 +115,13 @@ MemCache核心能力是提供大容量内存池和高性能的H2D、D2H、**D2RH
 请访问以下文档获取简易教程。
 
 - 安装使用：[whl安装和使用](./doc/install_whl.md)（适用于Python用户），[run编译、安装和使用](./doc/install_run.md)（适用于C++用户）
-- [配置文件](doc/memcache_config.md)：涉及MetaService、LocalService公共配置
+- [配置文件](./doc/memcache_config.md)：涉及MetaService、LocalService公共配置
 - [样例执行](./example/examples.md)：介绍如何端到端执行样例代码，包括C++和Python样例
-- [最佳实践]：推出中...
+- [最佳实践]：敬请期待
 ## 📑学习教程
 
-- [c++接口](doc/memcache_c++_api.md)：C++接口介绍以及C++接口对应的API列表
-- [python接口](doc/memcache_python_api.md)：python接口介绍以及python接口对应的API列表
+- [c++接口](./doc/memcache_c++_api.md)：C++接口介绍以及C++接口对应的API列表
+- [python接口](./doc/memcache_python_api.md)：python接口介绍以及python接口对应的API列表
 
 ## 📦软件硬件配套说明
 

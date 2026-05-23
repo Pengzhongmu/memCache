@@ -27,12 +27,14 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 - 命名应优先表达业务语义，避免无意义缩写
 - 除兼容既有公共接口外，不引入新的混合命名风格
 
+> **反面示例**：`int a;`（无意义缩写）、`int n;`（无意义缩写）、`string str1, str2;`（无意义编号后缀）
+
 ## 快速对照表
 
 | 对象 | 命名规则 | 示例 |
 | --- | --- | --- |
 | 文件 | `snake_case` | `mmc_types.h` |
-| include guard | `UPPER_SNAKE_CASE` | `MEM_FABRIC_MMC_TYPES_H` |
+| include guard | `UPPER_SNAKE_CASE` | `MEMFABRIC_HYBRID_MMC_TYPES_H` |
 | namespace | 全小写 | `ock::mmc` |
 | 类型 | `UpperCamelCase` | `MmcMetaManager` |
 | C++ 函数 | `UpperCamelCase` | `LoadFromFile` |
@@ -48,12 +50,14 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 | 测试文件 | `*_test.cpp` | `mmc_configuration_test.cpp` |
 | Mock 文件 | `mock_*.cpp` | `mock_smem.cpp` |
 
+> **注**：私有成员变量 `lowerCamelCase_` 为新推荐风格；存量 `Configuration` 类族使用 `m` 前缀（如 `mConfigPath`），属于历史遗留风格，不要求立即迁移。
+
 ## 文件与编译单元
 
 ### 文件命名
 
 - 文件名使用 `snake_case`
-- 只使用 `.h`、`.c` 和 `.cpp` 三种文件后缀
+- 只使用 `.h`、`.c` 和 `.cpp` 三种文件后缀（`.hpp` 仅限第三方库使用，项目自身代码不使用）
 - 当 C++ 文件主要承载单个类时，文件名应与该类语义对应，并将 `UpperCamelCase` 类型名映射为 `snake_case` 文件名
 
 示例：
@@ -70,12 +74,13 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 - guard 宏名应由模块路径和文件名组合而成
 - 不使用保留标识符风格
 - 存量代码中已有的双下划线风格（如 `__MEMFABRIC_MMC_DEF_H__`）在本次规范中不要求立即迁移，新增文件必须遵守新风格
+- `#pragma once` 作为备选方案，允许在项目内部新增头文件中使用；第三方库头文件不受本规范约束
 
 示例：
 
 ```c
-#ifndef MEM_FABRIC_MMC_TYPES_H
-#define MEM_FABRIC_MMC_TYPES_H
+#ifndef MEMFABRIC_HYBRID_MMC_TYPES_H
+#define MEMFABRIC_HYBRID_MMC_TYPES_H
 
 /* declarations */
 
@@ -106,8 +111,20 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 - `struct` 使用 `UpperCamelCase`
 - `union` 使用 `UpperCamelCase`
 - `enum` 和 `enum class` 类型名使用 `UpperCamelCase`
+- C 兼容接口中的 `enum` 类型名可使用 `snake_case`（如 `affinity_policy`），以保持与 C 接口命名风格一致
 - `typedef` 和 `using` 类型别名使用 `UpperCamelCase`
 - 嵌套类型、局部类型、匿名 `struct` / `union` 关联的具名字段，分别按类型和成员变量规则命名
+
+> **反面示例（类型命名）**：
+> ```cpp
+> class configuration;   // wrong: 应使用 UpperCamelCase
+> struct mmc_context;    // wrong: C 接口 struct 除外，普通 struct 应使用 UpperCamelCase
+> ```
+> **正确示例**：
+> ```cpp
+> class Configuration;   // correct
+> struct MmcContext;     // correct（非 C 导出接口）
+> ```
 
 示例：
 
@@ -128,6 +145,18 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 - 用户自定义转换函数使用 C++ 语法要求的 `operator Type` 名称，其中 `Type` 按类型规则命名
 - 用户自定义字面量运算符如需新增，后缀使用 `_lower_snake_case`
 - `main`、标准库替换函数、第三方回调入口等由语言或外部接口指定的函数名，按其接口要求命名
+
+> **反面示例（函数命名）**：
+> ```cpp
+> void setup();            // wrong: 应使用 UpperCamelCase
+> int load_from_file();    // wrong: snake_case 仅限 C 接口函数
+> ```
+> **正确示例**：
+> ```cpp
+> void Setup();            // correct（C++ 函数）
+> int LoadFromFile();      // correct（C++ 函数）
+> int mmc_init();          // correct（C 接口函数，使用 snake_case）
+> ```
 
 示例：
 
@@ -198,9 +227,17 @@ auto onComplete = [&]() { /* ... */ };
 - `public` 成员变量使用 `lowerCamelCase`
 - `private` / `protected` 成员变量使用 `lowerCamelCase_`
 - 私有和受保护成员变量统一使用尾部下划线 `_`
+- 存量 `Configuration` 类族使用 `m` 前缀风格（如 `mConfigPath`、`mIntItems`），属于历史遗留风格，新增私有成员优先使用 `_` 后缀
 - 非静态数据成员、非常量静态数据成员、bit-field 均按成员变量规则命名
 - 类静态常量按非局部常量规则命名
 - 兼容既有公共接口或外部 ABI 时可保留已有名称
+
+> **反面示例（私有成员）**：
+> ```cpp
+> int configPath;    // wrong: 无区分标识
+> int configPath_;   // correct
+> int mConfigPath;   // acceptable: 仅用于存量 Configuration 类族
+> ```
 
 示例：
 
@@ -248,19 +285,20 @@ auto onComplete = [&]() { /* ... */ };
 - 非局部常量统一使用 `k` 前缀 + `UpperCamelCase`
 - 包括全局常量、命名空间常量、类静态常量、跨函数复用常量
 - 变量模板如表示常量，使用 `k` 前缀 + `UpperCamelCase`
+- 存量代码中存在 `UPPER_SNAKE_CASE` 风格的非局部常量（如 `CONF_MUST`、`DRAM_SIZE_ALIGNMENT`、`MAX_DRAM_SIZE` 等），属于历史遗留风格，新增非局部常量必须使用 `k` 前缀 + `UpperCamelCase`
 
 示例：
 
-- `kConfMust`
-- `kDramSizeAlignment`
-- `kHbmSizeAlignment`
-- `kReturnOk`
-- `kHttpTestPortBase`
-- `kHttpTestRetryCount`
-- `kHttpTestRetryIntervalMs`
-- `kLogRotationFileSize`
-- `kEvictThresholdHigh`
-- `kEvictThresholdLow`
+- `kStatusOk`
+- `kStatusOkCode`
+- `kContentTypeJsonUtf8`
+- `kContentTypeTextUtf8`
+- `kHaRoleLeader`
+- `kHaRoleStandby`
+- `kErrorNotSupported`
+- `kErrorInternalServer`
+- `kDefaultTimeoutMs`
+- `kMaxRetryCount`
 
 ### 局部常量
 
@@ -428,5 +466,5 @@ auto onComplete = [&]() { /* ... */ };
 ### 静态检查
 
 - 使用 `clang-format` 进行代码格式化，项目根目录已提供 `.clang-format` 配置
-- 使用 `clang-tidy` 进行命名和代码质量检查，按需补充 check 配置
+- 使用 `clang-tidy` 进行命名和代码质量检查（计划中，当前项目暂未配置 `.clang-tidy`）
 - 修改或新增代码后，执行 `git diff HEAD -U0 | clang-format-diff -p1 -i` 格式化变更行

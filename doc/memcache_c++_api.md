@@ -1,5 +1,11 @@
 # MemCache API
 
+**使用前请包含头文件**:
+```c++
+#include "cpp/mmcache.h"
+using namespace ock::mmc;
+```
+
 ## C++接口列表
 C++语言接口功能齐全，基于面向对象设计，提供统一的 `ObjectStore` 抽象基类，封装了实例管理、缓冲区注册、数据操作、批量处理及分层张量等功能。
 
@@ -12,14 +18,14 @@ C++语言接口功能齐全，基于面向对象设计，提供统一的 `Object
 - 建议先通过 `create_default_local_config()` 获取带默认值的配置对象，再按需覆盖字段
 
 **常用字段**:
-- `meta_service_url`: 元服务地址
-- `config_store_url`: 配置存储服务地址
-- `log_level`: 日志级别，如 `debug`、`info`、`warn`、`error`
-- `world_size`: 最大 rank 数
-- `protocol`: 数据传输协议，如 `host_rdma`、`host_urma`、`host_tcp`、`device_rdma`、`device_sdma`
-- `hcom_url`: HCOM 服务地址
-- `dram_size` / `hbm_size`: 本地服务 DRAM / HBM 容量
-- `max_dram_size` / `max_hbm_size`: 所有本地进程可使用的 DRAM / HBM 总上限。
+- `char meta_service_url[DISCOVERY_URL_SIZE]`: 元服务地址
+- `char config_store_url[DISCOVERY_URL_SIZE]`: 配置存储服务地址
+- `char log_level[10]`: 日志级别，如 `debug`、`info`、`warn`、`error`
+- `uint32_t world_size`: 最大 rank 数
+- `char protocol[PROTOCOL_SIZE]`: 数据传输协议，如 `host_rdma`、`host_urma`、`host_tcp`、`host_shm`、`device_rdma`、`device_sdma`
+- `char hcom_url[DISCOVERY_URL_SIZE]`: HCOM 服务地址
+- `char dram_size[64]` / `char hbm_size[64]`: 本地服务 DRAM / HBM 容量
+- `char max_dram_size[64]` / `char max_hbm_size[64]`: 所有本地进程可使用的 DRAM / HBM 总上限。
 
 #### create_default_local_config
 ```c++
@@ -77,7 +83,7 @@ virtual int Init(const uint32_t deviceId, bool initBm = true) = 0;
 
 **参数**:
 - `deviceId`: 目标设备ID
-- `initBm`: 是否初始化BM提供内存，默认值为 true。设 false 时将启动纯client模式，不支持数据读写操作
+- `initBm`: 是否初始化BM提供内存，默认值为 true。设 false 时将启动纯client模式，不支持put/get数据操作（仅可查询元信息和执行管理操作）
 
 **返回值**:
 - `0`：成功
@@ -149,11 +155,11 @@ virtual int PutFrom(const std::string &key, void *buffer, size_t size, const int
 **功能**: 将 buffer 中的数据写入缓存并关联到 key。
 
 **参数**:
-- `replicateConfig`: 副本策略配置
 - `key`: 数据键（长度 < 256字节）
 - `buffer`: 目标内存地址
 - `size`: 缓冲区容量
 - `direct`: 数据流向
+- `replicateConfig`: 副本策略配置
 
 **返回值**:
 - `0`: 成功
@@ -167,6 +173,16 @@ virtual int Remove(const std::string &key) = 0;
 
 **参数**:
 - `key`: 数据键（长度 < 256字节）
+
+**返回值**:
+- `0`: 成功
+- 其他: 失败
+
+#### RemoveAll
+```c++
+virtual int RemoveAll() = 0;
+```
+**功能**: 删除所有数据对象。
 
 **返回值**:
 - `0`: 成功
@@ -197,10 +213,11 @@ virtual KeyInfo GetKeyInfo(const std::string &key) = 0;
 
 **返回值**:
 返回 KeyInfo，包含：
-- `size_`: 数据字节数
-- `blobNum_`: 数据副本数
-- `loc_`: 数据副本所在位置列表
-- `type_`: 数据副本所在介质类型列表
+- `Size()`: 数据字节数
+- `GetBlobNum()`: 数据副本数
+- `GetLocs()`: 数据副本所在位置列表
+- `GetTypes()`: 数据副本所在介质类型列表
+- `GetGvas()`: 数据副本所在全局虚拟地址列表
 
 ### 4. 批量操作接口
 
@@ -218,8 +235,7 @@ virtual std::vector<int> BatchGetInto(const std::vector<std::string> &keys, cons
 - `direct`: 数据流向
 
 **返回值**:
-- `0`: 成功
-- 其他: 失败
+返回 std::vector<int>，每个元素对应该键的操作结果（0: 成功，其他: 失败）
 
 #### BatchPutFrom
 ```c++
@@ -230,15 +246,14 @@ virtual std::vector<int> BatchPutFrom(const std::vector<std::string> &keys, cons
 **功能**: 批量写入多个键。
 
 **参数**:
-- `ReplicateConfig`: 副本策略配置
 - `keys`: 数据键列表（每个键长度 < 256字节）
 - `buffers`: 目标内存地址列表，必须与keys一一对应
 - `sizes`: 缓冲区容量列表，必须与buffers长度一致
 - `direct`: 数据流向
+- `replicateConfig`: 副本策略配置
 
 **返回值**:
-- `0`: 成功
-- 其他: 失败
+返回 std::vector<int>，每个元素对应该键的操作结果（0: 成功，其他: 失败）
 
 #### BatchRemove
 ```c++
@@ -250,8 +265,7 @@ virtual std::vector<int> BatchRemove(const std::vector<std::string> &keys) = 0;
 - `keys`: 数据键列表（每个键长度 < 256字节）
 
 **返回值**:
-- `0`: 成功
-- 其他: 失败
+返回 std::vector<int>，每个元素对应该键的操作结果（0: 成功，其他: 失败）
 
 #### BatchIsExist
 ```c++
@@ -261,13 +275,11 @@ virtual std::vector<int> BatchIsExist(const std::vector<std::string> &keys) = 0;
 
 **参数**:
 - `keys`: 数据键列表（每个键长度 < 256字节）
-
 **返回值**:
-- `1`: 存在
-- `0`: 不存在
-- 其他: 失败
+返回 std::vector<int>，每个元素对应该键的存在状态（1: 存在，0: 不存在，其他: 失败）
 
 #### BatchGetKeyInfo
+
 ```c++
 virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &keys) = 0;
 ```
@@ -278,10 +290,43 @@ virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &key
 
 **返回值**:
 返回KeyInfo列表，每个KeyInfo包含：
-- `size_`: 数据字节数
-- `blobNum_`: 数据副本数
-- `loc_`: 数据副本所在位置列表
-- `type_`: 数据副本所在介质类型列表
+- `Size()`: 数据字节数
+- `GetBlobNum()`: 数据副本数
+- `GetLocs()`: 数据副本所在位置列表
+- `GetTypes()`: 数据副本所在介质类型列表
+- `GetGvas()`: 数据副本所在全局虚拟地址列表
+
+#### BatchMalloc
+```c++
+virtual std::vector<uintptr_t> BatchMalloc(const std::vector<std::string> &keys, const std::vector<size_t> &sizes,
+                                           uint16_t media) = 0;
+```
+**功能**: 批量分配指定介质上的内存空间，并关联到各键。
+
+**参数**:
+- `keys`: 数据键列表（每个键长度 < 256字节）
+- `sizes`: 各键所需内存大小列表，必须与keys一一对应
+- `media`: 介质类型
+
+**返回值**:
+返回 std::vector<uintptr_t>，每个元素为对应键分配到的内存地址（0 表示失败）
+
+#### BatchCopy
+```c++
+virtual int BatchCopy(std::vector<void *> &gvas, std::vector<void *> &buffers, std::vector<size_t> &sizes,
+                      const int32_t direct = 3) = 0;
+```
+**功能**: 批量将全局虚拟地址（GVA）中的数据拷贝到用户缓冲区，或反向拷贝。
+
+**参数**:
+- `gvas`: 全局虚拟地址列表
+- `buffers`: 用户缓冲区地址列表
+- `sizes`: 拷贝大小列表
+- `direct`: 数据流向
+
+**返回值**:
+- `0`: 成功
+- 其他: 失败
 
 ### 5. 分层张量操作
 
@@ -323,6 +368,7 @@ virtual int GetIntoLayers(const std::string &key, const std::vector<void *> &buf
 - 其他: 失败
 
 #### BatchPutFromLayers
+
 ```c++
 virtual std::vector<int> BatchPutFromLayers(const std::vector<std::string> &keys,
                                                 const std::vector<std::vector<void *>> &buffers,
@@ -339,9 +385,7 @@ virtual std::vector<int> BatchPutFromLayers(const std::vector<std::string> &keys
 - `replicateConfig`: 副本策略配置
 
 **返回值**:
-返回每个key对应的处理结果列表
-- `0`: 成功
-- 其他: 失败
+返回 std::vector<int>，每个元素对应该键的操作结果（0: 成功，其他: 失败）
 
 #### BatchGetIntoLayers
 ```c++
@@ -359,9 +403,7 @@ virtual std::vector<int> BatchGetIntoLayers(const std::vector<std::string> &keys
 - `direct`: 数据流向
 
 **返回值**:
-返回每个key对应的处理结果列表
-- `0`: 成功
-- 其他: 失败
+返回 std::vector<int>，每个元素对应该键的操作结果（0: 成功，其他: 失败）
 
 ### 6. 辅助接口
 
@@ -386,11 +428,12 @@ virtual int GetLocalServiceId(uint32_t &localServiceId) = 0;
 - `preferredLocalServiceIDs`: 优先分配的本地服务 ID 列表，列表大小必须小于或等于replicaNum
 
 ### KeyInfo
-客户端配置结构体，包含以下字段：
-- `size_`: 数据字节数
-- `blobNum_`: 数据副本数
-- `loc_`: 数据副本所在位置列表
-- `type_`: 数据副本所在介质类型列表
+键信息查询结果结构体，包含以下方法：
+- `Size()`: 数据字节数
+- `GetBlobNum()`: 数据副本数
+- `GetLocs()`: 数据副本所在位置列表
+- `GetTypes()`: 数据副本所在介质类型列表
+- `GetGvas()`: 数据副本所在全局虚拟地址列表
 
 ## smem_bm_copy_type 枚举类型
 
@@ -401,40 +444,41 @@ virtual int GetLocalServiceId(uint32_t &localServiceId) = 0;
 | SMEMB_COPY_G2H | 2 | 从全局内存复制到主机内存 |
 | SMEMB_COPY_H2G | 3 | 从主机内存复制到全局内存 |
 | SMEMB_COPY_G2G | 4 | 从全局内存复制到全局内存 |
+| SMEMB_COPY_AUTO | 9 | 数据复制方向由系统自动选择 |
 
 ## 错误码
 
-| 值     | 说明        |
-|-------|-----------|
-| 0     | 操作成功      |
-| -1    | 一般错误      |
-| -3000 | 参数无效      |
-| -3001 | 内存分配失败    |
-| -3002 | 对象创建失败    |
-| -3003 | 服务未启动     |
-| -3004 | 操作超时      |
-| -3005 | 重复调用      |
-| -3006 | 对象已存在     |
-| -3007 | 对象不存在     |
-| -3008 | 未初始化      |
-| -3009 | 网络序列号重复   |
-| -3010 | 网络序列号未找到  |
-| -3011 | 已通知       |
-| -3013 | 超出容量限制    |
-| -3014 | 连接未找到     |
-| -3015 | 网络请求句柄未找到 |
-| -3016 | 内存不足      |
-| -3017 | 未连接到元数据服务 |
-| -3018 | 未连接到本地服务  |
-| -3019 | 客户端未初始化   |
-| -3101 | 状态不匹配     |
-| -3102 | 键不匹配      |
-| -3103 | 返回值不匹配    |
-| -3104 | 租约未到期     |
-| -3105 | 元数据备份失败 |
+| 枚举常量名 | 值     | 说明        |
+|-----------|-------|-----------|
+| MMC_OK | 0     | 操作成功      |
+| MMC_ERROR | -1    | 一般错误      |
+| MMC_INVALID_PARAM | -3000 | 参数无效      |
+| MMC_MALLOC_FAILED | -3001 | 内存分配失败    |
+| MMC_NEW_OBJECT_FAILED | -3002 | 对象创建失败    |
+| MMC_NOT_STARTED | -3003 | 服务未启动     |
+| MMC_TIMEOUT | -3004 | 操作超时      |
+| MMC_REPEAT_CALL | -3005 | 重复调用      |
+| MMC_DUPLICATED_OBJECT | -3006 | 对象已存在     |
+| MMC_OBJECT_NOT_EXISTS | -3007 | 对象不存在     |
+| MMC_NOT_INITIALIZED | -3008 | 未初始化      |
+| MMC_NET_SEQ_DUP | -3009 | 网络序列号重复   |
+| MMC_NET_SEQ_NO_FOUND | -3010 | 网络序列号未找到  |
+| MMC_ALREADY_NOTIFIED | -3011 | 已通知       |
+| MMC_EXCEED_CAPACITY | -3013 | 超出容量限制    |
+| MMC_LINK_NOT_FOUND | -3014 | 连接未找到     |
+| MMC_NET_REQ_HANDLE_NO_FOUND | -3015 | 网络请求句柄未找到 |
+| MMC_NOT_ENOUGH_MEMORY | -3016 | 内存不足      |
+| MMC_NOT_CONNET_META | -3017 | 未连接到元数据服务 |
+| MMC_NOT_CONNET_LOCAL | -3018 | 未连接到本地服务  |
+| MMC_CLIENT_NOT_INIT | -3019 | 客户端未初始化   |
+| MMC_UNMATCHED_STATE | -3101 | 状态不匹配     |
+| MMC_UNMATCHED_KEY | -3102 | 键不匹配      |
+| MMC_UNMATCHED_RET | -3103 | 返回值不匹配    |
+| MMC_LEASE_NOT_EXPIRED | -3104 | 租约未到期     |
+| MMC_META_BACKUP_ERROR | -3105 | 元数据备份失败 |
 
 ## 注意事项
 
 - 所有键的长度必须小于256个字节
-- 支持同步和异步两种操作模式
+- 当前公开 API 为同步调用模式（内部采用异步 I/O 实现）
 - 批量操作可以提高处理效率
