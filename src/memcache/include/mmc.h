@@ -50,7 +50,7 @@ typedef struct {
     uint32_t world_size;
 
     // Data transfer protocol:
-    // 'host_rdma': rdma over host; 'host_urma': rdma over host_ub;
+    // 'host_rdma': rdma over host; 'host_urma': rdma over host_ub; 'device_urma': rdma over device_ub;
     // 'host_tcp': tcp over host; 'host_shm': shared memory over host;
     // 'device_rdma': rdma over device; 'device_sdma': sdma over device
     // host_rdma, host_urma and host_tcp need hcom; host_shm does not need hcom
