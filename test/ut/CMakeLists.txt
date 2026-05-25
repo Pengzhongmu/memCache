@@ -85,6 +85,8 @@ FUNCTION(ADD_UNIT_TEST TEST_NAME)
         target_compile_options(${TEST_TARGET_NAME} PUBLIC ${ADD_UNIT_TEST_BUILD_FLAGS})
     ENDIF ()
 
+    target_link_options(${TEST_TARGET_NAME} PRIVATE -rdynamic)
+
     add_test(NAME ${TEST_NAME} COMMAND $<TARGET_FILE:${TEST_TARGET_NAME}>)
 
 ENDFUNCTION()
@@ -100,4 +102,5 @@ add_subdirectory(testcase/memcache/csrc/common)
 add_subdirectory(testcase/memcache/csrc/config)
 add_subdirectory(testcase/memcache/csrc/entities)
 add_subdirectory(testcase/memcache/csrc/log)
+add_subdirectory(testcase/memcache/csrc/under_api)
 add_subdirectory(testcase/memcache/csrc/)

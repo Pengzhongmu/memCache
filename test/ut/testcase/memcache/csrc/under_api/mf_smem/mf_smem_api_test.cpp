@@ -26,11 +26,10 @@ public:
     void TearDown() override {}
 };
 
-TEST_F(MFSmemApiTest, smem_bm_api_test)
+TEST_F(MFSmemApiTest, transitional_load_library)
 {
-    std::string outLibPath = OUT_LIB_PATH;
-    ASSERT_EQ(MFSmemApi::LoadLibrary("") != 0, true);
-    ASSERT_EQ(MFSmemApi::LoadLibrary(outLibPath + "/smem/lib64/") == 0, true);
-
-    ASSERT_EQ(MFSmemApi::SmemInit(0) != 0, true);
+    ASSERT_EQ(MFSmemApi::LoadLibrary(), MMC_OK);
+    ASSERT_EQ(MFSmemApi::SmemInit(0), 0);
+    ASSERT_EQ(MFSmemApi::SmemBmConfigInit(nullptr), 0);
+    MFSmemApi::SmemUninit();
 }
