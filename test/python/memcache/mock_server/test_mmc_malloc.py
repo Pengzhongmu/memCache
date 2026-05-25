@@ -96,6 +96,9 @@ class TestExample(unittest.TestCase):
         ret = self._distributed_object_store.batch_copy(gvas, buffers, sizes, 0)
         self.assertEqual(ret, 0)
 
+        infos = self._distributed_object_store.query_for_batch_copy(keys)
+        self.assertEqual(len(infos), len(keys))
+
         time.sleep(5)
         ret = self._distributed_object_store.batch_copy(gvas, read_buffers, sizes, 1)
         self.assertEqual(ret, 0)

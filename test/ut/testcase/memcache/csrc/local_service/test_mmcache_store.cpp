@@ -387,6 +387,8 @@ TEST_F(TestMmcacheStore, BatchMalloc)
 
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
     EXPECT_EQ(ret, 0);
+    auto infos = store->QueryForBatchCopy(keys);
+    EXPECT_EQ(infos.size(), keys.size());
     ret = store->BatchCopy(gvas, buffer2, sizes, 1);
     EXPECT_EQ(ret, 0);
     for (auto i = 0; i < sizes.size(); ++i) {

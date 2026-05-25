@@ -421,6 +421,40 @@ std::vector<KeyInfo> MmcacheStore::BatchGetKeyInfo(const std::vector<std::string
     return infoList;
 }
 
+std::vector<KeyInfo> MmcacheStore::QueryForBatchCopy(const std::vector<std::string> &keys)
+{
+    MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, {});
+    if (keys.empty()) {
+        return {};
+    }
+    MMC_VALIDATE_RETURN(keys.size() <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT, {});
+
+    std::vector<mmc_data_info> infos;
+    auto ret = MmcClientDefault::GetInstance()->QueryForBatchCopy(keys, infos);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("query_for_batch_copy failed, ret:" << ret);
+        return {};
+    }
+
+    std::vector<KeyInfo> infoList;
+    infoList.reserve(infos.size());
+    for (const auto &info : infos) {
+        if (!info.valid) {
+            infoList.emplace_back(KeyInfo{0, 0});
+            continue;
+        }
+
+        KeyInfo keyInfo{info.size, info.numBlobs};
+        for (int i = 0; i < info.numBlobs && i < MAX_BLOB_COPIES; ++i) {
+            keyInfo.AddLoc(info.ranks[i]);
+            keyInfo.AddType(info.types[i]);
+            keyInfo.AddGva(info.gvas[i]);
+        }
+        infoList.emplace_back(std::move(keyInfo));
+    }
+    return infoList;
+}
+
 std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
                                             const std::vector<size_t> &sizes, const int32_t direct,
                                             const ReplicateConfig &replicateConfig)

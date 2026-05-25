@@ -156,6 +156,9 @@ public:
     Result UpdateState(const std::string &key, const MmcLocation &loc, const BlobActionResult &actRet,
                        uint64_t operateId);
 
+    Result UpdateBlobActionByGva(const uint64_t gva, const uint64_t size, uint64_t operateId,
+                                 const BlobActionResult &actRet, uint64_t *leaseTimeoutTtlMs = nullptr);
+
     Result UpdateBlobState(const uint64_t gva, const uint64_t size, const BlobActionResult &actRet);
 
     Result UpdateReadLeaseByGva(const uint64_t gva, const uint64_t size, uint64_t operateId,

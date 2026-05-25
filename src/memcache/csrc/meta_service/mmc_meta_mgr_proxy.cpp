@@ -139,44 +139,22 @@ Result MmcMetaMgrProxy::BatchUpdateState(const BatchUpdateRequest &req, BatchUpd
 Result MmcMetaMgrProxy::BatchUpdateBlobState(const BatchUpdateBlobRequest &req, BatchUpdateResponse &resp)
 {
     const size_t gvaCount = req.gvas_.size();
-    if (gvaCount != req.sizes_.size() || gvaCount != req.actionResults_.size()) {
+    if (gvaCount != req.sizes_.size() || gvaCount != req.actionResults_.size() ||
+        (!req.operateIds_.empty() && gvaCount != req.operateIds_.size())) {
         MMC_LOG_ERROR("Input vectors size mismatch {gvaNum:" << req.gvas_.size() << ", sizeNum:" << req.sizes_.size()
-                                                             << ", retNum:" << req.actionResults_.size() << "}");
+                                                             << ", retNum:" << req.actionResults_.size()
+                                                             << ", operateIdNum:" << req.operateIds_.size() << "}");
         return MMC_ERROR;
-    }
-
-    for (size_t i = 0; i < gvaCount; ++i) {
-        Result ret = metaMangerPtr_->UpdateBlobState(req.gvas_[i], req.sizes_[i], req.actionResults_[i]);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("update for gva: " << req.gvas_[i] << ", size:" << req.sizes_[i]
-                                             << ", action:" << req.actionResults_[i] << " failed, error: " << ret);
-        }
-        resp.results_.push_back(ret);
-    }
-    return MMC_OK;
-}
-
-Result MmcMetaMgrProxy::BatchReadByGva(const BatchReadByGvaRequest &req, BatchUpdateResponse &resp)
-{
-    const size_t gvaCount = req.gvas_.size();
-    if (gvaCount != req.sizes_.size()) {
-        MMC_LOG_ERROR("BatchReadByGva input size mismatch {gvaNum:" << req.gvas_.size()
-                                                                    << ", sizeNum:" << req.sizes_.size() << "}");
-        return MMC_ERROR;
-    }
-    if (req.actionResult_ != MMC_READ_START && req.actionResult_ != MMC_READ_FINISH) {
-        MMC_LOG_ERROR("BatchReadByGva unsupported action: " << req.actionResult_);
-        return MMC_INVALID_PARAM;
     }
 
     for (size_t i = 0; i < gvaCount; ++i) {
         uint64_t leaseTimeoutTtlMs = 0;
-        Result ret = metaMangerPtr_->UpdateReadLeaseByGva(req.gvas_[i], req.sizes_[i], req.operateId_,
-                                                          req.actionResult_, leaseTimeoutTtlMs);
+        uint64_t operateId = req.operateIds_.empty() ? 0 : req.operateIds_[i];
+        Result ret = metaMangerPtr_->UpdateBlobActionByGva(req.gvas_[i], req.sizes_[i], operateId,
+                                                           req.actionResults_[i], &leaseTimeoutTtlMs);
         if (ret != MMC_OK) {
-            MMC_LOG_ERROR("read lease update for gva: " << req.gvas_[i] << ", size:" << req.sizes_[i]
-                                                        << ", action:" << req.actionResult_ << " failed, error: "
-                                                        << ret);
+            MMC_LOG_ERROR("update for gva: " << req.gvas_[i] << ", size:" << req.sizes_[i]
+                                             << ", action:" << req.actionResults_[i] << " failed, error: " << ret);
         }
         resp.results_.push_back(ret);
         resp.leaseTimeoutTtlMs_.push_back(leaseTimeoutTtlMs);

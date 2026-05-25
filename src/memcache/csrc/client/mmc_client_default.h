@@ -68,6 +68,8 @@ public:
     Result BatchQuery(const std::vector<std::string> &keys, std::vector<mmc_data_info> &query_infos,
                       uint32_t flags) const;
 
+    Result QueryForBatchCopy(const std::vector<std::string> &keys, std::vector<mmc_data_info> &query_infos);
+
     Result BatchMalloc(const std::vector<std::string> &keys, const std::vector<size_t> &sizes,
                        const mmc_put_options &options, std::vector<uintptr_t> &gvas);
 
@@ -134,19 +136,55 @@ private:
                       std::vector<int> &batchResult);
     void SyncUpdateState(BatchUpdateRequest &updateRequest);
     void AsyncUpdateState(BatchUpdateRequest &updateRequest);
-    void SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
+    Result SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
     void AsyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
-    Result SyncReadLeaseByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
-                              BlobActionResult actionResult, uint64_t operateId,
-                              std::vector<uint64_t> *leaseTimeoutTtlMs = nullptr);
     std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     Result BatchDataOperation(std::vector<void *> &gvas, std::vector<void *> &buffers, std::vector<size_t> &sizes,
                               int32_t direct);
-    void NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
-                               Result operationResult);
+    Result NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
+                                 const std::vector<BlobActionResult> &actions,
+                                 const std::vector<uint64_t> &operateIds);
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
                                const std::vector<size_t> &sizes, bool isPut, MediaType mediaType, size_t chunkSize);
+    struct LocalGvaBlobInfo {
+        std::string key_{};
+        MmcMemBlobDesc blob_{};
+        bool readable_{false};
+        uint64_t operateId_{0};
+        uint64_t leaseDeadlineMs_{0};
+        bool readStartSent_{false};
+        bool readFinishSent_{false};
+        std::map<uint64_t, uint64_t> readRanges_{};
+    };
+
+    class LocalGvaBlobTracker {
+    public:
+        Result RegisterFromBatchAlloc(const std::string &key, const MmcMemBlobDesc &blob);
+        Result UpdateFromQuery(const std::string &key, const MmcMemBlobDesc &blob, uint64_t operateId,
+                               uint64_t leaseDeadlineMs);
+        bool Query(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info);
+        Result MarkRead(uint64_t gva, uint64_t size, bool &fullyRead, bool &leaseExpired, LocalGvaBlobInfo &info);
+        void MarkReadFinished(uint64_t blobStartGva);
+        void Clear();
+
+    private:
+        static constexpr uint64_t kPageSize = 4096ULL;
+
+        void RemoveBlobLocked(uint64_t blobStartGva);
+        void UpsertBlobLocked(const LocalGvaBlobInfo &info);
+        static bool ValidateRange(const MmcMemBlobDesc &blob, uint64_t gva, uint64_t size);
+        static bool MergeRange(std::map<uint64_t, uint64_t> &ranges, uint64_t start, uint64_t end,
+                               uint64_t blobStart, uint64_t blobEnd);
+        static uint64_t GetPageId(uint64_t gva)
+        {
+            return gva / kPageSize;
+        }
+
+        std::mutex mutex_{};
+        std::unordered_map<uint64_t, LocalGvaBlobInfo> blobsByStart_{};
+        std::unordered_map<uint64_t, uint64_t> pageToBlobStart_{};
+    };
     // UBS IO相关数据结构
     struct UbsIoBatchGetData {
         const std::vector<std::string> &keys;
@@ -180,6 +218,7 @@ private:
     MmcThreadPoolPtr writeThreadPool_;
     uint64_t batchChunkSize_ = 0;
     uint32_t batchChunkCount_ = 0;
+    LocalGvaBlobTracker gvaBlobTracker_{};
 };
 
 uint32_t MmcClientDefault::RankId(const affinity_policy &policy)

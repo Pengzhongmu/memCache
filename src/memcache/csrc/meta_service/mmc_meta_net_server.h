@@ -72,8 +72,6 @@ private:
 
     Result HandleBatchUpdateBlob(const NetContextPtr &context);
 
-    Result HandleBatchReadByGva(const NetContextPtr &context);
-
 private:
     NetEnginePtr engine_;
     MmcMetaServicePtr metaService_;

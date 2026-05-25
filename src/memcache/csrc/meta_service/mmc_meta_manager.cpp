@@ -276,6 +276,25 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
     return result;
 }
 
+Result MmcMetaManager::UpdateBlobActionByGva(const uint64_t gva, const uint64_t size, uint64_t operateId,
+                                             const BlobActionResult &actRet, uint64_t *leaseTimeoutTtlMs)
+{
+    if (actRet == MMC_WRITE_OK || actRet == MMC_WRITE_FAIL) {
+        return UpdateBlobState(gva, size, actRet);
+    }
+    if (actRet == MMC_READ_START || actRet == MMC_READ_FINISH) {
+        uint64_t ttlMs = 0;
+        Result ret = UpdateReadLeaseByGva(gva, size, operateId, actRet, ttlMs);
+        if (leaseTimeoutTtlMs != nullptr) {
+            *leaseTimeoutTtlMs = ttlMs;
+        }
+        return ret;
+    }
+
+    MMC_LOG_ERROR("Unsupported gva action " << actRet << ", gva:" << gva << ", size:" << size);
+    return MMC_INVALID_PARAM;
+}
+
 Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, const BlobActionResult &actRet)
 {
     MmcMetaGvaIndex::PendingWriteInfo infoCopy;

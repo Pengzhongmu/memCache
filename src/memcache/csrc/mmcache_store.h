@@ -135,6 +135,8 @@ public:
     int PutBatch(const std::vector<std::string> &keys, std::vector<mmc_buffer> &buffers,
                  const ReplicateConfig &replicateConfig);
 
+    std::vector<KeyInfo> QueryForBatchCopy(const std::vector<std::string> &keys);
+
 private:
     int CheckInput(size_t batchSize, const std::vector<std::vector<void *>> &buffers,
                    const std::vector<std::vector<size_t>> &sizes);

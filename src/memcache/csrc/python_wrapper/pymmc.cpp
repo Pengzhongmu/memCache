@@ -629,6 +629,8 @@ PYBIND11_MODULE(_pymmc, m)
         .def("get_key_info", &MmcacheStore::GetKeyInfo, py::call_guard<py::gil_scoped_release>())
         .def("batch_get_key_info", &MmcacheStore::BatchGetKeyInfo, py::call_guard<py::gil_scoped_release>(),
              py::arg("keys"))
+        .def("query_for_batch_copy", &MmcacheStore::QueryForBatchCopy, py::call_guard<py::gil_scoped_release>(),
+             py::arg("keys"))
         .def("close", &MmcacheStore::TearDown)
         .def(
             "register_buffer",
