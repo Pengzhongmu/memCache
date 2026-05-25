@@ -63,7 +63,7 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
 
     bool bindCpu = false;
     std::string protocol(config.dataOpType);
-    if (protocol == "host_urma" || protocol == "device_urma") {
+    if (protocol == "host_urma") {
         bindCpu = true;
     }
     readThreadPool_ = MmcMakeRef<MmcThreadPool>("read_pool", config.readThreadPoolNum);
