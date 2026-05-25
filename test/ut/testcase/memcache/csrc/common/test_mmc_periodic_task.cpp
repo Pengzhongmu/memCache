@@ -40,10 +40,13 @@ TEST_F(TestMmcPeriodicTask, RegisterTaskReturnsFalseWhenTaskIsEmpty)
     EXPECT_FALSE(scheduler.IsRunning());
 }
 
-TEST_F(TestMmcPeriodicTask, StartReturnsFalseWithoutRegisteredTasks)
+TEST_F(TestMmcPeriodicTask, StartWithoutRegisteredTasksSucceeds)
 {
     MmcPeriodicTask scheduler;
-    EXPECT_FALSE(scheduler.Start());
+    EXPECT_TRUE(scheduler.Start());
+    EXPECT_TRUE(scheduler.IsRunning());
+
+    scheduler.Stop();
     EXPECT_FALSE(scheduler.IsRunning());
 }
 

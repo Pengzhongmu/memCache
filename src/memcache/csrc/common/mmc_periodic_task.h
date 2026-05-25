@@ -77,10 +77,6 @@ public:
             MMC_LOG_WARN("Periodic task scheduler already running");
             return true;
         }
-        if (tasks_.empty()) {
-            MMC_LOG_ERROR("Failed to start periodic task scheduler, no tasks registered");
-            return false;
-        }
 
         stop_.store(false);
         running_.store(true);
