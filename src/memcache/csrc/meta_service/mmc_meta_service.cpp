@@ -15,6 +15,9 @@
 #include "mmc_meta_mgr_proxy.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_smem_bm_helper.h"
+#include <cstring>
+#include <vector>
+
 #include "smem_bm_api.h"
 #include "spdlogger4c.h"
 #include "spdlogger.h"
@@ -72,9 +75,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 
     smem_tls_config tlsCfg = MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig);
     MFSmemApi::SmemConfigStoreSetTlsInfo(&tlsCfg);
-    smem_config_store_t *rawStore = MFSmemApi::SmemConfigStoreOpenByUrl(options_.configStoreURL, 1);
-    MMC_VALIDATE_RETURN(rawStore != nullptr, "Failed to start config store server", MMC_ERROR);
-    confStore_ = std::make_shared<MmcMfConfigStore>(rawStore);
+    confStore_ = MFSmemApi::SmemConfigStoreOpenByUrl(options_.configStoreURL, 1);
+    MMC_VALIDATE_RETURN(confStore_ != nullptr, "Failed to start config store server", MMC_ERROR);
 
     started_ = true;
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
@@ -180,7 +182,10 @@ void MmcMetaService::Stop()
         ubsIoProxyPtr_->DestroyUbsIo();
         ubsIoProxyPtr_ = nullptr;
     }
-    confStore_.reset();
+    if (confStore_ != nullptr) {
+        MFSmemApi::SmemConfigStoreUnref(confStore_);
+        confStore_ = nullptr;
+    }
     MFSmemApi::SmemConfigStoreCloseByUrl(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
     started_ = false;
@@ -189,19 +194,30 @@ void MmcMetaService::Stop()
 Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs) const
 {
     MMC_VALIDATE_RETURN(confStore_ != nullptr, "config store not initialized", MMC_NOT_INITIALIZED);
-    return confStore_->Get(key, value, timeoutMs);
+    uint32_t len = 0;
+    std::vector<char> buf(65536);
+    const int32_t r = MFSmemApi::SmemConfigStoreGetStr(confStore_, key.c_str(), buf.data(),
+                                                       static_cast<uint32_t>(buf.size()), &len, timeoutMs);
+    if (r == 0) {
+        const size_t cap = buf.empty() ? 0U : buf.size() - 1U;
+        const size_t n = (len > 0U && static_cast<size_t>(len) <= cap) ? static_cast<size_t>(len)
+                                                                       : strnlen(buf.data(), buf.size());
+        value.assign(buf.data(), n);
+        return MMC_OK;
+    }
+    return r;
 }
 
 Result MmcMetaService::PutMetadata(const std::string &key, const std::string &value) const
 {
     MMC_VALIDATE_RETURN(confStore_ != nullptr, "config store not initialized", MMC_NOT_INITIALIZED);
-    return confStore_->Set(key, value);
+    return MFSmemApi::SmemConfigStoreSet(confStore_, key.c_str(), value.c_str());
 }
 
 Result MmcMetaService::DeleteMetadata(const std::string &key) const
 {
     MMC_VALIDATE_RETURN(confStore_ != nullptr, "config store not initialized", MMC_NOT_INITIALIZED);
-    return confStore_->Remove(key);
+    return MFSmemApi::SmemConfigStoreRemove(confStore_, key.c_str());
 }
 
 } // namespace mmc

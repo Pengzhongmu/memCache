@@ -4,7 +4,7 @@
  */
 #include <cstdlib>
 #include <dlfcn.h>
-#include "mmc_mf_acc_api.h"
+#include "mf_acc_api.h"
 #include "mmc_functions.h"
 
 namespace ock {

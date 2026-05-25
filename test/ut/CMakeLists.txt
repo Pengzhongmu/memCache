@@ -20,10 +20,11 @@ include_directories(
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem
         ${MMC_MF_SMEM_INCLUDE}
         ${MMC_MF_ACC_INCLUDE}
-        ${MMC_MF_UTIL_INCLUDE}
+        ${MMC_MF_VENDOR_INCLUDE}
+        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_acc
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/ubs_io
         ${PROJECT_SOURCE_DIR}/test/ut/testcase/memcache/include
-        ${PROJECT_SOURCE_DIR}/test/ut/testcase/memcache/include/mf_vendor
+        ${PROJECT_SOURCE_DIR}/test/ut/include
         ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/include/
         ${PROJECT_3RDPARTY_SRC_DIR}/log/spdlog/include
         ${PROJECT_3RDPARTY_SRC_DIR}/cpp-httplib

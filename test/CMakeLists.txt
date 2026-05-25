@@ -14,7 +14,7 @@ include_directories(${CMAKE_CURRENT_SOURCE_DIR}/3rdparty/googletest/googlemock/i
 include_directories(
         ${MMC_MF_SMEM_INCLUDE}
         ${MMC_MF_ACC_INCLUDE}
-        ${MMC_MF_UTIL_INCLUDE}
+        ${MMC_MF_VENDOR_INCLUDE}
         ${PROJECT_3RDPARTY_SRC_DIR}/cpp-httplib
         ${PROJECT_3RDPARTY_SRC_DIR}/nlohmann/json/single_include/
         ${PROJECT_3RDPARTY_SRC_DIR}/prometheus-cpp-lite/simpleapi/include

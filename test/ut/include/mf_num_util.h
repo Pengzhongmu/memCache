@@ -2,7 +2,7 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
  *
  * UT 专用：从 MemFabric util（mf_num_util）同步的 header-only 声明。
- * 运行时代码请使用 src 下 mf_util；同步 MF 时与此处对齐逻辑。
+ * 运行时代码请使用 csrc/util/mf_vendor；同步 MF 时与此处对齐逻辑。
  */
 #ifndef MEMFABRIC_NUM_UTIL_H
 #define MEMFABRIC_NUM_UTIL_H

@@ -3,7 +3,7 @@
  * MemFabric_Hybrid is licensed under Mulan PSL v2.
  *
  * Acc TCP layout-compatible POD types and opaque handles for MemCache compile-time use.
- * Full function ABI lives in MF libacc_tcp_net.so (acc_capi.h), loaded via MFAccTcpApi dlopen.
+ * Full function ABI lives in MF libacc_tcp_net.so (acc_capi.h), loaded via MFAccTcpApi / mf_acc_api dlopen.
  */
 #ifndef ACC_CAPI_TYPES_H
 #define ACC_CAPI_TYPES_H

@@ -147,8 +147,8 @@ set(PROJECT_MMC_SRC_BASE ${PROJECT_SOURCE_DIR}/src/memcache)
 set(PROJECT_MMC_OUTPUT ${PROJECT_SOURCE_DIR}/output/memcache)
 
 set(MMC_MF_SMEM_INCLUDE ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem/include)
-set(MMC_MF_ACC_INCLUDE ${PROJECT_MMC_SRC_BASE}/csrc/under_api/acc_links/include)
-set(MMC_MF_UTIL_INCLUDE ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_util/include)
+set(MMC_MF_ACC_INCLUDE ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_acc/include)
+set(MMC_MF_VENDOR_INCLUDE ${PROJECT_MMC_SRC_BASE}/csrc/util/mf_vendor/include)
 
 # set install target top dir
 message(STATUS "CMAKE_INSTALL_PREFIX = ${CMAKE_INSTALL_PREFIX}")

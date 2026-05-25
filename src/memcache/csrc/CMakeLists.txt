@@ -12,7 +12,7 @@ if (BUILD_PYTHON STREQUAL "ON")
     find_package(pybind11 REQUIRED)
 endif ()
 
-add_subdirectory(under_api/mf_util)
+add_subdirectory(util/mf_vendor)
 
 include_directories(
         ${PROJECT_MMC_SRC_BASE}/include/
@@ -31,8 +31,9 @@ include_directories(
         ${PROJECT_MMC_SRC_BASE}/csrc/proto
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem/include
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem
-        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_util/include
-        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/acc_links/include
+        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_acc
+        ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_acc/include
+        ${PROJECT_MMC_SRC_BASE}/csrc/util/mf_vendor/include
         ${PROJECT_MMC_SRC_BASE}/csrc/under_api/ubs_io
         ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/include/
         ${PROJECT_3RDPARTY_SRC_DIR}/log/spdlog/include
@@ -64,6 +65,7 @@ set(MMC_SRC_META_SERVICE "")
 set(MMC_SRC_NET "")
 set(MMC_SRC_PROTO "")
 set(MMC_SRC_UNDER_API_MF_SMEM "")
+set(MMC_SRC_UNDER_API_MF_ACC "")
 set(MMC_SRC_UNDER_API_UBS_IO "")
 
 ## add files into src variables
@@ -79,6 +81,7 @@ aux_source_directory(log MMC_SRC_LOG)
 aux_source_directory(net/acc_links_impl MMC_SRC_NET_ACC)
 aux_source_directory(proto MMC_SRC_PROTO)
 aux_source_directory(under_api/mf_smem MMC_SRC_UNDER_API_MF_SMEM)
+aux_source_directory(under_api/mf_acc MMC_SRC_UNDER_API_MF_ACC)
 aux_source_directory(under_api/ubs_io MMC_SRC_UNDER_API_UBS_IO)
 
 # set whole source for platform
@@ -94,6 +97,7 @@ set(PLATFORM_SRC ${MMC_SRC_COMMON}
         ${MMC_SRC_NET_ACC}
         ${MMC_SRC_PROTO}
         ${MMC_SRC_UNDER_API_MF_SMEM}
+        ${MMC_SRC_UNDER_API_MF_ACC}
         ${MMC_SRC_UNDER_API_UBS_IO}
         mmc.cpp
         mmc_client.cpp

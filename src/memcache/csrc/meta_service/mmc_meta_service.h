@@ -19,7 +19,7 @@
 #include "mmc_meta_net_server.h"
 #include "mmc_meta_mgr_proxy.h"
 #include "mmc_ubs_io_proxy.h"
-#include "mmc_mf_config_store.h"
+#include "smem_bm_def.h"
 
 namespace ock {
 namespace mmc {
@@ -63,7 +63,7 @@ private:
     std::string name_;
     mmc_meta_service_config_t options_;
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
-    MmcMfConfigStorePtr confStore_;
+    smem_config_store_t *confStore_ = nullptr;
 };
 inline const std::string &MmcMetaService::Name() const
 {

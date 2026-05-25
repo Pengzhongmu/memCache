@@ -2,8 +2,8 @@
  * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
  * MemCache_Hybrid is licensed under Mulan PSL v2.
  */
-#ifndef MMC_MF_ACC_API_H
-#define MMC_MF_ACC_API_H
+#ifndef MF_ACC_API_H
+#define MF_ACC_API_H
 
 #include <memory>
 #include "acc_capi_types.h"
