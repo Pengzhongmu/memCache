@@ -83,6 +83,8 @@ public:
 
     Result BatchGet(const BatchGetRequest &req, BatchAllocResponse &resp);
 
+    Result BatchQueryForBatchCopy(const BatchQueryForBatchCopyRequest &req, BatchAllocResponse &resp);
+
     Result GetAllKeys(std::vector<std::string> &keys);
 
     Result GetAllSegmentInfo(nlohmann::json &result);

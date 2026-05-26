@@ -619,6 +619,63 @@ Result MmcMetaManager::Query(const std::string &key, MemObjQueryInfo &queryInfo)
     return MMC_OK;
 }
 
+Result MmcMetaManager::QueryForBatchCopy(const std::string &key, uint64_t operateId, MmcMemMetaDesc &objMeta)
+{
+    MmcMemObjMetaPtr metaObj;
+    if (metaContainer_->Get(key, metaObj) != MMC_OK || metaObj == nullptr) {
+        MMC_LOG_WARN("QueryForBatchCopy cannot find MmcMemObjMeta with key: " << key);
+        return MMC_UNMATCHED_KEY;
+    }
+
+    MmcMemBlobPtr blob;
+    {
+        std::unique_lock<std::mutex> guard(metaObj->Mutex());
+        std::vector<MmcMemBlobPtr> blobs = metaObj->GetBlobs();
+        if (blobs.size() != 1 || blobs[0] == nullptr) {
+            MMC_LOG_ERROR("QueryForBatchCopy expects exactly one blob for batch_alloc key: " << key
+                                                                                             << ", blobs:" << blobs.size());
+            return MMC_ERROR;
+        }
+        blob = blobs[0];
+    }
+
+    MmcMetaGvaIndex::ReadableInfo info;
+    if (!gvaIndex_.QueryReadable(blob->Gva(), blob->Size(), info)) {
+        MMC_LOG_ERROR("QueryForBatchCopy failed to find blob in gva readable index, key:" << key
+                                                                                          << ", gva:" << blob->Gva());
+        return MMC_UNMATCHED_KEY;
+    }
+    if (info.key_ != key || info.objMeta_ != metaObj || info.blob_ != blob) {
+        MMC_LOG_ERROR("QueryForBatchCopy gva readable index mismatch, key:" << key << ", gva:" << blob->Gva());
+        return MMC_ERROR;
+    }
+
+    uint32_t opRankId = GetRankIdByOperateId(operateId);
+    uint32_t opSeq = GetSequenceByOperateId(operateId);
+    {
+        std::unique_lock<std::mutex> guard(metaObj->Mutex());
+        std::vector<MmcMemBlobPtr> blobs = metaObj->GetBlobs();
+        if (blobs.size() != 1 || blobs[0] == nullptr || blobs[0] != blob) {
+            MMC_LOG_ERROR("QueryForBatchCopy blob changed before READ_START, key:" << key);
+            return MMC_UNMATCHED_KEY;
+        }
+
+        Result ret = blob->UpdateState(key, opRankId, opSeq, MMC_READ_START);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("QueryForBatchCopy update state failed for key: " << key << ", ret:" << ret);
+            return ret;
+        }
+
+        objMeta.prot_ = metaObj->Prot();
+        objMeta.priority_ = metaObj->Priority();
+        objMeta.size_ = metaObj->Size();
+        objMeta.blobs_.clear();
+        objMeta.AddBlob(blob);
+        objMeta.numBlobs_ = objMeta.blobs_.size();
+    }
+    return MMC_OK;
+}
+
 Result MmcMetaManager::GetAllKeys(std::vector<std::string> &keys)
 {
     MMC_VALIDATE_RETURN(metaContainer_ != nullptr, "meta container not initialized! ", MMC_NOT_INITIALIZED);

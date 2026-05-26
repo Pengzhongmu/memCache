@@ -900,7 +900,7 @@ Result MmcClientDefault::QueryForBatchCopy(const std::vector<std::string> &keys,
     }
 
     const uint64_t operateId = GenerateOperateId(rankId_);
-    BatchGetRequest request{keys, rankId_, operateId};
+    BatchQueryForBatchCopyRequest request{keys, rankId_, operateId};
     BatchAllocResponse response;
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " QueryForBatchCopy failed");
