@@ -48,7 +48,7 @@ public:
         }
         if (ubsIoEnable) {
             MmcUbsIoProxyPtr ubsIoProxy = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
-            MMC_ASSERT_RETURN(ubsIoProxy != nullptr, MMC_MALLOC_FAILED);
+            MMC_ASSERT_LOG_AND_RETURN(ubsIoProxy != nullptr, "ubsIoProxy is nullptr", MMC_MALLOC_FAILED);
             ubsIoProxy_ = ubsIoProxy;
         }
         metaMangerPtr_->SetMetaNetServer(netServerPtr_);
