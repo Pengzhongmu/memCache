@@ -62,13 +62,6 @@ cmake -G "$GENERATOR" \
   -DBUILD_OPEN_ABI=ON \
   -S . -B ${BUILD_PATH}
 ${MAKE_CMD} install -j"${MMC_BUILD_JOBS}" -C ${BUILD_PATH}
-# MF submodule installs under 3rdparty/memfabric_hybrid/output; expose via memcache/output layout.
-readonly MF_SUBMODULE_OUTPUT="$PROJECT_FULL_PATH/3rdparty/memfabric_hybrid/output"
-for mf_component in smem hybm acc_links; do
-    if [[ -d "${MF_SUBMODULE_OUTPUT}/${mf_component}" ]]; then
-        ln -snf "${MF_SUBMODULE_OUTPUT}/${mf_component}" "${OUTPUT_PATH}/${mf_component}"
-    fi
-done
 export LD_LIBRARY_PATH=$MEMCACHE_LIB_PATH:$SMEM_LIB_PATH:$HYBM_LIB_PATH:$MOCK_CANN_PATH/driver/lib64:$MOCK_MMC_UBSIO_PATH:$MOCK_MMC_CANN_PATH:$LD_LIBRARY_PATH
 export MEMFABRIC_HYBRID_EXTEND_LIB_PATH=$MOCK_SMEM_LIB_PATH
 export ASCEND_HOME_PATH=$MOCK_CANN_PATH
