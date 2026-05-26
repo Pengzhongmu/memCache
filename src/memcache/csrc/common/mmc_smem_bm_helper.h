@@ -37,7 +37,7 @@ public:
             return SMEMB_DATA_OP_HOST_URMA;
         }
         if (dataOpType == "device_urma") {
-            return SMEMB_DATA_OP_HOST_URMA;
+            return SMEMB_DATA_OP_DEVICE_URMA;
         }
         if (dataOpType == "host_shm") {
             return SMEMB_DATA_OP_HOST_SHM;
