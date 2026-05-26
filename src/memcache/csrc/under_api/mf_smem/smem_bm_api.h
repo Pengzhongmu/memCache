@@ -42,17 +42,8 @@ using smemBmWaitFunc = int32_t (*)(smem_bm_t);
 
 class MFSmemApi {
 public:
-    /**
-     * @brief Resolve libmf_smem.so directory from MEMFABRIC_HYBRID_EXTEND_LIB_PATH.
-     */
     static std::string ResolveLibDir();
 
-    /**
-     * @brief dlopen libmf_smem.so from libDirPath and bind smem_bm C API symbols.
-     *
-     * libDirPath must be non-empty (typically output/smem/lib64 or MF install lib64).
-     * acc_links, ConfigStore and ptracer are handled elsewhere.
-     */
     static Result LoadLibrary(const std::string &libDirPath);
 
     static int32_t SmemInit(uint32_t flags)
