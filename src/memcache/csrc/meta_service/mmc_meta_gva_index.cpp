@@ -51,10 +51,15 @@ bool MmcMetaGvaIndex::PendingWriteInfo::Fill(size_t start, size_t fillSize)
 
 std::shared_ptr<MmcMetaGvaIndex::SegmentReverseIndex> MmcMetaGvaIndex::FindSegmentByGvaLocked(uint64_t gva)
 {
-    for (const auto &segment : segmentIndexes_) {
-        if (segment->Contains(gva)) {
-            return segment;
-        }
+    auto it = std::upper_bound(
+        segmentIndexes_.begin(), segmentIndexes_.end(), gva,
+        [](uint64_t value, const std::shared_ptr<SegmentReverseIndex> &segment) { return value < segment->startGva_; });
+    if (it == segmentIndexes_.begin()) {
+        return {};
+    }
+    --it;
+    if ((*it)->Contains(gva)) {
+        return *it;
     }
     return {};
 }
@@ -86,7 +91,11 @@ Result MmcMetaGvaIndex::RegisterSegment(const MmcLocation &loc, const MmcLocalMe
     segment->loc_ = loc;
     segment->startGva_ = localMemInitInfo.bmAddr_;
     segment->endGva_ = localMemInitInfo.bmAddr_ + localMemInitInfo.capacity_;
-    segmentIndexes_.push_back(segment);
+    auto insertPos = std::upper_bound(segmentIndexes_.begin(), segmentIndexes_.end(), segment->startGva_,
+                                      [](uint64_t value, const std::shared_ptr<SegmentReverseIndex> &item) {
+                                          return value < item->startGva_;
+                                      });
+    segmentIndexes_.insert(insertPos, segment);
     return MMC_OK;
 }
 

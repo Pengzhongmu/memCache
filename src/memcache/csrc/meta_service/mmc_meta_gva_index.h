@@ -13,22 +13,20 @@
 #ifndef MEM_FABRIC_MMC_META_GVA_INDEX_H
 #define MEM_FABRIC_MMC_META_GVA_INDEX_H
 
+#include <algorithm>
 #include <cstdint>
-#include <limits>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
+#include "mmc_interval_map.h"
 #include "mmc_mem_obj_meta.h"
 #include "mmc_types.h"
 
 namespace ock {
 namespace mmc {
-
-constexpr uint64_t GVA_INDEX_PAGE_SIZE = 4096ULL;
 
 class MmcMetaGvaIndex {
 public:
@@ -77,9 +75,16 @@ public:
 
 private:
     template<typename T>
+    struct NamespaceValueEqual {
+        bool operator()(const T &lhs, const T &rhs) const
+        {
+            return lhs == rhs;
+        }
+    };
+
+    template<typename T>
     struct SegmentNamespaceIndex {
-        std::unordered_map<uint64_t, T> entriesByStart_;
-        std::unordered_map<uint64_t, uint64_t> pageToStart_;
+        MmcIntervalMap<T, NamespaceValueEqual<T>> intervals_{};
     };
 
     struct SegmentReverseIndex {
@@ -106,16 +111,6 @@ private:
         return info.blob_;
     }
 
-    uint64_t PageId(const SegmentReverseIndex &segment, uint64_t gva) const
-    {
-        return (gva - segment.startGva_) / GVA_INDEX_PAGE_SIZE;
-    }
-
-    uint64_t CoveredPageCount(uint64_t size) const
-    {
-        return size == 0 ? 0 : ((size + GVA_INDEX_PAGE_SIZE - 1ULL) / GVA_INDEX_PAGE_SIZE);
-    }
-
     std::shared_ptr<SegmentReverseIndex> FindSegmentByGvaLocked(uint64_t gva);
 
     std::shared_ptr<SegmentReverseIndex> FindSegmentByLocationLocked(const MmcLocation &loc);
@@ -128,25 +123,16 @@ private:
             return MMC_INVALID_PARAM;
         }
 
-        auto existing = nameSpace.entriesByStart_.find(gva);
-        if (existing != nameSpace.entriesByStart_.end()) {
-            return existing->second == info ? MMC_OK : MMC_ERROR;
-        }
-
-        const uint64_t pageCount = CoveredPageCount(size);
-        const uint64_t firstPage = PageId(segment, gva);
-        for (uint64_t i = 0; i < pageCount; ++i) {
-            auto pageIt = nameSpace.pageToStart_.find(firstPage + i);
-            if (pageIt != nameSpace.pageToStart_.end() && pageIt->second != gva) {
-                return MMC_ERROR;
+        auto *existing = nameSpace.intervals_.Query(gva, size);
+        if (existing != nullptr) {
+            const auto &existingBlob = GetBlob(*existing);
+            if (existingBlob != nullptr && existingBlob->Gva() == gva && existingBlob->Size() == size) {
+                return *existing == info ? MMC_OK : MMC_ERROR;
             }
+            return MMC_ERROR;
         }
 
-        nameSpace.entriesByStart_.emplace(gva, info);
-        for (uint64_t i = 0; i < pageCount; ++i) {
-            nameSpace.pageToStart_[firstPage + i] = gva;
-        }
-        return MMC_OK;
+        return nameSpace.intervals_.Add(gva, size, info) ? MMC_OK : MMC_ERROR;
     }
 
     template<typename T>
@@ -156,53 +142,42 @@ private:
             return nullptr;
         }
 
-        auto pageIt = nameSpace.pageToStart_.find(PageId(segment, gva));
-        if (pageIt == nameSpace.pageToStart_.end()) {
+        auto *entry = nameSpace.intervals_.Query(gva, size);
+        if (entry == nullptr) {
             return nullptr;
         }
 
-        auto entryIt = nameSpace.entriesByStart_.find(pageIt->second);
-        if (entryIt == nameSpace.entriesByStart_.end()) {
-            return nullptr;
-        }
-
-        const auto &blob = GetBlob(entryIt->second);
+        const auto &blob = GetBlob(*entry);
         if (blob == nullptr) {
             return nullptr;
         }
 
         const uint64_t blobStart = blob->Gva();
         const uint64_t blobSize = blob->Size();
-        if (gva < blobStart || gva > std::numeric_limits<uint64_t>::max() - size) {
+        if (gva < blobStart || size > blobSize || (gva - blobStart) > (blobSize - size)) {
             return nullptr;
         }
-        if ((gva + size) > (blobStart + blobSize)) {
-            return nullptr;
-        }
-        return &(entryIt->second);
+        return entry;
     }
 
     template<typename T>
     void RemoveBlobFromNamespace(SegmentNamespaceIndex<T> &nameSpace, SegmentReverseIndex &segment, uint64_t gva)
     {
-        auto entryIt = nameSpace.entriesByStart_.find(gva);
-        if (entryIt == nameSpace.entriesByStart_.end()) {
+        if (!segment.Contains(gva)) {
             return;
         }
 
-        const auto &blob = GetBlob(entryIt->second);
-        if (blob != nullptr) {
-            const uint64_t pageCount = CoveredPageCount(blob->Size());
-            const uint64_t firstPage = PageId(segment, gva);
-            for (uint64_t i = 0; i < pageCount; ++i) {
-                auto pageIt = nameSpace.pageToStart_.find(firstPage + i);
-                if (pageIt != nameSpace.pageToStart_.end() && pageIt->second == gva) {
-                    nameSpace.pageToStart_.erase(pageIt);
-                }
-            }
+        auto *entry = nameSpace.intervals_.Query(gva);
+        if (entry == nullptr) {
+            return;
         }
 
-        nameSpace.entriesByStart_.erase(entryIt);
+        const auto &blob = GetBlob(*entry);
+        if (blob == nullptr || blob->Gva() != gva) {
+            return;
+        }
+
+        (void)nameSpace.intervals_.Remove(gva, blob->Size());
     }
 
 private:
