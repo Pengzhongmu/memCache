@@ -43,14 +43,17 @@ using smemBmWaitFunc = int32_t (*)(smem_bm_t);
 class MFSmemApi {
 public:
     /**
-     * @brief Load smem BM symbols.
-     *
-     * When libDirPath is empty (Phase 1 transitional mode), resolve symbols from the main
-     * program via dlopen(nullptr), avoiding a second copy of libmf_smem.so while ConfigStore
-     * remains statically linked. After ConfigStore C ABI decoupling, pass the MF lib dir to
-     * dlopen libmf_smem.so and remove the static smem link from CMake.
+     * @brief Resolve libmf_smem.so directory from MEMFABRIC_HYBRID_EXTEND_LIB_PATH.
      */
-    static Result LoadLibrary(const std::string &libDirPath = "");
+    static std::string ResolveLibDir();
+
+    /**
+     * @brief dlopen libmf_smem.so from libDirPath and bind smem_bm C API symbols.
+     *
+     * libDirPath must be non-empty (typically output/smem/lib64 or MF install lib64).
+     * acc_links, ConfigStore and ptracer are handled elsewhere.
+     */
+    static Result LoadLibrary(const std::string &libDirPath);
 
     static int32_t SmemInit(uint32_t flags)
     {
@@ -157,12 +160,10 @@ public:
 private:
     static Result LoadAllSymbols();
     static Result LoadSymbol(const char *symbolName, void **target);
-    static void *OpenTransitionalHandle();
 
 private:
     static std::mutex gMutex;
     static bool gLoaded;
-    static bool gTransitionalMode;
     static void *gSmemHandle;
     static const char *gSmemLibName;
 

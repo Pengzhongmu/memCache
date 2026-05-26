@@ -9,8 +9,6 @@
 # See the Mulan PSL v2 for more details.
 
 file(GLOB_RECURSE mf_smem_src
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../meta_service/mock_smem.cpp
-        ${CMAKE_CURRENT_SOURCE_DIR}/../../meta_service/mock_smem_bm.cpp
         ${CMAKE_CURRENT_SOURCE_DIR}/mf_smem_api_test.cpp
 )
 ADD_UNIT_TEST(test_mf_smem_api

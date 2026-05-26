@@ -9,6 +9,7 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
+#include <cstdlib>
 #include <dlfcn.h>
 #include "smem_bm_api.h"
 #include "mmc_functions.h"
@@ -16,8 +17,11 @@
 namespace ock {
 namespace mmc {
 
+namespace {
+constexpr const char *kMfExtendLibPathEnv = "MEMFABRIC_HYBRID_EXTEND_LIB_PATH";
+} // namespace
+
 bool MFSmemApi::gLoaded = false;
-bool MFSmemApi::gTransitionalMode = false;
 std::mutex MFSmemApi::gMutex;
 void *MFSmemApi::gSmemHandle = nullptr;
 const char *MFSmemApi::gSmemLibName = "libmf_smem.so";
@@ -43,6 +47,26 @@ smemBmCopyBatchFunc MFSmemApi::gSmemBmCopyBatch = nullptr;
 smemBmRegisterUserMemFunc MFSmemApi::gSmemBmRegisterUserMem = nullptr;
 smemBmUnregisterUserMemFunc MFSmemApi::gSmemBmUnregisterUserMem = nullptr;
 smemBmWaitFunc MFSmemApi::gSmemBmWait = nullptr;
+
+std::string MFSmemApi::ResolveLibDir()
+{
+    const auto libDir = SafeGetEnv(kMfExtendLibPathEnv);
+    if (libDir.empty()) {
+        MMC_LOG_ERROR("MFSmemApi: env " << kMfExtendLibPathEnv
+                                        << " is not set; source memfabric_hybrid set_env.sh");
+        return {};
+    }
+
+    std::string realPath;
+    if (Func::LibraryRealPath(libDir, std::string(gSmemLibName), realPath) != MMC_OK) {
+        MMC_LOG_ERROR("MFSmemApi: " << gSmemLibName << " not found under " << libDir << "; check "
+                                    << kMfExtendLibPathEnv);
+        return {};
+    }
+
+    MMC_LOG_INFO("MFSmemApi: resolved " << gSmemLibName << " lib dir to " << libDir);
+    return libDir;
+}
 
 Result MFSmemApi::LoadAllSymbols()
 {
@@ -83,69 +107,51 @@ Result MFSmemApi::LoadSymbol(const char *symbolName, void **target)
     void *sym = dlsym(gSmemHandle, symbolName);
     const char *err = dlerror();
     if (sym == nullptr) {
-        MMC_LOG_ERROR("Failed to dlsym " << symbolName << ", error: " << (err != nullptr ? err : "unknown"));
+        MMC_LOG_ERROR("MFSmemApi dlsym failed, symbol: " << symbolName << ", lib: " << gSmemLibName
+                      << ", error: " << (err != nullptr ? err : "unknown"));
         return MMC_ERROR;
     }
     *target = sym;
     return MMC_OK;
 }
 
-void *MFSmemApi::OpenTransitionalHandle()
-{
-    Dl_info info{};
-    if (dladdr(reinterpret_cast<void *>(&LoadAllSymbols), &info) != 0 && info.dli_fname != nullptr) {
-        void *handle = dlopen(info.dli_fname, RTLD_LAZY | RTLD_NOLOAD);
-        if (handle != nullptr) {
-            return handle;
-        }
-        handle = dlopen(info.dli_fname, RTLD_LAZY);
-        if (handle != nullptr) {
-            return handle;
-        }
-    }
-    return dlopen(nullptr, RTLD_LAZY | RTLD_GLOBAL);
-}
-
 Result MFSmemApi::LoadLibrary(const std::string &libDirPath)
 {
-    MMC_LOG_DEBUG("try to load smem symbols, lib: " << gSmemLibName << ", dir: " << libDirPath);
     std::lock_guard<std::mutex> guard(gMutex);
+    if (libDirPath.empty()) {
+        MMC_LOG_ERROR("MFSmemApi LoadLibrary: libDirPath is empty; set env " << kMfExtendLibPathEnv
+                                                                            << " or pass MF lib64 directory");
+        return MMC_INVALID_PARAM;
+    }
+
     if (gLoaded) {
         return MMC_OK;
     }
 
-    gTransitionalMode = libDirPath.empty();
-    if (gTransitionalMode) {
-        // Phase 1: symbols come from statically linked smem or UT mocks in the main binary.
-        gSmemHandle = OpenTransitionalHandle();
-        if (gSmemHandle == nullptr) {
-            MMC_LOG_ERROR("open transitional smem handle failed, error: " << dlerror());
-            return MMC_ERROR;
-        }
-    } else {
-        std::string realPath;
-        auto ret = Func::LibraryRealPath(libDirPath, std::string(gSmemLibName), realPath);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR(libDirPath << " get lib path failed, ret: " << ret);
-            return ret;
-        }
+    MMC_LOG_INFO("MFSmemApi LoadLibrary: dlopen " << gSmemLibName << " from " << libDirPath);
+    std::string realPath;
+    auto ret = Func::LibraryRealPath(libDirPath, std::string(gSmemLibName), realPath);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("MFSmemApi LoadLibrary: resolve " << gSmemLibName << " under dir " << libDirPath
+                                                        << " failed, ret: " << ret);
+        return ret;
+    }
 
-        gSmemHandle = dlopen(realPath.c_str(), RTLD_NOW);
-        if (gSmemHandle == nullptr) {
-            MMC_LOG_ERROR("open library failed, path: " << realPath << ", error: " << dlerror());
-            return MMC_ERROR;
-        }
+    gSmemHandle = dlopen(realPath.c_str(), RTLD_NOW | RTLD_LOCAL);
+    if (gSmemHandle == nullptr) {
+        MMC_LOG_ERROR("MFSmemApi LoadLibrary: dlopen failed, path: " << realPath << ", error: " << dlerror());
+        return MMC_ERROR;
     }
 
     if (LoadAllSymbols() != MMC_OK) {
-        if (!gTransitionalMode) {
-            dlclose(gSmemHandle);
-        }
+        MMC_LOG_ERROR("MFSmemApi LoadLibrary: dlsym smem_bm symbols failed, path: " << realPath);
+        dlclose(gSmemHandle);
         gSmemHandle = nullptr;
         return MMC_ERROR;
     }
 
     gLoaded = true;
+    MMC_LOG_INFO("MFSmemApi LoadLibrary: loaded 20 smem_bm symbols from " << realPath);
     return MMC_OK;
 }
 } // namespace mmc
