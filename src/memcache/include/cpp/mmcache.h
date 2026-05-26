@@ -328,6 +328,8 @@ public:
      */
     virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &keys) = 0;
 
+    virtual std::vector<KeyInfo> QueryForBatchCopy(const std::vector<std::string> &keys) = 0;
+
     virtual std::vector<uintptr_t> BatchMalloc(const std::vector<std::string> &keys, const std::vector<size_t> &sizes,
                                                uint16_t media) = 0;
 
