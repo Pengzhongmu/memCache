@@ -99,3 +99,52 @@ TEST_F(TestBmInit, Init)
     localServicePtr1->Stop();
     metaServicePtr->Stop();
 }
+
+TEST_F(TestBmInit, BmRegisterUnregisterShouldUpdateRankProfile)
+{
+    std::string metaUrl = "tcp://127.0.0.1:5698";
+    std::string bmUrl = "tcp://127.0.0.1:5699";
+    mmc_meta_service_config_t metaServiceConfig{};
+    metaServiceConfig.logLevel = INFO_LEVEL;
+    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
+    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.evictThresholdHigh = 70;
+    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.haEnable = false;
+    metaServiceConfig.accTlsConfig.tlsEnable = false;
+    metaServiceConfig.ubsIoEnable = false;
+    UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
+    UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
+
+    auto metaServiceDefault = MmcMakeRef<MmcMetaService>("testMetaServiceProfile");
+    MmcMetaServicePtr metaServicePtr = Convert<MmcMetaService, MmcMetaService>(metaServiceDefault);
+    ASSERT_EQ(metaServicePtr->Start(metaServiceConfig), MMC_OK);
+
+    std::vector<uint16_t> mediaTypes = {MEDIA_HBM};
+    std::vector<uint64_t> bmAddrs = {0x1000};
+    std::vector<uint64_t> capacities = {SIZE_32M};
+    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::map<std::string, std::string> caps = {{"arch", "A3"}, {"hbm", "yes"}};
+    const uint32_t rank = 101;
+    const std::string nodeId = "node-101";
+
+    ASSERT_EQ(metaServicePtr->BmRegister(rank, mediaTypes, bmAddrs, capacities, blobMap, nodeId, caps), MMC_OK);
+
+    auto metaMgrProxy = metaServicePtr->GetMetaMgrProxy();
+    ASSERT_TRUE(metaMgrProxy != nullptr);
+    auto metaManager = metaMgrProxy->GetMetaManager();
+    ASSERT_TRUE(metaManager != nullptr);
+
+    std::string gotNodeId;
+    ASSERT_TRUE(metaManager->GetNodeIdByRank(rank, gotNodeId));
+    ASSERT_EQ(gotNodeId, nodeId);
+    ASSERT_TRUE(metaManager->IsRankCapabilityMatched(rank, caps));
+
+    ASSERT_EQ(metaServicePtr->BmUnregister(rank, MEDIA_HBM), MMC_OK);
+
+    gotNodeId.clear();
+    ASSERT_FALSE(metaManager->GetNodeIdByRank(rank, gotNodeId));
+    ASSERT_FALSE(metaManager->IsRankCapabilityMatched(rank, caps));
+
+    metaServicePtr->Stop();
+}

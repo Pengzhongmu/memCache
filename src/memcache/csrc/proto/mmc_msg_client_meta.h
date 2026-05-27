@@ -63,17 +63,16 @@ struct AllocOptions {
         packer.Deserialize(mediaType_);
         packer.Deserialize(preferredRank_);
         packer.Deserialize(flags_);
-        // best effort: old payload may not carry ext fields
-        auto ret = packer.Deserialize(antiAffinityLevel_);
-        if (ret != MMC_OK) {
-            antiAffinityLevel_ = 1;
-            strictPlacement_ = 0;
-            forbiddenRank_.clear();
-            forbiddenNode_.clear();
-            requiredCapabilities_.clear();
-            extVersion_ = 0;
-            return MMC_OK;
-        }
+
+        // best effort defaults for old payloads that may not carry extension fields
+        antiAffinityLevel_ = 1;
+        strictPlacement_ = 0;
+        forbiddenRank_.clear();
+        forbiddenNode_.clear();
+        requiredCapabilities_.clear();
+        extVersion_ = 0;
+
+        packer.Deserialize(antiAffinityLevel_);
         packer.Deserialize(strictPlacement_);
         packer.Deserialize(forbiddenRank_);
         packer.Deserialize(forbiddenNode_);
@@ -642,14 +641,14 @@ struct BmRegisterRequest : MsgBase {
         packer.Deserialize(addr_);
         packer.Deserialize(capacity_);
         packer.Deserialize(blobMap_);
-        auto ret = packer.Deserialize(nodeId_);
-        if (ret != MMC_OK) {
-            nodeId_.clear();
-            hostIp_.clear();
-            deviceClass_.clear();
-            capabilities_.clear();
-            return MMC_OK;
-        }
+
+        // best effort defaults for old payloads that may not carry extension fields
+        nodeId_.clear();
+        hostIp_.clear();
+        deviceClass_.clear();
+        capabilities_.clear();
+
+        packer.Deserialize(nodeId_);
         packer.Deserialize(hostIp_);
         packer.Deserialize(deviceClass_);
         packer.Deserialize(capabilities_);
