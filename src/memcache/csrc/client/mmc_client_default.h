@@ -19,6 +19,7 @@
 #include "mmc_meta_net_client.h"
 #include "mmc_def.h"
 #include "mmc_bm_proxy.h"
+#include "mmc_interval_map.h"
 #include "mmc_ubs_io_proxy.h"
 #include "mmc_thread_pool.h"
 #include "mmc_msg_client_meta.h"
@@ -158,9 +159,20 @@ private:
         uint64_t operateId_{0};
         uint64_t leaseDeadlineMs_{0};
         bool readStartSent_{false};
-        bool readFinishSent_{false};
         bool readFinishInFlight_{false};
-        std::map<uint64_t, uint64_t> readRanges_{};
+        std::map<uint64_t, uint64_t> holes_{};
+    };
+
+    struct LocalGvaReadToken {
+        uint64_t blobStartGva_{UINT64_MAX};
+        uint64_t blobSize_{0};
+        uint64_t operateId_{0};
+    };
+
+    struct LocalGvaFinishInfo {
+        uint64_t blobStartGva_{UINT64_MAX};
+        uint64_t blobSize_{0};
+        uint64_t operateId_{0};
     };
 
     class LocalGvaBlobTracker {
@@ -168,30 +180,25 @@ private:
         Result RegisterFromBatchAlloc(const std::string &key, const MmcMemBlobDesc &blob);
         Result UpdateFromQuery(const std::string &key, const MmcMemBlobDesc &blob, uint64_t operateId,
                                uint64_t leaseDeadlineMs);
-        bool Query(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info);
-        Result MarkRead(uint64_t gva, uint64_t size, bool &fullyRead, bool &leaseExpired, LocalGvaBlobInfo &info);
-        bool ClaimReadFinish(uint64_t blobStartGva, LocalGvaBlobInfo &info);
-        void CollectExpiredReadFinishes(std::vector<LocalGvaBlobInfo> &infos);
+        Result PrepareRead(uint64_t gva, uint64_t size, LocalGvaReadToken &token);
+        Result CommitRead(const LocalGvaReadToken &token, uint64_t gva, uint64_t size, bool &fullyRead,
+                          bool &leaseExpired);
+        bool ClaimReadFinish(uint64_t blobStartGva, LocalGvaFinishInfo &info);
+        void CollectExpiredReadFinishes(std::vector<LocalGvaFinishInfo> &infos);
         void MarkReadFinished(uint64_t blobStartGva);
         void ReleaseReadFinishClaim(uint64_t blobStartGva);
         void Clear();
 
     private:
-        static constexpr uint64_t kPageSize = 4096ULL;
-
+        static void ResetReadHoles(LocalGvaBlobInfo &info);
         void RemoveBlobLocked(uint64_t blobStartGva);
-        void UpsertBlobLocked(const LocalGvaBlobInfo &info);
-        static bool ValidateRange(const MmcMemBlobDesc &blob, uint64_t gva, uint64_t size);
-        static bool MergeRange(std::map<uint64_t, uint64_t> &ranges, uint64_t start, uint64_t end,
-                               uint64_t blobStart, uint64_t blobEnd);
-        static uint64_t GetPageId(uint64_t gva)
-        {
-            return gva / kPageSize;
-        }
+        Result UpsertBlobLocked(const LocalGvaBlobInfo &info);
+        static bool ConsumeReadRange(LocalGvaBlobInfo &info, uint64_t gva, uint64_t size);
+        static void MarkAllRead(LocalGvaBlobInfo &info);
 
         std::mutex mutex_{};
         std::unordered_map<uint64_t, LocalGvaBlobInfo> blobsByStart_{};
-        std::unordered_map<uint64_t, uint64_t> pageToBlobStart_{};
+        MmcIntervalMap<uint64_t> intervals_{};
     };
     // UBS IO相关数据结构
     struct UbsIoBatchGetData {
