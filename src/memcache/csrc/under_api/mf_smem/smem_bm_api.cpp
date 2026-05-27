@@ -159,5 +159,45 @@ Result MFSmemApi::LoadLibrary(const std::string &libDirPath)
     MMC_LOG_INFO("MFSmemApi LoadLibrary: loaded 20 smem_bm symbols from " << realPath);
     return MMC_OK;
 }
+
+void MFSmemApi::ClearAllSymbols()
+{
+    gSmemInit = nullptr;
+    gSmemUnInit = nullptr;
+    gSmemSetExternLogger = nullptr;
+    gSmemSetLogLevel = nullptr;
+    gSemGetLastErrMsg = nullptr;
+    gSmemGetAndClearLastErrMsg = nullptr;
+    gSmemBmConfigInit = nullptr;
+    gSmemBmInit = nullptr;
+    gSmemBmUnInit = nullptr;
+    gSmemBmGetRankId = nullptr;
+    gSmemBmCreate2 = nullptr;
+    gSmemBmDestroy = nullptr;
+    gSmemBmJoin = nullptr;
+    gSmemBmPtrByMemType = nullptr;
+    gSmemBmGetLocalMemSizeByMemType = nullptr;
+    gSmemBmCopy = nullptr;
+    gSmemBmCopyBatch = nullptr;
+    gSmemBmRegisterUserMem = nullptr;
+    gSmemBmUnregisterUserMem = nullptr;
+    gSmemBmWait = nullptr;
+}
+
+void MFSmemApi::CleanupLibrary()
+{
+    std::lock_guard<std::mutex> guard(gMutex);
+    if (!gLoaded) {
+        return;
+    }
+
+    ClearAllSymbols();
+    if (gSmemHandle != nullptr) {
+        dlclose(gSmemHandle);
+        gSmemHandle = nullptr;
+    }
+    gLoaded = false;
+    MMC_LOG_INFO("MFSmemApi CleanupLibrary: unloaded " << gSmemLibName);
+}
 } // namespace mmc
 } // namespace ock

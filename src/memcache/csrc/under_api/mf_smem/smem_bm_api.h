@@ -45,6 +45,7 @@ public:
     static std::string ResolveLibDir();
 
     static Result LoadLibrary(const std::string &libDirPath);
+    static void CleanupLibrary();
 
     static int32_t SmemInit(uint32_t flags)
     {
@@ -151,6 +152,7 @@ public:
 private:
     static Result LoadAllSymbols();
     static Result LoadSymbol(const char *symbolName, void **target);
+    static void ClearAllSymbols();
 
 private:
     static std::mutex gMutex;
