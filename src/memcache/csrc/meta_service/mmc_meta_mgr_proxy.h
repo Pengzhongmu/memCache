@@ -83,8 +83,6 @@ public:
 
     Result BatchGet(const BatchGetRequest &req, BatchAllocResponse &resp);
 
-    Result BatchQueryForBatchCopy(const BatchQueryForBatchCopyRequest &req, BatchAllocResponse &resp);
-
     Result GetAllKeys(std::vector<std::string> &keys);
 
     Result GetAllSegmentInfo(nlohmann::json &result);
@@ -183,7 +181,7 @@ public:
 
         MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
         metricManager.IncrementRequestCounter(RestMetricType::QUERY);
-        Result metaRet = metaMangerPtr_->Query(req.key_, resp.queryInfo_);
+        Result metaRet = metaMangerPtr_->Query(req.key_, req.operateId_, req.flag_, resp.queryInfo_);
         IncrementResultCounter(metricManager, RestMetricType::QUERY, metaRet);
         if (metaRet != MMC_OK && ubsIoEnable_) {
             size_t length = 0;
@@ -213,7 +211,7 @@ public:
         for (const std::string &key : req.keys_) {
             MemObjQueryInfo queryInfo;
             metricManager.IncrementRequestCounter(RestMetricType::QUERY);
-            Result metaRet = metaMangerPtr_->Query(key, queryInfo);
+            Result metaRet = metaMangerPtr_->Query(key, req.operateId_, req.flag_, queryInfo);
             results.push_back(metaRet);
             resp.batchQueryInfos_.push_back(queryInfo);
             IncrementResultCounter(metricManager, RestMetricType::QUERY, metaRet);

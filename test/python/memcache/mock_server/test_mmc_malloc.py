@@ -16,6 +16,7 @@ import unittest
 import multiprocessing
 from memcache_hybrid import DistributedObjectStore
 from memcache_hybrid import MetaService
+from memcache_hybrid import QUERY_FLAG_GVA_READ_START
 import acl
 import torch
 import torch_npu
@@ -96,7 +97,7 @@ class TestExample(unittest.TestCase):
         ret = self._distributed_object_store.batch_copy(gvas, buffers, sizes, 0)
         self.assertEqual(ret, 0)
 
-        infos = self._distributed_object_store.query_for_batch_copy(keys)
+        infos = self._distributed_object_store.batch_get_key_info(keys, QUERY_FLAG_GVA_READ_START)
         self.assertEqual(len(infos), len(keys))
 
         time.sleep(5)

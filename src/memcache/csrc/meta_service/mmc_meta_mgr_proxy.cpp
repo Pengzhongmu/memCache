@@ -274,39 +274,6 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
     return MMC_OK;
 }
 
-Result MmcMetaMgrProxy::BatchQueryForBatchCopy(const BatchQueryForBatchCopyRequest &req, BatchAllocResponse &resp)
-{
-    resp.numBlobs_.resize(req.keys_.size(), 0);
-    resp.prots_.resize(req.keys_.size(), 0);
-    resp.priorities_.resize(req.keys_.size(), 0);
-    resp.leases_.resize(req.keys_.size(), 0);
-    resp.blobs_.resize(req.keys_.size());
-    resp.results_.reserve(req.keys_.size());
-
-    for (size_t i = 0; i < req.keys_.size(); ++i) {
-        MmcMemMetaDesc objMeta{};
-        Result ret = metaMangerPtr_->QueryForBatchCopy(req.keys_[i], req.operateId_, objMeta);
-        if (ret != MMC_OK || objMeta.blobs_.size() != 1 || objMeta.numBlobs_ != 1) {
-            resp.numBlobs_[i] = 0;
-            resp.blobs_[i] = {};
-            resp.prots_[i] = 0;
-            resp.priorities_[i] = 0;
-            resp.leases_[i] = 0;
-            if (ret != MMC_OK) {
-                MMC_LOG_ERROR("QueryForBatchCopy failed for key " << req.keys_[i] << ", ret:" << ret);
-            }
-        } else {
-            resp.numBlobs_[i] = objMeta.numBlobs_;
-            resp.blobs_[i] = objMeta.blobs_;
-            resp.prots_[i] = objMeta.prot_;
-            resp.priorities_[i] = objMeta.priority_;
-            resp.leases_[i] = objMeta.blobs_[0].leaseTimeoutTtlMs_;
-        }
-        resp.results_.push_back(ret);
-    }
-    return MMC_OK;
-}
-
 Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExistResponse &resp)
 {
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();

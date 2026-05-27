@@ -115,9 +115,9 @@ public:
 
     std::vector<int> BatchIsExist(const std::vector<std::string> &keys) override;
 
-    KeyInfo GetKeyInfo(const std::string &key) override;
+    KeyInfo GetKeyInfo(const std::string &key, uint32_t flag = 0) override;
 
-    std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &keys) override;
+    std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &keys, uint32_t flag = 0) override;
 
     std::vector<uintptr_t> BatchMalloc(const std::vector<std::string> &keys, const std::vector<size_t> &sizes,
                                        uint16_t media) override;
@@ -134,8 +134,6 @@ public:
 
     int PutBatch(const std::vector<std::string> &keys, std::vector<mmc_buffer> &buffers,
                  const ReplicateConfig &replicateConfig);
-
-    std::vector<KeyInfo> QueryForBatchCopy(const std::vector<std::string> &keys) override;
 
 private:
     int CheckInput(size_t batchSize, const std::vector<std::vector<void *>> &buffers,

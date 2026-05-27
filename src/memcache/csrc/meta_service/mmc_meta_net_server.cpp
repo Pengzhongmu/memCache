@@ -61,9 +61,6 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
                                       std::bind(&MetaNetServer::HandleGet, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_GET_REQ,
                                       std::bind(&MetaNetServer::HandleBatchGet, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_READ_GVA_REQ,
-                                      std::bind(&MetaNetServer::HandleBatchQueryForBatchCopy, this,
-                                                std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_REMOVE_REQ,
                                       std::bind(&MetaNetServer::HandleRemove, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_REMOVE_REQ,
@@ -285,20 +282,6 @@ Result MetaNetServer::HandleBatchGet(const NetContextPtr &context)
     TP_TRACE_END(TP_MMC_META_BATCH_GET, ret);
     (void)ret;
     MMC_LOG_DEBUG("HandleBatchGet keys (size  " << req.keys_.size() << ") finish: " << Join(req.keys_));
-
-    return context->Reply(req.msgId, resp);
-}
-
-Result MetaNetServer::HandleBatchQueryForBatchCopy(const NetContextPtr &context)
-{
-    BatchQueryForBatchCopyRequest req;
-    BatchAllocResponse resp;
-    context->GetRequest<BatchQueryForBatchCopyRequest>(req);
-
-    auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
-    auto ret = metaMgrProxy->BatchQueryForBatchCopy(req, resp);
-    (void)ret;
-    MMC_LOG_DEBUG("HandleBatchQueryForBatchCopy keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
     return context->Reply(req.msgId, resp);
 }

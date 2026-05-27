@@ -210,7 +210,7 @@ public:
      */
     Result Query(const std::string &key, MemObjQueryInfo &queryInfo);
 
-    Result QueryForBatchCopy(const std::string &key, uint64_t operateId, MmcMemMetaDesc &objMeta);
+    Result Query(const std::string &key, uint64_t operateId, uint32_t flags, MemObjQueryInfo &queryInfo);
 
     /**
      * @brief Get all keys

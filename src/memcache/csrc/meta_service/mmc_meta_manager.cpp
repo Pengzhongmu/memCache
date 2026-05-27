@@ -596,11 +596,45 @@ nlohmann::json MmcMetaManager::GetAllSegmentInfo() const
 
 Result MmcMetaManager::Query(const std::string &key, MemObjQueryInfo &queryInfo)
 {
+    return Query(key, 0, 0, queryInfo);
+}
+
+Result MmcMetaManager::Query(const std::string &key, uint64_t operateId, uint32_t flags, MemObjQueryInfo &queryInfo)
+{
     MmcMemObjMetaPtr objMeta;
-    if (metaContainer_->Get(key, objMeta) != MMC_OK) {
+    if (metaContainer_->Get(key, objMeta) != MMC_OK || objMeta == nullptr) {
         MMC_LOG_WARN("Cannot find MmcMemObjMeta with key : " << key);
         return MMC_UNMATCHED_KEY;
     }
+
+    const bool enableGvaReadStart = ((flags & MMC_QUERY_FLAG_GVA_READ_START) != 0);
+    MmcMemBlobPtr candidateBlob;
+    if (enableGvaReadStart) {
+        std::unique_lock<std::mutex> guard(objMeta->Mutex());
+        std::vector<MmcMemBlobPtr> blobs = objMeta->GetBlobs();
+        if (blobs.size() == 1 && blobs[0] != nullptr) {
+            candidateBlob = blobs[0];
+        }
+    }
+
+    if (candidateBlob != nullptr) {
+        MmcMetaGvaIndex::ReadableInfo info;
+        if (gvaIndex_.QueryReadable(candidateBlob->Gva(), candidateBlob->Size(), info) && info.key_ == key &&
+            info.objMeta_ == objMeta && info.blob_ == candidateBlob) {
+            uint32_t opRankId = GetRankIdByOperateId(operateId);
+            uint32_t opSeq = GetSequenceByOperateId(operateId);
+            std::unique_lock<std::mutex> guard(objMeta->Mutex());
+            std::vector<MmcMemBlobPtr> blobs = objMeta->GetBlobs();
+            if (blobs.size() == 1 && blobs[0] == candidateBlob) {
+                Result ret = candidateBlob->UpdateState(key, opRankId, opSeq, MMC_READ_START);
+                if (ret != MMC_OK) {
+                    MMC_LOG_ERROR("Query update state to READ_START failed for key:" << key << ", ret:" << ret);
+                    return ret;
+                }
+            }
+        }
+    }
+
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     std::vector<MmcMemBlobDesc> blobs;
     objMeta->GetBlobsDesc(blobs);
@@ -616,63 +650,6 @@ Result MmcMetaManager::Query(const std::string &key, MemObjQueryInfo &queryInfo)
     queryInfo.size_ = objMeta->Size();
     queryInfo.prot_ = objMeta->Prot();
     queryInfo.valid_ = true;
-    return MMC_OK;
-}
-
-Result MmcMetaManager::QueryForBatchCopy(const std::string &key, uint64_t operateId, MmcMemMetaDesc &objMeta)
-{
-    MmcMemObjMetaPtr metaObj;
-    if (metaContainer_->Get(key, metaObj) != MMC_OK || metaObj == nullptr) {
-        MMC_LOG_WARN("QueryForBatchCopy cannot find MmcMemObjMeta with key: " << key);
-        return MMC_UNMATCHED_KEY;
-    }
-
-    MmcMemBlobPtr blob;
-    {
-        std::unique_lock<std::mutex> guard(metaObj->Mutex());
-        std::vector<MmcMemBlobPtr> blobs = metaObj->GetBlobs();
-        if (blobs.size() != 1 || blobs[0] == nullptr) {
-            MMC_LOG_ERROR("QueryForBatchCopy expects exactly one blob for batch_alloc key: " << key
-                                                                                             << ", blobs:" << blobs.size());
-            return MMC_ERROR;
-        }
-        blob = blobs[0];
-    }
-
-    MmcMetaGvaIndex::ReadableInfo info;
-    if (!gvaIndex_.QueryReadable(blob->Gva(), blob->Size(), info)) {
-        MMC_LOG_ERROR("QueryForBatchCopy failed to find blob in gva readable index, key:" << key
-                                                                                          << ", gva:" << blob->Gva());
-        return MMC_UNMATCHED_KEY;
-    }
-    if (info.key_ != key || info.objMeta_ != metaObj || info.blob_ != blob) {
-        MMC_LOG_ERROR("QueryForBatchCopy gva readable index mismatch, key:" << key << ", gva:" << blob->Gva());
-        return MMC_ERROR;
-    }
-
-    uint32_t opRankId = GetRankIdByOperateId(operateId);
-    uint32_t opSeq = GetSequenceByOperateId(operateId);
-    {
-        std::unique_lock<std::mutex> guard(metaObj->Mutex());
-        std::vector<MmcMemBlobPtr> blobs = metaObj->GetBlobs();
-        if (blobs.size() != 1 || blobs[0] == nullptr || blobs[0] != blob) {
-            MMC_LOG_ERROR("QueryForBatchCopy blob changed before READ_START, key:" << key);
-            return MMC_UNMATCHED_KEY;
-        }
-
-        Result ret = blob->UpdateState(key, opRankId, opSeq, MMC_READ_START);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("QueryForBatchCopy update state failed for key: " << key << ", ret:" << ret);
-            return ret;
-        }
-
-        objMeta.prot_ = metaObj->Prot();
-        objMeta.priority_ = metaObj->Priority();
-        objMeta.size_ = metaObj->Size();
-        objMeta.blobs_.clear();
-        objMeta.AddBlob(blob);
-        objMeta.numBlobs_ = objMeta.blobs_.size();
-    }
     return MMC_OK;
 }
 

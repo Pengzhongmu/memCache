@@ -250,40 +250,6 @@ struct BatchReadByGvaRequest : MsgBase {
     }
 };
 
-struct BatchQueryForBatchCopyRequest : MsgBase {
-    uint64_t operateId_{0};
-    uint32_t rankId_{0};
-    std::vector<std::string> keys_{};
-
-    BatchQueryForBatchCopyRequest() : MsgBase{0, ML_BATCH_READ_GVA_REQ, 0} {}
-
-    explicit BatchQueryForBatchCopyRequest(const std::vector<std::string> &keys, uint32_t rankId, uint64_t operateId)
-        : MsgBase{0, ML_BATCH_READ_GVA_REQ, 0}, operateId_(operateId), rankId_(rankId), keys_(keys)
-    {}
-
-    Result Serialize(NetMsgPacker &packer) const override
-    {
-        packer.Serialize(msgVer);
-        packer.Serialize(msgId);
-        packer.Serialize(destRankId);
-        packer.Serialize(operateId_);
-        packer.Serialize(rankId_);
-        packer.Serialize(keys_);
-        return MMC_OK;
-    }
-
-    Result Deserialize(NetMsgUnpacker &packer) override
-    {
-        packer.Deserialize(msgVer);
-        packer.Deserialize(msgId);
-        packer.Deserialize(destRankId);
-        packer.Deserialize(operateId_);
-        packer.Deserialize(rankId_);
-        packer.Deserialize(keys_);
-        return MMC_OK;
-    }
-};
-
 struct BatchUpdateRequest : MsgBase {
     std::vector<BlobActionResult> actionResults_;
     std::vector<std::string> keys_;
@@ -890,16 +856,22 @@ struct BatchIsExistResponse : MsgBase {
 };
 
 struct QueryRequest : MsgBase {
+    uint64_t operateId_{0};
+    uint32_t flag_{0};
     std::string key_;
 
     QueryRequest() : MsgBase{0, ML_QUERY_REQ, 0} {}
-    explicit QueryRequest(const std::string &key) : MsgBase{0, ML_QUERY_REQ, 0}, key_(key) {}
+    explicit QueryRequest(const std::string &key, uint64_t operateId = 0, uint32_t flag = 0)
+        : MsgBase{0, ML_QUERY_REQ, 0}, operateId_(operateId), flag_(flag), key_(key)
+    {}
 
     Result Serialize(NetMsgPacker &packer) const override
     {
         packer.Serialize(msgVer);
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
+        packer.Serialize(operateId_);
+        packer.Serialize(flag_);
         packer.Serialize(key_);
         return MMC_OK;
     }
@@ -909,6 +881,8 @@ struct QueryRequest : MsgBase {
         packer.Deserialize(msgVer);
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
+        packer.Deserialize(operateId_);
+        packer.Deserialize(flag_);
         packer.Deserialize(key_);
         return MMC_OK;
     }
@@ -940,16 +914,22 @@ struct QueryResponse : MsgBase {
 };
 
 struct BatchQueryRequest : MsgBase {
+    uint64_t operateId_{0};
+    uint32_t flag_{0};
     std::vector<std::string> keys_;
 
     BatchQueryRequest() : MsgBase{0, ML_BATCH_QUERY_REQ, 0} {}
-    explicit BatchQueryRequest(const std::vector<std::string> &keys) : MsgBase{0, ML_BATCH_QUERY_REQ, 0}, keys_(keys) {}
+    explicit BatchQueryRequest(const std::vector<std::string> &keys, uint64_t operateId = 0, uint32_t flag = 0)
+        : MsgBase{0, ML_BATCH_QUERY_REQ, 0}, operateId_(operateId), flag_(flag), keys_(keys)
+    {}
 
     Result Serialize(NetMsgPacker &packer) const override
     {
         packer.Serialize(msgVer);
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
+        packer.Serialize(operateId_);
+        packer.Serialize(flag_);
         packer.Serialize(keys_);
         return MMC_OK;
     }
@@ -959,6 +939,8 @@ struct BatchQueryRequest : MsgBase {
         packer.Deserialize(msgVer);
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
+        packer.Deserialize(operateId_);
+        packer.Deserialize(flag_);
         packer.Deserialize(keys_);
         return MMC_OK;
     }

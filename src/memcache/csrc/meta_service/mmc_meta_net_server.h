@@ -56,8 +56,6 @@ private:
 
     Result HandleBatchGet(const NetContextPtr &context);
 
-    Result HandleBatchQueryForBatchCopy(const NetContextPtr &context);
-
     Result HandleRemove(const NetContextPtr &context);
 
     Result HandleBatchRemove(const NetContextPtr &context);

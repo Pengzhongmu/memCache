@@ -599,6 +599,7 @@ void DefineMmcStructModule(py::module_ &m)
 PYBIND11_MODULE(_pymmc, m)
 {
     DefineMmcStructModule(m);
+    m.attr("QUERY_FLAG_GVA_READ_START") = py::int_(MMC_QUERY_FLAG_GVA_READ_START);
     ock::mmc::ReplicateConfig defaultConfig;
     // Support starting the meta service from python
     py::class_<MmcMetaServiceProcess>(m, "MetaService", R"pbdoc(
@@ -626,11 +627,10 @@ PYBIND11_MODULE(_pymmc, m)
         .def("is_exist", &MmcacheStore::IsExist, py::call_guard<py::gil_scoped_release>())
         .def("batch_is_exist", &MmcacheStore::BatchIsExist, py::call_guard<py::gil_scoped_release>(), py::arg("keys"),
              "Check if multiple objects exist. Returns list of results: 1 if exists, 0 if not exists, -1 if error")
-        .def("get_key_info", &MmcacheStore::GetKeyInfo, py::call_guard<py::gil_scoped_release>())
+        .def("get_key_info", &MmcacheStore::GetKeyInfo, py::call_guard<py::gil_scoped_release>(), py::arg("key"),
+             py::arg("flag") = 0)
         .def("batch_get_key_info", &MmcacheStore::BatchGetKeyInfo, py::call_guard<py::gil_scoped_release>(),
-             py::arg("keys"))
-        .def("query_for_batch_copy", &MmcacheStore::QueryForBatchCopy, py::call_guard<py::gil_scoped_release>(),
-             py::arg("keys"))
+             py::arg("keys"), py::arg("flag") = 0)
         .def("close", &MmcacheStore::TearDown)
         .def(
             "register_buffer",

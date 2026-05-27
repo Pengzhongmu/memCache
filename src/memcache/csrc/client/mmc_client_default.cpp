@@ -822,7 +822,7 @@ Result MmcClientDefault::BatchIsExist(const std::vector<std::string> &keys, std:
     return MMC_OK;
 }
 
-Result MmcClientDefault::Query(const std::string &key, mmc_data_info &query_info, uint32_t flags) const
+Result MmcClientDefault::Query(const std::string &key, mmc_data_info &query_info, uint32_t flags)
 {
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
 
@@ -831,7 +831,9 @@ Result MmcClientDefault::Query(const std::string &key, mmc_data_info &query_info
         return MMC_INVALID_PARAM;
     }
 
-    QueryRequest request{key};
+    const uint64_t operateId = GenerateOperateId(rankId_);
+    QueryRequest request{key, operateId, 0};
+    request.flag_ |= flags;
     QueryResponse response;
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " Query " << key << " failed");
@@ -845,11 +847,19 @@ Result MmcClientDefault::Query(const std::string &key, mmc_data_info &query_info
         query_info.types[i] = response.queryInfo_.blobs_[i].mediaType_;
         query_info.gvas[i] = response.queryInfo_.blobs_[i].gva_;
     }
+    if ((flags & MMC_QUERY_FLAG_GVA_READ_START) != 0 && query_info.valid && query_info.numBlobs == 1) {
+        Result trackRet = gvaBlobTracker_.UpdateFromQuery(key, response.queryInfo_.blobs_[0], operateId,
+                                                          ToLocalLeaseDeadlineMs(response.queryInfo_.blobs_[0].leaseTimeoutTtlMs_));
+        if (trackRet != MMC_OK) {
+            MMC_LOG_ERROR("failed to track query result for key " << key << ", ret:" << trackRet);
+            return trackRet;
+        }
+    }
     return MMC_OK;
 }
 
 Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::vector<mmc_data_info> &query_infos,
-                                    uint32_t flags) const
+                                    uint32_t flags)
 {
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
 
@@ -858,7 +868,9 @@ Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::v
         return MMC_INVALID_PARAM;
     }
 
-    BatchQueryRequest request{keys};
+    const uint64_t operateId = GenerateOperateId(rankId_);
+    BatchQueryRequest request{keys, operateId, 0};
+    request.flag_ |= flags;
     BatchQueryResponse response;
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " BatchIsExist failed");
@@ -870,7 +882,8 @@ Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::v
         return MMC_ERROR;
     }
 
-    for (const auto &info : response.batchQueryInfos_) {
+    for (size_t idx = 0; idx < response.batchQueryInfos_.size(); ++idx) {
+        const auto &info = response.batchQueryInfos_[idx];
         mmc_data_info outInfo{};
         outInfo.valid = info.valid_;
         if (!outInfo.valid) {
@@ -886,58 +899,15 @@ Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::v
         outInfo.size = info.size_;
         outInfo.prot = info.prot_;
         outInfo.numBlobs = info.numBlobs_;
+        if ((flags & MMC_QUERY_FLAG_GVA_READ_START) != 0 && outInfo.valid && outInfo.numBlobs == 1) {
+            Result trackRet =
+                gvaBlobTracker_.UpdateFromQuery(keys[idx], info.blobs_[0], operateId, ToLocalLeaseDeadlineMs(info.blobs_[0].leaseTimeoutTtlMs_));
+            if (trackRet != MMC_OK) {
+                MMC_LOG_ERROR("failed to track batch query result for key " << keys[idx] << ", ret:" << trackRet);
+                outInfo = {};
+            }
+        }
         query_infos.push_back(outInfo);
-    }
-    return MMC_OK;
-}
-
-Result MmcClientDefault::QueryForBatchCopy(const std::vector<std::string> &keys, std::vector<mmc_data_info> &query_infos)
-{
-    MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
-    if (keys.empty()) {
-        MMC_LOG_ERROR("Get empty keys!");
-        return MMC_INVALID_PARAM;
-    }
-
-    const uint64_t operateId = GenerateOperateId(rankId_);
-    BatchQueryForBatchCopyRequest request{keys, rankId_, operateId};
-    BatchAllocResponse response;
-    MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
-                     "client " << name_ << " QueryForBatchCopy failed");
-
-    if (response.blobs_.size() != keys.size() || response.numBlobs_.size() != keys.size() ||
-        response.results_.size() != keys.size()) {
-        MMC_LOG_ERROR("QueryForBatchCopy response size mismatch");
-        return MMC_ERROR;
-    }
-
-    query_infos.assign(keys.size(), {});
-    for (size_t i = 0; i < keys.size(); ++i) {
-        if (response.results_[i] != MMC_OK || response.numBlobs_[i] != 1 || response.blobs_[i].size() != 1) {
-            continue;
-        }
-
-        const auto &blob = response.blobs_[i][0];
-        if (blob.state_ != READABLE) {
-            continue;
-        }
-
-        mmc_data_info outInfo{};
-        outInfo.valid = true;
-        outInfo.size = blob.size_;
-        outInfo.prot = response.prots_[i];
-        outInfo.numBlobs = 1;
-        outInfo.ranks[0] = blob.rank_;
-        outInfo.types[0] = blob.mediaType_;
-        outInfo.gvas[0] = blob.gva_;
-
-        Result trackRet =
-            gvaBlobTracker_.UpdateFromQuery(keys[i], blob, operateId, ToLocalLeaseDeadlineMs(blob.leaseTimeoutTtlMs_));
-        if (trackRet != MMC_OK) {
-            MMC_LOG_ERROR("failed to track query_for_batch_copy result for key " << keys[i] << ", ret:" << trackRet);
-            continue;
-        }
-        query_infos[i] = outInfo;
     }
     return MMC_OK;
 }
