@@ -12,6 +12,9 @@
 #ifndef MEM_FABRIC_MMC_CLIENT_DEFAULT_H
 #define MEM_FABRIC_MMC_CLIENT_DEFAULT_H
 
+#include <condition_variable>
+#include <thread>
+
 #include "mmc_common_includes.h"
 #include "mmc_meta_net_client.h"
 #include "mmc_def.h"
@@ -134,7 +137,7 @@ private:
                       std::vector<int> &batchResult);
     void SyncUpdateState(BatchUpdateRequest &updateRequest);
     void AsyncUpdateState(BatchUpdateRequest &updateRequest);
-    Result SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
+    Result SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest, std::vector<Result> *updateResults = nullptr);
     void AsyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
     std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
@@ -142,7 +145,10 @@ private:
                               int32_t direct);
     Result NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
                                  const std::vector<BlobActionResult> &actions,
-                                 const std::vector<uint64_t> &operateIds);
+                                 const std::vector<uint64_t> &operateIds,
+                                 std::vector<Result> *updateResults = nullptr);
+    void LeaseCleanupLoop();
+    void ProcessExpiredReadLeases();
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
                                const std::vector<size_t> &sizes, bool isPut, MediaType mediaType, size_t chunkSize);
     struct LocalGvaBlobInfo {
@@ -153,6 +159,7 @@ private:
         uint64_t leaseDeadlineMs_{0};
         bool readStartSent_{false};
         bool readFinishSent_{false};
+        bool readFinishInFlight_{false};
         std::map<uint64_t, uint64_t> readRanges_{};
     };
 
@@ -163,7 +170,10 @@ private:
                                uint64_t leaseDeadlineMs);
         bool Query(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info);
         Result MarkRead(uint64_t gva, uint64_t size, bool &fullyRead, bool &leaseExpired, LocalGvaBlobInfo &info);
+        bool ClaimReadFinish(uint64_t blobStartGva, LocalGvaBlobInfo &info);
+        void CollectExpiredReadFinishes(std::vector<LocalGvaBlobInfo> &infos);
         void MarkReadFinished(uint64_t blobStartGva);
+        void ReleaseReadFinishClaim(uint64_t blobStartGva);
         void Clear();
 
     private:
@@ -217,6 +227,10 @@ private:
     uint64_t batchChunkSize_ = 0;
     uint32_t batchChunkCount_ = 0;
     LocalGvaBlobTracker gvaBlobTracker_{};
+    std::mutex leaseCleanupMutex_{};
+    std::condition_variable leaseCleanupCv_{};
+    bool stopLeaseCleanup_{false};
+    std::thread leaseCleanupThread_{};
 };
 
 uint32_t MmcClientDefault::RankId(const affinity_policy &policy)
