@@ -87,7 +87,9 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 }
 
 Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
-                                  std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap)
+                                  std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap,
+                                  const std::string &nodeId,
+                                  const std::map<std::string, std::string> &capabilities)
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
@@ -113,8 +115,17 @@ Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType
     MMC_ASSERT_RETURN(metaMgrProxy_ != nullptr, MMC_MALLOC_FAILED);
     MMC_RETURN_ERROR(metaBackUpMgrPtr_->Load(blobMap), "Mount loc { " << rank << " } load backup failed");
     MMC_RETURN_ERROR(metaMgrProxy_->Mount(locs, infos, blobMap), "Mount loc { " << rank << " } failed");
+
+    auto metaManager = metaMgrProxy_->GetMetaManager();
+    if (metaManager != nullptr) {
+        RankRuntimeProfile profile;
+        profile.nodeId = nodeId;
+        profile.capabilities = capabilities;
+        (void)metaManager->UpsertRankProfile(rank, profile);
+    }
+
     MMC_LOG_INFO("Mount loc {rank:" << rank << ", rebuild size:" << blobMap.size() << ", mediaNum:" << typeNum
-                                    << "} finish");
+                                    << ", nodeId:" << nodeId << "} finish");
     if (blobMap.size() == 0) {
         if (rankMediaTypeMap_.find(rank) == rankMediaTypeMap_.end()) {
             rankMediaTypeMap_.insert({rank, {}});
@@ -144,6 +155,10 @@ Result MmcMetaService::BmUnregister(uint32_t rank, uint16_t mediaType)
     }
     if (rankMediaTypeMap_.find(rank) != rankMediaTypeMap_.end() && rankMediaTypeMap_[rank].empty()) {
         rankMediaTypeMap_.erase(rank);
+        auto metaManager = metaMgrProxy_->GetMetaManager();
+        if (metaManager != nullptr) {
+            (void)metaManager->RemoveRankProfile(rank);
+        }
     }
     return MMC_OK;
 }

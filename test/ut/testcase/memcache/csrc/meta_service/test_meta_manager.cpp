@@ -361,3 +361,62 @@ TEST_F(TestMmcMetaManager, Alloc_ThresholdEviction)
     metaMng->Remove("key3");
     metaMng->Stop();
 }
+
+TEST_F(TestMmcMetaManager, RankProfile_UpsertGetMatchAndRemove)
+{
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+
+    RankRuntimeProfile profile;
+    profile.nodeId = "node-a";
+    profile.capabilities = {{"zone", "z1"}, {"class", "A"}};
+    ASSERT_EQ(metaMng->UpsertRankProfile(7, profile), MMC_OK);
+
+    std::string nodeId;
+    ASSERT_TRUE(metaMng->GetNodeIdByRank(7, nodeId));
+    ASSERT_EQ(nodeId, "node-a");
+
+    ASSERT_TRUE(metaMng->IsRankCapabilityMatched(7, {{"zone", "z1"}}));
+    ASSERT_TRUE(metaMng->IsRankCapabilityMatched(7, {{"zone", "z1"}, {"class", "A"}}));
+    ASSERT_FALSE(metaMng->IsRankCapabilityMatched(7, {{"zone", "z2"}}));
+
+    ASSERT_EQ(metaMng->RemoveRankProfile(7), MMC_OK);
+    ASSERT_FALSE(metaMng->GetNodeIdByRank(7, nodeId));
+    ASSERT_FALSE(metaMng->IsRankCapabilityMatched(7, {{"zone", "z1"}}));
+}
+
+TEST_F(TestMmcMetaManager, Alloc_WithRequiredCapability)
+{
+    MmcLocation loc0{0, MEDIA_DRAM};
+    MmcLocation loc1{1, MEDIA_DRAM};
+    MmcLocalMemlInitInfo info0{0, 1000000};
+    MmcLocalMemlInitInfo info1{1000000, 1000000};
+
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    metaMng->Start();
+    std::map<std::string, MmcMemBlobDesc> blobMap;
+    ASSERT_EQ(metaMng->Mount(loc0, info0, blobMap), MMC_OK);
+    ASSERT_EQ(metaMng->Mount(loc1, info1, blobMap), MMC_OK);
+
+    RankRuntimeProfile p0;
+    p0.nodeId = "node-0";
+    p0.capabilities = {{"tier", "silver"}};
+    RankRuntimeProfile p1;
+    p1.nodeId = "node-1";
+    p1.capabilities = {{"tier", "gold"}};
+    ASSERT_EQ(metaMng->UpsertRankProfile(0, p0), MMC_OK);
+    ASSERT_EQ(metaMng->UpsertRankProfile(1, p1), MMC_OK);
+
+    AllocOptions req{SIZE_32K, 1, MEDIA_DRAM, {}, 0};
+    req.requiredCapabilities_ = {{"tier", "gold"}};
+
+    MmcMemMetaDesc out;
+    ASSERT_EQ(metaMng->Alloc("cap_key", req, 1, out), MMC_OK);
+    ASSERT_EQ(out.NumBlobs(), 1);
+    ASSERT_EQ(out.blobs_[0].rank_, 1);
+
+    ASSERT_EQ(metaMng->Remove("cap_key"), MMC_OK);
+    metaMng->Stop();
+}
+}

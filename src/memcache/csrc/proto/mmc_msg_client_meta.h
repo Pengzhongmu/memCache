@@ -25,6 +25,15 @@ struct AllocOptions {
     uint16_t mediaType_{0};
     std::vector<uint32_t> preferredRank_{};
     uint32_t flags_{0}; // 0 ~ 7 位用来做分配策略；从第8位开始，做其他的flag标记，详见 AllocFlags
+
+    // placement extension fields
+    uint8_t antiAffinityLevel_{1}; // 0:NONE, 1:RANK, 2:NODE
+    uint8_t strictPlacement_{0};
+    std::vector<uint32_t> forbiddenRank_{};
+    std::vector<std::string> forbiddenNode_{};
+    std::map<std::string, std::string> requiredCapabilities_{};
+    uint16_t extVersion_{1};
+
     AllocOptions() = default;
     AllocOptions(const uint64_t blobSize, const uint32_t numBlobs, const uint16_t mediaType,
                  const std::vector<uint32_t> &preferredRank, const uint32_t flags)
@@ -38,6 +47,12 @@ struct AllocOptions {
         packer.Serialize(mediaType_);
         packer.Serialize(preferredRank_);
         packer.Serialize(flags_);
+        packer.Serialize(antiAffinityLevel_);
+        packer.Serialize(strictPlacement_);
+        packer.Serialize(forbiddenRank_);
+        packer.Serialize(forbiddenNode_);
+        packer.Serialize(requiredCapabilities_);
+        packer.Serialize(extVersion_);
         return MMC_OK;
     }
 
@@ -48,6 +63,22 @@ struct AllocOptions {
         packer.Deserialize(mediaType_);
         packer.Deserialize(preferredRank_);
         packer.Deserialize(flags_);
+        // best effort: old payload may not carry ext fields
+        auto ret = packer.Deserialize(antiAffinityLevel_);
+        if (ret != MMC_OK) {
+            antiAffinityLevel_ = 1;
+            strictPlacement_ = 0;
+            forbiddenRank_.clear();
+            forbiddenNode_.clear();
+            requiredCapabilities_.clear();
+            extVersion_ = 0;
+            return MMC_OK;
+        }
+        packer.Deserialize(strictPlacement_);
+        packer.Deserialize(forbiddenRank_);
+        packer.Deserialize(forbiddenNode_);
+        packer.Deserialize(requiredCapabilities_);
+        packer.Deserialize(extVersion_);
         return MMC_OK;
     }
 
@@ -57,7 +88,10 @@ struct AllocOptions {
         for (const uint32_t rank : obj.preferredRank_) {
             os << rank << ", ";
         }
-        return os << "], " << "mediaType: " << obj.mediaType_ << ", flags: " << obj.flags_;
+        os << "], mediaType: " << obj.mediaType_ << ", flags: " << obj.flags_
+           << ", antiAffinityLevel: " << static_cast<uint32_t>(obj.antiAffinityLevel_)
+           << ", strictPlacement: " << static_cast<uint32_t>(obj.strictPlacement_);
+        return os;
     }
 };
 
@@ -574,6 +608,11 @@ struct BmRegisterRequest : MsgBase {
     std::vector<uint64_t> capacity_{};
     std::map<std::string, MmcMemBlobDesc> blobMap_;
 
+    std::string nodeId_{};
+    std::string hostIp_{};
+    std::string deviceClass_{};
+    std::map<std::string, std::string> capabilities_{};
+
     BmRegisterRequest() : MsgBase{0, ML_BM_REGISTER_REQ, 0} {}
 
     Result Serialize(NetMsgPacker &packer) const override
@@ -586,6 +625,10 @@ struct BmRegisterRequest : MsgBase {
         packer.Serialize(addr_);
         packer.Serialize(capacity_);
         packer.Serialize(blobMap_);
+        packer.Serialize(nodeId_);
+        packer.Serialize(hostIp_);
+        packer.Serialize(deviceClass_);
+        packer.Serialize(capabilities_);
         return MMC_OK;
     }
 
@@ -599,6 +642,17 @@ struct BmRegisterRequest : MsgBase {
         packer.Deserialize(addr_);
         packer.Deserialize(capacity_);
         packer.Deserialize(blobMap_);
+        auto ret = packer.Deserialize(nodeId_);
+        if (ret != MMC_OK) {
+            nodeId_.clear();
+            hostIp_.clear();
+            deviceClass_.clear();
+            capabilities_.clear();
+            return MMC_OK;
+        }
+        packer.Deserialize(hostIp_);
+        packer.Deserialize(deviceClass_);
+        packer.Deserialize(capabilities_);
         return MMC_OK;
     }
 };

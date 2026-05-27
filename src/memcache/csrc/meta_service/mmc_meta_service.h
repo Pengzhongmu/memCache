@@ -38,7 +38,8 @@ public:
     void Stop();
 
     Result BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
-                      std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap);
+                      std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap,
+                      const std::string &nodeId, const std::map<std::string, std::string> &capabilities);
 
     Result BmUnregister(uint32_t rank, uint16_t mediaType);
 

@@ -41,46 +41,31 @@ struct MmcLocalMemCurInfo {
 using MmcMemPoolCurInfo = std::map<MmcLocation, MmcLocalMemCurInfo>;
 
 using MmcAllocators = std::map<MmcLocation, MmcBlobAllocatorPtr>;
+using GetNodeByRankFn = std::function<bool(uint32_t, std::string&)>;
+using CapMatchFn = std::function<bool(uint32_t, const std::map<std::string, std::string>&)>;
+
+enum AntiAffinityLevel : uint8_t { AA_NONE = 0, AA_RANK = 1, AA_NODE = 2 };
+
+struct PlacementContext {
+    std::unordered_set<uint32_t> usedRanks;
+    std::unordered_set<std::string> usedNodes;
+};
 
 class MmcLocalityStrategy : public MmcReferable {
 public:
     static Result ArrangeLocality(const MmcAllocators &allocators, const AllocOptions &allocReq,
-                                  std::vector<MmcMemBlobPtr> &blobs, std::unordered_set<uint32_t> &excludeRanks)
+                                  std::vector<MmcMemBlobPtr> &blobs, std::unordered_set<uint32_t> &excludeRanks,
+                                  const GetNodeByRankFn &getNodeFn = nullptr, const CapMatchFn &capFn = nullptr)
     {
         if (allocators.empty()) {
             MMC_LOG_ERROR("Cannot allocate blob, allocators empty");
             return MMC_ERROR;
         }
-        if (allocators.size() < allocReq.numBlobs_) {
-            MMC_LOG_ERROR("Cannot allocate blob, allocators not enough");
+        if (allocReq.numBlobs_ == 0) {
+            MMC_LOG_ERROR("Cannot allocate blob, numBlobs is zero");
             return MMC_ERROR;
         }
-        size_t allocatedCount = 0;
-        if (!allocReq.preferredRank_.empty() && excludeRanks.find(allocReq.preferredRank_[0]) == excludeRanks.end()) {
-            MmcLocation location{};
-            location.mediaType_ = static_cast<MediaType>(allocReq.mediaType_);
-            location.rank_ = allocReq.preferredRank_[0];
-            auto itPrefer = allocators.find(location);
-            if (itPrefer != allocators.end()) {
-                auto allocator = itPrefer->second;
-                MmcMemBlobPtr blob = allocator->Alloc(allocReq.blobSize_);
-                if (blob != nullptr) {
-                    excludeRanks.insert(location.rank_);
-                    blobs.push_back(blob);
-                    allocatedCount++;
-                }
-            }
-        }
-
-        if (allocatedCount == allocReq.numBlobs_) {
-            return MMC_OK;
-        }
-
-        AllocOptions tmpAllocReq = allocReq;
-        tmpAllocReq.numBlobs_ = allocReq.numBlobs_ - allocatedCount;
-        tmpAllocReq.flags_ = static_cast<uint32_t>(ALLOC_RANDOM);
-
-        return RandomAssign(allocators, tmpAllocReq, blobs, excludeRanks);
+        return RandomAssign(allocators, allocReq, blobs, excludeRanks, getNodeFn, capFn);
     }
 
     static Result ForceAssign(const MmcAllocators &allocators, const AllocOptions &allocReq,
@@ -124,7 +109,8 @@ public:
     }
 
     static Result RandomAssign(const MmcAllocators &allocators, const AllocOptions &allocReq,
-                               std::vector<MmcMemBlobPtr> &blobs, std::unordered_set<uint32_t> &excludeRanks)
+                               std::vector<MmcMemBlobPtr> &blobs, std::unordered_set<uint32_t> &excludeRanks,
+                               const GetNodeByRankFn &getNodeFn = nullptr, const CapMatchFn &capFn = nullptr)
     {
         if (allocators.empty()) {
             MMC_LOG_ERROR("Cannot allocate blob, allocators empty");
@@ -138,44 +124,98 @@ public:
         upperBound.rank_ = std::numeric_limits<uint32_t>::max();
         auto first = allocators.lower_bound(lowerBound);
         auto last = allocators.upper_bound(upperBound);
-        const size_t numCandidates = static_cast<size_t>(std::distance(first, last));
-        if (numCandidates == 0) {
+
+        std::vector<decltype(first)> candidates;
+        for (auto it = first; it != last; ++it) {
+            candidates.push_back(it);
+        }
+        if (candidates.empty()) {
             MMC_LOG_ERROR("No allocators found for media type: " << allocReq.mediaType_);
             return MMC_ERROR;
         }
-        if (numCandidates < allocReq.numBlobs_) {
-            MMC_LOG_ERROR("Not enough allocators for media type: " << allocReq.mediaType_
-                                                                   << ", required: " << allocReq.numBlobs_
-                                                                   << ", available: " << numCandidates);
-            return MMC_ERROR;
-        }
-        std::vector<size_t> indices;
-        indices.reserve(numCandidates);
-        for (size_t i = 0; i < numCandidates; ++i) {
-            indices.push_back(i);
-        }
+
         std::random_device rd;
         std::mt19937 rng(rd());
-        std::shuffle(indices.begin(), indices.end(), rng);
-        size_t allocatedCount = 0;
-        for (size_t i = 0; i < numCandidates; ++i) {
-            auto it = first;
-            std::advance(it, indices[i]);
-            if (excludeRanks.find(it->first.rank_) != excludeRanks.end()) {
-                continue;
-            }
-            MmcMemBlobPtr blob = it->second->Alloc(allocReq.blobSize_);
-            if (blob != nullptr) {
+        std::unordered_set<uint32_t> forbiddenRanks(allocReq.forbiddenRank_.begin(), allocReq.forbiddenRank_.end());
+        std::unordered_set<std::string> forbiddenNodes(allocReq.forbiddenNode_.begin(), allocReq.forbiddenNode_.end());
+
+        PlacementContext ctx;
+        const uint8_t aaLevel = allocReq.antiAffinityLevel_;
+
+        for (uint32_t i = 0; i < allocReq.numBlobs_; ++i) {
+            std::shuffle(candidates.begin(), candidates.end(), rng);
+            bool allocated = false;
+
+            auto tryAllocRank = [&](uint32_t rank) -> bool {
+                MmcLocation location{};
+                location.mediaType_ = static_cast<MediaType>(allocReq.mediaType_);
+                location.rank_ = rank;
+                auto itPrefer = allocators.find(location);
+                if (itPrefer == allocators.end() || itPrefer->second == nullptr) {
+                    return false;
+                }
+                if (excludeRanks.find(rank) != excludeRanks.end() || forbiddenRanks.find(rank) != forbiddenRanks.end()) {
+                    return false;
+                }
+                if (capFn != nullptr && !capFn(rank, allocReq.requiredCapabilities_)) {
+                    return false;
+                }
+                std::string nodeId;
+                bool hasNode = (getNodeFn != nullptr) && getNodeFn(rank, nodeId);
+                if (hasNode && forbiddenNodes.find(nodeId) != forbiddenNodes.end()) {
+                    return false;
+                }
+                if (aaLevel == AA_RANK && ctx.usedRanks.find(rank) != ctx.usedRanks.end()) {
+                    return false;
+                }
+                if (aaLevel == AA_NODE) {
+                    if (!hasNode) {
+                        if (allocReq.strictPlacement_ != 0) {
+                            return false;
+                        }
+                    } else if (ctx.usedNodes.find(nodeId) != ctx.usedNodes.end()) {
+                        return false;
+                    }
+                }
+                MmcMemBlobPtr blob = itPrefer->second->Alloc(allocReq.blobSize_);
+                if (blob == nullptr) {
+                    return false;
+                }
                 blobs.push_back(blob);
-                allocatedCount++;
-                if (allocatedCount >= allocReq.numBlobs_) {
-                    break;
+                excludeRanks.insert(rank);
+                ctx.usedRanks.insert(rank);
+                if (hasNode) {
+                    ctx.usedNodes.insert(nodeId);
+                }
+                return true;
+            };
+
+            if (i < allocReq.preferredRank_.size()) {
+                if (tryAllocRank(allocReq.preferredRank_[i])) {
+                    allocated = true;
+                } else if (allocReq.strictPlacement_ != 0) {
+                    MMC_LOG_ERROR("Strict preferred rank allocation failed at index: " << i);
+                    return MMC_ERROR;
                 }
             }
-        }
-        if (allocatedCount < allocReq.numBlobs_) {
-            MMC_LOG_ERROR("RandomAssign failed to allocate all blobs. Requested: " << allocReq.numBlobs_);
-            return MMC_ERROR;
+
+            if (!allocated) {
+                for (const auto &it : candidates) {
+                    if (tryAllocRank(it->first.rank_)) {
+                        allocated = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!allocated) {
+                if (allocReq.strictPlacement_ != 0 && aaLevel == AA_NODE) {
+                    MMC_LOG_ERROR("RandomAssign failed: strict node anti-affinity unsatisfied or node metadata missing");
+                } else {
+                    MMC_LOG_ERROR("RandomAssign failed to allocate all blobs. Requested: " << allocReq.numBlobs_);
+                }
+                return MMC_ERROR;
+            }
         }
         return MMC_OK;
     }

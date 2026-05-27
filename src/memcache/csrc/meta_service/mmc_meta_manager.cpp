@@ -21,6 +21,79 @@ namespace mmc {
 
 constexpr int TIMEOUT_SECOND = 60;
 
+Result MmcMetaManager::UpsertRankProfile(uint32_t rank, const RankRuntimeProfile &profile)
+{
+    std::lock_guard<std::mutex> guard(mutex_);
+    auto oldIt = rankProfiles_.find(rank);
+    if (oldIt != rankProfiles_.end() && !oldIt->second.nodeId.empty()) {
+        auto nodeIt = nodeToRanks_.find(oldIt->second.nodeId);
+        if (nodeIt != nodeToRanks_.end()) {
+            nodeIt->second.erase(rank);
+            if (nodeIt->second.empty()) {
+                nodeToRanks_.erase(nodeIt);
+            }
+        }
+    }
+    rankProfiles_[rank] = profile;
+    if (!profile.nodeId.empty()) {
+        nodeToRanks_[profile.nodeId].insert(rank);
+    }
+    return MMC_OK;
+}
+
+Result MmcMetaManager::RemoveRankProfile(uint32_t rank)
+{
+    std::lock_guard<std::mutex> guard(mutex_);
+    auto it = rankProfiles_.find(rank);
+    if (it == rankProfiles_.end()) {
+        return MMC_OK;
+    }
+    if (!it->second.nodeId.empty()) {
+        auto nodeIt = nodeToRanks_.find(it->second.nodeId);
+        if (nodeIt != nodeToRanks_.end()) {
+            nodeIt->second.erase(rank);
+            if (nodeIt->second.empty()) {
+                nodeToRanks_.erase(nodeIt);
+            }
+        }
+    }
+    rankProfiles_.erase(it);
+    return MMC_OK;
+}
+
+bool MmcMetaManager::GetNodeIdByRank(uint32_t rank, std::string &nodeId) const
+{
+    auto self = const_cast<MmcMetaManager *>(this);
+    std::lock_guard<std::mutex> guard(self->mutex_);
+    auto it = rankProfiles_.find(rank);
+    if (it == rankProfiles_.end()) {
+        return false;
+    }
+    nodeId = it->second.nodeId;
+    return !nodeId.empty();
+}
+
+bool MmcMetaManager::IsRankCapabilityMatched(uint32_t rank,
+    const std::map<std::string, std::string> &reqCaps) const
+{
+    if (reqCaps.empty()) {
+        return true;
+    }
+    auto self = const_cast<MmcMetaManager *>(this);
+    std::lock_guard<std::mutex> guard(self->mutex_);
+    auto it = rankProfiles_.find(rank);
+    if (it == rankProfiles_.end()) {
+        return false;
+    }
+    for (const auto &kv : reqCaps) {
+        auto capIt = it->second.capabilities.find(kv.first);
+        if (capIt == it->second.capabilities.end() || capIt->second != kv.second) {
+            return false;
+        }
+    }
+    return true;
+}
+
 Result MmcMetaManager::Get(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
                            MmcMemMetaDesc &objMeta)
 {
@@ -135,7 +208,13 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
     }
     std::vector<MmcMemBlobPtr> blobs;
 
-    Result ret = globalAllocator_->Alloc(allocOpt, blobs);
+    auto getNodeFn = [this](uint32_t rank, std::string &nodeId) {
+        return this->GetNodeIdByRank(rank, nodeId);
+    };
+    auto capFn = [this](uint32_t rank, const std::map<std::string, std::string> &reqCaps) {
+        return this->IsRankCapabilityMatched(rank, reqCaps);
+    };
+    Result ret = globalAllocator_->Alloc(allocOpt, blobs, getNodeFn, capFn);
     if (ret != MMC_OK) {
         globalAllocator_->Free(blobs);
         MMC_LOG_ERROR("Alloc " << allocOpt.blobSize_ << " failed, ret:" << ret);

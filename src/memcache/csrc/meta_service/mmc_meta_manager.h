@@ -16,6 +16,8 @@
 #include <thread>
 #include <list>
 #include <mutex>
+#include <unordered_map>
+#include <unordered_set>
 
 #include "mmc_global_allocator.h"
 #include "mmc_mem_obj_meta.h"
@@ -83,6 +85,13 @@ struct MmcMemMetaDesc {
     {
         return size_;
     };
+};
+
+struct RankRuntimeProfile {
+    std::string nodeId;
+    std::string hostIp;
+    std::string deviceClass;
+    std::map<std::string, std::string> capabilities;
 };
 
 class MmcMetaManager : public MmcReferable {
@@ -236,6 +245,11 @@ public:
         metaNetServer_ = metaNetServer;
     }
 
+    Result UpsertRankProfile(uint32_t rank, const RankRuntimeProfile &profile);
+    Result RemoveRankProfile(uint32_t rank);
+    bool GetNodeIdByRank(uint32_t rank, std::string &nodeId) const;
+    bool IsRankCapabilityMatched(uint32_t rank, const std::map<std::string, std::string> &reqCaps) const;
+
 private:
     Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
                     const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
@@ -251,6 +265,9 @@ private:
     bool started_ = false;
     bool ubsIoEnable_ = false;
     std::atomic<bool> evictCheck_{false}; /* if the worker started */
+
+    std::unordered_map<uint32_t, RankRuntimeProfile> rankProfiles_;
+    std::unordered_map<std::string, std::unordered_set<uint32_t>> nodeToRanks_;
 
     MmcRef<MmcMetaContainer<std::string, MmcMemObjMetaPtr>> metaContainer_;
     MmcGlobalAllocatorPtr globalAllocator_;

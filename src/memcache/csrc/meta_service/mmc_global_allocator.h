@@ -53,7 +53,8 @@ public:
      * @param blobs
      * @return Result
      */
-    Result Alloc(const AllocOptions &allocOpt, std::vector<MmcMemBlobPtr> &blobs)
+    Result Alloc(const AllocOptions &allocOpt, std::vector<MmcMemBlobPtr> &blobs,
+                 const GetNodeByRankFn &getNodeFn = nullptr, const CapMatchFn &capFn = nullptr)
     {
         std::unordered_set<uint32_t> uniqueRanks(allocOpt.preferredRank_.begin(), allocOpt.preferredRank_.end());
         if (allocOpt.numBlobs_ < allocOpt.preferredRank_.size() ||
@@ -71,7 +72,7 @@ public:
         globalAllocLock_.LockRead();
         // size=1 不一定是强制分配
         if (allocReq.preferredRank_.size() <= 1u) {
-            auto ret = InnerAlloc(allocReq, blobs, excludeRanks);
+            auto ret = InnerAlloc(allocReq, blobs, excludeRanks, getNodeFn, capFn);
             globalAllocLock_.UnlockRead();
             if (ret != MMC_OK) {
                 Free(blobs);
@@ -85,7 +86,7 @@ public:
             tmpAllocReq.preferredRank_ = {rank};
             tmpAllocReq.numBlobs_ = 1u;
             tmpAllocReq.flags_ = static_cast<uint32_t>(ALLOC_FORCE_BY_RANK);
-            if ((result = InnerAlloc(tmpAllocReq, blobs, excludeRanks)) != MMC_OK) {
+            if ((result = InnerAlloc(tmpAllocReq, blobs, excludeRanks, getNodeFn, capFn)) != MMC_OK) {
                 MMC_LOG_ERROR("Force alloc failed, result: " << result << ", allocReq: " << tmpAllocReq);
                 globalAllocLock_.UnlockRead();
                 Free(blobs);
@@ -97,7 +98,7 @@ public:
             AllocOptions tmpAllocReq = allocReq;
             tmpAllocReq.numBlobs_ = allocReq.numBlobs_ - allocReq.preferredRank_.size();
             tmpAllocReq.flags_ = static_cast<uint32_t>(ALLOC_RANDOM);
-            if ((result = InnerAlloc(tmpAllocReq, blobs, excludeRanks)) != MMC_OK) {
+            if ((result = InnerAlloc(tmpAllocReq, blobs, excludeRanks, getNodeFn, capFn)) != MMC_OK) {
                 MMC_LOG_ERROR("Arrange alloc failed, result: " << result << ", allocReq: " << tmpAllocReq);
                 globalAllocLock_.UnlockRead();
                 Free(blobs);
@@ -337,7 +338,8 @@ public:
 
 private:
     Result InnerAlloc(const AllocOptions &allocReq, std::vector<MmcMemBlobPtr> &blobs,
-                      std::unordered_set<uint32_t> &excludeRanks) const
+                      std::unordered_set<uint32_t> &excludeRanks, const GetNodeByRankFn &getNodeFn,
+                      const CapMatchFn &capFn) const
     {
         if (allocators_.empty()) {
             MMC_LOG_ERROR("Alloc allocators_ is empty");
@@ -346,7 +348,8 @@ private:
         Result ret;
         switch (allocReq.flags_ & 0xFF) {
             case ALLOC_ARRANGE:
-                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
+                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks,
+                                                         getNodeFn, capFn);
                 break;
 
             case ALLOC_FORCE_BY_RANK:
@@ -354,11 +357,13 @@ private:
                 break;
 
             case ALLOC_RANDOM:
-                ret = MmcLocalityStrategy::RandomAssign(allocators_, allocReq, blobs, excludeRanks);
+                ret = MmcLocalityStrategy::RandomAssign(allocators_, allocReq, blobs, excludeRanks,
+                                                     getNodeFn, capFn);
                 break;
 
             default:
-                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
+                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks,
+                                                         getNodeFn, capFn);
                 break;
         }
         return ret;
