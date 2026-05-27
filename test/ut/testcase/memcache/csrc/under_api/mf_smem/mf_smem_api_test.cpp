@@ -51,3 +51,16 @@ TEST_F(MFSmemApiTest, reject_empty_lib_dir)
 {
     ASSERT_EQ(MFSmemApi::LoadLibrary(""), MMC_INVALID_PARAM);
 }
+
+TEST_F(MFSmemApiTest, cleanup_and_reload)
+{
+    const std::string libDir = MFSmemApi::ResolveLibDir();
+    ASSERT_FALSE(libDir.empty());
+    ASSERT_EQ(MFSmemApi::LoadLibrary(libDir), MMC_OK);
+
+    MFSmemApi::CleanupLibrary();
+    ASSERT_EQ(MFSmemApi::LoadLibrary(libDir), MMC_OK);
+
+    MFSmemApi::CleanupLibrary();
+    MFSmemApi::CleanupLibrary();
+}
