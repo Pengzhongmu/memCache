@@ -111,8 +111,8 @@ Result MFSmemApi::LoadSymbol(const char *symbolName, void **target)
     void *sym = dlsym(gSmemHandle, symbolName);
     const char *err = dlerror();
     if (sym == nullptr) {
-        MMC_LOG_ERROR("MFSmemApi dlsym failed, symbol: " << symbolName << ", lib: " << gSmemLibName
-                                                         << ", error: " << (err != nullptr ? err : "unknown"));
+        MMC_LOG_ERROR("MFSmemApi dlsym failed, symbol: " << symbolName << ", lib: " << gSmemLibName <<
+                        << ", error: " << (err != nullptr ? err : "unknown"));
         return MMC_ERROR;
     }
     *target = sym;
@@ -123,8 +123,7 @@ Result MFSmemApi::LoadLibrary(const std::string &libDirPath)
 {
     std::lock_guard<std::mutex> guard(gMutex);
     if (libDirPath.empty()) {
-        MMC_LOG_ERROR("MFSmemApi LoadLibrary: libDirPath is empty; set env " << kMfExtendLibPathEnv
-                                                                             << " or pass MF lib64 directory");
+        MMC_LOG_ERROR("MFSmemApi LoadLibrary: libDirPath is empty; set env " << kMfExtendLibPathEnv);
         return MMC_INVALID_PARAM;
     }
 
