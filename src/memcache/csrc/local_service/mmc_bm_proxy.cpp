@@ -294,7 +294,11 @@ Result MmcBmProxy::BatchPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
         dataSizes[i] = buf->len;
         shift += MmcBufSize(*buf);
     }
-    smem_batch_copy_params batch_params = {sources.data(), destinations.data(), dataSizes.data(), count};
+    smem_batch_copy_params batch_params{};
+    batch_params.sources = sources.data();
+    batch_params.destinations = destinations.data();
+    batch_params.dataSizes = dataSizes.data();
+    batch_params.batchSize = count;
     return smem_bm_copy_batch(handle_, &batch_params, type, 0);
 }
 
@@ -326,7 +330,11 @@ Result MmcBmProxy::BatchGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
         dataSizes[i] = buf->len;
         shift += MmcBufSize(*buf);
     }
-    smem_batch_copy_params batch_params = {sources.data(), destinations.data(), dataSizes.data(), count};
+    smem_batch_copy_params batch_params{};
+    batch_params.sources = sources.data();
+    batch_params.destinations = destinations.data();
+    batch_params.dataSizes = dataSizes.data();
+    batch_params.batchSize = count;
     return smem_bm_copy_batch(handle_, &batch_params, type, 0);
 }
 
@@ -348,9 +356,11 @@ Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *
     }
 
     smem_bm_copy_type type = localMedia == MEDIA_DRAM ? SMEMB_COPY_H2G : SMEMB_COPY_L2G;
-    smem_batch_copy_params batch_params = {reinterpret_cast<void **>(sources.data()),
-                                           reinterpret_cast<void **>(destinations.data()), sizes.data(),
-                                           static_cast<uint32_t>(sources.size())};
+    smem_batch_copy_params batch_params{};
+    batch_params.sources = reinterpret_cast<void **>(sources.data());
+    batch_params.destinations = reinterpret_cast<void **>(destinations.data());
+    batch_params.dataSizes = sizes.data();
+    batch_params.batchSize = static_cast<uint32_t>(sources.size());
     uint64_t totalSize = std::accumulate(sizes.begin(), sizes.end(), 0ULL);
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_PUT);
     auto ret = smem_bm_copy_batch(handle_, &batch_params, type, 0);
@@ -378,9 +388,11 @@ Result MmcBmProxy::BatchDataGet(std::vector<void *> &sources, std::vector<void *
     }
 
     smem_bm_copy_type type = localMedia == MEDIA_DRAM ? SMEMB_COPY_G2H : SMEMB_COPY_G2L;
-    smem_batch_copy_params batch_params = {reinterpret_cast<void **>(sources.data()),
-                                           reinterpret_cast<void **>(destinations.data()), sizes.data(),
-                                           static_cast<uint32_t>(sources.size())};
+    smem_batch_copy_params batch_params{};
+    batch_params.sources = reinterpret_cast<void **>(sources.data());
+    batch_params.destinations = reinterpret_cast<void **>(destinations.data());
+    batch_params.dataSizes = sizes.data();
+    batch_params.batchSize = static_cast<uint32_t>(sources.size());
     uint64_t totalSize = std::accumulate(sizes.begin(), sizes.end(), 0ULL);
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_GET);
     auto ret = smem_bm_copy_batch(handle_, &batch_params, type, 0);

@@ -110,6 +110,7 @@ typedef struct {
     void **destinations;
     const uint64_t *dataSizes;
     uint32_t batchSize;
+    void *stream; /* if stream != null, submit task on this stream async */
 } smem_batch_copy_params;
 
 #ifdef __cplusplus
