@@ -158,7 +158,10 @@ Result MmcBmProxy::Copy(uint64_t srcBmAddr, uint64_t dstBmAddr, uint64_t size, s
         return MMC_ERROR;
     }
     TP_TRACE_BEGIN(TP_SMEM_BM_PUT);
-    smem_copy_params params = {(const void *)srcBmAddr, (void *)dstBmAddr, size};
+    smem_copy_params params{};
+    params.src = (const void *)srcBmAddr;
+    params.dest = (void *)dstBmAddr;
+    params.dataSize = size;
     auto ret = smem_bm_copy(handle_, &params, type, 0);
     TP_TRACE_END(TP_SMEM_BM_PUT, ret);
     return ret;
@@ -181,7 +184,10 @@ Result MmcBmProxy::Put(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
         return MMC_ERROR;
     }
     TP_TRACE_BEGIN(TP_SMEM_BM_PUT);
-    smem_copy_params params = {(void *)(buf->addr + buf->offset), (void *)bmAddr, buf->len};
+    smem_copy_params params{};
+    params.src = (void *)(buf->addr + buf->offset);
+    params.dest = (void *)bmAddr;
+    params.dataSize = buf->len;
     auto ret = smem_bm_copy(handle_, &params, type, ASYNC_COPY_FLAG);
     TP_TRACE_END(TP_SMEM_BM_PUT, ret);
     return ret;
@@ -203,7 +209,10 @@ Result MmcBmProxy::Get(const mmc_buffer *buf, uint64_t bmAddr, uint64_t size)
         return MMC_ERROR;
     }
     TP_TRACE_BEGIN(TP_SMEM_BM_GET);
-    smem_copy_params params = {(void *)bmAddr, (void *)(buf->addr + buf->offset), buf->len};
+    smem_copy_params params{};
+    params.src = (void *)bmAddr;
+    params.dest = (void *)(buf->addr + buf->offset);
+    params.dataSize = buf->len;
     auto ret = smem_bm_copy(handle_, &params, type, ASYNC_COPY_FLAG);
     TP_TRACE_END(TP_SMEM_BM_GET, ret);
     return ret;

@@ -102,6 +102,7 @@ typedef struct {
     const void *src;
     void *dest;
     size_t dataSize;
+    void *stream; /* if stream != null, submit task on this stream async */
 } smem_copy_params;
 
 typedef struct {
