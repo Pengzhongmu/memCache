@@ -390,6 +390,64 @@ TEST_F(TestMmcConfiguration, SsdSizeConfigParsingTest)
 //     ASSERT_EQ(val, false);
 // }
 
+// Task 5: ValidateLocalServiceConfig — ssd.size=0 合法
+TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeZeroValid)
+{
+    mmc_local_service_config_t cfg{};
+    cfg.logLevel = INFO_LEVEL;
+    cfg.accTlsConfig.tlsEnable = false;
+    cfg.hcomTlsConfig.tlsEnable = false;
+    cfg.configStoreTlsConfig.tlsEnable = false;
+    SafeCopy("host_rdma", cfg.dataOpType, PROTOCOL_SIZE);
+    cfg.localDRAMSize = 2 * 1024 * 1024;
+    cfg.localMaxDRAMSize = 2 * 1024 * 1024;
+    cfg.localHBMSize = 0;
+    cfg.localMaxHBMSize = 0;
+    cfg.localSsdSize = 0;
+
+    auto ret = ClientConfig::ValidateLocalServiceConfig(cfg);
+    ASSERT_EQ(ret, MMC_OK);
+}
+
+// Task 5: ValidateLocalServiceConfig — ssd.size 超限 (超过 MAX_SSD_SIZE)
+TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeExceedsMax)
+{
+    mmc_local_service_config_t cfg{};
+    cfg.logLevel = INFO_LEVEL;
+    cfg.accTlsConfig.tlsEnable = false;
+    cfg.hcomTlsConfig.tlsEnable = false;
+    cfg.configStoreTlsConfig.tlsEnable = false;
+    SafeCopy("host_rdma", cfg.dataOpType, PROTOCOL_SIZE);
+    cfg.localDRAMSize = 2 * 1024 * 1024;
+    cfg.localMaxDRAMSize = 2 * 1024 * 1024;
+    cfg.localHBMSize = 0;
+    cfg.localMaxHBMSize = 0;
+    cfg.localSsdSize = MAX_SSD_SIZE + 1;
+
+    auto ret = ClientConfig::ValidateLocalServiceConfig(cfg);
+    ASSERT_NE(ret, MMC_OK);
+}
+
+// Task 5: GetLocalServiceConfig 读取 ssd.size → 期望正确解析
+TEST_F(TestMmcConfiguration, GetLocalServiceConfigReadsSsdSize)
+{
+    ClientConfig clientConfig;
+    clientConfig.AddStrConf(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0);
+    clientConfig.Set(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, std::string("512MB"));
+
+    mmc_local_service_config_t cfg{};
+    clientConfig.GetLocalServiceConfig(cfg);
+    ASSERT_EQ(cfg.localSsdSize, 512ULL * MB_MEM_BYTES);
+}
+
+// Task 9: 验证 ssd.size 默认值为 0
+TEST_F(TestMmcConfiguration, SsdSizeDefaultValueIsZero)
+{
+    Configuration configuration;
+    configuration.AddStrConf(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0);
+    ASSERT_EQ(configuration.GetString(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE), "0");
+}
+
 TEST_F(TestMmcConfiguration, SetupWithBoundaryValuesTest)
 {
     ClientConfig clientConfig;

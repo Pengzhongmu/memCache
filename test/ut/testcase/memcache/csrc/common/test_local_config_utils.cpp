@@ -15,8 +15,10 @@
 #include "gtest/gtest.h"
 #include "common/mmc_functions.h"
 #include "mmc.h"
+#include "mmc_configuration.h"
 
 using namespace testing;
+using namespace ock::mmc;
 using ock::mmc::SafeCopy;
 
 class TestLocalConfigUtils : public testing::Test {
@@ -74,6 +76,15 @@ TEST_F(TestLocalConfigUtils, CreateDefaultLocalConfigReturnsExpectedDefaults)
     EXPECT_STREQ(config.hcom_tls_key_path, "");
     EXPECT_STREQ(config.hcom_tls_key_pass_path, "");
     EXPECT_STREQ(config.hcom_tls_decrypter_path, "");
+}
+
+// Task 7: SetWithTypeAutoConvert 将 localSsdSize=1GB 写入 → 期望已存储
+TEST_F(TestLocalConfigUtils, SetWithTypeAutoConvertSsdSize)
+{
+    Configuration configuration;
+    configuration.AddStrConf({ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, "0"}, VNoCheck::Create(), 0);
+    ASSERT_TRUE(configuration.SetWithTypeAutoConvert(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, std::string("1GB")));
+    ASSERT_EQ(configuration.GetString(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE), "1GB");
 }
 
 TEST_F(TestLocalConfigUtils, LocalConfigToStringReturnsExpectedFormat)
