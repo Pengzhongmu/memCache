@@ -541,7 +541,7 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
     Result ret = MMC_OK;
     do {
         MmcMemBlobDesc blobDesc;
-        if (ubsIoEnable_ && dstLoc.mediaType_ == MEDIA_SSD) {
+        if (localSsdSize_ && dstLoc.mediaType_ == MEDIA_SSD) {
             blobDesc = MmcMemBlobDesc{srcBlob.rank_, 0, srcBlob.size_, dstLoc.mediaType_};
         } else {
             ret = globalAllocator_->Alloc(allocOpt, blobs);
@@ -564,7 +564,7 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
             break;
         }
 
-        if (!ubsIoEnable_ || dstLoc.mediaType_ != MEDIA_SSD) {
+        if (!localSsdSize_ || dstLoc.mediaType_ != MEDIA_SSD) {
             ret = blobs[0]->UpdateState(MMC_WRITE_OK);
             if (ret != MMC_OK) {
                 MMC_LOG_ERROR("Failed to Update blob state, ret: " << ret);
@@ -630,7 +630,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
             gva2updateMap_.RemoveAt(blob->Gva());
         }
     }
-    if (ubsIoEnable_ && dst.mediaType_ == MEDIA_SSD) {
+    if (localSsdSize_ && dst.mediaType_ == MEDIA_SSD) {
         metaContainer_->Erase(key);
     } else {
         // insert to lru with metaItemMtx
@@ -674,7 +674,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     if (dstMedium == MEDIA_NONE || srcMedium == MEDIA_NONE) {
         PushRemoveList(key, objMeta);
         return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
-    } else if (dstMedium == MEDIA_SSD && ubsIoEnable_) {
+    } else if (dstMedium == MEDIA_SSD && localSsdSize_) {
         if (ubsIoProxy_->Exist(key) == 1) {
             PushRemoveList(key, objMeta);
             return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除

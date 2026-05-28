@@ -88,9 +88,9 @@ struct MmcMemMetaDesc {
 class MmcMetaManager : public MmcReferable {
 public:
     explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
-                            uint16_t evictThresholdLow, bool ubsIoEnable)
+                            uint16_t evictThresholdLow, uint64_t localSsdSize)
         : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh),
-          evictThresholdLow_(evictThresholdLow), ubsIoEnable_(ubsIoEnable)
+          evictThresholdLow_(evictThresholdLow), localSsdSize_(localSsdSize)
     {}
 
     ~MmcMetaManager() override
@@ -105,7 +105,7 @@ public:
             MMC_LOG_INFO("MmcMetaMgrProxyDefault already started");
             return MMC_OK;
         }
-        if (ubsIoEnable_) {
+        if (localSsdSize_) {
             ubsIoProxy_ = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
             MMC_ASSERT_RETURN(ubsIoProxy_ != nullptr, MMC_MALLOC_FAILED);
         }
@@ -127,7 +127,7 @@ public:
         if (!started_) {
             return;
         }
-        if (ubsIoEnable_ && ubsIoProxy_ != nullptr) {
+        if (localSsdSize_ && ubsIoProxy_ != nullptr) {
             ubsIoProxy_ = nullptr;
         }
         threadPool_->Destroy();
@@ -249,7 +249,7 @@ private:
 private:
     std::mutex mutex_;
     bool started_ = false;
-    bool ubsIoEnable_ = false;
+    uint64_t localSsdSize_ = 0;
     std::atomic<bool> evictCheck_{false}; /* if the worker started */
 
     MmcRef<MmcMetaContainer<std::string, MmcMemObjMetaPtr>> metaContainer_;

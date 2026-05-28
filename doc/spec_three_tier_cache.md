@@ -498,6 +498,7 @@ LocalService::Start()
 - BM → BM: 原有逻辑不变
 - BM → SSD: 已有（`dst.mediaType_ == MEDIA_SSD` → `ubsIoProxy_->Put`）
 - **SSD → BM（新增）**: `src.mediaType_ == MEDIA_SSD` → `ubsIoProxy_->Get` → `bmProxy_->Write`
+  - 不申请临时 buffer 中转，直接将 DRAM blob 的 GVA 传给 UBSIO Get 接口，由 UBSIO 直接写入目标 BM，避免额外内存拷贝
 
 ```cpp
 Result CopyBlob(const std::string& key, const MmcMemBlobDesc& src, const MmcMemBlobDesc& dst)
@@ -507,17 +508,16 @@ Result CopyBlob(const std::string& key, const MmcMemBlobDesc& src, const MmcMemB
         void* buf = ...; // BM read
         return ubsIoProxy_->Put(key, buf, src.size_);
     } else if (src.mediaType_ == MEDIA_SSD) {
-        // SSD → BM: 读 UBSIO，写 BM  ← 新增
-        void* buf = ...; // alloc temp buffer
-        auto ret = ubsIoProxy_->Get(key, buf, src.size_);
-        if (ret != MMC_OK) return ret;
-        return bmProxy_->Write(dst, buf, src.size_);
+        // SSD → BM: UBSIO 直接写入 DRAM blob 的 GVA，无需临时 buffer
+        return ubsIoProxy_->Get(key, dst.gva_, src.size_);
     } else {
         // BM → BM: 原有逻辑
         return bmProxy_->Copy(src, dst);
     }
 }
 ```
+
+> **注意**: SSD→BM 路径不申请临时 buffer，`ubsIoProxy_->Get` 直接将数据写入 `dst.gva_` 指向的 DRAM 内存。UBSIO 内部支持以 GVA 为目标地址的写入。
 
 ---
 
@@ -765,3 +765,4 @@ ubsIoProxy_->Delete(key) 失败
 | 按介质独立水线 | 当前 HBM/DRAM/SSD 共用一套水线参数。本次为快速实现参照既有配置，后续根据线上验证情况决定是否为 SSD 新增独立水线配置（如 `ock.mmc.evict_threshold_ssd_high/low`） |
 | SSD 写入带宽限制 | 大量淘汰写入 SSD 时的流控，防止打满 SSD IO |
 | SSD 预热 | 系统启动时将指定数据预载到 SSD |
+| 回温失败同 rank 直通读 | 回温过程中若 Alloc DRAM Blob 失败或 CopyBlob（BM read）失败，且 Get 请求的目标 rank 与数据所在 SSD rank 为同一个，则跳过 DRAM 缓存层，直接从 SSD 读取数据到用户传入的 buffer 地址（直通读），避免回温失败导致请求整体失败 |

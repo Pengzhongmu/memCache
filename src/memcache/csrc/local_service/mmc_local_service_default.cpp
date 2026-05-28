@@ -37,7 +37,7 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
     }
     MMC_RETURN_ERROR(InitBm(), "Failed to init bm of local service " << name_);
 
-    if (options_.ubsIoEnable) {
+    if (options_.localSsdSize > 0) {
         if (InitUbsIo(config.deviceId) != MMC_OK) {
             MMC_LOG_ERROR("Failed to init ubsIo of local service " << name_);
             DestroyBm();
@@ -250,7 +250,7 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
     }
 
     if (dst.mediaType_ == MEDIA_SSD) {
-        if (!options_.ubsIoEnable || ubsIoProxyPtr_ == nullptr) {
+        if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
             MMC_LOG_ERROR("ubsIo proxy is null, src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }

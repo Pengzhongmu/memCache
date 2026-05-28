@@ -55,7 +55,7 @@ static local_config CreateLocalConfigWithCurrentDefaults()
     config.write_thread_pool_size = 4UL;
     config.aggregate_io = true;
     config.aggregate_num = 122UL;
-    config.ubs_io_enable = false;
+    config.local_ssd_size = 0;
     config.tls_enable = false;
     config.config_store_tls_enable = false;
     config.hcom_tls_enable = false;
@@ -315,7 +315,7 @@ TEST_F(TestMmcConfiguration, SetupWithFullConfigTest)
     config.write_thread_pool_size = 8UL;
     config.aggregate_io = true;
     config.aggregate_num = 256UL;
-    config.ubs_io_enable = true;
+    config.local_ssd_size = 1;
 
     config.tls_enable = true;
     SafeCopy("/etc/ssl/ca.pem", config.tls_ca_path, sizeof(config.tls_ca_path));
@@ -345,7 +345,6 @@ TEST_F(TestMmcConfiguration, SetupWithFullConfigTest)
     ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE), 8UL);
     ASSERT_EQ(clientConfig.GetBool(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_IO), true);
     ASSERT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_NUM), 256UL);
-    ASSERT_EQ(clientConfig.GetBool(ConfConstant::OCK_MMC_UBS_IO_ENABLE), true);
 
     ASSERT_EQ(clientConfig.GetBool(ConfConstant::OCK_MMC_TLS_ENABLE), true);
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OCK_MMC_TLS_CA_PATH), "/etc/ssl/ca.pem");
@@ -366,13 +365,6 @@ TEST_F(TestMmcConfiguration, SsdSizeConfigParsingTest)
     ASSERT_EQ(configuration.GetString(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE), "1TB");
 }
 
-// TODO(1.6): 待删除 ubsIoEnable 后再解开此测试
-// TEST_F(TestMmcConfiguration, MissingUbsIoEnableNoCrashTest)
-// {
-//     Configuration configuration;
-//     auto val = configuration.GetBool({"ock.mmc.ubs_io.enable", false});
-//     ASSERT_EQ(val, false);
-// }
 
 // Task 5: ValidateLocalServiceConfig — ssd.size=0 合法
 TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeZeroValid)

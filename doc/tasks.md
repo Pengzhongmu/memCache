@@ -25,15 +25,15 @@
 
 | # | 类型 | 文件 | 内容 |
 |---|------|------|------|
-| 3 | TEST | `test/ut/testcase/memcache/csrc/config/test_mmc_configuration.cpp` | 新增用例: 分别验证 `mmc_meta_service_config_t`、`mmc_local_service_config_t`、`mmc_client_config_t` 默认为 `localSsdSize=0` 且无 `ubsIoEnable` 字段 |
-| 4 | IMPL | `src/memcache/include/mmc_def.h` | 3 个 struct（`mmc_meta_service_config_t`、`mmc_local_service_config_t`、`mmc_client_config_t`）：各新增 `uint64_t localSsdSize = 0`，各删除 `bool ubsIoEnable` |
+| 3 | TEST | `test/ut/testcase/memcache/csrc/config/test_mmc_configuration.cpp` | 新增用例: 验证 `mmc_local_service_config_t` 默认 `localSsdSize=0` |
+| 4 | IMPL | `src/memcache/include/mmc_def.h` | `mmc_local_service_config_t` 末尾新增 `uint64_t localSsdSize = 0`；`ubsIoEnable` 暂保留，待 1.6 统一删除 |
 
 ### 1.3 配置加载与校验
 
 | # | 类型 | 文件 | 内容 |
 |---|------|------|------|
 | 5 | TEST | `test/ut/testcase/memcache/csrc/config/test_mmc_configuration.cpp` | 新增用例: `ValidateLocalServiceConfig` — `ssd.size=0` 合法; `ssd.size=1.5GB` 非法; `ssd.size=2TB` 超限; `GetLocalServiceConfig` 读取 `ssd.size=512MB` → 期望正确解析 |
-| 6 | IMPL | `src/memcache/csrc/config/mmc_configuration.h` | 3 处 `LoadDefault()`（MetaServiceConfig/ClientConfig/LocalServiceConfig）：各删除 `AddBoolConf(OCK_MMC_UBS_IO_ENABLE, ...)`，各新增 `AddCapacityConf(OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0)`；3 处 `GetXxxConfig()`：各删除 `config.ubsIoEnable = GetBool(...)`，各新增 `config.localSsdSize = ParseCapacity(GetString(...))`；`ValidateLocalServiceConfig()` 新增 SSD 校验（0 或 [MIN, MAX] 内合法容量） |
+| 6 | IMPL | `src/memcache/csrc/config/mmc_configuration.h` | `ClientConfig::LoadDefault()`：新增 `AddStrConf(OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0)`；`GetLocalServiceConfig()`：新增 `config.localSsdSize = GetUInt64(OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, 0)`；`ValidateLocalServiceConfig()`：新增 SSD 校验（0 或合法容量）；`ubsIoEnable` 相关暂保留，待 1.6 统一删除 |
 
 ### 1.4 配置序列化
 
@@ -51,7 +51,7 @@
 
 ---
 
-### 1.6 逐步替换 `ubsIoEnable` → `localSsdSize > 0`（按文件逐个替换）
+### 1.6 统一替换 `ubsIoEnable` → `localSsdSize > 0`（前期 P1.1-P1.5 新增完成后，此处一次性替换并删除旧字段）
 
 #### mmc_meta_manager
 
@@ -170,6 +170,55 @@
 | 47 | TEST | `test/ut/testcase/memcache/csrc/meta_service/test_meta_manager.cpp` | 新增用例: DRAM→SSD 淘汰 — mock `globalAllocator_->Alloc(MEDIA_SSD)` 成功 → 期望 `MoveBlob` 调用且 `metaContainer_->Erase` 不调用；mock `Alloc` 失败 → 期望 `Remove` 调用；mock `Alloc` 成功但 `CopyBlob` 失败 → 期望 `Free(SSD) + Remove` 调用 |
 | 48 | IMPL | `src/memcache/csrc/meta_service/mmc_meta_manager.cpp` | `EvictCallBackFunction`: 用 `dstMedium = MoveDown(srcMediaType)` 替代 `objMeta->MoveTo(true) + MoveUp`；删除 `MoveTo` 依赖；`MoveBlob`: `dst.mediaType_ == MEDIA_SSD` 时改为 `InsertLru(key, MEDIA_SSD)` 而非 `Erase(key)`；DRAM→SSD 路径写入完整流程: Alloc SSD → CopyBlob(DRAM→SSD) → FreeBlobs(DRAM) → InsertLru；失败回滚: Alloc 失败 → Remove(key)；CopyBlob 失败 → Free SSD + Remove(key) |
 
+### 3.3 SSD 逻辑从 MetaService 进程移除，收敛到 LocalService（架构重构）
+
+**背景**: P1.6 机械替换后，MetaService 进程内 `MmcMetaService`、`MmcMetaManager`、`MmcMetaMgrProxy` 三层均持有 `ubsIoProxy_`/`localSsdSize_`，直接进行 SSD I/O。但 SSD 是本地存储介质，I/O 操作理应在 LocalService 进程中完成。
+
+**架构原则**:
+- **MetaService 进程**（MetaService/MetaMgrProxy/MetaManager）: 只负责元数据管理、blob 分配策略、淘汰决策。**不持有 `ubsIoProxy`，不做任何 SSD 直接 I/O**。
+- **LocalService 进程**: 承接所有实际数据搬运（DRAM↔SSD 拷贝），持有 `ubsIoProxy`。MetaService 通过 RPC 委托 LocalService 执行 SSD 读写。
+
+当前 SSD 相关代码分布:
+```
+MetaService 进程:
+  mmc_meta_service.cpp:63-67    InitUbsIo() 调用        ← 需移除
+  mmc_meta_service.cpp:185-187  DestroyUbsIo() 调用     ← 需移除
+  mmc_meta_manager.cpp:544,567  CopyBlob 中 SSD 分支    ← 需移除
+  mmc_meta_manager.cpp:633      MoveBlob 中 SSD 分支    ← 需移除
+  mmc_meta_manager.cpp:677-678  EvictCallback SSD Exist  ← 需移除
+  mmc_meta_mgr_proxy.cpp:287,300 BatchExist SSD 查询     ← 需移除
+
+LocalService 进程:
+  mmc_local_service_default.cpp:40-41  InitUbsIo()      ← 保留，已有
+  mmc_local_service_default.cpp:252-258 CopyBlob SSD Put ← 保留，已有
+```
+
+**目标**:
+- `MmcMetaService`: 移除 `ubsIoProxyPtr_`、`InitUbsIo`/`DestroyUbsIo` 调用，`localSsdSize` 仅透传给下层做分配策略判断（不用于 InitUbsIo）
+- `MmcMetaManager`: 移除 `ubsIoProxy_` 成员；保留 `localSsdSize_` 仅用于分配/淘汰策略判断（决定是否走 SSD 路径）；SSD 实际 I/O（CopyBlob/MoveBlob/Exist）改为通过 RPC 委托 LocalService 执行
+- `MmcMetaMgrProxy`: 移除 `ubsIoProxy_` 直连操作；BatchExist 中 SSD 查询改为委托 LocalService
+- `MmcLocalServiceDefault`: 承接 evict/query 场景中 MetaService 委托的 SSD I/O 操作
+
+| # | 类型 | 文件 | 内容 |
+|---|------|------|------|
+| 49 | TEST | `test/ut/testcase/memcache/csrc/meta_service/test_meta_service.cpp` | 新增用例: MetaService Start 时不再调用 `InitUbsIo`；Stop 时不再调用 `DestroyUbsIo`；`localSsdSize` 仅透传给 Proxy |
+| 50 | IMPL | `src/memcache/csrc/meta_service/mmc_meta_service.h` + `.cpp` | 移除 `ubsIoProxyPtr_` 成员；移除 Start 中的 `InitUbsIo()` 和 Stop 中的 `DestroyUbsIo()` |
+
+| # | 类型 | 文件 | 内容 |
+|---|------|------|------|
+| 51 | TEST | `test/ut/testcase/memcache/csrc/meta_service/test_meta_manager.cpp` | 新增用例: MetaManager 不持有 `ubsIoProxy_`；CopyBlob/MoveBlob 涉及 SSD 目标时通过 RPC 委托 LocalService 而非直接调用 ubsIo；EvictCallback 中 Exist 查询通过 RPC 委托 LocalService |
+| 52 | IMPL | `src/memcache/csrc/meta_service/mmc_meta_manager.h` + `.cpp` | 移除 `ubsIoProxy_` 成员；移除 CopyBlob 中 `ubsIoProxy_->Exist`/`ubsIoProxy_->Copy` 等直接 SSD I/O 调用（行 544, 567），改为通过 RPC 委托 LocalService；MoveBlob 中 SSD 直接 I/O（行 633）同理；EvictCallBackFunction 中 `ubsIoProxy_->Exist`（行 677-678）同理；保留 `localSsdSize_` 仅用于策略判断（是否走 SSD 淘汰路径） |
+
+| # | 类型 | 文件 | 内容 |
+|---|------|------|------|
+| 53 | TEST | `test/ut/testcase/memcache/csrc/meta_service/test_service_interface.cpp` | 新增用例: Proxy 不再直接持有 `ubsIoProxy_`；BatchExistKey 中 SSD 查询不再直接调 ubsIo |
+| 54 | IMPL | `src/memcache/csrc/meta_service/mmc_meta_mgr_proxy.h` + `.cpp` | 移除 `ubsIoProxy_` 直连操作（行 287, 300），改为通过 RPC 委托 LocalService 查询 SSD |
+
+| # | 类型 | 文件 | 内容 |
+|---|------|------|------|
+| 55 | TEST | `test/ut/testcase/memcache/csrc/local_service/test_mmcache_store.cpp` | 新增用例: LocalService 接收 MetaService 委托的 SSD evict 请求（DRAM→SSD 拷贝）；SSD Exist 查询；SSD Remove 操作 |
+| 56 | IMPL | `src/memcache/csrc/local_service/mmc_local_service_default.h` + `.cpp` | 补全 SSD 相关 RPC handler：接收 MetaService 委托的 evict 场景 DRAM→SSD 拷贝、SSD Exist 查询、SSD Remove；已有 `InitUbsIo` 和 CopyBlob SSD Put 保留不变 |
+
 ---
 
 ## 任务摘要
@@ -186,7 +235,8 @@
 | P2.2 分流 | 2 | 2 |
 | P3.1 签名变更 | 2 | 2 |
 | P3.2 核心逻辑 | 2 | 2 |
-| **合计** | **48** | **37** |
+| P3.3 SSD 收敛到 LocalService | 8 | 6 |
+| **合计** | **56** | **43** |
 
 ### 执行顺序建议
 
@@ -207,6 +257,9 @@ Task 43-44 (GlobalAllocator 分流)
               ▼
 Task 45-46 (EvictCallBackFunction 签名) ── 依赖 P2 完成
 Task 47-48 (DRAM→SSD 淘汰核心逻辑)
+              │
+              ▼
+Task 49-56 (SSD 逻辑从 MetaService 进程移除，收敛到 LocalService) ── 依赖 P3.1-P3.2 完成
 ```
 
 **关键点**:
