@@ -73,6 +73,7 @@ typedef struct {
     uint64_t localMaxDRAMSize;
     uint64_t localHBMSize;
     uint64_t localMaxHBMSize;
+    uint64_t localSsdSize;
     uint32_t flags;
     mmc_tls_config accTlsConfig;
     int32_t logLevel;
