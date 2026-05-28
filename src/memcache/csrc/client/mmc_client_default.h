@@ -12,6 +12,7 @@
 #ifndef MEM_FABRIC_MMC_CLIENT_DEFAULT_H
 #define MEM_FABRIC_MMC_CLIENT_DEFAULT_H
 
+#include <atomic>
 #include <condition_variable>
 #include <thread>
 
@@ -152,53 +153,45 @@ private:
     void ProcessExpiredReadLeases();
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
                                const std::vector<size_t> &sizes, bool isPut, MediaType mediaType, size_t chunkSize);
-    struct LocalGvaBlobInfo {
+    class LocalGvaBlobInfo : public MmcReferable {
+    public:
         std::string key_{};
         MmcMemBlobDesc blob_{};
         bool readable_{false};
         uint64_t operateId_{0};
         uint64_t leaseDeadlineMs_{0};
         bool readStartSent_{false};
-        bool readFinishInFlight_{false};
+        std::atomic<bool> readFinishInFlight_{false};
+        std::atomic<bool> removed_{false};
         std::map<uint64_t, uint64_t> holes_{};
-    };
+        mutable std::mutex mutex_{};
 
-    struct LocalGvaReadToken {
-        uint64_t blobStartGva_{UINT64_MAX};
-        uint64_t blobSize_{0};
-        uint64_t operateId_{0};
+        bool IsReadable() const;
+        bool IsLeaseExpired(uint64_t nowMs) const;
+        Result UpdateUnreadHole(uint64_t gva, uint64_t size, size_t &remainingHoleCount);
+        bool TryClaimReadFinish();
+        void ReleaseReadFinishClaim();
     };
-
-    struct LocalGvaFinishInfo {
-        uint64_t blobStartGva_{UINT64_MAX};
-        uint64_t blobSize_{0};
-        uint64_t operateId_{0};
-    };
+    using LocalGvaBlobInfoPtr = MmcRef<LocalGvaBlobInfo>;
 
     class LocalGvaBlobTracker {
     public:
         Result RegisterFromBatchAlloc(const std::string &key, const MmcMemBlobDesc &blob);
         Result UpdateFromQuery(const std::string &key, const MmcMemBlobDesc &blob, uint64_t operateId,
                                uint64_t leaseDeadlineMs);
-        Result PrepareRead(uint64_t gva, uint64_t size, LocalGvaReadToken &token);
-        Result CommitRead(const LocalGvaReadToken &token, uint64_t gva, uint64_t size, bool &fullyRead,
-                          bool &leaseExpired);
-        bool ClaimReadFinish(uint64_t blobStartGva, LocalGvaFinishInfo &info);
-        void CollectExpiredReadFinishes(std::vector<LocalGvaFinishInfo> &infos);
-        void MarkReadFinished(uint64_t blobStartGva);
-        void ReleaseReadFinishClaim(uint64_t blobStartGva);
+        Result FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info);
+        void CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos);
+        void Remove(uint64_t blobStartGva);
         void Clear();
 
     private:
         static void ResetReadHoles(LocalGvaBlobInfo &info);
         void RemoveBlobLocked(uint64_t blobStartGva);
-        Result UpsertBlobLocked(const LocalGvaBlobInfo &info);
-        static bool ConsumeReadRange(LocalGvaBlobInfo &info, uint64_t gva, uint64_t size);
-        static void MarkAllRead(LocalGvaBlobInfo &info);
+        Result UpsertBlobLocked(const LocalGvaBlobInfoPtr &info);
 
         std::mutex mutex_{};
-        std::unordered_map<uint64_t, LocalGvaBlobInfo> blobsByStart_{};
-        MmcIntervalMap<uint64_t> intervals_{};
+        std::unordered_map<uint64_t, LocalGvaBlobInfoPtr> blobsByStart_{};
+        MmcIntervalMap<LocalGvaBlobInfoPtr> intervals_{};
     };
     // UBS IO相关数据结构
     struct UbsIoBatchGetData {
