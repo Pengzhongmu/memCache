@@ -217,39 +217,6 @@ struct BatchUpdateBlobRequest : MsgBase {
     }
 };
 
-struct BatchReadByGvaRequest : MsgBase {
-    std::vector<uint64_t> gvas_{};
-    std::vector<uint64_t> sizes_{};
-    BlobActionResult actionResult_{MMC_READ_START};
-    uint64_t operateId_{0};
-
-    BatchReadByGvaRequest() : MsgBase{0, ML_BATCH_READ_GVA_REQ, 0} {}
-
-    Result Serialize(NetMsgPacker &packer) const override
-    {
-        packer.Serialize(msgVer);
-        packer.Serialize(msgId);
-        packer.Serialize(destRankId);
-        packer.Serialize(gvas_);
-        packer.Serialize(sizes_);
-        packer.Serialize(actionResult_);
-        packer.Serialize(operateId_);
-        return MMC_OK;
-    }
-
-    Result Deserialize(NetMsgUnpacker &packer) override
-    {
-        packer.Deserialize(msgVer);
-        packer.Deserialize(msgId);
-        packer.Deserialize(destRankId);
-        packer.Deserialize(gvas_);
-        packer.Deserialize(sizes_);
-        packer.Deserialize(actionResult_);
-        packer.Deserialize(operateId_);
-        return MMC_OK;
-    }
-};
-
 struct BatchUpdateRequest : MsgBase {
     std::vector<BlobActionResult> actionResults_;
     std::vector<std::string> keys_;
