@@ -288,6 +288,7 @@ public:
         AddStrConf(OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE, VNoCheck::Create(), 0);
         AddStrConf(OKC_MMC_LOCAL_SERVICE_HBM_SIZE, VNoCheck::Create(), 0);
         AddStrConf(OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE, VNoCheck::Create(), 0);
+        AddStrConf(OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0);
 
         // HCOM TLS config
         AddStrConf(OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL, VNoCheck::Create(), 0);
@@ -337,6 +338,7 @@ public:
             GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE.first, config.localDRAMSize);
         config.localHBMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first, 0);
         config.localMaxHBMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE.first, config.localHBMSize);
+        config.localSsdSize = GetUInt64(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, 0);
         auto protocol = std::string(config.dataOpType);
         std::string logLevelStr = GetString(ConfConstant::OCK_MMC_LOG_LEVEL);
         StringToUpper(logLevelStr);
@@ -436,6 +438,12 @@ public:
         if (config.localDRAMSize == 0 && config.localHBMSize == 0) {
             MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
                                              << ", DRAM size and HBM size cannot be 0 at the same time");
+            return MMC_INVALID_PARAM;
+        }
+
+        if (config.localSsdSize > MAX_SSD_SIZE) {
+            MMC_LOG_ERROR("ock.mmc.local_service.ssd.size(" << config.localSsdSize
+                                                           << ") exceeds (" << MAX_SSD_SIZE << ")");
             return MMC_INVALID_PARAM;
         }
 
