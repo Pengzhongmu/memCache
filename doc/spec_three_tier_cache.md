@@ -16,7 +16,7 @@
 
 ### 1.1 背景
 
-MemCache 当前已实现 HBM + DRAM 两级内存池，并通过 UBSIO 组件对接 SSD，但 SSD 仅作为 DRAM 淘汰失败后的兜底路径，key 淘汰到 SSD 后元数据被删除，无法跨 rank 命中。本次改造目标：将 SSD 纳入 MetaService 统一管理，形成 **HBM → DRAM → SSD** 三级缓存体系。
+MemCache 当前已实现 HBM + DRAM 两级内存池，并通过 UBSIO 组件对接 SSD，但 SSD 仅作为 DRAM 淘汰失败后的兜底路径，key 淘汰到 SSD 后元数据被删除。本次改造目标：将 SSD 纳入 MetaService 统一管理，形成 **HBM → DRAM → SSD** 三级缓存体系。
 
 ### 1.2 目标
 
@@ -764,6 +764,4 @@ ubsIoProxy_->Delete(key) 失败
 | 跨 rank SSD 回温 | 当前仅支持同 rank 内 SSD→DRAM 回温。跨 rank 场景需 midBlob 中转方案（在读取端分配临时 DRAM buffer，通过两跳 RPC: SSD rank→读取 rank→读取方），列入后续迭代 |
 | 按介质独立水线 | 当前 HBM/DRAM/SSD 共用一套水线参数。本次为快速实现参照既有配置，后续根据线上验证情况决定是否为 SSD 新增独立水线配置（如 `ock.mmc.evict_threshold_ssd_high/low`） |
 | SSD 写入带宽限制 | 大量淘汰写入 SSD 时的流控，防止打满 SSD IO |
-| SSD 数据压缩 | 写入前压缩，减少 SSD 空间占用和 IO 量 |
 | SSD 预热 | 系统启动时将指定数据预载到 SSD |
-| BatchGet SSD 批量回温优化 | 批量命中 SSD 时并行回温 vs 串行回温的策略 |
