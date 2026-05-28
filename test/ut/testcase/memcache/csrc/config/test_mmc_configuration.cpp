@@ -433,7 +433,7 @@ TEST_F(TestMmcConfiguration, GetLocalServiceConfigReadsSsdSize)
 {
     ClientConfig clientConfig;
     clientConfig.AddStrConf(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0);
-    clientConfig.Set(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, std::string("512MB"));
+    clientConfig.SetWithTypeAutoConvert(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, std::string("512MB"));
 
     mmc_local_service_config_t cfg{};
     clientConfig.GetLocalServiceConfig(cfg);
