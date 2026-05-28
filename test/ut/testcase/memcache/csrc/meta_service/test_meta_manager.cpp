@@ -394,7 +394,7 @@ TEST_F(TestMmcMetaManager, GvaWriteOk_BecomesReadable)
 {
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
-    uint64_t defaultTtl = 2000;
+    uint64_t defaultTtl = 3210;
     auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
@@ -418,6 +418,7 @@ TEST_F(TestMmcMetaManager, GvaWriteOk_BecomesReadable)
         ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, 2, MMC_READ_START, &leaseTimeoutTtlMs);
         if (ret == MMC_OK) {
             ASSERT_GT(leaseTimeoutTtlMs, 0);
+            ASSERT_LE(leaseTimeoutTtlMs, defaultTtl);
             ASSERT_EQ(metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, 2, MMC_READ_FINISH, &leaseTimeoutTtlMs),
                       MMC_OK);
             matched = true;

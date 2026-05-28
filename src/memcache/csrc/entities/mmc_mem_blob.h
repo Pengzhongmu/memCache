@@ -75,8 +75,8 @@ class MmcMemBlob final : public MmcReferable {
 public:
     MmcMemBlob() = delete;
     MmcMemBlob(const uint32_t &rank, const uint64_t &gva, const uint64_t &size, const MediaType &mediaType,
-               const BlobState &state)
-        : rank_(rank), gva_(gva), size_(size), mediaType_(mediaType), state_(state)
+               const BlobState &state, uint64_t defaultTtlMs = MMC_DATA_TTL_MS)
+        : rank_(rank), gva_(gva), size_(size), mediaType_(mediaType), state_(state), metaLeaseManager_(defaultTtlMs)
     {}
     ~MmcMemBlob() override = default;
 
@@ -153,6 +153,7 @@ public:
     inline bool IsLeaseExpired();
 
     inline uint64_t LeaseTimeoutTtlMs() const;
+    inline void SetDefaultLeaseTtlMs(uint64_t defaultTtlMs);
 
     friend std::ostream &operator<<(std::ostream &os, const MmcMemBlob &blob)
     {
@@ -248,6 +249,11 @@ bool MmcMemBlob::IsLeaseExpired()
 inline uint64_t MmcMemBlob::LeaseTimeoutTtlMs() const
 {
     return metaLeaseManager_.RemainingLeaseTtlMs();
+}
+
+inline void MmcMemBlob::SetDefaultLeaseTtlMs(uint64_t defaultTtlMs)
+{
+    metaLeaseManager_.SetDefaultTtlMs(defaultTtlMs);
 }
 
 } // namespace mmc

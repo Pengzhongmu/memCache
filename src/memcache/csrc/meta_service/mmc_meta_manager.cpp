@@ -183,6 +183,7 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
     uint32_t opRankId = GetRankIdByOperateId(operateId);
     uint32_t opSeq = GetSequenceByOperateId(operateId);
     for (auto &blob : blobs) {
+        blob->SetDefaultLeaseTtlMs(defaultTtlMs_);
         MMC_LOG_DEBUG("Blob allocated, key=" << key << ", size=" << blob->Size() << ", rank=" << blob->Rank());
         blob->UpdateState(key, opRankId, opSeq, MMC_ALLOCATED_OK);
         tempMetaObj->AddBlob(blob);
@@ -519,8 +520,8 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
         std::string key = blob.first;
         MmcMemBlobDesc desc = blob.second;
         BlobState state = (desc.state_ == NONE ? READABLE : desc.state_);
-        MmcMemBlobPtr blobPtr =
-            MmcMakeRef<MmcMemBlob>(desc.rank_, desc.gva_, desc.size_, static_cast<MediaType>(desc.mediaType_), state);
+        MmcMemBlobPtr blobPtr = MmcMakeRef<MmcMemBlob>(desc.rank_, desc.gva_, desc.size_,
+                                                       static_cast<MediaType>(desc.mediaType_), state, defaultTtlMs_);
         MmcMemObjMetaPtr objMeta;
 
         if (metaContainer_->Get(key, objMeta) == MMC_OK) {

@@ -294,7 +294,7 @@ Result MmcClientDefault::LocalGvaBlobTracker::UpsertBlobLocked(const LocalGvaBlo
     RemoveBlobLocked(info->blob_.gva_);
     info->removed_.store(false);
     info->readFinishInFlight_.store(false);
-    ResetReadHoles(*info);
+    ResetReadHoles(*info.Get());
     if (!intervals_.Add(info->blob_.gva_, info->blob_.size_, info)) {
         MMC_LOG_ERROR("failed to register gva interval, gva:" << info->blob_.gva_ << ", size:" << info->blob_.size_);
         return MMC_ERROR;

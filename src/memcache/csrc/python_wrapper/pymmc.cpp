@@ -423,6 +423,10 @@ void DefineMmcStructModule(py::module_ &m)
                            R"pbdoc(
                     Eviction low threshold in percentage.
                 )pbdoc")
+            .def_readwrite("lease_ttl_ms", &mmc_meta_service_config_t::leaseTtlMs,
+                           R"pbdoc(
+                    Default read lease TTL in milliseconds.
+                )pbdoc")
             .def_readwrite("ubs_io_enable", &mmc_meta_service_config_t::ubsIoEnable,
                            R"pbdoc(
                     Enable UBS_IO.

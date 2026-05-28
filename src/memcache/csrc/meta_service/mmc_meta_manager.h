@@ -89,7 +89,7 @@ class MmcMetaManager : public MmcReferable {
 public:
     explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
                             uint16_t evictThresholdLow, bool ubsIoEnable)
-        : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh),
+        : defaultTtlMs_(defaultTtl == 0 ? MMC_DATA_TTL_MS : defaultTtl), evictThresholdHigh_(evictThresholdHigh),
           evictThresholdLow_(evictThresholdLow), ubsIoEnable_(ubsIoEnable)
     {}
 

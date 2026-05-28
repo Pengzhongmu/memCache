@@ -55,6 +55,7 @@ typedef struct {
     int32_t logRotationFileCount;
     uint16_t evictThresholdHigh;
     uint16_t evictThresholdLow;
+    uint64_t leaseTtlMs;
     mmc_tls_config accTlsConfig;
     mmc_tls_config configStoreTlsConfig;
     bool ubsIoEnable;
