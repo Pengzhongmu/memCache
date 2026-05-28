@@ -339,7 +339,7 @@ Result HandleCopyBlob(const BlobCopyRequest &req) {
     if (dst.mediaType_ == MEDIA_SSD) {
         // BM → SSD: BM read → ubsIoProxy_->Put  (已有)
     } else if (src.mediaType_ == MEDIA_SSD) {
-        // SSD → BM: ubsIoProxy_->Get → BM write  [新增]
+        // SSD → BM: ubsIoProxy_->Get 直接写入 dst.gva_，无需临时 buffer  [新增]
     } else {
         // BM → BM: 原有逻辑
     }
@@ -377,10 +377,6 @@ class MmcUbsIoProxy {
 // #define OCK_MMC_UBS_IO_ENABLE ...                                       // [删除]
 
 // config/mmc_configuration.h
-struct ClientConfig {
-    // [删除] bool ubsIoEnable;
-};
-
 struct mmc_local_service_config_t {
     uint64_t localSsdSize;  // [新增]
     // [删除] bool ubsIoEnable;

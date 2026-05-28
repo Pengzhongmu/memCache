@@ -34,26 +34,26 @@ public:
 
     ~MmcMetaMgrProxy() override = default;
 
-    Result Start(uint64_t defaultTtl, uint16_t evictThresholdHigh, uint16_t evictThresholdLow, bool ubsIoEnable)
+    Result Start(uint64_t defaultTtl, uint16_t evictThresholdHigh, uint16_t evictThresholdLow, uint64_t localSsdSize)
     {
         std::lock_guard<std::mutex> guard(mutex_);
         if (started_) {
             MMC_LOG_INFO("MmcMetaMgrProxyDefault already started");
             return MMC_OK;
         }
-        metaMangerPtr_ = MmcMakeRef<MmcMetaManager>(defaultTtl, evictThresholdHigh, evictThresholdLow, ubsIoEnable);
+        metaMangerPtr_ = MmcMakeRef<MmcMetaManager>(defaultTtl, evictThresholdHigh, evictThresholdLow, localSsdSize);
         if (metaMangerPtr_ == nullptr) {
             MMC_LOG_ERROR("new object failed, probably out of memory");
             return MMC_NEW_OBJECT_FAILED;
         }
-        if (ubsIoEnable) {
+        if (localSsdSize > 0) {
             MmcUbsIoProxyPtr ubsIoProxy = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
             MMC_ASSERT_RETURN(ubsIoProxy != nullptr, MMC_MALLOC_FAILED);
             ubsIoProxy_ = ubsIoProxy;
         }
         metaMangerPtr_->SetMetaNetServer(netServerPtr_);
         MMC_RETURN_ERROR(metaMangerPtr_->Start(), "MmcMetaManager start failed");
-        ubsIoEnable_ = ubsIoEnable;
+        localSsdSize_ = localSsdSize;
         started_ = true;
         return MMC_OK;
     }
@@ -95,7 +95,7 @@ public:
         metricManager.IncrementRequestCounter(RestMetricType::REMOVE);
         resp.ret_ = metaMangerPtr_->Remove(req.key_);
         IncrementResultCounter(metricManager, RestMetricType::REMOVE, resp.ret_);
-        if (ubsIoEnable_) {
+        if (localSsdSize_) {
             Result ubsIoRet = ubsIoProxy_->Delete(req.key_);
             if (resp.ret_ != MMC_OK) {
                 resp.ret_ = ubsIoRet;
@@ -116,7 +116,7 @@ public:
             IncrementResultCounter(metricManager, RestMetricType::REMOVE, metaRet);
         }
         IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_REMOVE, resp.results_);
-        if (ubsIoEnable_) {
+        if (localSsdSize_) {
             std::vector<int> ubsIoResults(req.keys_.size(), MMC_OK);
             Result ret = ubsIoProxy_->BatchDelete(req.keys_, ubsIoResults);
             if (ret != MMC_OK) {
@@ -167,7 +167,7 @@ public:
         metricManager.IncrementRequestCounter(RestMetricType::EXIST_KEY);
         resp.ret_ = metaMangerPtr_->ExistKey(req.key_);
         IncrementResultCounter(metricManager, RestMetricType::EXIST_KEY, resp.ret_);
-        if (ubsIoEnable_ && resp.ret_ == MMC_UNMATCHED_KEY) {
+        if (localSsdSize_ && resp.ret_ == MMC_UNMATCHED_KEY) {
             resp.ret_ = ubsIoProxy_->Exist(req.key_) == 1 ? MMC_OK : MMC_UNMATCHED_KEY;
         }
         return resp.ret_;
@@ -183,7 +183,7 @@ public:
         metricManager.IncrementRequestCounter(RestMetricType::QUERY);
         Result metaRet = metaMangerPtr_->Query(req.key_, resp.queryInfo_);
         IncrementResultCounter(metricManager, RestMetricType::QUERY, metaRet);
-        if (metaRet != MMC_OK && ubsIoEnable_) {
+        if (metaRet != MMC_OK && localSsdSize_) {
             size_t length = 0;
             Result ubsIoRet = ubsIoProxy_->GetLength(req.key_, length);
             if (ubsIoRet == MMC_OK) {
@@ -218,7 +218,7 @@ public:
             IncrementResultCounter(metricManager, RestMetricType::QUERY, metaRet);
         }
         IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_QUERY, results);
-        if (ubsIoEnable_) {
+        if (localSsdSize_) {
             std::vector<std::string> ubsIoKeys;
             std::vector<size_t> ubsIoIndices;
             ubsIoKeys.reserve(req.keys_.size());
@@ -288,7 +288,7 @@ private:
 
     std::mutex mutex_;
     bool started_ = false;
-    bool ubsIoEnable_ = false;
+    bool localSsdSize_ = false;
     MmcMetaManagerPtr metaMangerPtr_;
     MetaNetServerPtr netServerPtr_;
     MmcUbsIoProxyPtr ubsIoProxy_;

@@ -49,7 +49,7 @@ TEST_F(TestLocalConfigUtils, CreateDefaultLocalConfigReturnsExpectedDefaults)
     EXPECT_EQ(config.write_thread_pool_size, 4u);
     EXPECT_TRUE(config.aggregate_io);
     EXPECT_EQ(config.aggregate_num, 122u);
-    EXPECT_FALSE(config.ubs_io_enable);
+    EXPECT_EQ(config.local_ssd_size, 0);
 
     EXPECT_FALSE(config.tls_enable);
     EXPECT_STREQ(config.tls_ca_path, "");
@@ -107,7 +107,7 @@ TEST_F(TestLocalConfigUtils, LocalConfigToStringReturnsExpectedFormat)
     config.write_thread_pool_size = 34UL;
     config.aggregate_io = false;
     config.aggregate_num = 78UL;
-    config.ubs_io_enable = true;
+    config.local_ssd_size = 1;
     config.tls_enable = true;
     SafeCopy("/tls/ca.pem", config.tls_ca_path, sizeof(config.tls_ca_path));
     SafeCopy("/tls/ca.crl", config.tls_ca_crl_path, sizeof(config.tls_ca_crl_path));
@@ -149,7 +149,7 @@ TEST_F(TestLocalConfigUtils, LocalConfigToStringReturnsExpectedFormat)
                                  "  write_thread_pool_size: 34\n"
                                  "  aggregate_io: false\n"
                                  "  aggregate_num: 78\n"
-                                 "  ubs_io_enable: true\n"
+                                 "  local_ssd_size: 1\n"
                                  "  tls_enable: true\n"
                                  "  tls_ca_path: /tls/ca.pem\n"
                                  "  tls_ca_crl_path: /tls/ca.crl\n"

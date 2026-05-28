@@ -284,7 +284,7 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
     }
     IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_EXIST_KEY, resp.results_);
 
-    if (ubsIoEnable_) {
+    if (localSsdSize_) {
         std::vector<std::string> ubsIoKeys;
         std::vector<size_t> ubsIoIndices;
         ubsIoKeys.reserve(req.keys_.size());

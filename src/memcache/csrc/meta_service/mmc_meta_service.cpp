@@ -60,7 +60,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
         MMC_RETURN_ERROR(metaBackUpMgrPtr_->Start(defaultPtr), "metaBackUpMgr start failed");
     }
 
-    if (options.ubsIoEnable) {
+    if (options.localSsdSize > 0) {
         MmcUbsIoProxyPtr ubsIoProxy = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
         MMC_ASSERT_RETURN(ubsIoProxy != nullptr, MMC_MALLOC_FAILED);
         ubsIoProxyPtr_ = ubsIoProxy;
@@ -69,7 +69,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 
     metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
     MMC_RETURN_ERROR(metaMgrProxy_->Start(MMC_DATA_TTL_MS, options.evictThresholdHigh,
-        options.evictThresholdLow, options.ubsIoEnable),
+        options.evictThresholdLow, options.localSsdSize),
         "Failed to start meta mgr proxy of meta service " << name_);
 
     NetEngineOptions configStoreOpt{};
@@ -182,7 +182,7 @@ void MmcMetaService::Stop()
     metaBackUpMgrPtr_->Stop();
     metaMgrProxy_->Stop();
     metaNetServer_->Stop();
-    if (options_.ubsIoEnable && ubsIoProxyPtr_ != nullptr) {
+    if (options_.localSsdSize > 0 && ubsIoProxyPtr_ != nullptr) {
         ubsIoProxyPtr_->DestroyUbsIo();
         ubsIoProxyPtr_ = nullptr;
     }
