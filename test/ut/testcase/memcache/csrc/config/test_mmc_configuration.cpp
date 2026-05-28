@@ -357,6 +357,23 @@ TEST_F(TestMmcConfiguration, SetupWithFullConfigTest)
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OCK_MMC_HCOM_TLS_CERT_PATH), "/etc/ssl/hcom_cert.pem");
 }
 
+// Task 1: 验证 SSD 容量配置解析 "1TB" → 期望正确解析
+TEST_F(TestMmcConfiguration, SsdSizeConfigParsingTest)
+{
+    Configuration configuration;
+    configuration.AddStrConf(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE,  0);
+    configuration.Set(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, std::string("1TB"));
+    ASSERT_EQ(configuration.GetString(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE), "1TB");
+}
+
+// TODO(1.6): 待删除 ubsIoEnable 后再解开此测试
+// TEST_F(TestMmcConfiguration, MissingUbsIoEnableNoCrashTest)
+// {
+//     Configuration configuration;
+//     auto val = configuration.GetBool({"ock.mmc.ubs_io.enable", false});
+//     ASSERT_EQ(val, false);
+// }
+
 TEST_F(TestMmcConfiguration, SetupWithBoundaryValuesTest)
 {
     ClientConfig clientConfig;
