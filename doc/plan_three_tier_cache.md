@@ -391,7 +391,7 @@ struct mmc_local_service_config_t {
 // config/mmc_config_const.h
 #define OCK_MMC_CLIENT_READ_LOCK_TIMEOUT_MS  "ock.mmc.client.read_lock_timeout_ms"  // [新增]
 
-// 默认值 30000ms
+// 默认值 2ms
 ```
 
 ### 3.6 SSD 元数据同步接口
@@ -557,7 +557,7 @@ if (state == ALLOCATED || state == WRITE_OK) {
 // 写入方: UpdateState(READABLE) 后 notify_all
 ```
 
-**新增配置**: `ock.mmc.client.read_lock_timeout_ms`，默认 30000ms。
+**新增配置**: `ock.mmc.client.read_lock_timeout_ms`，默认 2ms。
 
 **兼容性**: 不修改状态转换表，仅在 Get 查询路径加判断点。
 

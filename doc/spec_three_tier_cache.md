@@ -563,7 +563,7 @@ Get(key)
   │     ├── Blob state == READABLE → 正常返回，持有读锁
   │     │
   │     ├── Blob state == ALLOCATED / WRITE_OK
-  │     │   → 等待（超时时间 T，如 30s）
+  │     │   → 等待（超时时间 2ms）
   │     │   → 写入完成 (READABLE) → 返回，持有读锁
   │     │   → 超时 → 返回错误 MMC_TIMEOUT
   │     │
@@ -573,7 +573,7 @@ Get(key)
 ### 8.4 实施要点
 
 - 等待机制基于条件变量或读写锁，不影响其他 key 的正常访问
-- 超时时间可配置（建议新增 `ock.mmc.client.read_lock_timeout_ms`，默认 30000ms）
+- 超时时间可配置（建议新增 `ock.mmc.client.read_lock_timeout_ms`，默认 2ms）
 - 此优化适用于 **Put 写入** 和 **SSD 回温写入** 两种场景
 - 需要修改 `MmcMemBlob::UpdateState` 中的 lease 等待逻辑，或新增读写锁机制
 
@@ -766,3 +766,4 @@ ubsIoProxy_->Delete(key) 失败
 | SSD 写入带宽限制 | 大量淘汰写入 SSD 时的流控，防止打满 SSD IO |
 | SSD 预热 | 系统启动时将指定数据预载到 SSD |
 | 回温失败同 rank 直通读 | 回温过程中若 Alloc DRAM Blob 失败或 CopyBlob（BM read）失败，且 Get 请求的目标 rank 与数据所在 SSD rank 为同一个，则跳过 DRAM 缓存层，直接从 SSD 读取数据到用户传入的 buffer 地址（直通读），避免回温失败导致请求整体失败 |
+| 同节点跨 rank SSD 读取优化 | [待讨论] 当 Get 请求的目标 rank 与 SSD 数据所在 rank 不同但位于同一物理节点时，是否可以直接通过本地 SSD 读取数据返回给请求方，而不走跨 rank RPC 中转。优点是减少网络跳数和延迟，缺点是需要 LocalService 能感知跨 rank 的 SSD 数据分布、增加 LocalService 间的协调复杂度。具体方案待后续讨论确定 |
