@@ -46,7 +46,8 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
     }
 
     metaNetClient_ = MetaNetClientFactory::GetInstance(this->options_.discoveryURL, "MetaClientCommon").Get();
-    MMC_ASSERT_LOG_AND_RETURN(metaNetClient_.Get() != nullptr, "metaNetClient_.Get() is nullptr", MMC_NEW_OBJECT_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(metaNetClient_.Get() != nullptr,
+        "metaNetClient_.Get() is nullptr", MMC_NEW_OBJECT_FAILED);
     if (!metaNetClient_->Status()) {
         NetEngineOptions options;
         options.name = name_;

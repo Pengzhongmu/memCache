@@ -128,8 +128,10 @@ Result MmcUbsIoProxy::BatchPut(const std::vector<std::string> &keys, const std::
 {
     MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
     MMC_ASSERT_LOG_AND_RETURN(!keys.empty(), "keys are empty", MMC_INVALID_PARAM);
-    MMC_ASSERT_LOG_AND_RETURN(keys.size() == bufs.size(), "keys.size() = " << keys.size() << ", bufs.size() = " << bufs.size(), MMC_INVALID_PARAM);
-    MMC_ASSERT_LOG_AND_RETURN(keys.size() == lengths.size(), "keys.size() = " << keys.size() << ", lengths.size() = " << lengths.size(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(keys.size() == bufs.size(),
+        "keys.size() = " << keys.size() << ", bufs.size() = " << bufs.size(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(keys.size() == lengths.size(),
+        "keys.size() = " << keys.size() << ", lengths.size() = " << lengths.size(), MMC_INVALID_PARAM);
 
     const uint32_t keysCount = static_cast<uint32_t>(keys.size());
     std::vector<const char *> keyPtrs;
@@ -154,7 +156,8 @@ Result MmcUbsIoProxy::BatchGet(const std::vector<std::string> &keys, void **bufs
 {
     MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
     MMC_ASSERT_LOG_AND_RETURN(!keys.empty(), "keys are empty", MMC_INVALID_PARAM);
-    MMC_ASSERT_LOG_AND_RETURN(keys.size() == lengths.size(), "keys.size() = " << keys.size() << ", lengths.size() = " << lengths.size(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(keys.size() == lengths.size(),
+        "keys.size() = " << keys.size() << ", lengths.size() = " << lengths.size(), MMC_INVALID_PARAM);
 
     const uint32_t keysCount = static_cast<uint32_t>(keys.size());
     std::vector<const char *> keyPtrs;
