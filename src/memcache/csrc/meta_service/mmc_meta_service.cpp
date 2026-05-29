@@ -39,7 +39,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
                         "invalid param, evictThresholdHigh must large than evictThresholdLow", MMC_INVALID_PARAM);
 
     metaNetServer_ = MmcMakeRef<MetaNetServer>(this, name_ + "_MetaServer").Get();
-    MMC_ASSERT_LOG_AND_RETURN(metaNetServer_.Get() != nullptr, "metaNetServer_.Get() is nullptr", MMC_NEW_OBJECT_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(metaNetServer_.Get() != nullptr,
+        "metaNetServer_.Get() is nullptr", MMC_NEW_OBJECT_FAILED);
     /* init engine */
     NetEngineOptions netOptions;
     std::string url{options_.discoveryURL};

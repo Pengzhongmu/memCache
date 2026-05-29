@@ -525,7 +525,8 @@ int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *
                                 const std::vector<size_t> &sizes, const int32_t direct,
                                 const ReplicateConfig &replicateConfig)
 {
-    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr, "MmcClientDefault::GetInstance() is nullptr", MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr,
+        "MmcClientDefault::GetInstance() is nullptr", MMC_INVALID_PARAM);
     if (direct != SMEMB_COPY_L2G && direct != SMEMB_COPY_H2G && direct != SMEMB_COPY_AUTO) {
         MMC_LOG_ERROR(
             "Invalid direct(" << direct
@@ -584,7 +585,8 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
                                                   const std::vector<std::vector<size_t>> &sizes, const int32_t direct,
                                                   const ReplicateConfig &replicateConfig)
 {
-    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr, "MmcClientDefault::GetInstance() is nullptr", {});
+    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr,
+        "MmcClientDefault::GetInstance() is nullptr", {});
     const size_t batchSize = keys.size();
     MMC_VALIDATE_RETURN(batchSize > 0, "key vector is empty", {});
     MMC_VALIDATE_RETURN(batchSize <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
@@ -657,7 +659,8 @@ int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *
                                  "1 (SMEMB_COPY_G2L) , 2 (SMEMB_COPY_G2H) and 9 (SMEMB_COPY_AUTO) is supported");
         return MMC_INVALID_PARAM;
     }
-    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr, "MmcClientDefault::GetInstance() is nullptr", MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr,
+        "MmcClientDefault::GetInstance() is nullptr", MMC_INVALID_PARAM);
 
     uint32_t type = MEDIA_DRAM;
     if (direct == SMEMB_COPY_G2L) {
@@ -704,7 +707,8 @@ std::vector<int> MmcacheStore::BatchGetIntoLayers(const std::vector<std::string>
                                                   const std::vector<std::vector<void *>> &buffers,
                                                   const std::vector<std::vector<size_t>> &sizes, const int32_t direct)
 {
-    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr, "MmcClientDefault::GetInstance() is nullptr", {});
+    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr,
+        "MmcClientDefault::GetInstance() is nullptr", {});
     const size_t batchSize = keys.size();
     MMC_VALIDATE_RETURN(batchSize > 0, "key vector is empty", {});
     MMC_VALIDATE_RETURN(batchSize <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
