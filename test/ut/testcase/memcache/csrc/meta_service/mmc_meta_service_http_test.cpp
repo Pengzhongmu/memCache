@@ -182,7 +182,7 @@ void MmcMetaServiceHttpTest::StartService()
         metaServiceConfig_.evictThresholdLow = kHttpEvictThresholdLow;
         metaServiceConfig_.haEnable = false;
         metaServiceConfig_.accTlsConfig.tlsEnable = false;
-        metaServiceConfig_.localSsdSize = 0;
+        // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
 
         const std::string discoveryUrl = std::string(kHttpTcpUrlPrefix) + std::to_string(discoveryPort_);
         const std::string configStoreUrl = std::string(kHttpTcpUrlPrefix) + std::to_string(configStorePort_);

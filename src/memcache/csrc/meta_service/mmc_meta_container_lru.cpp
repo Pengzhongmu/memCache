@@ -192,7 +192,7 @@ public:
         return MMC_UNMATCHED_KEY;
     }
 
-    bool EvictOneLeastRecentlyUsed(std::function<EvictResult(const Key &, const Value &)> moveFunc,
+    bool EvictOneLeastRecentlyUsed(std::function<EvictResult(const Key &, const Value &, MediaType)> moveFunc,
                                    const MediaType mediaType)
     {
         if (mediaType == MEDIA_NONE) {
@@ -220,7 +220,7 @@ public:
         Value &value = mapIter->second.value_;
 
         // 3、回调处理key，value
-        EvictResult res = moveFunc(key, value);
+        EvictResult res = moveFunc(key, value, mediaType);
         if (res == EvictResult::REMOVE) {
             metaMap_.erase(mapIter);
             lruLists_[mediaType].erase(iter);
@@ -240,7 +240,7 @@ public:
     void MultiLevelElimination(const uint16_t evictThresholdHigh, const uint16_t evictThresholdLow,
                                const std::vector<MediaType> &needEvictList,
                                const std::vector<uint16_t> &nowMemoryThresholds,
-                               std::function<EvictResult(const Key &, const Value &)> moveFunc)
+                               std::function<EvictResult(const Key &, const Value &, MediaType)> moveFunc)
     {
         for (size_t i = 0; i < needEvictList.size(); ++i) {
             auto mediaType = needEvictList[i];

@@ -24,7 +24,7 @@ namespace mmc {
 std::map<std::string, MmcRef<MmcUbsIoProxy>> MmcUbsIoProxyFactory::instances_;
 std::mutex MmcUbsIoProxyFactory::instanceMutex_;
 
-Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId)
+Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId, uint64_t ssdSize)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (started_) {
@@ -37,7 +37,7 @@ Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId)
         MMC_LOG_ERROR("Failed to load ubsio library, error: " << result);
         return result;
     }
-    result = DlUbsioApi::UbsioClientInit(deviceId);
+    result = DlUbsioApi::UbsioClientInit(deviceId, ssdSize);
     if (result != MMC_OK) {
         MMC_LOG_ERROR("Failed to init ubsio, error: " << result);
         DlUbsioApi::CleanupLibrary();

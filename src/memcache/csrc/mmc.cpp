@@ -44,7 +44,6 @@ mmc_meta_service_config_t create_default_meta_config()
     config.evictThresholdLow = 80U;
     config.accTlsConfig.tlsEnable = false;
     config.configStoreTlsConfig.tlsEnable = false;
-    config.localSsdSize = 0;
     config.metricsReportIntervalSeconds = 0U;
     return config;
 }
@@ -63,7 +62,6 @@ std::string meta_config_to_string(const mmc_meta_service_config_t &config)
     oss << "  log_rotation_file_count: " << config.logRotationFileCount << "\n";
     oss << "  evict_threshold_high: " << config.evictThresholdHigh << "\n";
     oss << "  evict_threshold_low: " << config.evictThresholdLow << "\n";
-    oss << "  local_ssd_size: " << config.localSsdSize << "\n";
     oss << "  tls_enable: " << (config.accTlsConfig.tlsEnable ? "true" : "false") << "\n";
     oss << "  tls_ca_path: " << config.accTlsConfig.caPath << "\n";
     oss << "  tls_ca_crl_path: " << config.accTlsConfig.crlPath << "\n";

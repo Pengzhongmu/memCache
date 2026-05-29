@@ -38,7 +38,7 @@ public:
 
     Result InitBm();
 
-    Result InitUbsIo(int32_t deviceId);
+    Result InitUbsIo(int32_t deviceId, uint64_t ssdSize);
 
     Result DestroyBm();
 

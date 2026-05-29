@@ -65,7 +65,7 @@ TEST_F(TestBmInit, Init)
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = true;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.localSsdSize = 0;
+    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     auto metaServiceDefault = MmcMakeRef<MmcMetaService>("testMetaService");

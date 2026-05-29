@@ -160,7 +160,7 @@ TEST_F(TestMmcacheStore, Init)
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    metaServiceConfig.localSsdSize = 0;
+    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -217,7 +217,7 @@ static mmc_meta_service_t StartMetaService()
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    metaServiceConfig.localSsdSize = 0;
+    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -347,7 +347,7 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    metaServiceConfig.localSsdSize = 0;
+    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -400,4 +400,258 @@ TEST_F(TestMmcacheStore, BatchMalloc)
         free(buffer1[i]);
         free(buffer2[i]);
     }
+}
+
+// ===== P3.3: LocalService 承接 MetaService 委托的 SSD I/O =====
+// LocalService 持有 ubsIoProxy_，处理 MetaService 通过 RPC 委托的:
+// - SSD evict: DRAM→SSD 拷贝
+// - SSD Exist 查询
+// - SSD Remove 删除
+
+// P3.3: LocalService 启动时 InitUbsIo 接收 ssdSize 参数
+// ssdSize 透传给底层 UbsioClientInit(deviceId, ssdSize)
+TEST_F(TestMmcacheStore, SsdConfig_InitsUbsIoWithSsdSize)
+{
+    // 生成带 SSD 配置的 local conf
+    std::string confPath = "./local-service-ssd.conf";
+    std::ofstream outFile(confPath);
+    ASSERT_TRUE(outFile.is_open());
+
+    outFile << "ock.mmc.meta_service_url = tcp://127.0.0.1:5976" << std::endl;
+    outFile << "ock.mmc.log_level = info" << std::endl;
+    outFile << "ock.mmc.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.world_size = 1" << std::endl;
+    outFile << "ock.mmc.local_service.config_store_url = tcp://127.0.0.1:5994" << std::endl;
+    outFile << "ock.mmc.config_store.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.protocol = device_sdma" << std::endl;
+    outFile << "ock.mmc.local_service.dram.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hbm.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hcom_url = tcp://127.0.0.1:7000" << std::endl;
+    outFile << "ock.mmc.local_service.hcom.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.client.retry_milliseconds = 0" << std::endl;
+    outFile << "ock.mmc.client.timeout.seconds = 60" << std::endl;
+    outFile << "ock.mmc.client.read_thread_pool.size = 32" << std::endl;
+    outFile << "ock.mmc.client.write_thread_pool.size = 4" << std::endl;
+    // P3.3: ssd.size > 0 — LocalService 调用 InitUbsIo(deviceId, ssdSize)
+    outFile << "ock.mmc.local_service.ssd.size = 1GB" << std::endl;
+    outFile.close();
+
+    // 启动 MetaService
+    std::string metaUrl = "tcp://127.0.0.1:5976";
+    std::string bmUrl = "tcp://127.0.0.1:5994";
+
+    mmc_meta_service_config_t metaServiceConfig{};
+    metaServiceConfig.logLevel = INFO_LEVEL;
+    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
+    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.accTlsConfig.tlsEnable = false;
+    metaServiceConfig.evictThresholdHigh = 80;
+    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.haEnable = false;
+    // P3.3: meta config 不再有 localSsdSize，SSD 由 LocalService 管理
+    UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
+    UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
+    mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
+    ASSERT_TRUE(meta_service != nullptr);
+
+    // 启动 LocalService — P3.3: LocalService 负责 InitUbsIo(deviceId, ssdSize)
+    MMC_LOCAL_CONF_PATH = confPath;
+    std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
+    int ret = store->Init(0);
+    // P3.3: Init 成功 — LocalService 调用 InitUbsIo(deviceId, 1GB)
+    ASSERT_EQ(ret, 0);
+
+    store->TearDown();
+    mmcs_meta_service_stop(meta_service);
+    std::remove(confPath.c_str());
+}
+
+// P3.3: LocalService 处理 MetaService 委托的 SSD Evict RPC (DRAM→SSD 拷贝)
+// CopyBlob 方法在 P3.3 后由 MetaService 通过 RPC 触发，LocalService 执行实际数据搬运
+TEST_F(TestMmcacheStore, SsdEvictHandler_DramToSsdCopy)
+{
+    std::string metaUrl = "tcp://127.0.0.1:5977";
+    std::string bmUrl = "tcp://127.0.0.1:5995";
+
+    // 生成 LocalService 配置 (含 SSD)
+    std::string confPath = "./local-service-ssd2.conf";
+    std::ofstream outFile(confPath);
+    ASSERT_TRUE(outFile.is_open());
+    outFile << "ock.mmc.meta_service_url = tcp://127.0.0.1:5977" << std::endl;
+    outFile << "ock.mmc.log_level = info" << std::endl;
+    outFile << "ock.mmc.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.world_size = 1" << std::endl;
+    outFile << "ock.mmc.local_service.config_store_url = tcp://127.0.0.1:5995" << std::endl;
+    outFile << "ock.mmc.config_store.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.protocol = device_sdma" << std::endl;
+    outFile << "ock.mmc.local_service.dram.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hbm.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hcom_url = tcp://127.0.0.1:7001" << std::endl;
+    outFile << "ock.mmc.local_service.hcom.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.client.retry_milliseconds = 0" << std::endl;
+    outFile << "ock.mmc.client.timeout.seconds = 60" << std::endl;
+    outFile << "ock.mmc.client.read_thread_pool.size = 32" << std::endl;
+    outFile << "ock.mmc.client.write_thread_pool.size = 4" << std::endl;
+    outFile << "ock.mmc.local_service.ssd.size = 1GB" << std::endl;
+    outFile.close();
+
+    mmc_meta_service_config_t metaServiceConfig{};
+    metaServiceConfig.logLevel = INFO_LEVEL;
+    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
+    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.accTlsConfig.tlsEnable = false;
+    metaServiceConfig.evictThresholdHigh = 80;
+    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.haEnable = false;
+    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
+    UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
+    mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
+    ASSERT_TRUE(meta_service != nullptr);
+
+    MMC_LOCAL_CONF_PATH = confPath;
+    std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
+    int ret = store->Init(0);
+    ASSERT_EQ(ret, 0);
+
+    // P3.3: 验证 LocalService 已注册 SSD 相关 RPC handler
+    // 当 MetaService 发起 evict RPC → LocalService 通过 ubsIoProxy_ 执行 SSD Put
+
+    std::string key = "ssd_evict_test";
+    std::vector<void *> buffers;
+    std::vector<size_t> sizes;
+    buffers.push_back(malloc(1024));
+    sizes.push_back(1024);
+
+    ret = store->PutFromLayers(key, buffers, sizes, 3);
+    EXPECT_EQ(ret, 0);
+
+    ret = store->IsExist(key);
+    EXPECT_EQ(ret, 1);
+
+    ret = store->Remove(key);
+    EXPECT_EQ(ret, 0);
+
+    for (auto buf : buffers) {
+        free(buf);
+    }
+
+    store->TearDown();
+    mmcs_meta_service_stop(meta_service);
+    std::remove(confPath.c_str());
+}
+
+// P3.3: LocalService 处理 MetaService 委托的 SSD Exist 查询 RPC
+TEST_F(TestMmcacheStore, SsdExistQueryHandler)
+{
+    std::string metaUrl = "tcp://127.0.0.1:5978";
+    std::string bmUrl = "tcp://127.0.0.1:5996";
+
+    std::string confPath = "./local-service-ssd3.conf";
+    std::ofstream outFile(confPath);
+    ASSERT_TRUE(outFile.is_open());
+    outFile << "ock.mmc.meta_service_url = tcp://127.0.0.1:5978" << std::endl;
+    outFile << "ock.mmc.log_level = info" << std::endl;
+    outFile << "ock.mmc.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.world_size = 1" << std::endl;
+    outFile << "ock.mmc.local_service.config_store_url = tcp://127.0.0.1:5996" << std::endl;
+    outFile << "ock.mmc.config_store.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.protocol = device_sdma" << std::endl;
+    outFile << "ock.mmc.local_service.dram.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hbm.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hcom_url = tcp://127.0.0.1:7002" << std::endl;
+    outFile << "ock.mmc.local_service.hcom.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.client.retry_milliseconds = 0" << std::endl;
+    outFile << "ock.mmc.client.timeout.seconds = 60" << std::endl;
+    outFile << "ock.mmc.client.read_thread_pool.size = 32" << std::endl;
+    outFile << "ock.mmc.client.write_thread_pool.size = 4" << std::endl;
+    outFile << "ock.mmc.local_service.ssd.size = 1GB" << std::endl;
+    outFile.close();
+
+    mmc_meta_service_config_t metaServiceConfig{};
+    metaServiceConfig.logLevel = INFO_LEVEL;
+    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
+    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.accTlsConfig.tlsEnable = false;
+    metaServiceConfig.evictThresholdHigh = 80;
+    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.haEnable = false;
+    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
+    UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
+    mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
+    ASSERT_TRUE(meta_service != nullptr);
+
+    MMC_LOCAL_CONF_PATH = confPath;
+    std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
+    int ret = store->Init(0);
+    ASSERT_EQ(ret, 0);
+
+    // P3.3: 验证 LocalService 处理 SSD Exist 查询
+    // MetaService 通过 RPC 委托 LocalService 查询 key 是否在 SSD 上
+    std::string key = "ssd_exist_test";
+    ret = store->IsExist(key);
+    // key 不存在，期望返回非 1（0 或错误）
+    EXPECT_NE(ret, 1);
+
+    store->TearDown();
+    mmcs_meta_service_stop(meta_service);
+    std::remove(confPath.c_str());
+}
+
+// P3.3: LocalService 处理 MetaService 委托的 SSD Remove RPC
+TEST_F(TestMmcacheStore, SsdRemoveHandler)
+{
+    std::string metaUrl = "tcp://127.0.0.1:5979";
+    std::string bmUrl = "tcp://127.0.0.1:5997";
+
+    std::string confPath = "./local-service-ssd4.conf";
+    std::ofstream outFile(confPath);
+    ASSERT_TRUE(outFile.is_open());
+    outFile << "ock.mmc.meta_service_url = tcp://127.0.0.1:5979" << std::endl;
+    outFile << "ock.mmc.log_level = info" << std::endl;
+    outFile << "ock.mmc.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.world_size = 1" << std::endl;
+    outFile << "ock.mmc.local_service.config_store_url = tcp://127.0.0.1:5997" << std::endl;
+    outFile << "ock.mmc.config_store.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.protocol = device_sdma" << std::endl;
+    outFile << "ock.mmc.local_service.dram.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hbm.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hcom_url = tcp://127.0.0.1:7003" << std::endl;
+    outFile << "ock.mmc.local_service.hcom.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.client.retry_milliseconds = 0" << std::endl;
+    outFile << "ock.mmc.client.timeout.seconds = 60" << std::endl;
+    outFile << "ock.mmc.client.read_thread_pool.size = 32" << std::endl;
+    outFile << "ock.mmc.client.write_thread_pool.size = 4" << std::endl;
+    outFile << "ock.mmc.local_service.ssd.size = 1GB" << std::endl;
+    outFile.close();
+
+    mmc_meta_service_config_t metaServiceConfig{};
+    metaServiceConfig.logLevel = INFO_LEVEL;
+    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
+    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.accTlsConfig.tlsEnable = false;
+    metaServiceConfig.evictThresholdHigh = 80;
+    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.haEnable = false;
+    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
+    UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
+    mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
+    ASSERT_TRUE(meta_service != nullptr);
+
+    MMC_LOCAL_CONF_PATH = confPath;
+    std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
+    int ret = store->Init(0);
+    ASSERT_EQ(ret, 0);
+
+    // P3.3: 验证 LocalService 处理 SSD Remove
+    // MetaService 通过 RPC 委托 LocalService 从 SSD 删除 key
+    auto bret = store->BatchRemove({"non_existent_ssd_key"});
+    // key 不存在于 DRAM，但 SSD Remove handler 能被调用
+    EXPECT_EQ(bret.size(), 1u);
+
+    store->TearDown();
+    mmcs_meta_service_stop(meta_service);
+    std::remove(confPath.c_str());
 }

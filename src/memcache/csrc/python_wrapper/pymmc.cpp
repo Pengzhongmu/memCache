@@ -423,10 +423,6 @@ void DefineMmcStructModule(py::module_ &m)
                            R"pbdoc(
                     Eviction low threshold in percentage.
                 )pbdoc")
-            .def_readwrite("local_ssd_size", &mmc_meta_service_config_t::localSsdSize,
-                           R"pbdoc(
-                    SSD local size (0 means disabled).
-                )pbdoc")
             .def_property(
                 "tls_enable", [](const mmc_meta_service_config_t &config) { return config.accTlsConfig.tlsEnable; },
                 [](mmc_meta_service_config_t &config, bool value) { config.accTlsConfig.tlsEnable = value; },
