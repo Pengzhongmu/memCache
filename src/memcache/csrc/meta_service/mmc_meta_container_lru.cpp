@@ -233,6 +233,10 @@ public:
             mapIter->second.mediaType_ = MEDIA_NONE;
             return true;
         }
+        if (res == EvictResult::FAIL) {
+            MMC_LOG_WARN("Key " << key << " eviction deferred (blob not READABLE), will retry later.");
+            return false;
+        }
         MMC_LOG_ERROR("Failed to evict Key " << key << ", moveFunc failed.");
         return false;
     }
