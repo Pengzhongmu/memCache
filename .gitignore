@@ -4,6 +4,7 @@
 /.trae/
 /.codemate/
 /.cache/
+/.omo/
 /output/
 /build/
 /script/git_last_commit.txt
