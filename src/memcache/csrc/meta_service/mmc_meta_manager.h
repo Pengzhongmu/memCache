@@ -24,7 +24,6 @@
 #include "mmc_meta_net_server.h"
 #include "mmc_interval_map.h"
 #include "mmc_thread_pool.h"
-#include "mmc_ubs_io_proxy.h"
 
 namespace ock {
 namespace mmc {
@@ -88,9 +87,9 @@ struct MmcMemMetaDesc {
 class MmcMetaManager : public MmcReferable {
 public:
     explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
-                            uint16_t evictThresholdLow, uint64_t localSsdSize)
+                            uint16_t evictThresholdLow)
         : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh),
-          evictThresholdLow_(evictThresholdLow), localSsdSize_(localSsdSize)
+          evictThresholdLow_(evictThresholdLow)
     {}
 
     ~MmcMetaManager() override
@@ -104,10 +103,6 @@ public:
         if (started_) {
             MMC_LOG_INFO("MmcMetaMgrProxyDefault already started");
             return MMC_OK;
-        }
-        if (localSsdSize_) {
-            ubsIoProxy_ = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
-            MMC_ASSERT_RETURN(ubsIoProxy_ != nullptr, MMC_MALLOC_FAILED);
         }
         globalAllocator_ = MmcMakeRef<MmcGlobalAllocator>();
         MMC_ASSERT_RETURN(globalAllocator_ != nullptr, MMC_MALLOC_FAILED);
@@ -126,9 +121,6 @@ public:
         std::lock_guard<std::mutex> guard(mutex_);
         if (!started_) {
             return;
-        }
-        if (localSsdSize_ && ubsIoProxy_ != nullptr) {
-            ubsIoProxy_ = nullptr;
         }
         threadPool_->Destroy();
         started_ = false;
@@ -244,12 +236,13 @@ private:
 
     void PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta);
 
-    EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta);
+    EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType);
+
+    Result RewarmFromSSD(const std::string &key, const MmcMemObjMetaPtr &objMeta);
 
 private:
     std::mutex mutex_;
     bool started_ = false;
-    uint64_t localSsdSize_ = 0;
     std::atomic<bool> evictCheck_{false}; /* if the worker started */
 
     MmcRef<MmcMetaContainer<std::string, MmcMemObjMetaPtr>> metaContainer_;
@@ -262,7 +255,6 @@ private:
     uint16_t evictThresholdLow_;
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
-    MmcUbsIoProxyPtr ubsIoProxy_;
 
     struct GvaMapInfo {
         std::string key_;

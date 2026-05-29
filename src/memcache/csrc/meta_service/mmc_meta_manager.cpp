@@ -107,13 +107,13 @@ void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
     if (!evictCheck_.compare_exchange_strong(expected, true)) {
         return;
     }
-    auto moveFunc = [this](const std::string &key, const MmcMemObjMetaPtr &objMeta) -> EvictResult {
-        return this->EvictCallBackFunction(key, objMeta);
+    auto moveFunc = [this](const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType) -> EvictResult {
+        return this->EvictCallBackFunction(key, objMeta, srcMediaType);
     };
 
     auto evictFuture = threadPool_->Enqueue(
         [&](const std::vector<MediaType> &needEvictListL, const std::vector<uint16_t> &nowMemoryThresholds,
-            const std::function<EvictResult(const std::string &key, const MmcMemObjMetaPtr &objMeta)> &moveFuncL) {
+            const std::function<EvictResult(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType)> &moveFuncL) {
             metaContainer_->MultiLevelElimination(evictThresholdHigh_, evictThresholdLow_, needEvictListL,
                                                   nowMemoryThresholds, moveFuncL);
             bool expected = true;
@@ -540,22 +540,21 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
     std::vector<MmcMemBlobPtr> blobs;
     Result ret = MMC_OK;
     do {
-        MmcMemBlobDesc blobDesc;
-        if (localSsdSize_ && dstLoc.mediaType_ == MEDIA_SSD) {
-            blobDesc = MmcMemBlobDesc{srcBlob.rank_, 0, srcBlob.size_, dstLoc.mediaType_};
-        } else {
-            ret = globalAllocator_->Alloc(allocOpt, blobs);
-            if (ret != MMC_OK || blobs.empty()) {
-                MMC_LOG_ERROR("alloc failed, ret " << ret);
-                ret = MMC_MALLOC_FAILED;
-                break;
-            }
-            blobDesc = blobs[0]->GetDesc();
+        ret = globalAllocator_->Alloc(allocOpt, blobs);
+        if (ret != MMC_OK || blobs.empty()) {
+            MMC_LOG_ERROR("alloc failed, ret " << ret);
+            ret = MMC_MALLOC_FAILED;
+            break;
         }
+        MmcMemBlobDesc blobDesc = blobs[0]->GetDesc();
 
+        if (metaNetServer_.Get() == nullptr) {
+            MMC_LOG_ERROR("metaNetServer_ is null, cannot perform RPC CopyBlob");
+            ret = MMC_ERROR;
+            break;
+        }
         BlobCopyRequest request{key, srcBlob, blobDesc};
         Response response;
-        // rpc 到目标节点复制
         ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
         if (ret != MMC_OK || response.ret_ != MMC_OK) {
             MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
@@ -564,18 +563,16 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
             break;
         }
 
-        if (!localSsdSize_ || dstLoc.mediaType_ != MEDIA_SSD) {
-            ret = blobs[0]->UpdateState(MMC_WRITE_OK);
-            if (ret != MMC_OK) {
-                MMC_LOG_ERROR("Failed to Update blob state, ret: " << ret);
-                break;
-            }
-            // 挂载
-            ret = objMeta->AddBlob(blobs[0]);
-            if (ret != MMC_OK) {
-                MMC_LOG_ERROR("AddBlob failed, ret " << ret);
-                break;
-            }
+        ret = blobs[0]->UpdateState(MMC_WRITE_OK);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("Failed to Update blob state, ret: " << ret);
+            break;
+        }
+        // 挂载
+        ret = objMeta->AddBlob(blobs[0]);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("AddBlob failed, ret " << ret);
+            break;
         }
     } while (0);
 
@@ -630,12 +627,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
             gva2updateMap_.RemoveAt(blob->Gva());
         }
     }
-    if (localSsdSize_ && dst.mediaType_ == MEDIA_SSD) {
-        metaContainer_->Erase(key);
-    } else {
-        // insert to lru with metaItemMtx
-        metaContainer_->InsertLru(key, dst.mediaType_);
-    }
+    metaContainer_->InsertLru(key, dst.mediaType_);
     return MMC_OK;
 }
 
@@ -658,7 +650,8 @@ Result MmcMetaManager::ReplicateBlob(const std::string &key, const MmcLocation &
     return CopyBlob(key, objMeta, blobsDesc[0], loc);
 }
 
-EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta)
+EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                                   MediaType srcMediaType)
 {
     if (objMeta == nullptr) {
         MMC_LOG_ERROR("objMeta is null");
@@ -667,18 +660,12 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
 
-    MediaType dstMedium = objMeta->MoveTo(true);
-    MediaType srcMedium = MoveUp(dstMedium);
-    MmcLocation src{UINT32_MAX, srcMedium};
+    MediaType dstMedium = MoveDown(srcMediaType);
+    MmcLocation src{UINT32_MAX, srcMediaType};
     MmcLocation dst{UINT32_MAX, dstMedium};
-    if (dstMedium == MEDIA_NONE || srcMedium == MEDIA_NONE) {
+    if (dstMedium == MEDIA_NONE) {
         PushRemoveList(key, objMeta);
         return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
-    } else if (dstMedium == MEDIA_SSD && localSsdSize_) {
-        if (ubsIoProxy_->Exist(key) == 1) {
-            PushRemoveList(key, objMeta);
-            return EvictResult::REMOVE; // 向下淘汰已无可能，直接删除
-        }
     } else {
         uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
         if (freeSize < objMeta->Size()) {
@@ -706,6 +693,12 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         return EvictResult::REMOVE; // 向下淘汰失败，直接删除
     }
     return EvictResult::MOVE_DOWN;
+}
+
+Result MmcMetaManager::RewarmFromSSD(const std::string &key, const MmcMemObjMetaPtr &objMeta)
+{
+    MMC_LOG_WARN("RewarmFromSSD not implemented");
+    return MMC_ERROR;
 }
 
 } // namespace mmc

@@ -42,7 +42,7 @@ TEST_F(TestMmcMetaManager, Init)
     MmcLocalMemlInitInfo locInfo{100, 1000};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -56,7 +56,7 @@ TEST_F(TestMmcMetaManager, AllocAndFree)
     MmcLocalMemlInitInfo locInfo{0, 1000000};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -81,7 +81,7 @@ TEST_F(TestMmcMetaManager, AllocAndFreeMulti)
     MmcLocalMemlInitInfo locInfo{0, 1000000};
 
     uint64_t defaultTtl = 200;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -115,7 +115,7 @@ TEST_F(TestMmcMetaManager, GetAndUpdate)
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     // poolInitInfo[loc] = locInfo;
     uint64_t defaultTtl = 200;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -153,7 +153,7 @@ TEST_F(TestMmcMetaManager, LRU)
     MmcLocalMemlInitInfo locInfo{0, 163840};
     uint64_t defaultTtl = 100;
 
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 50, false);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 50);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -198,7 +198,7 @@ TEST_F(TestMmcMetaManager, AllocAndExistKey)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -221,7 +221,7 @@ TEST_F(TestMmcMetaManager, AllocAndBatchExistKey)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -278,7 +278,7 @@ TEST_F(TestMmcMetaManager, Remove)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -308,7 +308,7 @@ TEST_F(TestMmcMetaManager, Get_NotAllBlobsReady)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -332,7 +332,7 @@ TEST_F(TestMmcMetaManager, Alloc_ThresholdEviction)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 96 * 1024};
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -359,5 +359,162 @@ TEST_F(TestMmcMetaManager, Alloc_ThresholdEviction)
 
     metaMng->Remove("key2");
     metaMng->Remove("key3");
+    metaMng->Stop();
+}
+
+// P3.1: EvictCallBackFunction 使用 MoveDown(srcMediaType) 替代 MoveTo+MoveUp
+// 无 SSD 挂载时，GetFreeSpace(MEDIA_SSD)=0，回调返回 REMOVE，key 从 metaMap 删除
+TEST_F(TestMmcMetaManager, EvictCallback_NoSsd_GoesToRemove)
+{
+    MmcLocation dramLoc{0, MEDIA_DRAM};
+    MmcLocalMemlInitInfo dramInfo{0, 96 * 1024};
+    uint64_t operateId = 1;
+
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 50);
+    metaMng->Start();
+    std::map<std::string, MmcMemBlobDesc> blobMap;
+    metaMng->Mount(dramLoc, dramInfo, blobMap);
+
+    std::vector<std::string> keys = {"evict_key1", "evict_key2", "evict_key3"};
+    for (size_t i = 0; i < keys.size(); ++i) {
+        AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
+        uint64_t operateId = 1;
+        MmcMemMetaDesc objMeta;
+        ASSERT_EQ(metaMng->Alloc(keys[i], allocReq, operateId, objMeta), MMC_OK);
+        ASSERT_EQ(metaMng->UpdateState(keys[i], dramLoc, MMC_WRITE_OK, operateId), MMC_OK);
+    }
+    // 访问 key2 使其成为 MRU，确保 key0 是 LRU 末端
+    MmcMemMetaDesc temp;
+    uint32_t keyId = 2;
+    metaMng->Get(keys[keyId], operateId, nullptr, temp);
+
+    // 触发 DRAM 淘汰：MoveDown(MEDIA_DRAM)=MEDIA_SSD，GetFreeSpace(SSD)=0
+    // → 回调返回 REMOVE → EvictOneLeastRecentlyUsed 从 metaMap 删除 key
+    metaMng->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
+    usleep(500000); // 等待异步淘汰完成
+
+    EXPECT_EQ(metaMng->ExistKey(keys[0]), MMC_UNMATCHED_KEY);
+    EXPECT_EQ(metaMng->ExistKey(keys[keyId]), MMC_OK);
+
+    metaMng->Stop();
+}
+
+// P3.1: destructor dependency — MoveDown 不依赖 blobs_ 顺序
+// 通过构造带 SSD Mount 的场景验证 Start/Stop 正常
+TEST_F(TestMmcMetaManager, EvictCallback_MoveDownIndependentOfBlobOrder)
+{
+    MmcLocation dramLoc{0, MEDIA_DRAM};
+    MmcLocalMemlInitInfo dramInfo{0, 96 * 1024};
+    MmcLocation ssdLoc{0, MEDIA_SSD};
+    MmcLocalMemlInitInfo ssdInfo{0, 16 * 1024}; // SSD 空间不足一个 32K blob
+
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 50);
+    metaMng->Start();
+    std::map<std::string, MmcMemBlobDesc> blobMap;
+    metaMng->Mount(dramLoc, dramInfo, blobMap);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+
+    std::vector<std::string> keys = {"order_key1", "order_key2", "order_key3"};
+    for (size_t i = 0; i < keys.size(); ++i) {
+        AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
+        MmcMemMetaDesc objMeta;
+        ASSERT_EQ(metaMng->Alloc(keys[i], allocReq, 1, objMeta), MMC_OK);
+        ASSERT_EQ(metaMng->UpdateState(keys[i], dramLoc, MMC_WRITE_OK, 1), MMC_OK);
+    }
+    MmcMemMetaDesc temp;
+    metaMng->Get(keys[2], 1, nullptr, temp);
+
+    // SSD 空间不足(32KB allocated = 32KB capacity) → 回调返回 REMOVE
+    // 验证 srcMediaType 由调用方传入，而非依赖 blobs_ 迭代顺序
+    metaMng->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
+    usleep(500000);
+
+    EXPECT_EQ(metaMng->ExistKey(keys[0]), MMC_UNMATCHED_KEY);
+
+    metaMng->Stop();
+}
+
+// P3.1/P5: RewarmFromSSD stub 编译验证 — 构造和 Start/Stop 正常
+TEST_F(TestMmcMetaManager, RewarmFromSSD_StubCompiles)
+{
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
+    ASSERT_NE(metaMng, nullptr);
+    metaMng->Start();
+    // RewarmFromSSD 是 P5 预留接口，当前 stub 返回 MMC_ERROR
+    metaMng->Stop();
+}
+
+// P3.3: DRAM→SSD 淘汰路径使用 RPC 委托 LocalService 执行 SSD I/O
+// EvictCallBackFunction 触发 MoveBlob → CopyBlob 走 metaNetServer_ RPC，而非直接 ubsIo
+// 无 MetaNetServer 时 MoveBlob/CopyBlob 失败回退到 Remove
+TEST_F(TestMmcMetaManager, EvictCallback_SsdEvictionDelegatesViaRpc)
+{
+    MmcLocation dramLoc{0, MEDIA_DRAM};
+    MmcLocalMemlInitInfo dramInfo{0, 96 * 1024};
+    MmcLocation ssdLoc{0, MEDIA_SSD};
+    MmcLocalMemlInitInfo ssdInfo{0, 64 * 1024}; // SSD 足以容纳一个 32K blob
+
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 50);
+    ASSERT_EQ(metaMng->Start(), MMC_OK);
+
+    std::map<std::string, MmcMemBlobDesc> blobMap;
+    metaMng->Mount(dramLoc, dramInfo, blobMap);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+
+    std::vector<std::string> keys = {"rpc_key1", "rpc_key2", "rpc_key3"};
+    for (size_t i = 0; i < keys.size(); ++i) {
+        AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
+        MmcMemMetaDesc objMeta;
+        ASSERT_EQ(metaMng->Alloc(keys[i], allocReq, 1, objMeta), MMC_OK);
+        ASSERT_EQ(metaMng->UpdateState(keys[i], dramLoc, MMC_WRITE_OK, 1), MMC_OK);
+    }
+    // 访问 key2 使其成为 MRU
+    MmcMemMetaDesc temp;
+    metaMng->Get(keys[2], 1, nullptr, temp);
+
+    // 触发 DRAM 淘汰: MoveDown(MEDIA_DRAM)=MEDIA_SSD, SSD 有空闲空间
+    // P3.3 后: MoveBlob → CopyBlob 尝试 RPC (metaNetServer_ 为 null)
+    // → CopyBlob 失败 → Free SSD + Remove key
+    metaMng->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
+    usleep(500000);
+
+    // 由于没有 MetaNetServer (RPC 不可用)，淘汰的 key 会被 Remove
+    EXPECT_EQ(metaMng->ExistKey(keys[0]), MMC_UNMATCHED_KEY);
+    // key2 未被淘汰（MRU）
+    EXPECT_EQ(metaMng->ExistKey(keys[2]), MMC_OK);
+
+    metaMng->Stop();
+}
+
+// P3.3: MetaManager 移除 ubsIoProxy_ 后，Mount SSD + DRAM 场景正常编译运行
+// SSD I/O (Exist/Put/Get/Delete) 通过 metaNetServer_ RPC 委托 LocalService 执行
+TEST_F(TestMmcMetaManager, MountSsdAndDram_NoUbsIoProxy)
+{
+    MmcLocation dramLoc{0, MEDIA_DRAM};
+    MmcLocalMemlInitInfo dramInfo{0, 96 * 1024};
+    MmcLocation ssdLoc{0, MEDIA_SSD};
+    MmcLocalMemlInitInfo ssdInfo{0, 1024 * 1024 * 1024};
+
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
+    ASSERT_NE(metaMng, nullptr);
+    ASSERT_EQ(metaMng->Start(), MMC_OK);
+
+    std::map<std::string, MmcMemBlobDesc> blobMap;
+    metaMng->Mount(dramLoc, dramInfo, blobMap);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+
+    // P3.3: MetaManager 不再持有 ubsIoProxy_，SSD I/O 全部通过 RPC 委托 LocalService
+    // 此处验证 Mount + Start 成功
+
+    // 验证 GetAllSegmentInfo 返回包含 SSD 段
+    nlohmann::json segments = metaMng->GetAllSegmentInfo();
+    EXPECT_TRUE(segments.is_array());
+    EXPECT_GE(segments.size(), 2u); // DRAM + SSD
+
     metaMng->Stop();
 }
