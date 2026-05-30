@@ -14,6 +14,15 @@ namespace ock {
 namespace mmc {
 
 const StateTransTable MmcMemBlob::stateTransTable_ = BlobStateMachine::GetGlobalTransTable();
+SsdPreFreeHandler MmcMemBlob::ssdPreFreeHandler_ = nullptr;
+
+Result MmcMemBlob::SsdPreFree(const std::string& key, const MmcMemBlobDesc& desc)
+{
+    if (ssdPreFreeHandler_ && desc.mediaType_ == MEDIA_SSD) {
+        return ssdPreFreeHandler_(key, desc);
+    }
+    return MMC_OK;
+}
 
 Result MmcMemBlob::UpdateState(const std::string &key, uint32_t rankId, uint32_t operateId, BlobActionResult ret)
 {

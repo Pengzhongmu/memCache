@@ -112,6 +112,15 @@ public:
         threadPool_ = MmcMakeRef<MmcThreadPool>("metamgr_pool", METAMGR_POOL_BASE);
         MMC_ASSERT_RETURN(threadPool_ != nullptr, MMC_MALLOC_FAILED);
         MMC_RETURN_ERROR(threadPool_->Start(), "thread pool start failed");
+        // P4: 注册 FreeBlobs 的 SSD 预释放回调，在释放 SSD blob 前通过 RPC 删除远端数据
+        MmcMemBlob::ssdPreFreeHandler_ = [this](const std::string &key, const MmcMemBlobDesc &desc) -> Result {
+            Result ret = BlobDeleteRpc(key, desc);
+            if (ret != MMC_OK) {
+                MMC_LOG_WARN("BlobDeleteRpc failed for key: " << key << ", rank: " << desc.rank_
+                                                               << ", ret: " << ret);
+            }
+            return ret;
+        };
         started_ = true;
         return MMC_OK;
     }
@@ -239,6 +248,8 @@ private:
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType);
 
     Result RewarmFromSSD(const std::string &key, const MmcMemObjMetaPtr &objMeta);
+
+    Result BlobDeleteRpc(const std::string &key, const MmcMemBlobDesc &blob);
 
 private:
     std::mutex mutex_;

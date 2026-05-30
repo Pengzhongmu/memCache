@@ -320,6 +320,23 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
     }
 }
 
+Result MmcMetaManager::BlobDeleteRpc(const std::string &key, const MmcMemBlobDesc &blob)
+{
+    if (metaNetServer_.Get() == nullptr) {
+        MMC_LOG_WARN("metaNetServer_ is null, skip BlobDelete RPC for key: " << key);
+        return MMC_ERROR;
+    }
+    BlobDeleteRequest req(key, blob.rank_, blob);
+    BlobDeleteResponse resp;
+    Result ret = metaNetServer_->SyncCall(blob.rank_, req, resp, TIMEOUT_SECOND);
+    if (ret != MMC_OK || resp.ret_ != MMC_OK) {
+        MMC_LOG_ERROR("failed to delete blob by RPC for key: " << key << ", rank: " << blob.rank_ << ", ret: " << ret
+                                                        << ", resp: " << resp.ret_);
+        return MMC_ERROR;
+    }
+    return MMC_OK;
+}
+
 Result MmcMetaManager::Remove(const std::string &key)
 {
     MmcMemObjMetaPtr objMeta;
