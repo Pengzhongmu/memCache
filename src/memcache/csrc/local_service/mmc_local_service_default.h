@@ -47,6 +47,8 @@ public:
 
     Result CopyBlob(const std::string& key, const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst);
 
+    Result BlobDelete(const std::string& key, const MmcMemBlobDesc &blob);
+
     const std::string &Name() const override;
 
     const mmc_local_service_config_t &Options() const override;

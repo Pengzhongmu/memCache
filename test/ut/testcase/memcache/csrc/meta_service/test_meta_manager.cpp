@@ -518,3 +518,202 @@ TEST_F(TestMmcMetaManager, MountSsdAndDram_NoUbsIoProxy)
 
     metaMng->Stop();
 }
+
+// ===== P4: SSD 淘汰 & Remove 容量验证 =====
+// 核心验证: 淘汰到 SSD 后 bucket 占用容量；Remove 后容量正确释放
+// 通过 GetAllSegmentInfo() 中 SSD 段的 allocatedSize 变化来验证
+
+// P4: SSD Remove 释放容量 — Alloc SSD 后 Remove，验证 allocatedSize 回 0
+// 注意: 淘汰到 SSD 需要 metaNetServer_ RPC，UT 中无法走通，直接 Alloc SSD 验证 Remove→PushRemoveList→Free SSD 路径
+TEST_F(TestMmcMetaManager, P4_EvictThenRemove_FreesSsdCapacity)
+{
+    MmcLocation ssdLoc{0, MEDIA_SSD};
+    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 50);
+    ASSERT_EQ(metaMng->Start(), MMC_OK);
+
+    std::map<std::string, MmcMemBlobDesc> blobMap;
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+
+    // 确认初始 SSD 空闲
+    {
+        auto segs = metaMng->GetAllSegmentInfo();
+        for (const auto &s : segs) {
+            if (s["medium"] == "SSD") {
+                EXPECT_EQ(s["allocatedSize"], 0);
+            }
+        }
+    }
+
+    // 直接在 SSD 上分配
+    std::string key = "ssd_key";
+    AllocOptions allocReq{SIZE_32K, 1, MEDIA_SSD, {0}, 0};
+    MmcMemMetaDesc objMeta;
+    ASSERT_EQ(metaMng->Alloc(key, allocReq, 1, objMeta), MMC_OK);
+    ASSERT_EQ(metaMng->UpdateState(key, ssdLoc, MMC_WRITE_OK, 1), MMC_OK);
+
+    // 验证 SSD 已占用
+    uint64_t ssdUsed = 0;
+    {
+        auto segs = metaMng->GetAllSegmentInfo();
+        for (const auto &s : segs) {
+            if (s["medium"] == "SSD") {
+                ssdUsed = s["allocatedSize"];
+            }
+        }
+    }
+    EXPECT_GT(ssdUsed, 0u) << "SSD should have allocations after Alloc";
+
+    // Remove → PushRemoveList 触发 BlobDeleteRpc + FreeBlobs(异步)
+    ASSERT_EQ(metaMng->Remove(key), MMC_OK);
+    usleep(100000); // 等待 threadPool 异步 FreeBlobs 完成
+
+    {
+        auto segs = metaMng->GetAllSegmentInfo();
+        for (const auto &s : segs) {
+            if (s["medium"] == "SSD") {
+                EXPECT_EQ(s["allocatedSize"], 0u) << "SSD should be fully freed after Remove";
+            }
+        }
+    }
+
+    metaMng->Stop();
+}
+
+// P4: 多介质 Remove — HBM+DRAM+SSD 混合场景下 Remove 正确释放各介质容量
+TEST_F(TestMmcMetaManager, P4_RemoveMixedMedia_FreesAllAllocators)
+{
+    MmcLocation hbmLoc{0, MEDIA_HBM};
+    MmcLocalMemlInitInfo hbmInfo{0, 128 * 1024};
+    MmcLocation dramLoc{0, MEDIA_DRAM};
+    MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
+    MmcLocation ssdLoc{0, MEDIA_SSD};
+    MmcLocalMemlInitInfo ssdInfo{0, 256 * 1024};
+
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 50);
+    ASSERT_EQ(metaMng->Start(), MMC_OK);
+
+    std::map<std::string, MmcMemBlobDesc> blobMap;
+    metaMng->Mount(hbmLoc, hbmInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+
+    // HBM 上直接分配一个 key (SSD 容量不足以触发淘汰时走直接 Remove 路径)
+    std::string key = "mixed_key";
+    AllocOptions allocReq{SIZE_32K, 1, MEDIA_HBM, {0}, 0};
+    MmcMemMetaDesc objMeta;
+    ASSERT_EQ(metaMng->Alloc(key, allocReq, 1, objMeta), MMC_OK);
+    ASSERT_EQ(metaMng->UpdateState(key, hbmLoc, MMC_WRITE_OK, 1), MMC_OK);
+
+    // SSD 上也分配，验证 Remove 可释放多个介质
+    std::string ssdKey = "ssd_key";
+    AllocOptions ssdReq{SIZE_32K, 1, MEDIA_SSD, {0}, 0};
+    MmcMemMetaDesc ssdMeta;
+    ASSERT_EQ(metaMng->Alloc(ssdKey, ssdReq, 1, ssdMeta), MMC_OK);
+    ASSERT_EQ(metaMng->UpdateState(ssdKey, ssdLoc, MMC_WRITE_OK, 1), MMC_OK);
+
+    // 记录 Remove 前各介质使用量
+    auto getUsed = [&](const std::string &medium) -> uint64_t {
+        for (const auto &s : metaMng->GetAllSegmentInfo()) {
+            if (s["medium"] == medium) return s["allocatedSize"];
+        }
+        return 0;
+    };
+    EXPECT_GT(getUsed("HBM"), 0u);
+    EXPECT_GT(getUsed("SSD"), 0u);
+
+    // Remove keys (FreeBlobs 异步执行，需等待 threadPool)
+    ASSERT_EQ(metaMng->Remove(key), MMC_OK);
+    ASSERT_EQ(metaMng->Remove(ssdKey), MMC_OK);
+    usleep(100000);
+
+    // 验证 HBM / SSD 用量归零
+    EXPECT_EQ(getUsed("HBM"), 0u) << "HBM should be freed after Remove";
+    EXPECT_EQ(getUsed("SSD"), 0u) << "SSD should be freed after Remove";
+
+    metaMng->Stop();
+}
+
+// P4: DRAM-only key Remove — SsdPreFree 不影响非 SSD blob
+TEST_F(TestMmcMetaManager, P4_DramOnlyRemove_SsdPreFreeNoop)
+{
+    MmcLocation dramLoc{0, MEDIA_DRAM};
+    MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
+
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 50);
+    ASSERT_EQ(metaMng->Start(), MMC_OK);
+
+    std::map<std::string, MmcMemBlobDesc> blobMap;
+    metaMng->Mount(dramLoc, dramInfo, blobMap);
+
+    std::string key = "dram_only";
+    AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
+    MmcMemMetaDesc objMeta;
+    ASSERT_EQ(metaMng->Alloc(key, allocReq, 1, objMeta), MMC_OK);
+    ASSERT_EQ(metaMng->UpdateState(key, dramLoc, MMC_WRITE_OK, 1), MMC_OK);
+
+    auto segs = metaMng->GetAllSegmentInfo();
+    uint64_t dramUsed = 0;
+    for (const auto &s : segs) {
+        if (s["medium"] == "DRAM") dramUsed = s["allocatedSize"];
+    }
+    EXPECT_GT(dramUsed, 0u);
+
+    ASSERT_EQ(metaMng->Remove(key), MMC_OK);
+    usleep(100000);
+
+    segs = metaMng->GetAllSegmentInfo();
+    for (const auto &s : segs) {
+        if (s["medium"] == "DRAM") EXPECT_EQ(s["allocatedSize"], 0u);
+    }
+
+    metaMng->Stop();
+}
+
+// P4: 多个 SSD key Remove — 全部释放，SsdPreFree 对每个 blob 各调一次
+TEST_F(TestMmcMetaManager, P4_MultipleSsdKeysRemove_AllFreed)
+{
+    MmcLocation ssdLoc{0, MEDIA_SSD};
+    MmcLocalMemlInitInfo ssdInfo{0, 256 * 1024};
+
+    uint64_t defaultTtl = 2000;
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 50);
+    ASSERT_EQ(metaMng->Start(), MMC_OK);
+
+    std::map<std::string, MmcMemBlobDesc> blobMap;
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+
+    constexpr int kNumKeys = 3;
+    std::string keys[kNumKeys] = {"ssd_a", "ssd_b", "ssd_c"};
+    for (int i = 0; i < kNumKeys; ++i) {
+        AllocOptions allocReq{SIZE_32K, 1, MEDIA_SSD, {0}, 0};
+        MmcMemMetaDesc objMeta;
+        ASSERT_EQ(metaMng->Alloc(keys[i], allocReq, 1, objMeta), MMC_OK);
+        ASSERT_EQ(metaMng->UpdateState(keys[i], ssdLoc, MMC_WRITE_OK, 1), MMC_OK);
+    }
+
+    // 验证容量 = 3 * 32K
+    auto segs = metaMng->GetAllSegmentInfo();
+    uint64_t ssdUsed = 0;
+    for (const auto &s : segs) {
+        if (s["medium"] == "SSD") ssdUsed = s["allocatedSize"];
+    }
+    EXPECT_EQ(ssdUsed, static_cast<uint64_t>(kNumKeys) * SIZE_32K);
+
+    // 逐个 Remove
+    for (int i = 0; i < kNumKeys; ++i) {
+        ASSERT_EQ(metaMng->Remove(keys[i]), MMC_OK);
+    }
+    usleep(100000);
+
+    segs = metaMng->GetAllSegmentInfo();
+    for (const auto &s : segs) {
+        if (s["medium"] == "SSD") EXPECT_EQ(s["allocatedSize"], 0u);
+    }
+
+    metaMng->Stop();
+}

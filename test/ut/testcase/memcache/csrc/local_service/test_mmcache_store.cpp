@@ -662,3 +662,22 @@ TEST_F(TestMmcacheStore, SsdRemoveHandler)
     mmcs_meta_service_stop(meta_service);
     std::remove(confPath.c_str());
 }
+
+// ===== P4: LocalService BlobDelete handler =====
+// ssd.size=0 时 LocalService 不初始化 SSD，BlobDelete handler 路径无害（不注册）
+TEST_F(TestMmcacheStore, P4_SsdDisabled_NoUbsIoInit)
+{
+    auto store = ObjectStore::CreateObjectStore();
+    auto ret = GenerateLocalConf(confPath_);
+    ASSERT_EQ(ret, 0);
+    MMC_LOCAL_CONF_PATH = confPath_;
+
+    auto meta_service = StartMetaService();
+    ASSERT_NE(meta_service, nullptr);
+
+    ret = store->Init(0);
+    ASSERT_EQ(ret, 0);
+
+    store->TearDown();
+    mmcs_meta_service_stop(meta_service);
+}

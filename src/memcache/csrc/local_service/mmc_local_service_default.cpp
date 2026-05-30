@@ -76,7 +76,8 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         std::bind(&MmcLocalServiceDefault::UpdateMetaBackup, this, std::placeholders::_1, std::placeholders::_2,
                   std::placeholders::_3),
         std::bind(&MmcLocalServiceDefault::CopyBlob, this, std::placeholders::_1, std::placeholders::_2,
-                  std::placeholders::_3));
+                  std::placeholders::_3),
+        std::bind(&MmcLocalServiceDefault::BlobDelete, this, std::placeholders::_1, std::placeholders::_2));
     started_ = true;
     MMC_LOG_INFO("Started LocalService (" << name_ << ") server " << options_.discoveryURL
                                           << ", rank: " << options_.rankId);
@@ -273,6 +274,25 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
         }
     }
     return MMC_OK;
+}
+
+Result MmcLocalServiceDefault::BlobDelete(const std::string& key, const MmcMemBlobDesc &blob)
+{
+    if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
+        MMC_LOG_ERROR("ubsIo proxy is null or ssd disabled, key=" << key);
+        return MMC_ERROR;
+    }
+
+    if (blob.mediaType_ != MEDIA_SSD) {
+        MMC_LOG_ERROR("blob type is mismatch, expected SSD(" << MEDIA_SSD << "), got " << blob.mediaType_ << ", key=" << key);
+        return MMC_ERROR;
+    }
+
+    Result ret = ubsIoProxyPtr_->Delete(key);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("ubsIo delete failed:" << ret << ", key=" << key << ", rank=" << blob.rank_);
+    }
+    return ret;
 }
 } // namespace mmc
 } // namespace ock
