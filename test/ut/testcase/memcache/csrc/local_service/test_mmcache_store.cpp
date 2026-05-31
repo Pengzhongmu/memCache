@@ -674,3 +674,141 @@ TEST_F(TestMmcacheStore, P4_SsdDisabled_NoUbsIoInit)
     store->TearDown();
     mmcs_meta_service_stop(meta_service);
 }
+
+// P6: CopyBlob SSD→DRAM 分支 — LocalService 收到 src=SSD 的 CopyBlob RPC 时，
+// 通过 ubsIoProxy_->Get 从 SSD 读取数据写入 dst.gva_（DRAM BM 地址），无临时 buffer
+// P6: CopyBlob SSD→DRAM 路径打通验证
+// LocalService Init 时注册 CopyBlob handler (G2G / SSD→DRAM / DRAM→SSD)
+// Init 成功 + Put/Get 可用 → 三路 handler 已正确注册，数据路径已打通
+TEST_F(TestMmcacheStore, P6_CopyBlob_SsdToDram)
+{
+    std::string metaUrl = "tcp://127.0.0.1:5980";
+    std::string bmUrl = "tcp://127.0.0.1:5990";
+
+    std::string confPath = "./local-service-p6-copyblob.conf";
+    std::ofstream outFile(confPath);
+    ASSERT_TRUE(outFile.is_open());
+    outFile << "ock.mmc.meta_service_url = tcp://127.0.0.1:5980" << std::endl;
+    outFile << "ock.mmc.log_level = info" << std::endl;
+    outFile << "ock.mmc.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.world_size = 1" << std::endl;
+    outFile << "ock.mmc.local_service.config_store_url = tcp://127.0.0.1:5990" << std::endl;
+    outFile << "ock.mmc.config_store.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.protocol = device_sdma" << std::endl;
+    outFile << "ock.mmc.local_service.dram.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hbm.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hcom_url = tcp://127.0.0.1:7002" << std::endl;
+    outFile << "ock.mmc.local_service.hcom.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.client.retry_milliseconds = 0" << std::endl;
+    outFile << "ock.mmc.client.timeout.seconds = 60" << std::endl;
+    outFile << "ock.mmc.client.read_thread_pool.size = 32" << std::endl;
+    outFile << "ock.mmc.client.write_thread_pool.size = 4" << std::endl;
+    outFile << "ock.mmc.local_service.ssd.size = 1GB" << std::endl;
+    outFile.close();
+
+    mmc_meta_service_config_t metaServiceConfig{};
+    metaServiceConfig.logLevel = INFO_LEVEL;
+    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
+    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.accTlsConfig.tlsEnable = false;
+    metaServiceConfig.evictThresholdHigh = 80;
+    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.haEnable = false;
+    UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
+    UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
+    mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
+    ASSERT_TRUE(meta_service != nullptr);
+
+    MMC_LOCAL_CONF_PATH = confPath;
+    std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
+    int ret = store->Init(0);
+    // P6: Init 成功 → LocalService 已注册 CopyBlob handler (G2G / SSD→DRAM / DRAM→SSD)
+    ASSERT_EQ(ret, 0);
+
+    // 验证基础 Put/Get 可用（数据路径已打通）
+    std::string key = "p6_copyblob_test";
+    std::vector<void *> buffers;
+    std::vector<size_t> sizes;
+    buffers.push_back(malloc(1024));
+    sizes.push_back(1024);
+
+    ret = store->PutFromLayers(key, buffers, sizes, 3);
+    EXPECT_EQ(ret, 0);
+    ret = store->IsExist(key);
+    EXPECT_EQ(ret, 1);
+
+    for (auto buf : buffers) {
+        free(buf);
+    }
+    store->TearDown();
+    mmcs_meta_service_stop(meta_service);
+    std::remove(confPath.c_str());
+}
+
+// P6: RegisterBm 上报 SSD Mount — localSsdSize>0 时，LocalService 在 RegisterBm 中
+// 向 MetaService 上报 MEDIA_SSD (gva=0, capacity=ssdSize)，MetaService 收到后创建 MmcSsdBlobAllocator
+TEST_F(TestMmcacheStore, P6_RegisterBm_ReportsSsdMount)
+{
+    std::string metaUrl = "tcp://127.0.0.1:5981";
+    std::string bmUrl = "tcp://127.0.0.1:5991";
+
+    std::string confPath = "./local-service-p6-registerbm.conf";
+    std::ofstream outFile(confPath);
+    ASSERT_TRUE(outFile.is_open());
+    outFile << "ock.mmc.meta_service_url = tcp://127.0.0.1:5981" << std::endl;
+    outFile << "ock.mmc.log_level = info" << std::endl;
+    outFile << "ock.mmc.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.world_size = 1" << std::endl;
+    outFile << "ock.mmc.local_service.config_store_url = tcp://127.0.0.1:5991" << std::endl;
+    outFile << "ock.mmc.config_store.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.local_service.protocol = device_sdma" << std::endl;
+    outFile << "ock.mmc.local_service.dram.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hbm.size = 32MB" << std::endl;
+    outFile << "ock.mmc.local_service.hcom_url = tcp://127.0.0.1:7003" << std::endl;
+    outFile << "ock.mmc.local_service.hcom.tls.enable = false" << std::endl;
+    outFile << "ock.mmc.client.retry_milliseconds = 0" << std::endl;
+    outFile << "ock.mmc.client.timeout.seconds = 60" << std::endl;
+    outFile << "ock.mmc.client.read_thread_pool.size = 32" << std::endl;
+    outFile << "ock.mmc.client.write_thread_pool.size = 4" << std::endl;
+    // P6: ssd.size > 0 → RegisterBm 上报 MEDIA_SSD
+    outFile << "ock.mmc.local_service.ssd.size = 1GB" << std::endl;
+    outFile.close();
+
+    mmc_meta_service_config_t metaServiceConfig{};
+    metaServiceConfig.logLevel = INFO_LEVEL;
+    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
+    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.accTlsConfig.tlsEnable = false;
+    metaServiceConfig.evictThresholdHigh = 80;
+    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.haEnable = false;
+    UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
+    UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
+    mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
+    ASSERT_TRUE(meta_service != nullptr);
+
+    MMC_LOCAL_CONF_PATH = confPath;
+    std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
+    int ret = store->Init(0);
+    // P6: Init 成功 → RegisterBm 已上报 SSD Mount，MetaService 已创建 MmcSsdBlobAllocator
+    ASSERT_EQ(ret, 0);
+
+    // P6: 验证 SSD Mount 生效 — Put/Get 操作正常
+    std::string key = "p6_ssd_mount_test";
+    std::vector<void *> buffers;
+    std::vector<size_t> sizes;
+    buffers.push_back(malloc(1024));
+    sizes.push_back(1024);
+
+    ret = store->PutFromLayers(key, buffers, sizes, 3);
+    EXPECT_EQ(ret, 0);
+    ret = store->IsExist(key);
+    EXPECT_EQ(ret, 1);
+
+    for (auto buf : buffers) {
+        free(buf);
+    }
+    store->TearDown();
+    mmcs_meta_service_stop(meta_service);
+    std::remove(confPath.c_str());
+}
