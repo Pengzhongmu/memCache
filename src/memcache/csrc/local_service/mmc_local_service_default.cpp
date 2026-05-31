@@ -37,14 +37,6 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
     }
     MMC_RETURN_ERROR(InitBm(), "Failed to init bm of local service " << name_);
 
-    if (options_.localSsdSize > 0) {
-        if (InitUbsIo(config.deviceId, options_.localSsdSize) != MMC_OK) {
-            MMC_LOG_ERROR("Failed to init ubsIo of local service " << name_);
-            DestroyBm();
-            return MMC_ERROR;
-        }
-    }
-
     metaNetClient_ = MetaNetClientFactory::GetInstance(this->options_.discoveryURL, "MetaClientCommon").Get();
     MMC_ASSERT_RETURN(metaNetClient_.Get() != nullptr, MMC_NEW_OBJECT_FAILED);
     if (!metaNetClient_->Status()) {
@@ -58,6 +50,15 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         options.logFunc = options_.logFunc;
         if (metaNetClient_->Start(options) != MMC_OK || metaNetClient_->Connect(options_.discoveryURL) != MMC_OK) {
             MMC_LOG_ERROR("Failed to start net server of local service, bmRankId=" << options_.rankId);
+            DestroyBm();
+            metaNetClient_->Stop();
+            return MMC_ERROR;
+        }
+    }
+
+    if (options_.localSsdSize > 0) {
+        if (InitUbsIo(config.deviceId, options_.localSsdSize) != MMC_OK) {
+            MMC_LOG_ERROR("Failed to init ubsIo of local service " << name_);
             DestroyBm();
             metaNetClient_->Stop();
             return MMC_ERROR;
@@ -176,6 +177,12 @@ Result MmcLocalServiceDefault::RegisterBm()
         }
         type = MoveDown(type);
     }
+    if (ubsIoProxyPtr_ != nullptr) {
+        req.mediaType_.emplace_back(MEDIA_SSD);
+        req.addr_.emplace_back(0);
+        req.capacity_.emplace_back(options_.localSsdSize);
+        MMC_LOG_INFO("mmc local register SSD capacity:" << options_.localSsdSize);
+    }
     req.blobMap_.clear();
 
     Response resp;
@@ -250,7 +257,19 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
         return MMC_ERROR;
     }
 
-    if (dst.mediaType_ == MEDIA_SSD) {
+    if (src.mediaType_ == MEDIA_SSD) {
+        if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
+            MMC_LOG_ERROR("ubsIo proxy is null, src=" << src << ", dst=" << dst);
+            return MMC_ERROR;
+        }
+        TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_GET);
+        Result ret = ubsIoProxyPtr_->Get(key, reinterpret_cast<void*>(dst.gva_), src.size_);
+        TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_GET, ret);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("ubsIo get failed:" << ret << ", src=" << src << ", dst=" << dst);
+            return MMC_ERROR;
+        }
+    } else if (dst.mediaType_ == MEDIA_SSD) {
         if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
             MMC_LOG_ERROR("ubsIo proxy is null, src=" << src << ", dst=" << dst);
             return MMC_ERROR;
