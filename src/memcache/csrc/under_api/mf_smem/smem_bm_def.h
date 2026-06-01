@@ -48,6 +48,7 @@ typedef enum {
     SMEMB_DATA_OP_DEVICE_RDMA = 1U << 3,
     SMEMB_DATA_OP_HOST_URMA = 1U << 4,
     SMEMB_DATA_OP_HOST_SHM = 1U << 5,
+    SMEMB_DATA_OP_DEVICE_URMA = 1U << 6,
     SMEMB_DATA_OP_BUTT
 } smem_bm_data_op_type;
 typedef smem_bm_data_op_type smem_bm_data_op_type_t;
