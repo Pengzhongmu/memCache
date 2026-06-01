@@ -138,16 +138,30 @@ Result MmcClientDefault::LocalGvaBlobInfo::UpdateUnreadHole(uint64_t gva, uint64
 {
     remainingHoleCount = 0;
     if (removed_.load()) {
+        MMC_LOG_ERROR("UpdateUnreadHole hit removed blob before lock, key:" << key_ << ", blobGva:" << blob_.gva_
+                                                                            << ", blobSize:" << blob_.size_
+                                                                            << ", reqGva:" << gva
+                                                                            << ", reqSize:" << size);
         return MMC_UNMATCHED_KEY;
     }
     if (blob_.gva_ == UINT64_MAX || blob_.size_ == 0 || size == 0 || gva < blob_.gva_) {
+        MMC_LOG_ERROR("UpdateUnreadHole got invalid range, key:" << key_ << ", blobGva:" << blob_.gva_
+                                                                 << ", blobSize:" << blob_.size_
+                                                                 << ", reqGva:" << gva << ", reqSize:" << size);
         return MMC_INVALID_PARAM;
     }
     if (gva > std::numeric_limits<uint64_t>::max() - size) {
+        MMC_LOG_ERROR("UpdateUnreadHole range overflow, key:" << key_ << ", blobGva:" << blob_.gva_
+                                                              << ", blobSize:" << blob_.size_ << ", reqGva:" << gva
+                                                              << ", reqSize:" << size);
         return MMC_INVALID_PARAM;
     }
     const uint64_t blobOffset = gva - blob_.gva_;
     if (blobOffset > blob_.size_ || size > (blob_.size_ - blobOffset)) {
+        MMC_LOG_ERROR("UpdateUnreadHole range exceeds blob, key:" << key_ << ", blobGva:" << blob_.gva_
+                                                                  << ", blobSize:" << blob_.size_
+                                                                  << ", reqGva:" << gva << ", reqSize:" << size
+                                                                  << ", blobOffset:" << blobOffset);
         return MMC_INVALID_PARAM;
     }
 
@@ -155,6 +169,10 @@ Result MmcClientDefault::LocalGvaBlobInfo::UpdateUnreadHole(uint64_t gva, uint64
     const uint64_t readEnd = gva + size;
     std::lock_guard<std::mutex> guard(mutex_);
     if (removed_.load()) {
+        MMC_LOG_ERROR("UpdateUnreadHole hit removed blob after lock, key:" << key_ << ", blobGva:" << blob_.gva_
+                                                                           << ", blobSize:" << blob_.size_
+                                                                           << ", reqGva:" << gva
+                                                                           << ", reqSize:" << size);
         return MMC_UNMATCHED_KEY;
     }
 
@@ -170,6 +188,12 @@ Result MmcClientDefault::LocalGvaBlobInfo::UpdateUnreadHole(uint64_t gva, uint64
     while (coveredUpTo < readEnd) {
         if (validateIt == holes_.end() || validateIt->first > coveredUpTo || validateIt->second <= coveredUpTo) {
             remainingHoleCount = holes_.size();
+            MMC_LOG_ERROR("UpdateUnreadHole validation failed, key:" << key_ << ", blobGva:" << blob_.gva_
+                                                                     << ", blobSize:" << blob_.size_
+                                                                     << ", readStart:" << readStart
+                                                                     << ", readEnd:" << readEnd
+                                                                     << ", coveredUpTo:" << coveredUpTo
+                                                                     << ", holeCount:" << holes_.size());
             return MMC_ERROR;
         }
         coveredUpTo = std::min(readEnd, validateIt->second);
@@ -292,7 +316,6 @@ void MmcClientDefault::LocalGvaBlobTracker::RemoveBlobLocked(uint64_t blobStartG
 
 Result MmcClientDefault::LocalGvaBlobTracker::UpsertBlobLocked(const LocalGvaBlobInfoPtr &info)
 {
-    MMC_VALIDATE_RETURN(info != nullptr, "invalid LocalGvaBlobInfo", MMC_INVALID_PARAM);
     auto keyIt = blobStartByKey_.find(info->key_);
     if (keyIt != blobStartByKey_.end() && keyIt->second != info->blob_.gva_) {
         RemoveBlobLocked(keyIt->second);

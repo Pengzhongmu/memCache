@@ -153,8 +153,7 @@ private:
     void ProcessExpiredReadLeases();
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
                                const std::vector<size_t> &sizes, bool isPut, MediaType mediaType, size_t chunkSize);
-    class LocalGvaBlobInfo : public MmcReferable {
-    public:
+    struct LocalGvaBlobInfo : public MmcReferable {
         std::string key_{};
         MmcMemBlobDesc blob_{};
         bool readable_{false};
