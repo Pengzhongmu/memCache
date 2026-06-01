@@ -187,6 +187,16 @@ Result MmcLocalServiceDefault::RegisterBm()
 
     Response resp;
     std::unique_lock<std::mutex> lockGuard(blobMutex_);
+    if (ubsIoProxyPtr_ != nullptr) {
+        for (auto it = blobMap_.begin(); it != blobMap_.end();) {
+            if (it->second.mediaType_ == MEDIA_SSD && ubsIoProxyPtr_->Exist(it->first) != MMC_OK) {
+                MMC_LOG_WARN("SSD blob " << it->first << " no longer exists on SSD, removing from rebuild");
+                it = blobMap_.erase(it);
+                continue;
+            }
+            ++it;
+        }
+    }
     auto chunk_start = blobMap_.begin();
     const auto end = blobMap_.end();
 
