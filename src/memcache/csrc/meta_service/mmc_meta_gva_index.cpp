@@ -64,7 +64,8 @@ std::shared_ptr<MmcMetaGvaIndex::SegmentReverseIndex> MmcMetaGvaIndex::FindSegme
     return {};
 }
 
-std::shared_ptr<MmcMetaGvaIndex::SegmentReverseIndex> MmcMetaGvaIndex::FindSegmentByLocationLocked(const MmcLocation &loc)
+std::shared_ptr<MmcMetaGvaIndex::SegmentReverseIndex> MmcMetaGvaIndex::FindSegmentByLocationLocked(
+    const MmcLocation &loc)
 {
     for (const auto &segment : segmentIndexes_) {
         if (segment->loc_ == loc) {

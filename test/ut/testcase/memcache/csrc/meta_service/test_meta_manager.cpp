@@ -367,6 +367,8 @@ TEST_F(TestMmcMetaManager, GvaAlloc_PendingWriteCannotRead)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
+    uint64_t opId1 = 1;
+    uint64_t opId2 = 2;
     auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
@@ -382,7 +384,7 @@ TEST_F(TestMmcMetaManager, GvaAlloc_PendingWriteCannotRead)
 
     const auto &blob = objMeta.blobs_[0];
     uint64_t leaseTimeoutTtlMs = 0;
-    ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, 2, MMC_READ_START, &leaseTimeoutTtlMs);
+    ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
     ASSERT_EQ(ret, MMC_UNMATCHED_KEY);
     ASSERT_EQ(leaseTimeoutTtlMs, 0);
 
@@ -395,6 +397,8 @@ TEST_F(TestMmcMetaManager, GvaWriteOk_BecomesReadable)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 3210;
+    uint64_t opId1 = 1;
+    uint64_t opId2 = 2;
     auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
@@ -404,7 +408,7 @@ TEST_F(TestMmcMetaManager, GvaWriteOk_BecomesReadable)
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 
     MmcMemMetaDesc objMeta;
-    Result ret = metaMng->Alloc("gva_key_2", allocReq, 1, objMeta);
+    Result ret = metaMng->Alloc("gva_key_2", allocReq, opId1, objMeta);
     ASSERT_EQ(ret, MMC_OK);
     ASSERT_EQ(objMeta.NumBlobs(), 1);
 
@@ -413,18 +417,20 @@ TEST_F(TestMmcMetaManager, GvaWriteOk_BecomesReadable)
     ASSERT_EQ(ret, MMC_OK);
 
     bool matched = false;
-    for (int i = 0; i < 50; ++i) {
+    int loopTimes = 50;
+    int64_t sleepMs = 20;
+    for (int i = 0; i < loopTimes; ++i) {
         uint64_t leaseTimeoutTtlMs = 0;
-        ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, 2, MMC_READ_START, &leaseTimeoutTtlMs);
+        ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
         if (ret == MMC_OK) {
             ASSERT_GT(leaseTimeoutTtlMs, 0);
             ASSERT_LE(leaseTimeoutTtlMs, defaultTtl);
-            ASSERT_EQ(metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, 2, MMC_READ_FINISH, &leaseTimeoutTtlMs),
+            ASSERT_EQ(metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_FINISH, &leaseTimeoutTtlMs),
                       MMC_OK);
             matched = true;
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(sleepMs));
     }
     ASSERT_TRUE(matched);
 
@@ -437,6 +443,8 @@ TEST_F(TestMmcMetaManager, GvaPartialWrite_StillNotReadable)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
+    uint64_t opId1 = 1;
+    uint64_t opId2 = 2;
     auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
@@ -446,7 +454,7 @@ TEST_F(TestMmcMetaManager, GvaPartialWrite_StillNotReadable)
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 
     MmcMemMetaDesc objMeta;
-    Result ret = metaMng->Alloc("gva_key_3", allocReq, 1, objMeta);
+    Result ret = metaMng->Alloc("gva_key_3", allocReq, opId1, objMeta);
     ASSERT_EQ(ret, MMC_OK);
     ASSERT_EQ(objMeta.NumBlobs(), 1);
 
@@ -456,7 +464,7 @@ TEST_F(TestMmcMetaManager, GvaPartialWrite_StillNotReadable)
     ASSERT_EQ(ret, MMC_OK);
 
     uint64_t leaseTimeoutTtlMs = 0;
-    ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, 2, MMC_READ_START, &leaseTimeoutTtlMs);
+    ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
     ASSERT_EQ(ret, MMC_UNMATCHED_KEY);
     ASSERT_EQ(leaseTimeoutTtlMs, 0);
 
@@ -469,6 +477,8 @@ TEST_F(TestMmcMetaManager, GvaRemoveAfterReadable_CleansIndex)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
+    uint64_t opId1 = 1;
+    uint64_t opId2 = 2;
     auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
@@ -478,7 +488,7 @@ TEST_F(TestMmcMetaManager, GvaRemoveAfterReadable_CleansIndex)
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 
     MmcMemMetaDesc objMeta;
-    Result ret = metaMng->Alloc("gva_key_4", allocReq, 1, objMeta);
+    Result ret = metaMng->Alloc("gva_key_4", allocReq, opId1, objMeta);
     ASSERT_EQ(ret, MMC_OK);
     ASSERT_EQ(objMeta.NumBlobs(), 1);
 
@@ -488,15 +498,17 @@ TEST_F(TestMmcMetaManager, GvaRemoveAfterReadable_CleansIndex)
     ASSERT_EQ(metaMng->ExistKey("gva_key_4"), MMC_UNMATCHED_KEY);
 
     bool matched = false;
-    for (int i = 0; i < 50; ++i) {
+    int loopTimes = 50;
+    int64_t sleepMs = 20;
+    for (int i = 0; i < loopTimes; ++i) {
         uint64_t leaseTimeoutTtlMs = 0;
-        ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, 2, MMC_READ_START, &leaseTimeoutTtlMs);
+        ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
         if (ret == MMC_UNMATCHED_KEY) {
             ASSERT_EQ(leaseTimeoutTtlMs, 0);
             matched = true;
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(sleepMs));
     }
     ASSERT_TRUE(matched);
 
@@ -508,6 +520,8 @@ TEST_F(TestMmcMetaManager, GvaWriteFail_RemovesKey)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
+    uint64_t opId1 = 1;
+    uint64_t opId2 = 2;
     auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
@@ -517,7 +531,7 @@ TEST_F(TestMmcMetaManager, GvaWriteFail_RemovesKey)
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 
     MmcMemMetaDesc objMeta;
-    Result ret = metaMng->Alloc("gva_key_5", allocReq, 1, objMeta);
+    Result ret = metaMng->Alloc("gva_key_5", allocReq, opId1, objMeta);
     ASSERT_EQ(ret, MMC_OK);
     ASSERT_EQ(objMeta.NumBlobs(), 1);
 
@@ -527,15 +541,17 @@ TEST_F(TestMmcMetaManager, GvaWriteFail_RemovesKey)
     ASSERT_EQ(metaMng->ExistKey("gva_key_5"), MMC_UNMATCHED_KEY);
 
     bool matched = false;
-    for (int i = 0; i < 50; ++i) {
+    int loopTimes = 50;
+    int64_t sleepMs = 20;
+    for (int i = 0; i < loopTimes; ++i) {
         uint64_t leaseTimeoutTtlMs = 0;
-        ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, 2, MMC_READ_START, &leaseTimeoutTtlMs);
+        ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
         if (ret == MMC_UNMATCHED_KEY) {
             ASSERT_EQ(leaseTimeoutTtlMs, 0);
             matched = true;
             break;
         }
-        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::this_thread::sleep_for(std::chrono::milliseconds(sleepMs));
     }
     ASSERT_TRUE(matched);
 
@@ -547,6 +563,8 @@ TEST_F(TestMmcMetaManager, GvaUnmount_CleansSegmentIndex)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
+    uint64_t opId1 = 1;
+    uint64_t opId2 = 2;
     auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
@@ -556,7 +574,7 @@ TEST_F(TestMmcMetaManager, GvaUnmount_CleansSegmentIndex)
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 
     MmcMemMetaDesc objMeta;
-    Result ret = metaMng->Alloc("gva_key_6", allocReq, 1, objMeta);
+    Result ret = metaMng->Alloc("gva_key_6", allocReq, opId1, objMeta);
     ASSERT_EQ(ret, MMC_OK);
     ASSERT_EQ(objMeta.NumBlobs(), 1);
 
@@ -566,7 +584,7 @@ TEST_F(TestMmcMetaManager, GvaUnmount_CleansSegmentIndex)
     ASSERT_EQ(metaMng->Unmount(loc), MMC_OK);
 
     uint64_t leaseTimeoutTtlMs = 0;
-    ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, 2, MMC_READ_START, &leaseTimeoutTtlMs);
+    ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
     ASSERT_EQ(ret, MMC_UNMATCHED_KEY);
     ASSERT_EQ(leaseTimeoutTtlMs, 0);
 

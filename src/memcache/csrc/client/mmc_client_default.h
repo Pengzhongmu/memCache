@@ -154,16 +154,16 @@ private:
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
                                const std::vector<size_t> &sizes, bool isPut, MediaType mediaType, size_t chunkSize);
     struct LocalGvaBlobInfo : public MmcReferable {
-        std::string key_{};
-        MmcMemBlobDesc blob_{};
-        bool readable_{false};
-        uint64_t operateId_{0};
-        uint64_t leaseDeadlineMs_{0};
-        bool readStartSent_{false};
-        std::atomic<bool> readFinishInFlight_{false};
-        std::atomic<bool> removed_{false};
-        std::map<uint64_t, uint64_t> holes_{};
-        mutable std::mutex mutex_{};
+        std::string key{};
+        MmcMemBlobDesc blob{};
+        bool readable{false};
+        uint64_t operateId{0};
+        uint64_t leaseDeadlineMs{0};
+        bool readStartSent{false};
+        std::atomic<bool> readFinishInFlight{false};
+        std::atomic<bool> removed{false};
+        std::map<uint64_t, uint64_t> holes{};
+        mutable std::mutex mutex{};
 
         bool IsReadable() const;
         bool IsLeaseExpired(uint64_t nowMs) const;

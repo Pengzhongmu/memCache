@@ -300,11 +300,9 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
 {
     MmcMetaGvaIndex::PendingWriteInfo infoCopy;
     bool filled = false;
-    {
-        if (!gvaIndex_.UpdatePendingWrite(gva, size, actRet == MMC_WRITE_FAIL, infoCopy, filled)) {
-            MMC_LOG_DEBUG("query pending gva failed, gva:" << gva << ", size:" << size);
-            return MMC_OK;
-        }
+    if (!gvaIndex_.UpdatePendingWrite(gva, size, actRet == MMC_WRITE_FAIL, infoCopy, filled)) {
+        MMC_LOG_ERROR("query pending gva failed, gva:" << gva << ", size:" << size);
+        return MMC_OK;
     }
 
     auto key = infoCopy.key_;
@@ -367,11 +365,9 @@ Result MmcMetaManager::UpdateReadLeaseByGva(const uint64_t gva, const uint64_t s
     leaseTimeoutTtlMs = 0;
 
     MmcMetaGvaIndex::ReadableInfo info;
-    {
-        if (!gvaIndex_.QueryReadable(gva, size, info)) {
-            MMC_LOG_ERROR("query readable gva failed, gva:" << gva << ", size:" << size);
-            return MMC_UNMATCHED_KEY;
-        }
+    if (!gvaIndex_.QueryReadable(gva, size, info)) {
+        MMC_LOG_ERROR("query readable gva failed, gva:" << gva << ", size:" << size);
+        return MMC_UNMATCHED_KEY;
     }
 
     if (info.objMeta_ == nullptr || info.blob_ == nullptr) {
