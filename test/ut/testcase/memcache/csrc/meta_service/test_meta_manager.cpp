@@ -897,6 +897,7 @@ TEST_F(TestMmcMetaManager, P5_RewarmFromSSD_NoDramSpace_ReturnsMallocFailed)
     Result rewarmRet = metaMng->RewarmFromSSD(key, objMetaPtr, guard, ssdBlobs[0], dramBlob);
     EXPECT_EQ(rewarmRet, MMC_MALLOC_FAILED);
     EXPECT_EQ(dramBlob, nullptr);
+    guard.unlock();
 
     // SSD blob 未被影响
     EXPECT_EQ(metaMng->ExistKey(key), MMC_OK);

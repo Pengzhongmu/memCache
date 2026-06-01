@@ -44,15 +44,18 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
                                               MmcBlobFilterPtr filterPtr, const MmcMemObjMetaPtr &memObj,
                                               MmcMemMetaDesc &objMeta)
 {
+    constexpr int REWARM_WAIT_MS = 4;
+
     objMeta.prot_ = memObj->Prot();
     objMeta.priority_ = memObj->Priority();
     objMeta.size_ = memObj->Size();
 
     std::unique_lock<std::mutex> guard(memObj->Mutex());
     auto blobs = memObj->GetBlobs(filterPtr);
-    // 一次遍历：优先选非 SSD blob，同时记录 SSD blob 用于回温
     MmcMemBlobPtr selectedBlob = nullptr;
     MmcMemBlobPtr ssdBlob = nullptr;
+    MmcMemBlobPtr pendingBlob = nullptr;
+
     for (auto &blob : blobs) {
         if (blob == nullptr) {
             continue;
@@ -63,12 +66,33 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
                 ssdBlob = blob;
             }
         } else if (type != MEDIA_NONE) {
-            selectedBlob = blob;
-            break; // 找到更高层 blob，直接用
+            auto state = blob->State();
+            if (state == READABLE) {
+                selectedBlob = blob;
+                break;
+            }
+            if ((state == ALLOCATED) && pendingBlob == nullptr) {
+                pendingBlob = blob;
+            }
         }
     }
 
-    // 没有更高层 blob，只有 SSD → 标记 SSD 为 reading，触发回温
+    // P7: 回温进行中（有 ALLOCATED 且同时存在 SSD）→ 等待其变为 READABLE
+    if (selectedBlob == nullptr && pendingBlob != nullptr && ssdBlob != nullptr) {
+        MMC_LOG_DEBUG("Get: rewarm in progress for key " << key << ", waiting " << REWARM_WAIT_MS << "ms");
+        if (!pendingBlob->WaitUntilReadable(guard, std::chrono::milliseconds(REWARM_WAIT_MS))) {
+            MMC_LOG_WARN("Get: rewarm wait timeout for key " << key);
+            return MMC_TIMEOUT;
+        }
+        selectedBlob = pendingBlob;
+    }
+
+    // 非回温场景下，如果 filter 不限 state，仍使用找到的 ALLOCATED blob
+    if (selectedBlob == nullptr && pendingBlob != nullptr) {
+        selectedBlob = pendingBlob;
+    }
+
+    // 没有更高层 blob，只有 SSD → 触发回温
     if (selectedBlob == nullptr && ssdBlob != nullptr) {
         uint32_t opRankId = GetRankIdByOperateId(operateId);
         uint32_t opSeq = GetSequenceByOperateId(operateId);
@@ -92,7 +116,6 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
         }
         objMeta.numBlobs_ = objMeta.blobs_.size();
     } else if (ssdBlob != nullptr) {
-        // rewarm 失败时直接返回 SSD blob（state 已在回温前通过 UpdateState 设置）
         objMeta.blobs_.push_back(ssdBlob->GetDesc());
         objMeta.numBlobs_ = 1;
     } else {
@@ -278,6 +301,8 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
                 MMC_LOG_ERROR("Update rank:" << opRankId << ", seq:" << opSeq << " blob state by "
                                              << std::to_string(actRet) << " Fail!");
                 result = MMC_ERROR;
+            } else if (actRet == MMC_READ_START) {
+                blob->NotifyReadable();
             }
         }
     }
