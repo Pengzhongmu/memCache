@@ -27,6 +27,9 @@ public:
         if (dataOpType == "device_rdma") {
             return SMEMB_DATA_OP_DEVICE_RDMA;
         }
+        if (dataOpType == "device_urma") {
+            return SMEMB_DATA_OP_DEVICE_URMA;
+        }
         if (dataOpType == "host_tcp") {
             return SMEMB_DATA_OP_HOST_TCP;
         }
