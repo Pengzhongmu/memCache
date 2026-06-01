@@ -403,3 +403,79 @@ TEST_F(TestMmcacheStore, BatchMalloc)
         free(buffer2[i]);
     }
 }
+
+TEST_F(TestMmcacheStore, BatchGetKeyInfoBuildsTrackerForReaderClient)
+{
+    auto meta_service = StartMetaService();
+    ASSERT_TRUE(meta_service != nullptr);
+    mmc_set_extern_logger([](int level, const char *msg) { std::cerr << msg << std::endl; });
+    mmc_set_log_level(1);
+
+    auto ret = GenerateLocalConf(confPath_);
+    ASSERT_EQ(ret, 0);
+    MMC_LOCAL_CONF_PATH = confPath_;
+
+    std::vector<std::string> keys{"reader_key1", "reader_key2", "reader_key3", "reader_key4"};
+    uint64_t bufferTestSize2M = 1024 * 1024 * 2ULL;
+    std::vector<uint64_t> sizes(keys.size(), bufferTestSize2M);
+    uint16_t media = 1;
+    std::vector<uint64_t> gvaVec;
+    std::vector<void *> writerBuffers;
+    std::vector<void *> readerBuffers;
+    std::vector<void *> gvas;
+
+    {
+        std::shared_ptr<ObjectStore> writerStore = ObjectStore::CreateObjectStore();
+        ret = writerStore->Init(0);
+        ASSERT_EQ(ret, 0);
+
+        gvaVec = writerStore->BatchMalloc(keys, sizes, media);
+        ASSERT_EQ(gvaVec.size(), keys.size());
+        for (auto gva : gvaVec) {
+            EXPECT_NE(gva, 0);
+        }
+
+        for (size_t i = 0; i < sizes.size(); ++i) {
+            auto writerPtr = malloc(sizes[i]);
+            memset(writerPtr, static_cast<int>(i), sizes[i]);
+            auto readerPtr = malloc(sizes[i]);
+            memset(readerPtr, 0, sizes[i]);
+            writerBuffers.push_back(writerPtr);
+            readerBuffers.push_back(readerPtr);
+            gvas.push_back(reinterpret_cast<void *>(gvaVec[i]));
+        }
+
+        ret = writerStore->BatchCopy(gvas, writerBuffers, sizes, 0);
+        EXPECT_EQ(ret, 0);
+        writerStore->TearDown();
+    }
+
+    {
+        std::shared_ptr<ObjectStore> readerStore = ObjectStore::CreateObjectStore();
+        ret = readerStore->Init(0);
+        ASSERT_EQ(ret, 0);
+
+        auto infos = readerStore->BatchGetKeyInfo(keys, MMC_QUERY_FLAG_GVA_READ_START);
+        ASSERT_EQ(infos.size(), keys.size());
+        for (size_t i = 0; i < infos.size(); ++i) {
+            EXPECT_EQ(infos[i].GetBlobNum(), 1);
+            ASSERT_EQ(infos[i].GetGvas().size(), 1);
+            EXPECT_EQ(infos[i].GetGvas()[0], gvaVec[i]);
+        }
+
+        ret = readerStore->BatchCopy(gvas, readerBuffers, sizes, 1);
+        EXPECT_EQ(ret, 0);
+        for (size_t i = 0; i < sizes.size(); ++i) {
+            EXPECT_EQ(memcmp(writerBuffers[i], readerBuffers[i], sizes[i]), 0);
+        }
+
+        readerStore->BatchRemove(keys);
+        readerStore->TearDown();
+    }
+
+    mmcs_meta_service_stop(meta_service);
+    for (size_t i = 0; i < sizes.size(); ++i) {
+        free(writerBuffers[i]);
+        free(readerBuffers[i]);
+    }
+}

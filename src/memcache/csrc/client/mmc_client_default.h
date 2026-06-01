@@ -191,6 +191,7 @@ private:
 
         std::mutex mutex_{};
         std::unordered_map<uint64_t, LocalGvaBlobInfoPtr> blobsByStart_{};
+        std::unordered_map<std::string, uint64_t> blobStartByKey_{};
         MmcIntervalMap<LocalGvaBlobInfoPtr> intervals_{};
     };
     // UBS IO相关数据结构

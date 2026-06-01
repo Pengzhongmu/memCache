@@ -121,9 +121,6 @@ Result MmcClientDefault::LocalGvaBlobTracker::UpdateFromQuery(const std::string 
     info->readStartSent_ = true;
     info->readFinishInFlight_.store(false);
     std::lock_guard<std::mutex> guard(mutex_);
-    if (blobsByStart_.find(blob.gva_) == blobsByStart_.end()) {
-        return MMC_UNMATCHED_KEY;
-    }
     return UpsertBlobLocked(info);
 }
 
@@ -271,6 +268,7 @@ void MmcClientDefault::LocalGvaBlobTracker::Clear()
         }
     }
     blobsByStart_.clear();
+    blobStartByKey_.clear();
     intervals_.Clear();
 }
 
@@ -282,6 +280,10 @@ void MmcClientDefault::LocalGvaBlobTracker::RemoveBlobLocked(uint64_t blobStartG
     }
 
     if (it->second != nullptr) {
+        auto keyIt = blobStartByKey_.find(it->second->key_);
+        if (keyIt != blobStartByKey_.end() && keyIt->second == blobStartGva) {
+            blobStartByKey_.erase(keyIt);
+        }
         it->second->removed_.store(true);
         (void)intervals_.Remove(it->second->blob_.gva_, it->second->blob_.size_);
     }
@@ -291,6 +293,10 @@ void MmcClientDefault::LocalGvaBlobTracker::RemoveBlobLocked(uint64_t blobStartG
 Result MmcClientDefault::LocalGvaBlobTracker::UpsertBlobLocked(const LocalGvaBlobInfoPtr &info)
 {
     MMC_VALIDATE_RETURN(info != nullptr, "invalid LocalGvaBlobInfo", MMC_INVALID_PARAM);
+    auto keyIt = blobStartByKey_.find(info->key_);
+    if (keyIt != blobStartByKey_.end() && keyIt->second != info->blob_.gva_) {
+        RemoveBlobLocked(keyIt->second);
+    }
     RemoveBlobLocked(info->blob_.gva_);
     info->removed_.store(false);
     info->readFinishInFlight_.store(false);
@@ -300,6 +306,7 @@ Result MmcClientDefault::LocalGvaBlobTracker::UpsertBlobLocked(const LocalGvaBlo
         return MMC_ERROR;
     }
     blobsByStart_[info->blob_.gva_] = info;
+    blobStartByKey_[info->key_] = info->blob_.gva_;
     return MMC_OK;
 }
 
