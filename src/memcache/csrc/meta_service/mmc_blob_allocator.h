@@ -121,8 +121,12 @@ public:
             MMC_LOG_WARN("SsdAllocator rank: " << rank_ << " is stopped");
             return false;
         }
+        auto alignedSize = AllocSizeAlignUp(blobSize);
+        if (alignedSize == UINT64_MAX) {
+            return false;
+        }
         spinlock_.lock();
-        bool can = (capacity_ >= allocatedSize_ + AllocSizeAlignUp(blobSize));
+        bool can = (capacity_ >= allocatedSize_ + alignedSize);
         spinlock_.unlock();
         return can;
     }
@@ -134,6 +138,10 @@ public:
             return nullptr;
         }
         auto alignedSize = AllocSizeAlignUp(blobSize);
+        if (alignedSize == UINT64_MAX) {
+            MMC_LOG_ERROR("SsdAllocator rank: " << rank_ << " blobSize overflow: " << blobSize);
+            return nullptr;
+        }
         spinlock_.lock();
         if (allocatedSize_ + alignedSize > capacity_) {
             spinlock_.unlock();
@@ -143,7 +151,17 @@ public:
         }
         allocatedSize_ += alignedSize;
         spinlock_.unlock();
-        return MmcMakeRef<MmcMemBlob>(rank_, 0, blobSize, MEDIA_SSD, ALLOCATED);
+        auto blob = MmcMakeRef<MmcMemBlob>(rank_, 0, blobSize, MEDIA_SSD, ALLOCATED);
+        if (blob == nullptr) {
+            MMC_LOG_ERROR("SsdBlobAllocator MmcMakeRef failed, rank=" << rank_);
+            spinlock_.lock();
+            allocatedSize_ -= alignedSize;
+            spinlock_.unlock();
+            return nullptr;
+        }
+        MMC_LOG_DEBUG("SsdAlloc rank=" << rank_ << " allocated=" << blobSize
+                       << " total=" << allocatedSize_ << "/" << capacity_);
+        return blob;
     }
 
     Result Release(const MmcMemBlobPtr &blob) override
@@ -162,6 +180,8 @@ public:
         }
         allocatedSize_ -= alignedSize;
         spinlock_.unlock();
+        MMC_LOG_DEBUG("SsdRelease rank=" << rank_ << " released=" << blob->Size()
+                       << " total=" << allocatedSize_ << "/" << capacity_);
         return MMC_OK;
     }
 

@@ -63,6 +63,8 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
             metaNetClient_->Stop();
             return MMC_ERROR;
         }
+    } else {
+        MMC_LOG_INFO("SSD disabled (localSsdSize=0), rank=" << options_.rankId);
     }
     pid_ = getpid();
 
@@ -138,7 +140,10 @@ Result MmcLocalServiceDefault::InitBm()
 
 Result MmcLocalServiceDefault::DestroyBm()
 {
-    MMC_RETURN_ERROR(bmProxyPtr_ == nullptr, "bm proxy has not been initialized.");
+    if (bmProxyPtr_ == nullptr) {
+        MMC_LOG_WARN("bm proxy has not been initialized, skip destroy");
+        return MMC_OK;
+    }
 
     BmUnregisterRequest req;
     req.mediaType_.clear();
@@ -182,34 +187,35 @@ Result MmcLocalServiceDefault::RegisterBm()
         req.addr_.emplace_back(0);
         req.capacity_.emplace_back(options_.localSsdSize);
         MMC_LOG_INFO("mmc local register SSD capacity:" << options_.localSsdSize);
+    } else if (options_.localSsdSize > 0) {
+        MMC_LOG_ERROR("SSD configured (localSsdSize=" << options_.localSsdSize
+                       << ") but ubsIo proxy not initialized, rank=" << options_.rankId);
     }
     req.blobMap_.clear();
 
     Response resp;
     std::unique_lock<std::mutex> lockGuard(blobMutex_);
-    if (ubsIoProxyPtr_ != nullptr) {
-        for (auto it = blobMap_.begin(); it != blobMap_.end();) {
-            if (it->second.mediaType_ == MEDIA_SSD && ubsIoProxyPtr_->Exist(it->first) != MMC_OK) {
-                MMC_LOG_WARN("SSD blob " << it->first << " no longer exists on SSD, removing from rebuild");
-                it = blobMap_.erase(it);
-                continue;
-            }
-            ++it;
-        }
-    }
-    auto chunk_start = blobMap_.begin();
+    auto it = blobMap_.begin();
     const auto end = blobMap_.end();
+    int count = 0;
 
-    while (chunk_start != end) {
-        auto chunk_end = chunk_start;
-        std::advance(chunk_end, std::min(blobRebuildSendMaxCount, static_cast<int>(std::distance(chunk_start, end))));
+    while (it != end) {
+        if (it->second.mediaType_ == MEDIA_SSD && ubsIoProxyPtr_ != nullptr && ubsIoProxyPtr_->Exist(it->first) != MMC_OK) {
+            MMC_LOG_WARN("SSD blob " << it->first << " no longer exists on SSD, removing from rebuild");
+            ++it;
+            continue;
+        }
+        req.blobMap_.insert({it->first, it->second});
+        ++it;
+        ++count;
 
-        req.blobMap_.insert(chunk_start, chunk_end);
-        MMC_LOG_INFO("mmc meta blob rebuild count " << req.blobMap_.size());
-        MMC_RETURN_ERROR(SyncCallMeta(req, resp, TIMEOUT_THIRTY), "bm register failed, bmRankId=" << req.rank_);
-        MMC_RETURN_ERROR(resp.ret_, "bm register failed, bmRankId=" << req.rank_ << ", retCode=" << resp.ret_);
-        chunk_start = chunk_end;
-        req.blobMap_.clear();
+        if (count >= blobRebuildSendMaxCount || it == end) {
+            MMC_LOG_INFO("mmc meta blob rebuild count " << req.blobMap_.size());
+            MMC_RETURN_ERROR(SyncCallMeta(req, resp, TIMEOUT_THIRTY), "bm register failed, bmRankId=" << req.rank_);
+            MMC_RETURN_ERROR(resp.ret_, "bm register failed, bmRankId=" << req.rank_ << ", retCode=" << resp.ret_);
+            req.blobMap_.clear();
+            count = 0;
+        }
     }
     lockGuard.unlock();
     MMC_RETURN_ERROR(SyncCallMeta(req, resp, TIMEOUT_THIRTY), "bm register failed, bmRankId=" << req.rank_);
@@ -272,6 +278,11 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
             MMC_LOG_ERROR("ubsIo proxy is null, src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }
+        if (src.size_ > dst.size_) {
+            MMC_LOG_ERROR("src size " << src.size_ << " exceeds dst size " << dst.size_
+                          << ", key=" << key);
+            return MMC_ERROR;
+        }
         TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_GET);
         Result ret = ubsIoProxyPtr_->Get(key, reinterpret_cast<void*>(dst.gva_), src.size_);
         TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_GET, ret);
@@ -279,6 +290,7 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
             MMC_LOG_ERROR("ubsIo get failed:" << ret << ", src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }
+        MMC_LOG_DEBUG("CopyBlob SSD->DRAM ok, key=" << key << ", size=" << src.size_);
     } else if (dst.mediaType_ == MEDIA_SSD) {
         if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
             MMC_LOG_ERROR("ubsIo proxy is null, src=" << src << ", dst=" << dst);
@@ -295,18 +307,22 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
             MMC_LOG_ERROR("ubsIo put failed:" << ret << ", src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }
+        MMC_LOG_DEBUG("CopyBlob DRAM->SSD ok, key=" << key << ", size=" << src.size_);
     } else {
         auto ret = bmProxyPtr_->Copy(src.gva_, dst.gva_, dst.size_, SMEMB_COPY_G2G);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("bm put failed:" << ret << ", src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }
+        MMC_LOG_DEBUG("CopyBlob G2G ok, key=" << key << ", size=" << dst.size_);
     }
     return MMC_OK;
 }
 
 Result MmcLocalServiceDefault::BlobDelete(const std::string& key, const MmcMemBlobDesc &blob)
 {
+    MMC_LOG_DEBUG("BlobDelete key=" << key << ", rank=" << blob.rank_);
+
     if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
         MMC_LOG_ERROR("ubsIo proxy is null or ssd disabled, key=" << key);
         return MMC_ERROR;
@@ -320,8 +336,10 @@ Result MmcLocalServiceDefault::BlobDelete(const std::string& key, const MmcMemBl
     Result ret = ubsIoProxyPtr_->Delete(key);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("ubsIo delete failed:" << ret << ", key=" << key << ", rank=" << blob.rank_);
+        return ret;
     }
-    return ret;
+    MMC_LOG_DEBUG("BlobDelete success, key=" << key);
+    return MMC_OK;
 }
 } // namespace mmc
 } // namespace ock
