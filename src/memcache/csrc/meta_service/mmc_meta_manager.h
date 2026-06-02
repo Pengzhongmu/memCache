@@ -134,6 +134,7 @@ public:
             return;
         }
         threadPool_->Destroy();
+        MmcMemBlob::ssdPreFreeHandler_ = nullptr;
         started_ = false;
         MMC_LOG_INFO("Stop MmcMetaManager");
     }
