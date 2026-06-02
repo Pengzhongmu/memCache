@@ -42,7 +42,7 @@ option(BUILD_GIT_COMMIT_GEN_FILE "generate commit log file" ON)
 option(BUILD_PYTHON "build python file" ON)
 option(ENABLE_PTRACER "build ptracer" OFF)
 option(BUILD_CPP_EXAMPLE "Compile and package the c++ example." OFF)
-option(MMC_ENABLE_KV_EVENTS "build RFC #1527 KV cache event publisher (needs libzmq + msgpack-c)" ON)
+option(MMC_ENABLE_KV_EVENTS "build RFC #1527 KV cache event publisher (uses 3rdparty msgpack-c + libzmq)" OFF)
 
 if (NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RELEASE)

@@ -21,13 +21,13 @@
 
 ### 2.1 系统依赖
 
-```bash
-# ZMQ / msgpack（MetaService 编译期 + E2E 脚本运行期）
-sudo apt install -y libzmq3-dev libmsgpack-dev
+KV Events 的 C++ 依赖（msgpack-c、libzmq）为 `3rdparty/` 子模块，与 memfabric_hybrid、nlohmann 相同，在 clone 后执行：
 
-# 可选：覆盖率 / UT
-sudo apt install -y ninja lcov
+```bash
+git submodule update --init 3rdparty/
 ```
+
+即可，**无需额外脚本**。
 
 ### 2.2 Python 依赖（E2E 脚本）
 
@@ -42,7 +42,7 @@ pip install --user --break-system-packages torch --index-url https://download.py
 
 ```bash
 cd ~/code/cursor_code/memcache
-git submodule update --recursive --init
+git submodule update --recursive --init   # 或至少 --init 3rdparty/
 
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=RELEASE \

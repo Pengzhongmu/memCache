@@ -82,21 +82,16 @@ aux_source_directory(under_api/mf_smem MMC_SRC_UNDER_API_MF_SMEM)
 aux_source_directory(under_api/ubs_io MMC_SRC_UNDER_API_UBS_IO)
 
 # RFC #1527 KV cache event publisher (opt-in). Default OFF keeps existing build untouched
-# and introduces no hard dependency on libzmq / msgpack-c.
+# and introduces no hard dependency on system libzmq / msgpack.
 set(MMC_SRC_KV_EVENT "")
 if (MMC_ENABLE_KV_EVENTS)
     aux_source_directory(kv_event MMC_SRC_KV_EVENT)
-    find_library(ZMQ_LIBRARY NAMES zmq libzmq PATHS /usr/lib /usr/local/lib /usr/lib64)
-    find_path(ZMQ_INCLUDE_DIR NAMES zmq.h PATHS /usr/include /usr/local/include)
-    find_path(MSGPACK_INCLUDE_DIR NAMES msgpack.hpp PATHS /usr/include /usr/local/include)
-    if (NOT (ZMQ_LIBRARY AND ZMQ_INCLUDE_DIR))
-        message(FATAL_ERROR "MMC_ENABLE_KV_EVENTS=ON but libzmq not found. Install libzmq3-dev.")
+    if (NOT MMC_KV_EVENTS_MSGPACK_INCLUDE_DIR OR NOT MMC_KV_EVENTS_ZMQ_LIBRARY)
+        message(FATAL_ERROR "MMC_ENABLE_KV_EVENTS=ON but 3rdparty kv_events deps not configured. "
+                            "Run: git submodule update --init 3rdparty/msgpack-c 3rdparty/libzmq")
     endif ()
-    if (NOT MSGPACK_INCLUDE_DIR)
-        message(FATAL_ERROR "MMC_ENABLE_KV_EVENTS=ON but msgpack.hpp not found. Install libmsgpack-dev.")
-    endif ()
-    include_directories(${ZMQ_INCLUDE_DIR} ${MSGPACK_INCLUDE_DIR})
-    message(STATUS "kv_events enabled: zmq=${ZMQ_LIBRARY} msgpack_inc=${MSGPACK_INCLUDE_DIR}")
+    include_directories(${MMC_KV_EVENTS_MSGPACK_INCLUDE_DIR} ${MMC_KV_EVENTS_ZMQ_INCLUDE_DIR})
+    message(STATUS "kv_events enabled: zmq=${MMC_KV_EVENTS_ZMQ_LIBRARY} msgpack=${MMC_KV_EVENTS_MSGPACK_INCLUDE_DIR}")
 endif ()
 
 # set whole source for platform
@@ -124,6 +119,9 @@ add_library(mmc_objects OBJECT ${PLATFORM_SRC})
 target_include_directories(mmc_objects BEFORE PUBLIC ${PROJECT_MMC_SRC_BASE}/csrc/under_api/mf_smem)
 target_link_libraries(mmc_objects PUBLIC config_store_object)
 target_compile_options(mmc_objects PRIVATE -fPIC -Wno-float-equal)
+if (MMC_ENABLE_KV_EVENTS)
+    target_compile_definitions(mmc_objects PRIVATE ZMQ_STATIC)
+endif ()
 # 注：MMC_ENABLE_KV_EVENTS / MSGPACK_NO_BOOST 已在顶层 add_compile_definitions 全局开启（ON 时），
 # 保证库与测试 TU 类布局一致。
 
@@ -131,7 +129,7 @@ add_library(mmc_static STATIC $<TARGET_OBJECTS:mmc_objects> $<TARGET_OBJECTS:ptr
 set_target_properties(mmc_static PROPERTIES OUTPUT_NAME "mf_memcache")
 target_link_libraries(mmc_static PUBLIC pthread acc_tcp_net_static)
 if (MMC_ENABLE_KV_EVENTS)
-    target_link_libraries(mmc_static PUBLIC ${ZMQ_LIBRARY})
+    target_link_libraries(mmc_static PUBLIC ${MMC_KV_EVENTS_ZMQ_LIBRARY})
 endif ()
 target_link_directories(mmc_static PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib)
 target_link_directories(mmc_static PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib64)
@@ -149,7 +147,7 @@ add_library(mmc_shared SHARED $<TARGET_OBJECTS:mmc_objects> $<TARGET_OBJECTS:ptr
 set_target_properties(mmc_shared PROPERTIES OUTPUT_NAME "mf_memcache")
 target_link_libraries(mmc_shared PUBLIC pthread acc_tcp_net_static)
 if (MMC_ENABLE_KV_EVENTS)
-    target_link_libraries(mmc_shared PUBLIC ${ZMQ_LIBRARY})
+    target_link_libraries(mmc_shared PUBLIC ${MMC_KV_EVENTS_ZMQ_LIBRARY})
 endif ()
 target_link_directories(mmc_shared PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib)
 target_link_directories(mmc_shared PUBLIC ${PROJECT_3RDPARTY_BIN_DIR}/spdlog/lib64)

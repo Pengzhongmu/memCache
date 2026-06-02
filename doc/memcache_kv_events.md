@@ -125,7 +125,7 @@ struct KvEvent {
 - `ock.mmc.kv_events.queue_capacity`：默认 65536。
 - `ock.mmc.kv_events.emit_legacy_compat`：默认 `true`。
 
-依赖（libzmq / msgpack-c）由构建/运行环境预装，CMake 用 `find_library` / `find_path` 探测后链接（不 vendor 进 `3rdparty/`）；加编译开关 `MMC_ENABLE_KV_EVENTS` 默认 `OFF`，未启用时不引入硬依赖。
+依赖（msgpack-c C++ headers + libzmq 静态库）为 `3rdparty/` 下的 **git submodule**（`3rdparty/msgpack-c`、`3rdparty/libzmq`），随 `git submodule update --init 3rdparty/` 与 nlohmann/spdlog 一并拉取；libzmq 静态库由 `3rdparty/CMakeLists.txt` 在 `MMC_ENABLE_KV_EVENTS=ON` 时构建。加编译开关 `MMC_ENABLE_KV_EVENTS` 默认 `OFF`，未启用时不构建 kv_event 模块。
 
 ## 八、指标与运维 (Observability)
 
