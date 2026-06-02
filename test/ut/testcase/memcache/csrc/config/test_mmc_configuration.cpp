@@ -372,7 +372,7 @@ TEST_F(TestMmcConfiguration, SetupWithFullConfigTest)
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OCK_MMC_HCOM_TLS_CERT_PATH), "/etc/ssl/hcom_cert.pem");
 }
 
-// Task 1: 验证 SSD 容量配置解析 "1TB" → 期望正确解析
+// Verify SSD capacity config parsing "1TB" → expect correct parse
 TEST_F(TestMmcConfiguration, SsdSizeConfigParsingTest)
 {
     Configuration configuration;
@@ -382,7 +382,7 @@ TEST_F(TestMmcConfiguration, SsdSizeConfigParsingTest)
 }
 
 
-// Task 5: ValidateLocalServiceConfig — ssd.size=0 合法
+// ValidateLocalServiceConfig — ssd.size=0 is valid
 TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeZeroValid)
 {
     mmc_local_service_config_t cfg{};
@@ -401,7 +401,7 @@ TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeZeroValid)
     ASSERT_EQ(ret, MMC_OK);
 }
 
-// Task 5: ValidateLocalServiceConfig — ssd.size 超限 (超过 MAX_SSD_SIZE)
+// ValidateLocalServiceConfig — ssd.size exceeds limit (over MAX_SSD_SIZE)
 TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeExceedsMax)
 {
     mmc_local_service_config_t cfg{};
@@ -420,7 +420,7 @@ TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeExceedsMax)
     ASSERT_NE(ret, MMC_OK);
 }
 
-// Task 5: GetLocalServiceConfig 读取 ssd.size → 期望正确解析
+// GetLocalServiceConfig reads ssd.size → expect correct parse
 TEST_F(TestMmcConfiguration, GetLocalServiceConfigReadsSsdSize)
 {
     ClientConfig clientConfig;
@@ -432,7 +432,7 @@ TEST_F(TestMmcConfiguration, GetLocalServiceConfigReadsSsdSize)
     ASSERT_EQ(cfg.localSsdSize, 512ULL * MB_MEM_BYTES);
 }
 
-// Task 9: 验证 ssd.size 默认值为 0
+// Verify ssd.size default value is 0
 TEST_F(TestMmcConfiguration, SsdSizeDefaultValueIsZero)
 {
     Configuration configuration;

@@ -654,7 +654,7 @@ TEST_F(TestMmcGlobalAllocator, AllocRandom)
     EXPECT_FALSE(isEqual);
 }
 
-// ==================== P2.1 MmcSsdBlobAllocator 单元测试 (Task 41) ====================
+// ==================== MmcSsdBlobAllocator unit tests ====================
 
 TEST_F(TestMmcGlobalAllocator, SsdAllocOne)
 {
@@ -787,7 +787,7 @@ TEST_F(TestMmcGlobalAllocator, SsdBuildFromBlobsWhenStarted)
     EXPECT_NE(ret, MMC_OK); // started 状态下不能 rebuild
 }
 
-// ==================== P2.2 GlobalAllocator Mount MEDIA_SSD 分流测试 (Task 43) ====================
+// ==================== GlobalAllocator Mount MEDIA_SSD routing tests ====================
 
 TEST_F(TestMmcGlobalAllocator, MountSsdMediaType)
 {

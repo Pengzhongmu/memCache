@@ -114,7 +114,7 @@ ADD_UNIT_TEST(test_ubs_io_enabled
         DEPENDS mock_ubsio
 )
 
-# P3.3: MmcMetaService 单元测试 — 验证 MetaService 不再持有 ubsIoProxy
+# MmcMetaService unit test — verify MetaService no longer holds ubsIoProxy
 file(GLOB_RECURSE meta_service_unit_src
         ${CMAKE_CURRENT_SOURCE_DIR}/test_meta_service.cpp
 )

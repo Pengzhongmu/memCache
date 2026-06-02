@@ -167,7 +167,7 @@ TEST_F(TestMmcacheStore, Init)
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    //mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -224,7 +224,7 @@ static mmc_meta_service_t StartMetaService()
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    //mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -354,7 +354,7 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    //mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -409,13 +409,13 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     }
 }
 
-// ===== P3.3: LocalService 承接 MetaService 委托的 SSD I/O =====
+// ===== LocalService handles MetaService-delegated SSD I/O =====
 // LocalService 持有 ubsIoProxy_，处理 MetaService 通过 RPC 委托的:
 // - SSD evict: DRAM→SSD 拷贝
 // - SSD Exist 查询
 // - SSD Remove 删除
 
-// P3.3: LocalService 启动时 InitUbsIo 接收 ssdSize 参数
+//LocalService 启动时 InitUbsIo 接收 ssdSize 参数
 // ssdSize 透传给底层 UbsioClientInit(deviceId, ssdSize)
 TEST_F(TestMmcacheStore, SsdConfig_InitsUbsIoWithSsdSize)
 {
@@ -439,7 +439,7 @@ TEST_F(TestMmcacheStore, SsdConfig_InitsUbsIoWithSsdSize)
     outFile << "ock.mmc.client.timeout.seconds = 60" << std::endl;
     outFile << "ock.mmc.client.read_thread_pool.size = 32" << std::endl;
     outFile << "ock.mmc.client.write_thread_pool.size = 4" << std::endl;
-    // P3.3: ssd.size > 0 — LocalService 调用 InitUbsIo(deviceId, ssdSize)
+    //ssd.size > 0 — LocalService 调用 InitUbsIo(deviceId, ssdSize)
     outFile << "ock.mmc.local_service.ssd.size = 1GB" << std::endl;
     outFile.close();
 
@@ -455,17 +455,17 @@ TEST_F(TestMmcacheStore, SsdConfig_InitsUbsIoWithSsdSize)
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    // P3.3: meta config 不再有 localSsdSize，SSD 由 LocalService 管理
+    //meta config 不再有 localSsdSize，SSD 由 LocalService 管理
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
     ASSERT_TRUE(meta_service != nullptr);
 
-    // 启动 LocalService — P3.3: LocalService 负责 InitUbsIo(deviceId, ssdSize)
+    // Start LocalService — LocalService is responsible for InitUbsIo(deviceId, ssdSize)
     MMC_LOCAL_CONF_PATH = confPath;
     std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
     int ret = store->Init(0);
-    // P3.3: Init 成功 — LocalService 调用 InitUbsIo(deviceId, 1GB)
+    //Init 成功 — LocalService 调用 InitUbsIo(deviceId, 1GB)
     ASSERT_EQ(ret, 0);
 
     store->TearDown();
@@ -473,8 +473,8 @@ TEST_F(TestMmcacheStore, SsdConfig_InitsUbsIoWithSsdSize)
     std::remove(confPath.c_str());
 }
 
-// P3.3: LocalService 处理 MetaService 委托的 SSD Evict RPC (DRAM→SSD 拷贝)
-// CopyBlob 方法在 P3.3 后由 MetaService 通过 RPC 触发，LocalService 执行实际数据搬运
+//LocalService 处理 MetaService 委托的 SSD Evict RPC (DRAM→SSD 拷贝)
+// CopyBlob is triggered by MetaService via RPC, LocalService executes the actual data transfer
 TEST_F(TestMmcacheStore, SsdEvictHandler_DramToSsdCopy)
 {
     std::string metaUrl = "tcp://127.0.0.1:5977";
@@ -510,7 +510,7 @@ TEST_F(TestMmcacheStore, SsdEvictHandler_DramToSsdCopy)
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    //mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -521,7 +521,7 @@ TEST_F(TestMmcacheStore, SsdEvictHandler_DramToSsdCopy)
     int ret = store->Init(0);
     ASSERT_EQ(ret, 0);
 
-    // P3.3: 验证 LocalService 已注册 SSD 相关 RPC handler
+    //验证 LocalService 已注册 SSD 相关 RPC handler
     // 当 MetaService 发起 evict RPC → LocalService 通过 ubsIoProxy_ 执行 SSD Put
 
     std::string key = "ssd_evict_test";
@@ -548,7 +548,7 @@ TEST_F(TestMmcacheStore, SsdEvictHandler_DramToSsdCopy)
     std::remove(confPath.c_str());
 }
 
-// P3.3: LocalService 处理 MetaService 委托的 SSD Exist 查询 RPC
+//LocalService 处理 MetaService 委托的 SSD Exist 查询 RPC
 TEST_F(TestMmcacheStore, SsdExistQueryHandler)
 {
     std::string metaUrl = "tcp://127.0.0.1:5978";
@@ -583,7 +583,7 @@ TEST_F(TestMmcacheStore, SsdExistQueryHandler)
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    //mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -594,7 +594,7 @@ TEST_F(TestMmcacheStore, SsdExistQueryHandler)
     int ret = store->Init(0);
     ASSERT_EQ(ret, 0);
 
-    // P3.3: 验证 LocalService 处理 SSD Exist 查询
+    //验证 LocalService 处理 SSD Exist 查询
     // MetaService 通过 RPC 委托 LocalService 查询 key 是否在 SSD 上
     std::string key = "ssd_exist_test";
     ret = store->IsExist(key);
@@ -606,7 +606,7 @@ TEST_F(TestMmcacheStore, SsdExistQueryHandler)
     std::remove(confPath.c_str());
 }
 
-// P3.3: LocalService 处理 MetaService 委托的 SSD Remove RPC
+//LocalService 处理 MetaService 委托的 SSD Remove RPC
 TEST_F(TestMmcacheStore, SsdRemoveHandler)
 {
     std::string metaUrl = "tcp://127.0.0.1:5979";
@@ -641,7 +641,7 @@ TEST_F(TestMmcacheStore, SsdRemoveHandler)
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    //mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -652,7 +652,7 @@ TEST_F(TestMmcacheStore, SsdRemoveHandler)
     int ret = store->Init(0);
     ASSERT_EQ(ret, 0);
 
-    // P3.3: 验证 LocalService 处理 SSD Remove
+    //验证 LocalService 处理 SSD Remove
     // MetaService 通过 RPC 委托 LocalService 从 SSD 删除 key
     auto bret = store->BatchRemove({"non_existent_ssd_key"});
     // key 不存在于 DRAM，但 SSD Remove handler 能被调用
@@ -663,9 +663,9 @@ TEST_F(TestMmcacheStore, SsdRemoveHandler)
     std::remove(confPath.c_str());
 }
 
-// ===== P4: LocalService BlobDelete handler =====
-// ssd.size=0 时 LocalService 不初始化 SSD，BlobDelete handler 路径无害（不注册）
-TEST_F(TestMmcacheStore, P4_SsdDisabled_NoUbsIoInit)
+// ===== LocalService BlobDelete handler =====
+// When ssd.size=0, LocalService does not initialize SSD, BlobDelete handler path is harmless
+TEST_F(TestMmcacheStore, SsdDisabled_NoUbsIoInit)
 {
     auto store = ObjectStore::CreateObjectStore();
     auto ret = GenerateLocalConf(confPath_);
@@ -682,12 +682,12 @@ TEST_F(TestMmcacheStore, P4_SsdDisabled_NoUbsIoInit)
     mmcs_meta_service_stop(meta_service);
 }
 
-// P6: CopyBlob SSD→DRAM 分支 — LocalService 收到 src=SSD 的 CopyBlob RPC 时，
-// 通过 ubsIoProxy_->Get 从 SSD 读取数据写入 dst.gva_（DRAM BM 地址），无临时 buffer
-// P6: CopyBlob SSD→DRAM 路径打通验证
-// LocalService Init 时注册 CopyBlob handler (G2G / SSD→DRAM / DRAM→SSD)
-// Init 成功 + Put/Get 可用 → 三路 handler 已正确注册，数据路径已打通
-TEST_F(TestMmcacheStore, P6_CopyBlob_SsdToDram)
+// CopyBlob SSD→DRAM branch — when LocalService receives CopyBlob RPC with src=SSD,
+// it reads data from SSD via ubsIoProxy_->Get and writes to dst.gva_ (DRAM BM address), no temp buffer
+// CopyBlob SSD→DRAM path verification:
+// LocalService Init registers CopyBlob handler (G2G / SSD→DRAM / DRAM→SSD)
+// Init succeeds + Put/Get available → three handlers registered, data path established
+TEST_F(TestMmcacheStore, CopyBlob_SsdToDram)
 {
     std::string metaUrl = "tcp://127.0.0.1:5980";
     std::string bmUrl = "tcp://127.0.0.1:5990";
@@ -729,7 +729,7 @@ TEST_F(TestMmcacheStore, P6_CopyBlob_SsdToDram)
     MMC_LOCAL_CONF_PATH = confPath;
     std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
     int ret = store->Init(0);
-    // P6: Init 成功 → LocalService 已注册 CopyBlob handler (G2G / SSD→DRAM / DRAM→SSD)
+    // Init success → LocalService registered CopyBlob handler (G2G / SSD→DRAM / DRAM→SSD)
     ASSERT_EQ(ret, 0);
 
     // 验证基础 Put/Get 可用（数据路径已打通）
@@ -752,9 +752,9 @@ TEST_F(TestMmcacheStore, P6_CopyBlob_SsdToDram)
     std::remove(confPath.c_str());
 }
 
-// P6: RegisterBm 上报 SSD Mount — localSsdSize>0 时，LocalService 在 RegisterBm 中
-// 向 MetaService 上报 MEDIA_SSD (gva=0, capacity=ssdSize)，MetaService 收到后创建 MmcSsdBlobAllocator
-TEST_F(TestMmcacheStore, P6_RegisterBm_ReportsSsdMount)
+// RegisterBm reports SSD Mount — when localSsdSize>0, LocalService reports MEDIA_SSD
+// (gva=0, capacity=ssdSize) to MetaService during RegisterBm, MetaService creates MmcSsdBlobAllocator
+TEST_F(TestMmcacheStore, RegisterBm_ReportsSsdMount)
 {
     std::string metaUrl = "tcp://127.0.0.1:5981";
     std::string bmUrl = "tcp://127.0.0.1:5991";
@@ -777,7 +777,7 @@ TEST_F(TestMmcacheStore, P6_RegisterBm_ReportsSsdMount)
     outFile << "ock.mmc.client.timeout.seconds = 60" << std::endl;
     outFile << "ock.mmc.client.read_thread_pool.size = 32" << std::endl;
     outFile << "ock.mmc.client.write_thread_pool.size = 4" << std::endl;
-    // P6: ssd.size > 0 → RegisterBm 上报 MEDIA_SSD
+    // ssd.size > 0 → RegisterBm reports MEDIA_SSD
     outFile << "ock.mmc.local_service.ssd.size = 1GB" << std::endl;
     outFile.close();
 
@@ -797,10 +797,10 @@ TEST_F(TestMmcacheStore, P6_RegisterBm_ReportsSsdMount)
     MMC_LOCAL_CONF_PATH = confPath;
     std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
     int ret = store->Init(0);
-    // P6: Init 成功 → RegisterBm 已上报 SSD Mount，MetaService 已创建 MmcSsdBlobAllocator
+    // Init success → RegisterBm reported SSD Mount, MetaService created MmcSsdBlobAllocator
     ASSERT_EQ(ret, 0);
 
-    // P6: 验证 SSD Mount 生效 — Put/Get 操作正常
+    // Verify SSD Mount is effective — Put/Get operations work normally
     std::string key = "p6_ssd_mount_test";
     std::vector<void *> buffers;
     std::vector<size_t> sizes;
