@@ -206,6 +206,8 @@ python3 test/python/memcache/kv_events/kv_events_e2e.py selftest
 对应 MetaService 侧需开启配置（见第七节）：`ock.mmc.kv_events.enable=true`、
 `ock.mmc.kv_events.endpoint=tcp://0.0.0.0:5557`、`ock.mmc.kv_events.backend_id=<节点标识>`。
 
+**联调步骤、已知问题与故障排查**见 [memcache_kv_events_e2e_guide.md](./memcache_kv_events_e2e_guide.md)。
+
 ## 参考
 
 - Mooncake RFC #1527：https://github.com/kvcache-ai/Mooncake/issues/1527

@@ -201,7 +201,10 @@ class Validator:
 # --------------------------------------------------------------------------- #
 def fetch_status(status_url, timeout=3):
     try:
-        with urllib.request.urlopen(status_url, timeout=timeout) as resp:
+        req = urllib.request.Request(status_url)
+        # 绕过 http_proxy，避免本机 127.0.0.1 被代理到 7890 导致 502。
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open(req, timeout=timeout) as resp:
             return json.loads(resp.read().decode("utf-8"))
     except Exception as exc:  # noqa: BLE001
         print(f"[WARN] 拉取状态失败 {status_url}: {exc}")
