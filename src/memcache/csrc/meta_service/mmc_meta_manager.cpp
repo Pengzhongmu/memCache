@@ -434,10 +434,6 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
     do {
         MmcMemBlobDesc blobDesc;
         if (ubsIoEnable_ && dstLoc.mediaType_ == MEDIA_SSD) {
-            if (srcBlob.gva_ == 0 || srcBlob.size_ == 0) {
-                MMC_LOG_ERROR("key " << key << " invalid gva " << srcBlob.gva_ << " or size " << srcBlob.size_);
-                return MMC_INVALID_PARAM;
-            }
             blobDesc = MmcMemBlobDesc{srcBlob.rank_, 0, srcBlob.size_, dstLoc.mediaType_};
         } else {
             ret = globalAllocator_->Alloc(allocOpt, blobs);
@@ -561,21 +557,6 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
 
-    // Check if the object has any READABLE blob before proceeding with eviction.
-    // Blobs in ALLOCATED state (still being written to by PUT) must not be evicted.
-    // See Race R1: Object inserted into LRU during Alloc while blob is in ALLOCATED state.
-    {
-        MmcBlobFilterPtr readableFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
-        if (readableFilter != nullptr) {
-            std::vector<MmcMemBlobDesc> readableBlobs;
-            objMeta->GetBlobsDesc(readableBlobs, readableFilter);
-            if (readableBlobs.empty()) {
-                MMC_LOG_WARN("key: " << key << " has no READABLE blob, skip eviction (blob likely ALLOCATED)");
-                return EvictResult::FAIL;
-            }
-        }
-    }
-
     MediaType dstMedium = objMeta->MoveTo(true);
     MediaType srcMedium = MoveUp(dstMedium);
     MmcLocation src{UINT32_MAX, srcMedium};
@@ -598,31 +579,11 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         }
     }
 
-    // Validate source blob DVA before submitting MoveBlob
-    {
-        std::vector<MmcMemBlobDesc> blobsDesc;
-        MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, srcMedium, READABLE);
-        if (filter != nullptr) {
-            objMeta->GetBlobsDesc(blobsDesc, filter);
-            if (!blobsDesc.empty() && (blobsDesc[0].gva_ == 0 || blobsDesc[0].size_ == 0)) {
-                MMC_LOG_ERROR("key " << key << " invalid gva " << blobsDesc[0].gva_ << " or size "
-                                     << blobsDesc[0].size_);
-                PushRemoveList(key, objMeta);
-                return EvictResult::FAIL;
-            }
-        }
-    }
-
     auto future = threadPool_->Enqueue(
         [&](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL) {
             auto ret = MoveBlob(keyL, srcL, dstL);
             if (ret != MMC_OK) {
-                // MMC_UNMATCHED_KEY means no READABLE blob found or key not in container.
-                // Do NOT call Remove() in this case to avoid freeing ALLOCATED blobs
-                // that are still being written to (Race R1 defense-in-depth).
-                if (ret != MMC_UNMATCHED_KEY) {
-                    Remove(keyL);
-                }
+                Remove(keyL);
                 MMC_LOG_WARN("key: " << keyL << " move blob from " << srcL << " to " << dstL << " failed: " << ret
                                      << ", remove it");
             }
