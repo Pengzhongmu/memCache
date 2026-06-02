@@ -96,7 +96,7 @@ TEST_F(TestMmcServiceInterface, MultiLevelEvict)
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
-    // P3.3: localSsdSize removed from mmc_meta_service_config_t
+    // localSsdSize removed from mmc_meta_service_config_t
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -187,7 +187,7 @@ TEST_F(TestMmcServiceInterface, metaServiceStart)
     metaServiceConfig.evictThresholdHigh = 70;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = true;
-    // P3.3: localSsdSize removed from mmc_meta_service_config_t
+    // localSsdSize removed from mmc_meta_service_config_t
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);

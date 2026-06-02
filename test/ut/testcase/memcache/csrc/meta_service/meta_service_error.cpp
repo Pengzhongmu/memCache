@@ -92,7 +92,7 @@ TEST_F(TestMmcServiceError, metaService)
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = true;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    // mmc_meta_service_config_t no longer has localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -223,7 +223,7 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = true;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    // P3.3: mmc_meta_service_config_t 不再有 localSsdSize
+    // mmc_meta_service_config_t no longer has localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);

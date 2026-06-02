@@ -78,7 +78,7 @@ TEST_F(TestLocalConfigUtils, CreateDefaultLocalConfigReturnsExpectedDefaults)
     EXPECT_STREQ(config.hcom_tls_decrypter_path, "");
 }
 
-// Task 7: SetWithTypeAutoConvert 将 localSsdSize=1GB 写入 → 期望已存储
+// SetWithTypeAutoConvert writes localSsdSize=1GB → expect stored
 TEST_F(TestLocalConfigUtils, SetWithTypeAutoConvertSsdSize)
 {
     Configuration configuration;

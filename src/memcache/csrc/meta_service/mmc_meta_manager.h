@@ -86,6 +86,7 @@ struct MmcMemMetaDesc {
 
 class MmcMetaManager : public MmcReferable {
     friend class TestMmcMetaManager;
+    friend class TestThreeTierCache;
 public:
     explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
                             uint16_t evictThresholdLow)

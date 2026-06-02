@@ -22,7 +22,7 @@ public:
     void TearDown() override {}
 };
 
-// Task 57: BlobDeleteRequest 序列化/反序列化
+// BlobDeleteRequest serialization/deserialization
 TEST_F(TestProtoMsg, BlobDeleteRequest_SerializeDeserialize)
 {
     BlobDeleteRequest req;
@@ -42,7 +42,7 @@ TEST_F(TestProtoMsg, BlobDeleteRequest_SerializeDeserialize)
     EXPECT_EQ(req2.msgId, LM_BLOB_DELETE_REQ);
 }
 
-// Task 57: BlobDeleteResponse 序列化/反序列化 — 成功
+// BlobDeleteResponse serialization/deserialization — success
 TEST_F(TestProtoMsg, BlobDeleteResponse_Success)
 {
     BlobDeleteResponse resp;
@@ -59,7 +59,7 @@ TEST_F(TestProtoMsg, BlobDeleteResponse_Success)
     EXPECT_EQ(resp2.ret_, MMC_OK);
 }
 
-// Task 57: BlobDeleteResponse 序列化/反序列化 — 失败
+// BlobDeleteResponse serialization/deserialization — failure
 TEST_F(TestProtoMsg, BlobDeleteResponse_Failure)
 {
     BlobDeleteResponse resp;
@@ -76,7 +76,7 @@ TEST_F(TestProtoMsg, BlobDeleteResponse_Failure)
     EXPECT_EQ(resp2.ret_, MMC_ERROR);
 }
 
-// Task 59: MetaNetClient BlobDelete handler 注册编译验证
+// MetaNetClient BlobDelete handler registration compile verification
 // LM_BLOB_DELETE_REQ/LM_BLOB_DELETE_RSP 消息类型存在且可被 MetaNetClient::Start() 注册
 // BlobDeleteRequest/BlobDeleteResponse 类型可被 Handler 函数正确解包
 TEST_F(TestProtoMsg, BlobDeleteRequest_MsgIdMatchesMetaNetClientRegistration)

@@ -367,8 +367,8 @@ TEST_F(TestMmcMetaManager, Alloc_ThresholdEviction)
     metaMng->Stop();
 }
 
-// P3.1: EvictCallBackFunction 使用 MoveDown(srcMediaType) 替代 MoveTo+MoveUp
-// 无 SSD 挂载时，GetFreeSpace(MEDIA_SSD)=0，回调返回 REMOVE，key 从 metaMap 删除
+// EvictCallBackFunction uses MoveDown(srcMediaType) — when no SSD is mounted,
+// GetFreeSpace(MEDIA_SSD)=0, callback returns REMOVE, key is deleted from metaMap
 TEST_F(TestMmcMetaManager, EvictCallback_NoSsd_GoesToRemove)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
@@ -405,8 +405,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_NoSsd_GoesToRemove)
     metaMng->Stop();
 }
 
-// P3.1: destructor dependency — MoveDown 不依赖 blobs_ 顺序
-// 通过构造带 SSD Mount 的场景验证 Start/Stop 正常
+// MoveDown is independent of blobs_ iteration order — verify with SSD Mount + Start/Stop
 TEST_F(TestMmcMetaManager, EvictCallback_MoveDownIndependentOfBlobOrder)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
@@ -441,20 +440,20 @@ TEST_F(TestMmcMetaManager, EvictCallback_MoveDownIndependentOfBlobOrder)
     metaMng->Stop();
 }
 
-// P3.1/P5: RewarmFromSSD stub 编译验证 — 构造和 Start/Stop 正常
+// RewarmFromSSD stub compile verification — construct + Start/Stop works
 TEST_F(TestMmcMetaManager, RewarmFromSSD_StubCompiles)
 {
     uint64_t defaultTtl = 2000;
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     ASSERT_NE(metaMng, nullptr);
     metaMng->Start();
-    // RewarmFromSSD 是 P5 预留接口，当前 stub 返回 MMC_ERROR
+    // RewarmFromSSD is a reserved interface, current stub returns MMC_ERROR
     metaMng->Stop();
 }
 
-// P3.3: DRAM→SSD 淘汰路径使用 RPC 委托 LocalService 执行 SSD I/O
-// EvictCallBackFunction 触发 MoveBlob → CopyBlob 走 metaNetServer_ RPC，而非直接 ubsIo
-// 无 MetaNetServer 时 MoveBlob/CopyBlob 失败回退到 Remove
+// DRAM→SSD eviction delegates SSD I/O to LocalService via RPC
+// EvictCallBackFunction → MoveBlob → CopyBlob uses metaNetServer_ RPC instead of direct ubsIo
+// Without MetaNetServer, MoveBlob/CopyBlob fails and falls back to Remove
 TEST_F(TestMmcMetaManager, EvictCallback_SsdEvictionDelegatesViaRpc)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
@@ -482,8 +481,8 @@ TEST_F(TestMmcMetaManager, EvictCallback_SsdEvictionDelegatesViaRpc)
     metaMng->Get(keys[2], 1, nullptr, temp);
 
     // 触发 DRAM 淘汰: MoveDown(MEDIA_DRAM)=MEDIA_SSD, SSD 有空闲空间
-    // P3.3 后: MoveBlob → CopyBlob 尝试 RPC (metaNetServer_ 为 null)
-    // → CopyBlob 失败 → Free SSD + Remove key
+    // MoveBlob → CopyBlob attempts RPC (metaNetServer_ is null)
+    // → CopyBlob fails → Free SSD + Remove key
     metaMng->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
     usleep(500000);
 
@@ -495,8 +494,8 @@ TEST_F(TestMmcMetaManager, EvictCallback_SsdEvictionDelegatesViaRpc)
     metaMng->Stop();
 }
 
-// P3.3: MetaManager 移除 ubsIoProxy_ 后，Mount SSD + DRAM 场景正常编译运行
-// SSD I/O (Exist/Put/Get/Delete) 通过 metaNetServer_ RPC 委托 LocalService 执行
+// MetaManager no longer holds ubsIoProxy_ — SSD I/O (Exist/Put/Get/Delete)
+// is delegated to LocalService via metaNetServer_ RPC
 TEST_F(TestMmcMetaManager, MountSsdAndDram_NoUbsIoProxy)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
@@ -513,8 +512,7 @@ TEST_F(TestMmcMetaManager, MountSsdAndDram_NoUbsIoProxy)
     metaMng->Mount(dramLoc, dramInfo, blobMap);
     metaMng->Mount(ssdLoc, ssdInfo, blobMap);
 
-    // P3.3: MetaManager 不再持有 ubsIoProxy_，SSD I/O 全部通过 RPC 委托 LocalService
-    // 此处验证 Mount + Start 成功
+    // MetaManager no longer holds ubsIoProxy_; SSD I/O is delegated via RPC to LocalService
 
     // 验证 GetAllSegmentInfo 返回包含 SSD 段
     nlohmann::json segments = metaMng->GetAllSegmentInfo();
@@ -524,13 +522,13 @@ TEST_F(TestMmcMetaManager, MountSsdAndDram_NoUbsIoProxy)
     metaMng->Stop();
 }
 
-// ===== P4: SSD 淘汰 & Remove 容量验证 =====
-// 核心验证: 淘汰到 SSD 后 bucket 占用容量；Remove 后容量正确释放
-// 通过 GetAllSegmentInfo() 中 SSD 段的 allocatedSize 变化来验证
+// ===== SSD eviction & Remove capacity verification =====
+// Verify: bucket capacity after eviction to SSD; capacity freed after Remove
+// confirmed via GetAllSegmentInfo() SSD segment allocatedSize changes
 
-// P4: SSD Remove 基础路径 — key 直接分配在 SSD 上，Write 完成后 Remove
-// 验证: SSD 容量在 Remove 后被正确释放（容量归零）
-TEST_F(TestMmcMetaManager, P4_EvictThenRemove_FreesSsdCapacity)
+// SSD Remove basic path — key allocated directly on SSD, Remove after Write
+// Verify: SSD capacity correctly freed after Remove (goes to zero)
+TEST_F(TestMmcMetaManager, EvictThenRemove_FreesSsdCapacity)
 {
     MmcLocation ssdLoc{0, MEDIA_SSD};
     MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
@@ -587,9 +585,9 @@ TEST_F(TestMmcMetaManager, P4_EvictThenRemove_FreesSsdCapacity)
     metaMng->Stop();
 }
 
-// P4: 多介质 Remove — 同时存在 HBM + DRAM + SSD 的 key，分别 Remove
-// 验证: 各介质的 allocator 容量分别释放，互不干扰
-TEST_F(TestMmcMetaManager, P4_RemoveMixedMedia_FreesAllAllocators)
+// Multi-media Remove — key with HBM + DRAM + SSD, Remove individually
+// Verify: each media allocator capacity freed independently, no interference
+TEST_F(TestMmcMetaManager, RemoveMixedMedia_FreesAllAllocators)
 {
     MmcLocation hbmLoc{0, MEDIA_HBM};
     MmcLocalMemlInitInfo hbmInfo{0, 128 * 1024};
@@ -643,9 +641,9 @@ TEST_F(TestMmcMetaManager, P4_RemoveMixedMedia_FreesAllAllocators)
     metaMng->Stop();
 }
 
-// P4: DRAM-only key Remove — key 只有 DRAM blob（无 SSD），执行 Remove
-// 验证: SsdPreFree 回调对非 SSD blob 不影响，不会误删或 crash。DRAM 容量正常释放
-TEST_F(TestMmcMetaManager, P4_DramOnlyRemove_SsdPreFreeNoop)
+// DRAM-only key Remove — key has only DRAM blob (no SSD), execute Remove
+// Verify: SsdPreFree callback no-ops for non-SSD blobs, DRAM capacity freed normally
+TEST_F(TestMmcMetaManager, DramOnlyRemove_SsdPreFreeNoop)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
@@ -681,9 +679,9 @@ TEST_F(TestMmcMetaManager, P4_DramOnlyRemove_SsdPreFreeNoop)
     metaMng->Stop();
 }
 
-// P4: 多个 SSD key Remove — 在 SSD 上分配 3 个 key (ssd_a, ssd_b, ssd_c)，逐个 Remove
-// 验证: 总容量 = 3×32K 全部释放归零，每个 blob 的 SsdPreFree 各触发一次
-TEST_F(TestMmcMetaManager, P4_MultipleSsdKeysRemove_AllFreed)
+// Multiple SSD key Remove — allocate 3 keys on SSD (ssd_a, ssd_b, ssd_c), Remove one by one
+// Verify: total capacity = 3×32K fully freed to zero, each blob's SsdPreFree triggers once
+TEST_F(TestMmcMetaManager, MultipleSsdKeysRemove_AllFreed)
 {
     MmcLocation ssdLoc{0, MEDIA_SSD};
     MmcLocalMemlInitInfo ssdInfo{0, 256 * 1024};
@@ -726,11 +724,11 @@ TEST_F(TestMmcMetaManager, P4_MultipleSsdKeysRemove_AllFreed)
     metaMng->Stop();
 }
 
-// ===== P5: SSD→DRAM 回温 =====
+// ===== SSD→DRAM rewarm tests =====
 
-// P5: Get 命中 SSD blob — key 只有 SSD blob，Get 时触发回温但 MetaNetServer 未启动（UT 环境）
-// 验证: 即使回温失败，Get 仍然返回 SSD blob（state 已设为 READ_START），不 crash，不丢数据
-TEST_F(TestMmcMetaManager, P5_Get_SsdHit_ReturnsSsdBlob)
+// Get hits SSD blob — key has only SSD blob, Get triggers rewarm but MetaNetServer unavailable (UT env)
+// Verify: even if rewarm fails, Get still returns SSD blob, no crash, no data loss
+TEST_F(TestMmcMetaManager, Get_SsdHit_ReturnsSsdBlob)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
@@ -764,9 +762,9 @@ TEST_F(TestMmcMetaManager, P5_Get_SsdHit_ReturnsSsdBlob)
     metaMng->Stop();
 }
 
-// P5: Get 命中 DRAM blob — key 已有 DRAM(READABLE)，Get 时直接命中
-// 验证: 不会触发不必要的 SSD 回温，直接返回 DRAM blob（类型确认为 MEDIA_DRAM）
-TEST_F(TestMmcMetaManager, P5_Get_DramHit_NoSsdRewarm)
+// Get hits DRAM blob — key already has DRAM(READABLE), Get returns directly
+// Verify: no unnecessary SSD rewarm triggered, returns DRAM blob directly
+TEST_F(TestMmcMetaManager, Get_DramHit_NoSsdRewarm)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
@@ -799,9 +797,9 @@ TEST_F(TestMmcMetaManager, P5_Get_DramHit_NoSsdRewarm)
     metaMng->Stop();
 }
 
-// P5: RewarmFromSSD CopyBlob 失败 — Alloc DRAM 成功但 CopyBlob(SSD→DRAM) RPC 失败（无 MetaNetServer）
-// 验证: DRAM 被回滚释放（alloc + free 抵消），SSD blob 不受影响，key 仍存在，不会泄漏 DRAM 空间
-TEST_F(TestMmcMetaManager, P5_RewarmFromSSD_CopyBlobFails_FreesDram)
+// RewarmFromSSD CopyBlob fails — Alloc DRAM succeeds but CopyBlob(SSD→DRAM) RPC fails (no MetaNetServer)
+// Verify: DRAM is rolled back (alloc + free offset), SSD blob unaffected, key still exists, no DRAM leak
+TEST_F(TestMmcMetaManager, RewarmFromSSD_CopyBlobFails_FreesDram)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
@@ -860,9 +858,9 @@ TEST_F(TestMmcMetaManager, P5_RewarmFromSSD_CopyBlobFails_FreesDram)
     metaMng->Stop();
 }
 
-// P5: RewarmFromSSD DRAM 空间不足 — DRAM 容量仅 1 字节，无法分配 SIZE_32K
-// 验证: RewarmFromSSD 返回 MMC_MALLOC_FAILED，SSD blob 不受影响。边界条件——资源不足时正确报错
-TEST_F(TestMmcMetaManager, P5_RewarmFromSSD_NoDramSpace_ReturnsMallocFailed)
+// RewarmFromSSD DRAM space insufficient — DRAM capacity only 1 byte, can't allocate SIZE_32K
+// Verify: RewarmFromSSD returns MMC_MALLOC_FAILED, SSD blob unaffected
+TEST_F(TestMmcMetaManager, RewarmFromSSD_NoDramSpace_ReturnsMallocFailed)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     // DRAM 容量仅 1 字节，无法分配 SIZE_32K
@@ -905,9 +903,9 @@ TEST_F(TestMmcMetaManager, P5_RewarmFromSSD_NoDramSpace_ReturnsMallocFailed)
     metaMng->Stop();
 }
 
-// P5: RewarmFromSSD 无 SSD blob — key 只有 DRAM blob（不 Mount SSD），用 READABLE filter Get
-// 验证: key 没有 SSD blob 时，Get 正常返回 DRAM blob，不会误入回温分支
-TEST_F(TestMmcMetaManager, P5_RewarmFromSSD_NoSsdBlob_ReturnsError)
+// RewarmFromSSD no SSD blob — key has only DRAM blob (no SSD mounted), Get returns DRAM blob
+// Verify: when key has no SSD blob, Get returns DRAM blob normally, no rewarm branch
+TEST_F(TestMmcMetaManager, RewarmFromSSD_NoSsdBlob_ReturnsError)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
@@ -936,10 +934,10 @@ TEST_F(TestMmcMetaManager, P5_RewarmFromSSD_NoSsdBlob_ReturnsError)
     metaMng->Stop();
 }
 
-// P5: 回温后 DRAM 淘汰去重 — 模拟回温完成后的状态，key 同时拥有 SSD(READABLE) + DRAM(READABLE)
-// 触发 DRAM 淘汰时，MoveBlob 检测到目标 SSD 已有同 rank blob，跳过 CopyBlob
-// 验证: 不执行 CopyBlob（去重），只释放 DRAM blob，SSD blob 数量和状态不变，Get 仍能返回 SSD blob
-TEST_F(TestMmcMetaManager, P5_EvictDramAfterRewarm_NoDuplicateSsd)
+// DRAM eviction dedup after rewarm — simulates post-rewarm state: SSD(READABLE) + DRAM(READABLE)
+// Trigger DRAM eviction: MoveBlob detects target SSD already has same-rank blob, skips CopyBlob
+// Verify: no duplicate SSD blob created, DRAM blob freed, Get still returns SSD blob
+TEST_F(TestMmcMetaManager, EvictDramAfterRewarm_NoDuplicateSsd)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
@@ -1042,9 +1040,9 @@ TEST_F(TestMmcMetaManager, P5_EvictDramAfterRewarm_NoDuplicateSsd)
     metaMng->Stop();
 }
 
-// P5: RewarmFromSSD 已有 DRAM 时跳过回温 — objMeta 已有 READABLE DRAM blob（模拟并发：前一个 Get 已分配 DRAM 但 CopyBlob 未完成）
-// 验证: Get 遍历发现已存在 DRAM blob，直接返回，不重复触发回温，DRAM 用量不变
-TEST_F(TestMmcMetaManager, P5_RewarmFromSSD_AlreadyHasDram_SkipsRewarm)
+// RewarmFromSSD skips when DRAM already exists — objMeta already has READABLE DRAM blob
+// Verify: Get traversal finds existing DRAM blob, returns directly, no duplicate rewarm, DRAM usage unchanged
+TEST_F(TestMmcMetaManager, RewarmFromSSD_AlreadyHasDram_SkipsRewarm)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};

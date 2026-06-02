@@ -15,9 +15,9 @@
 using namespace testing;
 using namespace ock::mmc;
 
-// P3.3: MmcMetaService 移除 ubsIoProxyPtr_、InitUbsIo、DestroyUbsIo
-// mmc_meta_service_config_t 不再包含 localSsdSize 字段
-// SSD 容量信息由 LocalService 通过 BmRegister/Mount 上报
+// MmcMetaService no longer holds ubsIoProxyPtr_, InitUbsIo, or DestroyUbsIo
+// mmc_meta_service_config_t no longer contains localSsdSize field
+// SSD capacity info is reported by LocalService via BmRegister/Mount
 
 class TestMmcMetaService : public testing::Test {
 public:
@@ -36,8 +36,8 @@ TEST_F(TestMmcMetaService, ConstructionAndConfig)
     EXPECT_EQ(svc->Name(), "test-meta-svc");
 }
 
-// P3.3 后 ubsIoProxyPtr_ 已从头文件移除
-// Start 不再调用 InitUbsIo — 无论是否有 SSD 挂载
+// ubsIoProxyPtr_ has been removed from header
+// Start no longer calls InitUbsIo — regardless of SSD mount
 TEST_F(TestMmcMetaService, Start_NoInitUbsIo)
 {
     MmcRef<MmcMetaService> svc = MmcMakeRef<MmcMetaService>("test-start");
@@ -49,7 +49,7 @@ TEST_F(TestMmcMetaService, Start_NoInitUbsIo)
     EXPECT_FALSE(svc->IsConfigStoreReady());
 }
 
-// P3.3 后 Stop 不再调用 DestroyUbsIo
+// Stop no longer calls DestroyUbsIo
 TEST_F(TestMmcMetaService, Stop_NoDestroyUbsIo)
 {
     MmcRef<MmcMetaService> svc = MmcMakeRef<MmcMetaService>("test-stop");
@@ -59,8 +59,8 @@ TEST_F(TestMmcMetaService, Stop_NoDestroyUbsIo)
     svc->Stop();
 }
 
-// P3.3 后 mmc_meta_service_config_t 不再包含 localSsdSize
-// Start 不需要 SSD 配置即可启动
+// mmc_meta_service_config_t no longer contains localSsdSize
+// Start does not require SSD config to proceed
 TEST_F(TestMmcMetaService, Start_ConfigWithoutSsdSize)
 {
     MmcRef<MmcMetaService> svc = MmcMakeRef<MmcMetaService>("test-config");
@@ -70,7 +70,7 @@ TEST_F(TestMmcMetaService, Start_ConfigWithoutSsdSize)
     cfg.evictThresholdHigh = 80;
     cfg.evictThresholdLow = 60;
     cfg.haEnable = false;
-    // cfg 中没有 localSsdSize — P3.3 后该字段已从 meta config 结构体中删除
+    // cfg has no localSsdSize — this field has been removed from meta config struct
 
     Result r = svc->Start(cfg);
     // Start 可能因缺少网络配置而失败，但不应因 ubsIo init 失败
