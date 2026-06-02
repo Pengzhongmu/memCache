@@ -26,6 +26,7 @@
 #include "mmc_periodic_task.h"
 #include "mmc_ubs_io_proxy.h"
 #include "smem_config_store.h"
+#include "kv_event/mmc_kv_event_publisher.h"
 
 namespace ock {
 namespace mmc {
@@ -58,6 +59,15 @@ public:
 
     Result DeleteMetadata(const std::string &key);
 
+    // RFC #1527 KV cache 事件发布（opt-in）。OFF 构建或未启用时为 no-op/默认值。
+    // SetPublishActive 供 HA 仅 leader 发布的门控（process 主循环按 leader 角色调用）。
+    void SetPublishActive(bool active);
+    bool KvEventsEnabled() const;
+    kv_event::KvEventStats GetKvEventStats() const;
+    // 发布节点级 cleared 事件（启动完成 / 成为 leader / 退出前）。内部按 active 门控，
+    // 非 leader / 未启用时为 no-op。
+    void PublishClearedEvent();
+
 private:
     MetaNetServerPtr metaNetServer_;
     MmcMetaMgrProxyPtr metaMgrProxy_;
@@ -72,6 +82,9 @@ private:
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
     std::unordered_map<std::string, std::string> metadata_;
     ock::smem::StorePtr confStore_ = nullptr;
+#ifdef MMC_ENABLE_KV_EVENTS
+    std::unique_ptr<kv_event::KvEventPublisher> kvEventPublisher_;
+#endif
 
     bool StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void StopPeriodicTask();

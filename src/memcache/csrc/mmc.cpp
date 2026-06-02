@@ -46,6 +46,13 @@ mmc_meta_service_config_t create_default_meta_config()
     config.configStoreTlsConfig.tlsEnable = false;
     config.ubsIoEnable = false;
     config.metricsReportIntervalSeconds = 0U;
+    config.kvEventsEnable = false;
+    SafeCopy("", config.kvEventsEndpoint, sizeof(config.kvEventsEndpoint));
+    SafeCopy("", config.kvEventsModelName, sizeof(config.kvEventsModelName));
+    SafeCopy("", config.kvEventsBackendId, sizeof(config.kvEventsBackendId));
+    SafeCopy("default", config.kvEventsTenantId, sizeof(config.kvEventsTenantId));
+    config.kvEventsBlockSize = 0U;
+    config.kvEventsQueueCapacity = 65536U;
     return config;
 }
 
@@ -64,6 +71,9 @@ std::string meta_config_to_string(const mmc_meta_service_config_t &config)
     oss << "  evict_threshold_high: " << config.evictThresholdHigh << "\n";
     oss << "  evict_threshold_low: " << config.evictThresholdLow << "\n";
     oss << "  ubs_io_enable: " << (config.ubsIoEnable ? "true" : "false") << "\n";
+    oss << "  kv_events_enable: " << (config.kvEventsEnable ? "true" : "false") << "\n";
+    oss << "  kv_events_endpoint: " << config.kvEventsEndpoint << "\n";
+    oss << "  kv_events_backend_id: " << config.kvEventsBackendId << "\n";
     oss << "  tls_enable: " << (config.accTlsConfig.tlsEnable ? "true" : "false") << "\n";
     oss << "  tls_ca_path: " << config.accTlsConfig.caPath << "\n";
     oss << "  tls_ca_crl_path: " << config.accTlsConfig.crlPath << "\n";

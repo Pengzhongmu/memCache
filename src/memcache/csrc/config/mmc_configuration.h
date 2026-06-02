@@ -220,6 +220,14 @@ public:
                    VStrLength::Create(OCK_MMC_CS_TLS_DECRYPTER_PATH.first, TLS_PATH_MAX_LEN), 0);
 
         AddBoolConf(OCK_MMC_UBS_IO_ENABLE, VNoCheck::Create(), 0);
+
+        AddBoolConf(OCK_MMC_KV_EVENTS_ENABLE, VStrEnum::Create(OCK_MMC_KV_EVENTS_ENABLE.first, BOOL_ENUM_STR), 0);
+        AddStrConf(OCK_MMC_KV_EVENTS_ENDPOINT, VNoCheck::Create(), 0);
+        AddStrConf(OCK_MMC_KV_EVENTS_MODEL_NAME, VNoCheck::Create(), 0);
+        AddStrConf(OCK_MMC_KV_EVENTS_BACKEND_ID, VNoCheck::Create(), 0);
+        AddStrConf(OCK_MMC_KV_EVENTS_TENANT_ID, VNoCheck::Create(), 0);
+        AddIntConf(OCK_MMC_KV_EVENTS_BLOCK_SIZE, VNoCheck::Create(), 0);
+        AddIntConf(OCK_MMC_KV_EVENTS_QUEUE_CAPACITY, VNoCheck::Create(), 0);
     }
 
     void GetMetaServiceConfig(mmc_meta_service_config_t &config)
@@ -244,6 +252,14 @@ public:
         GetAccTlsConfig(config.accTlsConfig);
         GetConfigStoreTlsConfig(config.configStoreTlsConfig);
         config.ubsIoEnable = GetBool(ConfConstant::OCK_MMC_UBS_IO_ENABLE);
+
+        config.kvEventsEnable = GetBool(ConfConstant::OCK_MMC_KV_EVENTS_ENABLE);
+        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_ENDPOINT), config.kvEventsEndpoint, DISCOVERY_URL_SIZE);
+        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_MODEL_NAME), config.kvEventsModelName, KV_EVENT_FIELD_SIZE);
+        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_BACKEND_ID), config.kvEventsBackendId, KV_EVENT_FIELD_SIZE);
+        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_TENANT_ID), config.kvEventsTenantId, KV_EVENT_FIELD_SIZE);
+        config.kvEventsBlockSize = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_KV_EVENTS_BLOCK_SIZE));
+        config.kvEventsQueueCapacity = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_KV_EVENTS_QUEUE_CAPACITY));
     }
 };
 

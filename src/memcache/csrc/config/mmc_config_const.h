@@ -78,6 +78,15 @@ constexpr auto OCK_MMC_CLIENT_BATCH_CHUNK_SIZE = std::make_pair("ock.mmc.client.
 constexpr auto OCK_MMC_CLIENT_BATCH_CHUNK_COUNT = std::make_pair("ock.mmc.client.batch_option.chunk.count", 3);
 
 constexpr auto OCK_MMC_UBS_IO_ENABLE = std::make_pair("ock.mmc.ubs_io.enable", false);
+
+// RFC #1527 KV cache event publisher (opt-in, default disabled).
+constexpr auto OCK_MMC_KV_EVENTS_ENABLE = std::make_pair("ock.mmc.kv_events.enable", false);
+constexpr auto OCK_MMC_KV_EVENTS_ENDPOINT = std::make_pair("ock.mmc.kv_events.endpoint", "");
+constexpr auto OCK_MMC_KV_EVENTS_MODEL_NAME = std::make_pair("ock.mmc.kv_events.model_name", "");
+constexpr auto OCK_MMC_KV_EVENTS_BACKEND_ID = std::make_pair("ock.mmc.kv_events.backend_id", "");
+constexpr auto OCK_MMC_KV_EVENTS_TENANT_ID = std::make_pair("ock.mmc.kv_events.tenant_id", "default");
+constexpr auto OCK_MMC_KV_EVENTS_BLOCK_SIZE = std::make_pair("ock.mmc.kv_events.block_size", 0);
+constexpr auto OCK_MMC_KV_EVENTS_QUEUE_CAPACITY = std::make_pair("ock.mmc.kv_events.queue_capacity", 65536);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;

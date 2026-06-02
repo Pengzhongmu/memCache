@@ -615,8 +615,34 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
         AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumSsd, ssdUsage.usedBytes);
     }
 
+    // RFC #1527 KV cache 事件发布者指标（未启用时全为 0）。
+    const kv_event::KvEventStats kvStats =
+        metaService_ != nullptr ? metaService_->GetKvEventStats() : kv_event::KvEventStats{};
+    AppendMetricHeader(oss, "memcache_kv_events_published_total", "Total KV cache events published", "counter");
+    AppendMetricValue(oss, "memcache_kv_events_published_total", kvStats.publishedEvents);
+    AppendMetricHeader(oss, "memcache_kv_events_dropped_total",
+                       "Total KV cache stored events dropped on full queue", "counter");
+    AppendMetricValue(oss, "memcache_kv_events_dropped_total", kvStats.droppedEvents);
+    AppendMetricHeader(oss, "memcache_kv_events_skipped_unparsed_total",
+                       "Total KV cache events skipped due to unparsable object key", "counter");
+    AppendMetricValue(oss, "memcache_kv_events_skipped_unparsed_total", kvStats.skippedUnparsedKeys);
+
     result = oss.str();
     return MMC_OK;
+}
+
+nlohmann::json MmcRestApiFacade::BuildKvEventsStatus() const
+{
+    nlohmann::json body;
+    const bool enabled = metaService_ != nullptr && metaService_->KvEventsEnabled();
+    const kv_event::KvEventStats stats =
+        metaService_ != nullptr ? metaService_->GetKvEventStats() : kv_event::KvEventStats{};
+    body["enabled"] = enabled;
+    body["published_batches"] = stats.publishedBatches;
+    body["published_events"] = stats.publishedEvents;
+    body["dropped_events"] = stats.droppedEvents;
+    body["skipped_unparsed_keys"] = stats.skippedUnparsedKeys;
+    return body;
 }
 
 Result MmcRestApiFacade::GetPtracerText(std::string &result) const

@@ -25,6 +25,7 @@
 #include "mmc_interval_map.h"
 #include "mmc_thread_pool.h"
 #include "mmc_ubs_io_proxy.h"
+#include "kv_event/mmc_kv_event_sink.h"
 
 namespace ock {
 namespace mmc {
@@ -236,6 +237,20 @@ public:
         metaNetServer_ = metaNetServer;
     }
 
+    /**
+     * @brief 注入 KV 事件下沉接口（RFC #1527 埋点）。
+     * @param sink           [in] 事件下沉接口；nullptr 表示禁用埋点（特性 OFF 或未启用）。
+     * @param backendIdBase  [in] backend_id 基（节点标识），与 blob 的 rank 拼接成逐副本 backend_id。
+     *
+     * 生命周期：sink 由 MmcMetaService 持有的 KvEventPublisher 实现，调用方必须保证在停止
+     * 本 manager 的所有线程（线程池 + RPC）之后、销毁 publisher 之前先 SetEventSink(nullptr,"")。
+     */
+    void SetEventSink(kv_event::IKvEventSink *sink, const std::string &backendIdBase)
+    {
+        eventSink_ = sink;
+        backendIdBase_ = backendIdBase;
+    }
+
 private:
     Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
                     const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
@@ -245,6 +260,16 @@ private:
     void PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta);
 
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta);
+
+    // ---- RFC #1527 KV 事件埋点辅助（eventSink_ 为空时全部 no-op）----
+    // MediaType -> RFC medium 字符串（小写 "hbm"/"dram"/"ssd"；MEDIA_NONE/未知 -> 空）。
+    static std::string EventMedium(uint16_t mediaType);
+    // (base, rank) -> 逐副本 backend_id；rank==UINT32_MAX 时退化为 base。
+    static std::string EventBackendId(const std::string &base, uint32_t rank);
+    void EmitStored(const std::string &key, uint32_t rank, uint16_t mediaType);
+    void EmitRemoved(const std::string &key, uint32_t rank, uint16_t mediaType);
+    // 对一批被物理释放的 blob 逐个发 removed（逐副本逐介质）。
+    void EmitRemovedBlobs(const std::string &key, const std::vector<MmcMemBlobPtr> &blobs);
 
 private:
     std::mutex mutex_;
@@ -263,6 +288,10 @@ private:
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
     MmcUbsIoProxyPtr ubsIoProxy_;
+
+    // KV 事件下沉接口（非持有；nullptr 表示未启用埋点）。
+    kv_event::IKvEventSink *eventSink_{nullptr};
+    std::string backendIdBase_;
 
     struct GvaMapInfo {
         std::string key_;
