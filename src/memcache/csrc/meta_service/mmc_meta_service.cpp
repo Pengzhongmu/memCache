@@ -11,9 +11,13 @@
 */
 #include "mmc_meta_service.h"
 
+#include <memory>
+
+#include "mmc_logger.h"
 #include "mmc_ref.h"
 #include "mmc_meta_mgr_proxy.h"
 #include "mmc_meta_net_server.h"
+#include "mmc_rest_api_facade.h"
 #include "mmc_smem_bm_helper.h"
 #include "spdlogger4c.h"
 #include "spdlogger.h"
@@ -74,11 +78,14 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     NetEngineOptions configStoreOpt{};
     NetEngineOptions::ExtractIpPortFromUrl(options_.configStoreURL, configStoreOpt);
     smem::StoreFactory::SetTlsInfo(MmcSmemBmHelper::TransSmemTlsConfig(options_.configStoreTlsConfig));
-    confStore_ = ock::smem::StoreFactory::CreateStoreByUrl(options_.configStoreURL, true);
+    confStore_ = ock::smem::StoreFactory::CreateStoreByUrl(options_.configStoreURL,
+                                                           ock::smem::ConfigStoreModel::CSM_SERVER);
     MMC_VALIDATE_RETURN(confStore_ != nullptr, "Failed to start config store server", MMC_ERROR);
 
     started_ = true;
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
+
+    StartMetricsReportTask();
     return MMC_OK;
 }
 
@@ -174,6 +181,7 @@ void MmcMetaService::Stop()
         MMC_LOG_WARN("MmcClientDefault has not been started");
         return;
     }
+    StopPeriodicTask();
     metaBackUpMgrPtr_->Stop();
     metaMgrProxy_->Stop();
     metaNetServer_->Stop();
@@ -182,27 +190,104 @@ void MmcMetaService::Stop()
         ubsIoProxyPtr_ = nullptr;
     }
     confStore_ = nullptr;
+    metadata_.clear();
     ock::smem::StoreFactory::DestroyStore(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
     started_ = false;
 }
 
-Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs) const
+bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds,
+                                       MmcPeriodicTask::Task task)
 {
-    MMC_VALIDATE_RETURN(confStore_ != nullptr, "config store not initialized", MMC_NOT_INITIALIZED);
-    return confStore_->Get(key, value, timeoutMs);
+    if (intervalSeconds == 0 || !task) {
+        MMC_LOG_ERROR("Failed to start periodic task in meta service, invalid param: taskName=" << taskName
+                      << ", intervalSeconds=" << intervalSeconds);
+        return false;
+    }
+    if (periodicTask_ == nullptr) {
+        periodicTask_ = std::make_unique<MmcPeriodicTask>();
+    }
+
+    if (!periodicTask_->RegisterTask(taskName, intervalSeconds, std::move(task))) {
+        MMC_LOG_ERROR("Failed to register periodic task: " << taskName << ", intervalSeconds=" << intervalSeconds);
+        return false;
+    }
+
+    if (!periodicTask_->IsRunning() && !periodicTask_->Start()) {
+        MMC_LOG_ERROR("Failed to start periodic task scheduler");
+        return false;
+    }
+
+    MMC_LOG_INFO("Registered periodic task in meta service: " << taskName
+                 << ", intervalSeconds=" << intervalSeconds);
+    return true;
 }
 
-Result MmcMetaService::PutMetadata(const std::string &key, const std::string &value) const
+void MmcMetaService::StopPeriodicTask()
 {
-    MMC_VALIDATE_RETURN(confStore_ != nullptr, "config store not initialized", MMC_NOT_INITIALIZED);
-    return confStore_->Set(key, value);
+    if (periodicTask_ != nullptr) {
+        periodicTask_->Stop();
+        periodicTask_.reset();
+    }
+    MMC_LOG_INFO("Stopped periodic task worker in meta service");
 }
 
-Result MmcMetaService::DeleteMetadata(const std::string &key) const
+void MmcMetaService::StartMetricsReportTask()
 {
-    MMC_VALIDATE_RETURN(confStore_ != nullptr, "config store not initialized", MMC_NOT_INITIALIZED);
-    return confStore_->Remove(key);
+    if (options_.metricsReportIntervalSeconds == 0) {
+        MMC_LOG_INFO("Metrics report task disabled by config");
+        return;
+    }
+    const uint32_t intervalSeconds = options_.metricsReportIntervalSeconds;
+    const bool started = StartPeriodicTask(
+        "metrics_report", intervalSeconds,
+        [this]() {
+            if (metaMgrProxy_ == nullptr) {
+                MMC_LOG_WARN("Skip metrics report task because metaMgrProxy is null");
+                return;
+            }
+            MmcRestApiFacade facade(this, metaMgrProxy_);
+            std::string metricsSummary;
+            if (facade.BuildMetricsSummary(true, metricsSummary) == MMC_OK) {
+                MMC_AUDIT_LOG("Metrics summary: " + metricsSummary);
+            } else {
+                MMC_LOG_WARN("Failed to build periodic metrics summary");
+            }
+        });
+    if (!started) {
+        MMC_LOG_ERROR("Failed to start metrics report task");
+    }
+}
+
+Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs)
+{
+    std::lock_guard<std::mutex> guard(mutex_);
+    auto it = metadata_.find(key);
+    if (it == metadata_.end()) {
+        return ock::smem::StoreErrorCode::NOT_EXIST;
+    } else {
+        value = it->second;
+        return ock::smem::StoreErrorCode::SUCCESS;
+    }
+}
+
+Result MmcMetaService::PutMetadata(const std::string &key, const std::string &value)
+{
+    std::lock_guard<std::mutex> guard(mutex_);
+    metadata_[key] = value;
+    return ock::smem::StoreErrorCode::SUCCESS;
+}
+
+Result MmcMetaService::DeleteMetadata(const std::string &key)
+{
+    std::lock_guard<std::mutex> guard(mutex_);
+    auto it = metadata_.find(key);
+    if (it == metadata_.end()) {
+        return ock::smem::StoreErrorCode::NOT_EXIST;
+    } else {
+        metadata_.erase(it);
+        return ock::smem::StoreErrorCode::SUCCESS;
+    }
 }
 
 } // namespace mmc
