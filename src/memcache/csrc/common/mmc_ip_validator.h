@@ -16,8 +16,14 @@
 #include <arpa/inet.h>
 #include <string>
 #include <vector>
+#include <netdb.h>
+#include <algorithm>
+#include <cctype>
+#include <cstring>
+#include <limits>
 #include <memory>
 #include <mutex>
+#include <regex>
 #include <unordered_map>
 
 namespace ock {
@@ -205,6 +211,33 @@ private:
     [[nodiscard]] bool ResolveAddress()
     {
         std::fill_n(reinterpret_cast<uint8_t *>(&storage_), sizeof(storage_), 0);
+        if (ResolveByIpLiteral()) {
+            return true;
+        }
+        if (!IsDomainName(ip_)) {
+            return false;
+        }
+        return ResolveByDns();
+    }
+
+    [[nodiscard]] bool IsDomainName(const std::string &host) const
+    {
+        if (host.empty() || host.size() > 253U) {
+            return false;
+        }
+        if (host == "localhost") {
+            return true;
+        }
+        static const std::regex domainRegex(
+            R"(^(?=.{1,253}$)(?=.{1,63}(\.|$))(?!-)(?!.*?-$)(?!.*?\.\.)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$)");
+        if (!std::regex_match(host, domainRegex)) {
+            return false;
+        }
+        return true;
+    }
+
+    [[nodiscard]] bool ResolveByIpLiteral()
+    {
         if (is_ipv6_) {
             auto *addr6 = reinterpret_cast<struct sockaddr_in6 *>(&storage_);
             addr_len_ = sizeof(struct sockaddr_in6);
@@ -225,6 +258,59 @@ private:
         addr4->sin_family = AF_INET;
         addr4->sin_port = htons(port_);
         return true;
+    }
+
+    [[nodiscard]] bool ResolveByDns()
+    {
+        addrinfo hints{};
+        hints.ai_socktype = SOCK_STREAM;
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_flags = AI_ADDRCONFIG;
+
+        addrinfo *result = nullptr;
+        const std::string portStr = std::to_string(port_);
+        const int ret = getaddrinfo(ip_.c_str(), portStr.c_str(), &hints, &result);
+        if (ret != 0 || result == nullptr) {
+            return false;
+        }
+
+        auto guard = std::unique_ptr<addrinfo, decltype(&freeaddrinfo)>(result, freeaddrinfo);
+        for (addrinfo *cur = result; cur != nullptr; cur = cur->ai_next) {
+            if (cur->ai_family == AF_INET) {
+                auto *addr4 = reinterpret_cast<struct sockaddr_in *>(&storage_);
+                std::memcpy(addr4, cur->ai_addr, sizeof(sockaddr_in));
+                addr_len_ = sizeof(sockaddr_in);
+                address_family_ = AF_INET;
+                ip_ = GetNumericAddress(cur->ai_addr, cur->ai_family);
+                return !ip_.empty();
+            }
+            if (cur->ai_family == AF_INET6) {
+                auto *addr6 = reinterpret_cast<struct sockaddr_in6 *>(&storage_);
+                std::memcpy(addr6, cur->ai_addr, sizeof(sockaddr_in6));
+                addr_len_ = sizeof(sockaddr_in6);
+                address_family_ = AF_INET6;
+                ip_ = GetNumericAddress(cur->ai_addr, cur->ai_family);
+                return !ip_.empty();
+            }
+        }
+        return false;
+    }
+
+    static std::string GetNumericAddress(const sockaddr *addr, int family)
+    {
+        char buf[INET6_ADDRSTRLEN] = {0};
+        const void *src = nullptr;
+        if (family == AF_INET) {
+            src = &reinterpret_cast<const sockaddr_in *>(addr)->sin_addr;
+        } else if (family == AF_INET6) {
+            src = &reinterpret_cast<const sockaddr_in6 *>(addr)->sin6_addr;
+        } else {
+            return {};
+        }
+        if (inet_ntop(family, src, buf, sizeof(buf)) == nullptr) {
+            return {};
+        }
+        return std::string(buf);
     }
 
     std::mutex mutex_{};
