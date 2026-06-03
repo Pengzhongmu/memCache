@@ -75,6 +75,15 @@ public:
         }
     }
 
+    void StrArray(const char *key, const std::vector<std::string> &v)
+    {
+        packer_.pack(key);
+        packer_.pack_array(static_cast<uint32_t>(v.size()));
+        for (const auto &item : v) {
+            packer_.pack(item);
+        }
+    }
+
 private:
     msgpack::packer<msgpack::sbuffer> &packer_;
 };
@@ -82,7 +91,7 @@ private:
 }  // namespace
 
 std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitLegacyCompat,
-                                uint64_t batchTimestampMs, uint32_t dpRank)
+                                uint64_t batchTimestampMs, uint32_t dpRank, bool emitHashAsInt)
 {
     msgpack::sbuffer buffer;
     msgpack::packer<msgpack::sbuffer> packer(&buffer);
@@ -94,10 +103,10 @@ std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitLeg
     packer.pack_array(static_cast<uint32_t>(events.size()));
     for (const auto &event : events) {
         // pack_map 的 size 与下面打包的字段共用 EmitEventMapFields，二者恒一致。
-        const uint32_t fieldCount = CountEventMapFields(event, emitLegacyCompat);
+        const uint32_t fieldCount = CountEventMapFields(event, emitLegacyCompat, emitHashAsInt);
         packer.pack_map(fieldCount);
         MsgpackSink sink(packer);
-        EmitEventMapFields(event, emitLegacyCompat, sink);
+        EmitEventMapFields(event, emitLegacyCompat, emitHashAsInt, sink);
     }
 
     packer.pack(dpRank);

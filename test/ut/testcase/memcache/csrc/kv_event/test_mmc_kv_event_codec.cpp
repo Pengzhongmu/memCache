@@ -12,7 +12,7 @@
 //
 // 仅在 MMC_ENABLE_KV_EVENTS=ON（已安装 libzmq + msgpack-c）时编译。
 // 序列化 -> 反序列化往返，验证 msgpack 字节合法、pack_map 与字段数严格一致、
-// nil / legacy 别名 / 大端帧正确（规避 Mooncake PR #2214 的 map-size 与端序缺陷）。
+// nil / legacy 别名 / 大端帧正确（保证 map-size 与字段数一致、端序无误）。
 //
 #include <map>
 #include <string>
@@ -51,7 +51,7 @@ KvEvent MakeStored()
     event.backendId = "npu-0";
     event.medium = "hbm";
     event.dpRank = 0;
-    event.seqHashes = {1234567890ULL};
+    event.blockHashes = {"499602d2"};  // 0x499602d2 = 1234567890
     return event;
 }
 
@@ -80,7 +80,8 @@ TEST(MmcKvEventCodecTest, StoredRemovedRoundtripNoLegacy)
     EXPECT_EQ(storedMap.size(), 15u);
     EXPECT_EQ(storedMap["event_type"].as<std::string>(), "stored");
     EXPECT_EQ(storedMap["backend_id"].as<std::string>(), "npu-0");
-    EXPECT_EQ(storedMap["seq_hashes"].via.array.ptr[0].as<uint64_t>(), 1234567890ULL);
+    // 默认 hex 透传：seq_hashes 为字符串数组（完整 block_hash hex）。
+    EXPECT_EQ(storedMap["seq_hashes"].via.array.ptr[0].as<std::string>(), "499602d2");
     EXPECT_TRUE(storedMap["lora_name"].is_nil());
     EXPECT_TRUE(storedMap["token_ids"].is_nil());
     EXPECT_EQ(storedMap.count("type"), 0u);
@@ -101,8 +102,19 @@ TEST(MmcKvEventCodecTest, StoredRoundtripWithLegacy)
     auto map = AsMap(root.via.array.ptr[1].via.array.ptr[0]);
     EXPECT_EQ(map.size(), 18u);
     EXPECT_EQ(map["type"].as<std::string>(), "BlockStored");
-    EXPECT_EQ(map["block_hashes"].via.array.ptr[0].as<uint64_t>(), 1234567890ULL);
+    EXPECT_EQ(map["block_hashes"].via.array.ptr[0].as<std::string>(), "499602d2");
     EXPECT_TRUE(map["parent_block_hash"].is_nil());
+}
+
+// emitHashAsInt=true：seq_hashes/block_hashes 发整数（截取低 64 位）。
+TEST(MmcKvEventCodecTest, HashAsIntEmitsUint64)
+{
+    const std::string buf =
+        SerializeEventBatch({MakeStored()}, /*emitLegacyCompat=*/true, 333ULL, 0, /*emitHashAsInt=*/true);
+    msgpack::object_handle oh = msgpack::unpack(buf.data(), buf.size());
+    auto map = AsMap(oh.get().via.array.ptr[1].via.array.ptr[0]);
+    EXPECT_EQ(map["seq_hashes"].via.array.ptr[0].as<uint64_t>(), 1234567890ULL);
+    EXPECT_EQ(map["block_hashes"].via.array.ptr[0].as<uint64_t>(), 1234567890ULL);
 }
 
 TEST(MmcKvEventCodecTest, BigEndianFrame)

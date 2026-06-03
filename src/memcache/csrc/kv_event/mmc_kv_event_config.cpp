@@ -30,6 +30,7 @@ KvEventConfig BuildKvEventConfig(const mmc_meta_service_config_t &meta)
     if (meta.kvEventsQueueCapacity > 0) {
         config.queueCapacity = meta.kvEventsQueueCapacity;
     }
+    config.emitHashAsInt = meta.kvEventsHashAsInt;
     return config;
 }
 

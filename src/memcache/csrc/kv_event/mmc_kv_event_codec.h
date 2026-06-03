@@ -27,16 +27,16 @@ namespace kv_event {
  * 将一批事件序列化为 RFC #1527 / vLLM 兼容的 msgpack payload：
  *   [timestamp_ms, [event_map, ...], dp_rank]
  * 每个 event_map 的 pack_map(size) 由 CountEventMapFields 计算，与实际打包字段共用
- * EmitEventMapFields，size 与字段数恒一致（规避 Mooncake PR #2214 的 map-size 缺陷）。
+ * EmitEventMapFields，size 与字段数恒一致（避免 map-size 与实际字段不符导致反序列化越界）。
  *
  * @return msgpack 二进制字节串。
  */
 std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitLegacyCompat,
-                                uint64_t batchTimestampMs, uint32_t dpRank);
+                                uint64_t batchTimestampMs, uint32_t dpRank, bool emitHashAsInt = false);
 
 /**
  * 将 u64 序列号编码为 8 字节大端（ZMQ 序列号帧），使用标准 htobe64，
- * 规避 Mooncake 手写位移在大小端架构上的兼容性问题。
+ * 使用标准 htobe64，保证跨大小端架构一致（禁止手写位移）。
  */
 std::array<uint8_t, sizeof(uint64_t)> EncodeBigEndianU64(uint64_t value);
 

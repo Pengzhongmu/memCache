@@ -127,6 +127,7 @@ KvEventConfig MakeConfig()
     config.blockSize = 64;
     config.tenantId = "default";
     config.emitLegacyCompat = false;
+    config.emitHashAsInt = true;  // 本套用例按整数解码 seq_hashes 校验
     return config;
 }
 
@@ -202,12 +203,12 @@ TEST(MmcKvEventPublisherTest, UnparsableKeyIsSkipped)
     auto rec = std::make_shared<Recorded>();
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
-        publisher.PublishStored("not-a-hash", "hbm");
-        publisher.PublishStored("100", "hbm");
+        publisher.PublishStored("not-a-hash", "hbm");  // 末段非 hex -> 被 skip
+        publisher.PublishStored("100", "hbm");         // hex 0x100 = 256
     }
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 1u);
-    EXPECT_EQ(events[0].seqHash, 100u);
+    EXPECT_EQ(events[0].seqHash, 0x100u);  // "100" 按 hex 解析 = 256
 }
 
 TEST(MmcKvEventPublisherTest, EventIdMonotonicPerMedium)

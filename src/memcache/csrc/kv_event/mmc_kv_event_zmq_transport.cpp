@@ -26,7 +26,7 @@ namespace {
 constexpr int K_ZMQ_SEND_HWM = 10000;
 constexpr int K_ZMQ_LINGER_MS = 0;
 
-// RAII 包装 zmq_msg_t，规避 Mooncake 在发送失败分支的内存泄漏。
+// RAII 包装 zmq_msg_t，避免发送失败分支的内存泄漏。
 // 发送成功后 zmq 会把消息置空，zmq_msg_close 变为安全的 no-op。
 class ZmqMsg {
 public:

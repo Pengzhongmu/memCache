@@ -87,6 +87,7 @@ constexpr auto OCK_MMC_KV_EVENTS_BACKEND_ID = std::make_pair("ock.mmc.kv_events.
 constexpr auto OCK_MMC_KV_EVENTS_TENANT_ID = std::make_pair("ock.mmc.kv_events.tenant_id", "default");
 constexpr auto OCK_MMC_KV_EVENTS_BLOCK_SIZE = std::make_pair("ock.mmc.kv_events.block_size", 0);
 constexpr auto OCK_MMC_KV_EVENTS_QUEUE_CAPACITY = std::make_pair("ock.mmc.kv_events.queue_capacity", 65536);
+constexpr auto OCK_MMC_KV_EVENTS_HASH_AS_INT = std::make_pair("ock.mmc.kv_events.hash_as_int", true);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;

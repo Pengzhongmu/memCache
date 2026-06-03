@@ -39,6 +39,7 @@ public:
     void OptU32(const char *key, const std::optional<uint32_t> &) { keys_.emplace_back(key); }
     void NilField(const char *key) { keys_.emplace_back(key); }
     void U64Array(const char *key, const std::vector<uint64_t> &) { keys_.emplace_back(key); }
+    void StrArray(const char *key, const std::vector<std::string> &) { keys_.emplace_back(key); }
 
     const std::vector<std::string> &Keys() const { return keys_; }
 
@@ -58,37 +59,51 @@ KvEvent MakeStoredEvent()
     event.backendId = "npu-0";
     event.medium = "hbm";
     event.dpRank = 0;
-    event.seqHashes = {1234567890ULL};
+    event.blockHashes = {"499602d2"};  // 0x499602d2 = 1234567890
     return event;
 }
 
 }  // namespace
 
-// ---- ParseSeqHashFromObjectKey ----
+// ---- ExtractBlockHashFromObjectKey ----
 
-TEST(MmcKvEventParseTest, DecimalAndHexAreParsed)
+// vllm(-ascend) composite key 形如 {model}@tp_rank:..@..@group:..@{block_hash_hex}，
+// 取最后一个 '@' 之后的末段作为 block_hash hex（去可选 0x 前缀）。
+TEST(MmcKvEventParseTest, ExtractTakesLastSegment)
 {
-    EXPECT_EQ(ParseSeqHashFromObjectKey("12345"), 12345ULL);
-    EXPECT_EQ(ParseSeqHashFromObjectKey("0x2a"), 42ULL);
-    EXPECT_EQ(ParseSeqHashFromObjectKey("0XFF"), 255ULL);
-    EXPECT_EQ(ParseSeqHashFromObjectKey("18446744073709551615"), 18446744073709551615ULL);
+    EXPECT_EQ(ExtractBlockHashFromObjectKey("llama@tp_rank:0@pcp0@dcp0@pp_rank:0@group:0@2a"), "2a");
+    EXPECT_EQ(ExtractBlockHashFromObjectKey("0x2a"), "2a");            // 去 0x 前缀
+    EXPECT_EQ(ExtractBlockHashFromObjectKey("deadbeef"), "deadbeef");  // 无 '@'，整串即 hash
 }
 
-TEST(MmcKvEventParseTest, InvalidKeysAreSkipped)
+TEST(MmcKvEventParseTest, ExtractRejectsEmptyOrNonHex)
 {
-    EXPECT_FALSE(ParseSeqHashFromObjectKey("").has_value());
-    EXPECT_FALSE(ParseSeqHashFromObjectKey("not-a-hash").has_value());
-    EXPECT_FALSE(ParseSeqHashFromObjectKey("123abc").has_value());
-    EXPECT_FALSE(ParseSeqHashFromObjectKey("0x").has_value());
+    EXPECT_FALSE(ExtractBlockHashFromObjectKey("").has_value());
+    EXPECT_FALSE(ExtractBlockHashFromObjectKey("model@").has_value());      // 末段为空
+    EXPECT_FALSE(ExtractBlockHashFromObjectKey("not-a-hash").has_value());  // 含非 hex 字符
 }
 
-// composite key 当前按 Mooncake 整串语义解析会失败（被 skip）。
-// 这是预期行为：composite 解析规则为遗留项，待与 connector owner 确认后在此处替换。
-TEST(MmcKvEventParseTest, CompositeKeyIsSkippedForNow)
+// 取低 64 位（末 16 个 hex 字符），对齐 vLLM int.from_bytes(big) & ((1<<64)-1)。
+TEST(MmcKvEventParseTest, BlockHashHexToU64LowBits)
+{
+    EXPECT_EQ(BlockHashHexToU64("2a"), 42ULL);
+    EXPECT_EQ(BlockHashHexToU64("0x2a"), 42ULL);
+    EXPECT_EQ(BlockHashHexToU64("0XFF"), 255ULL);
+    // 256-bit hex（64 字符）取末 16 字符。
+    const std::string h256 = std::string(48, 'a') + "0000000000000001";
+    EXPECT_EQ(BlockHashHexToU64(h256), 1ULL);
+    EXPECT_FALSE(BlockHashHexToU64("nothex").has_value());
+    EXPECT_FALSE(BlockHashHexToU64("").has_value());
+}
+
+// composite key 现在能解析出末段 hash 的 u64（取代旧的整串语义）。
+TEST(MmcKvEventParseTest, ParseSeqHashFromCompositeKey)
 {
     const std::string compositeKey =
-        "llama-3.1-8b@pcp0@dcp0@head_or_tp_rank:0@pp_rank:0@0x2a";
-    EXPECT_FALSE(ParseSeqHashFromObjectKey(compositeKey).has_value());
+        "llama-3.1-8b@tp_rank:0@pcp0@dcp0@pp_rank:0@group:0@ff";
+    EXPECT_EQ(ParseSeqHashFromObjectKey(compositeKey), 255ULL);
+    EXPECT_FALSE(ParseSeqHashFromObjectKey("").has_value());
+    EXPECT_FALSE(ParseSeqHashFromObjectKey("model@not-a-hash").has_value());
 }
 
 // ---- 字段数（pack_map size 的来源）----
@@ -119,7 +134,7 @@ TEST(MmcKvEventFieldTest, ClearedHasEnvelopeOnly)
     EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 11u);
 }
 
-// 字段数必须严格等于发射的键数（核心不变量：杜绝 Mooncake 的 pack_map 不一致缺陷）。
+// 字段数必须严格等于发射的键数（核心不变量：杜绝 pack_map 与字段数不一致）。
 TEST(MmcKvEventFieldTest, CountMatchesEmittedKeys)
 {
     for (bool legacy : {false, true}) {
@@ -127,7 +142,7 @@ TEST(MmcKvEventFieldTest, CountMatchesEmittedKeys)
             KvEvent event = MakeStoredEvent();
             event.type = type;
             RecordingSink sink;
-            EmitEventMapFields(event, legacy, sink);
+            EmitEventMapFields(event, legacy, /*emitHashAsInt=*/false, sink);
             EXPECT_EQ(sink.Keys().size(), CountEventMapFields(event, legacy))
                 << "legacy=" << legacy << " type=" << static_cast<int>(type);
         }
@@ -138,7 +153,7 @@ TEST(MmcKvEventFieldTest, CountMatchesEmittedKeys)
 TEST(MmcKvEventFieldTest, StoredKeyOrderMatchesRfc)
 {
     RecordingSink sink;
-    EmitEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/true, sink);
+    EmitEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/true, /*emitHashAsInt=*/false, sink);
     const std::vector<std::string> expected = {
         "event_id", "timestamp", "event_type", "type", "model_name", "block_size",
         "additional_salt", "lora_name", "tenant_id", "backend_id", "medium", "dp_rank",

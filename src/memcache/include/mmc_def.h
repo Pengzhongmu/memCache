@@ -67,6 +67,7 @@ typedef struct {
     char kvEventsTenantId[KV_EVENT_FIELD_SIZE];
     uint32_t kvEventsBlockSize;
     uint32_t kvEventsQueueCapacity;
+    bool kvEventsHashAsInt; /* seq/block hash 发整数(截低64位,默认,对齐 vLLM)还是完整 hex 串 */
 } mmc_meta_service_config_t;
 
 typedef struct {

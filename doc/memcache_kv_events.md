@@ -79,10 +79,16 @@ struct KvEvent {
 - 可选 legacy 兼容字段（`type`、`block_hashes`，默认开启），便于 Dynamo/vLLM relay 模式无适配转发。
 - **网络字节序使用 `htobe64`**，禁止手写循环位移。
 
-### 4.3 seq_hash 来源（解析而非计算）
+### 4.3 seq_hash 来源（从 composite key 末段提取，不计算）
 
-- **不在 memcache 侧计算 XXH3**。对齐 Mooncake：通过 `ParseSeqHashFromObjectKey(object_key)` 从 key 解析得到 u64 哈希，解析失败的 key **跳过**并计入 `skipped_unparsed_keys` 指标。
-- **⚠️ 遗留项（后续讨论）**：vllm-ascend `AscendStoreConnector` 的真实 key 是 composite 形式 `{model_name}@pcp{r}@dcp{r}@head_or_tp_rank:{r}@pp_rank:{r}@{block_hash_hex}`（per-layer 传输还会加 `@{layer_id}` 后缀，来源 vLLM RFC #38474 / vllm-ascend kv_pool 文档），**不是裸 `0x` hex**。因此具体解析规则（如何切分取 `block_hash_hex`、宽度是否 ≤64bit、与 Router 的 hash 空间是否一致）**留待后续与 connector / Router owner 讨论后确定**。本期先把 `ParseSeqHashFromObjectKey` 设计为可替换的解析点。
+- **不在 memcache 侧计算 hash**。vllm(-ascend) MooncakeStore connector 的 key 形如
+  `{model}@tp_rank:{r}@pcp{r}@dcp{r}@pp_rank:{r}@group:{g}@{block_hash_hex}`，其中
+  `block_hash_hex = BlockHash(bytes).hex()`（vLLM 默认 sha256 → 64 个十六进制字符）。
+- **`ExtractBlockHashFromObjectKey(object_key)`**：取最后一个 `@` 之后的末段作为 block_hash hex，去可选 `0x` 前缀并校验为非空 hex；失败（空/非 hex）则跳过并计入 `skipped_unparsed_keys`。字段顺序随 vLLM 版本可能变，故按**末段**而非固定位置切分。
+- **hash 形态可配**（`ock.mmc.kv_events.hash_as_int`，默认 `true`）：
+  - `true`（默认）：发**低 64 位整数**（取 hex 末 16 字符大端值），对齐 vLLM **默认** `VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES=1` 的 int64 形态——与 `maybe_convert_block_hash` 的 `int.from_bytes(big) & ((1<<64)-1)` 逐位等价。vLLM 引擎本体与 mooncake connector 发给 Router 的 `block_hashes` 默认均为此形态。
+  - `false`：发**完整 hex 字符串**，不丢信息，对齐 vLLM 关闭该 env 时的 `bytes` 形态。
+- **对齐要点**：消费端（indexer/Router）join 的是 vLLM 引擎本体发的 `block_hashes`，其形态由 vLLM 的 `VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES`（默认 True）与 `caching_hash_algo`/`PYTHONHASHSEED` 决定。mmc 的 `hash_as_int` 默认 `true` 即对齐 vLLM 默认；仅当部署显式关闭该 env 时才需切 `false`。
 
 ### 4.4 异步并发控制
 
@@ -124,6 +130,7 @@ struct KvEvent {
 - `ock.mmc.kv_events.model_name` / `tenant_id` / `backend_id` / `block_size` / `dp_rank`。
 - `ock.mmc.kv_events.queue_capacity`：默认 65536。
 - `ock.mmc.kv_events.emit_legacy_compat`：默认 `true`。
+- `ock.mmc.kv_events.hash_as_int`：默认 `true`（发低 64 位整数，对齐 vLLM 默认）；`false` 时发完整 hex 串（见 4.3，需与消费端 `VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES` 对齐）。
 
 依赖（msgpack-c C++ headers + libzmq 静态库）为 `3rdparty/` 下的 **git submodule**（`3rdparty/msgpack-c`、`3rdparty/libzmq`），随 `git submodule update --init 3rdparty/` 与 nlohmann/spdlog 一并拉取；libzmq 静态库由 `3rdparty/CMakeLists.txt` 在 `MMC_ENABLE_KV_EVENTS=ON` 时构建。加编译开关 `MMC_ENABLE_KV_EVENTS` 默认 `OFF`，未启用时不构建 kv_event 模块。
 
@@ -208,8 +215,180 @@ python3 test/python/memcache/kv_events/kv_events_e2e.py selftest
 
 **联调步骤、已知问题与故障排查**见 [memcache_kv_events_e2e_guide.md](./memcache_kv_events_e2e_guide.md)。
 
+## 十一、当前实现：写入路径全链路（代码级，供讲解）
+
+> 目标：讲清「上层的 object_key 如何到达 mmc 并最终触发一条 `stored` 广播」。结论先记：**mmc 全程把 object_key 当不透明字符串透传、落库；hash 不是上层单独传的字段，而是广播前一刻从 key 末段提取；rank/medium 来自 blob 物理属性（mmc 权威数据面信息）。**
+
+逐跳调用链（写入 → 落库 → 触发事件）：
+
+| 跳 | 代码位置 | 作用 / key 形态 |
+|---|---|---|
+| ① 入口 | `mmcache_store.cpp:208 MmcacheStore::PutFrom(key, buffer, direct, ...)` | 上层只给 object_key 字符串（≤256B）；`medium` 由 `direct`(L2G→HBM / H2G→DRAM) 决定，是**物理位置**非语义 |
+| ② C API | `mmc_client.cpp:62 mmcc_put(key, ...)` | 仅校验 key 非空 / ≤256；**无 metadata/hash 形参** |
+| ③ 客户端 | `mmc_client_default.cpp:174 MmcClientDefault::Put` | 两跳 RPC：`AllocRequest{key,...}` 分配 → 数据面写 → `BatchUpdateRequest{MMC_WRITE_OK}` 转可见 |
+| ④ Alloc | `mmc_meta_net_server.cpp:169 HandleAlloc` → `mmc_meta_manager.cpp:179 MmcMetaManager::Alloc(key,...)` | `metaContainer_->Insert(key, metaObj)`：key 成为元数据主键；GVA 场景记入 `gva2updateMap_(key)` |
+| ⑤ UpdateState | `mmc_meta_net_server.cpp:227 HandleUpdate` → `mmc_meta_manager.cpp:252 UpdateState(key, loc, MMC_WRITE_OK,...)` | blob `ALLOCATED→READABLE` 成功后收集 `(rank, medium)` 并 `EmitStored(key, rank, media)` |
+| ⑥ 埋点 | `mmc_meta_manager.cpp:47 EmitStored` → `eventSink_->OnStored(key, EventMedium(media), EventBackendId(base, rank))` | key 原样透传；`EventMedium`=小写 hbm/dram/ssd；`EventBackendId`=`{base}-{rank}` |
+| ⑦ 广播 | `mmc_kv_event_publisher.cpp:183 PublishBatch` → `ExtractBlockHashFromObjectKey(key)` → `SerializeEventBatch(..., emitHashAsInt)` → ZMQ 3 帧 | 末段 hash 提取在此发生 |
+
+```mermaid
+sequenceDiagram
+  participant U as 上层(connector/py)
+  participant C as mmc client
+  participant M as MetaService/MmcMetaManager
+  participant P as KvEventPublisher(worker)
+  participant R as Router/indexer
+  U->>C: PutFrom(key, buf)
+  C->>M: AllocRequest{key} (RPC)
+  C->>M: 数据面写 + UpdateRequest{WRITE_OK}
+  M->>M: UpdateState: ALLOCATED→READABLE
+  M->>P: EmitStored(key, rank, medium) [OnStored]
+  P->>P: ExtractBlockHashFromObjectKey(key) 取末段 hash
+  P->>R: ZMQ 3 帧 [topic][seq BE][msgpack batch]
+```
+
+**关键事实（讲解要点）**：
+- `mmcc_put` 签名 `(key, buf, options, flags)` **无 metadata 参数** → 当前上层无法把结构化 block_hash 透传进来，mmc 只能从 key 末段事后提取（这是“为何解析末段”的根因）。
+- rank/medium 来自 `blob->Rank()` / `blob->Type()`，是 mmc 掌握的数据面真值——这也是 mmc 相对“connector 只发 stored”的差异化能力来源（见十四节）。
+
+## 十二、seq_hash 解析与 hash 形态对齐（代码级）
+
+**解析（`mmc_kv_event.cpp`）**：
+
+```cpp
+// ExtractBlockHashFromObjectKey: 取最后一个 '@' 之后的末段，去 0x 前缀，校验非空 hex
+const auto pos = objectKey.rfind('@');
+std::string tail = (pos == npos) ? objectKey : objectKey.substr(pos + 1);
+// ...去 0x、find_first_not_of("0-9a-fA-F") 校验；空/非 hex -> nullopt(计 skipped)
+
+// BlockHashHexToU64: 取末 16 个 hex 字符(低 64 位，大端)，stoull(base16)
+if (hex.size() > 16) hex = hex.substr(hex.size() - 16);
+return std::stoull(hex, nullptr, 16);
+```
+
+**与 vLLM 的等价性**（`kv_cache_utils.py:77 maybe_convert_block_hash`）：
+
+| | vLLM | mmc `BlockHashHexToU64` |
+|---|---|---|
+| 输入 | 原始 32 字节 `hash_bytes` | key 末段 hex（= `hash_bytes.hex()`） |
+| 取值 | `int.from_bytes(big) & ((1<<64)-1)` = 末 8 字节大端 | 末 16 hex 字符 `stoull(16)` = 末 8 字节大端 |
+| 结果 | 大端低 64 位 | 大端低 64 位（**逐位等价**） |
+
+**形态可配 `ock.mmc.kv_events.hash_as_int`（默认 `true`）**：见 4.3。默认 int64 对齐 vLLM 默认（`VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES=1`）；`false` 发完整 hex 串。
+
+## 十三、上层推理引擎（vLLM）实现与对接（代码级）
+
+### 13.1 vLLM 的 KV event 主干：scheduler 中央发布
+
+vLLM 的 KV event **不在 connector 各自发**，而是由 scheduler 统一收集后用一个 publisher 发：
+
+```python
+# vllm/v1/core/sched/scheduler.py:137  scheduler 持有唯一 publisher
+self.kv_event_publisher = EventPublisherFactory.create(...)
+# scheduler.py:1583-1597  每调度步收集两路事件并发布
+events = self.kv_cache_manager.take_events()          # ① 引擎自身 GPU prefix cache 事件
+connector_events = self.connector.take_events()       # ② connector 旁路补充事件
+events.extend(connector_events)
+self.kv_event_publisher.publish(KVEventBatch(ts=..., events=events))
+```
+
+- 来源①（`block_pool.py:510 take_events`）：引擎自身 `BlockStored/BlockRemoved/AllBlocksCleared`，**完整**（含 removed/cleared）。
+- 来源②（connector `take_events`）：各存储后端补充，**实践中基本只发 BlockStored**（见十四节）。
+- 发布器 `ZmqEventPublisher`（`kv_events.py:274`）：ZMQ PUB + 后台线程 + 序列号 + ROUTER replay buffer；线格式 3 帧 `[topic][8B seq BE][msgpack]`，payload `EventBatch=[ts,[events],dp_rank]`（`kv_events.py:25/434`）。
+
+### 13.2 block_hash 怎么算（链式前缀哈希）
+
+```python
+# vllm/v1/core/kv_cache_utils.py:541 hash_block_tokens
+block_hash = hash_function((parent_block_hash, tuple(curr_block_token_ids), extra_keys))
+```
+
+- 链式：每块依赖父块 hash；首块父用随机 `NONE_HASH`。`hash_function` 默认 sha256（→ 32 字节 bytes）。
+- 发 KV event 时过 `maybe_convert_block_hash`（`kv_cache_utils.py:77`），受 `VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES` 控制，**默认 `True`**（`envs.py:241`）→ event 里 `block_hashes` 默认是 int64。
+
+### 13.3 存储 key 怎么拼（connector 产物，非引擎核心）
+
+```python
+# vllm/.../mooncake/store/data.py:58 PoolKey.to_string
+f"{model}@tp_rank:{tp}@pcp{pcp}@dcp{dcp}@pp_rank:{pp}@group:{g}@{chunk_hash}"
+# data.py:149 process_tokens: chunk_hash = block_hash.hex()  (完整 hex，无 0x)
+```
+
+即 mmc 收到的 object_key 末段 = `block_hash.hex()`。**注意两个出口**：存储 key 里永远是完整 hex；KV event 的 `block_hashes` 默认是 int64。mmc 解析末段 hex 后按 `hash_as_int` 转 int64 即可与 event 对齐。
+
+### 13.4 connector 接口（一个能用的 connector 要实现什么）
+
+`KVConnectorBase_V1`（`base.py`）的 `@abstractmethod` 全是**存取传输职责**，KV event 只是可选附属：
+
+| 必实现（abstract） | 职责 | mmc 对应 |
+|---|---|---|
+| `get_num_new_matched_tokens` | 查存储命中多少前缀 | `mmcc_query`/`batch_exist` |
+| `update_state_after_alloc` / `build_connector_meta` | 构造本步 load/save 元数据 | 组织 key 列表 |
+| `start_load_kv` / `wait_for_layer_load` | 从存储 load 回 GPU | `mmcc_get`/`GetIntoLayers` |
+| `save_kv_layer` / `wait_for_save` | GPU KV 存进存储 | `mmcc_put`/`PutFromLayers` |
+| `take_events` / `get_kv_connector_kv_cache_events`（**非 abstract，可选**） | 产 KV event | 见十节路线 |
+
+### 13.5 mmc 与 vLLM 的对接定位（RFC #1408 两 Scheme）
+
+[RFC #1408](https://github.com/kvcache-ai/Mooncake/issues/1408) 讨论存储侧如何把事件接入 indexer：
+
+- **Scheme 1（存储侧上报，透传 block_hash/token_ids）**：connector 在 put 时把语义透传进存储，存储首个 stored 带出 block_hash。
+- **Scheme 2（connector 上报绑定，存储只报 mooncake_key+副本位置）**。
+
+**mmc 定位**：在 **C++ MetaService 存储侧广播**（数据面：副本位置/medium/驱逐/迁移/cleared），block_hash 经 connector 拼进 object_key 末段透传过来由 mmc 提取——既保留存储侧集中广播（跨框架复用），又避免 mmc 重算 hash。indexer 用 block_hash（int64）把 vLLM 引擎事件与 mmc 存储事件 join。
+
+## 十四、竞品现状对照（代码级，仅作对标参考）
+
+> 作为同级存储后端，列出业界两种已落地形态，便于评审我们的取舍。
+
+### 14.1 Mooncake 的两条路并存（尚未收敛）
+
+- **存储侧 C++ publisher**（RFC #1527 / PR #2214，对应 Scheme 1 风格）：在 master 进程发事件，含副本位置；mmc 本特性与这条路同级别、并在其设计上规避了已知缺陷（见第六节）。
+- **vLLM 内的 connector 上报**（`MooncakeStoreConnector`，Scheme 2 简化版）：
+
+```python
+# vllm/.../mooncake/store/worker.py:626  put 成功后由 connector 现造 BlockStored
+stored_event = BlockStored(block_hashes=[...], parent_block_hash=..., token_ids=...,
+                           block_size=..., medium="cpu", ...)  # medium 硬编码 "cpu"
+# worker.py:610 block_hashes 经 maybe_convert_block_hash -> 默认 int64
+# 经 connector.take_events() 交给 scheduler 的 publisher 统一广播
+```
+
+**该路的局限（讲解要点）**：只在 put 时刻补发 `BlockStored`，**拿不到存储内部的驱逐/迁移/副本生命周期**，`medium` 写死 `"cpu"`，无副本位置。即“connector 旁路”普遍退化为“存进去发个 stored”。
+
+### 14.2 LMCache 对照
+
+```python
+# vllm/.../lmcache_connector.py:230 get_kv_connector_kv_cache_events
+events = self._lmcache_engine.get_kv_events()   # 进程内 engine 本地 pull
+blocks = [BlockStored(block_hashes=e.block_hashes, ..., medium=e.medium) for e in events]
+```
+
+LMCache 把“取事件”做成 connector 进程内可本地调用的 `get_kv_events()`。**mmc 拓扑不同**：事件权威源在远端 C++ MetaService，connector 手里只有远程 client，不能本地 pull——故 mmc 选择 C++ 存储侧直接广播（或后续若要接 connector pull，需在 client 加 RPC 拉取，见十节路线讨论）。
+
+### 14.3 mmc 的差异化
+
+mmc 在 C++ MetaService 广播**完整数据面事件**：逐副本逐介质的 `stored/removed`、降级搬迁（`removed(src)+stored(dst)`）、`cleared`——这正是上述 connector 旁路普遍缺失的部分，是 mmc 作为存储后端的核心价值。
+
+## 十五、风险与待 committer 确认项（评审清单）
+
+| # | 风险 / 待确认 | 现状与缓解 | 需决策 |
+|---|---|---|---|
+| 1 | **hash 空间对齐** | mmc `hash_as_int` 默认 `true`，与 vLLM `VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES`（默认 True）+ `caching_hash_algo`(sha256) + `PYTHONHASHSEED` 一致才能 join | 与 Router/indexer owner 锁定这三项；不一致则切 `hash_as_int=false` 或对齐算法 |
+| 2 | **hex 模式 str≠bytes** | `hash_as_int=false` 时 mmc 发 msgpack **string**（hex），而 vLLM 关 env 时发 **bytes(bin)**，二者不逐字节相等。默认 int 模式不受影响 | 若确需对齐 vLLM bytes，需把 hex 模式改为发原始 bytes(bin) |
+| 3 | **composite key 末段假设** | 解析按“最后一个 `@` 后末段”；当前 vLLM 主仓 `data.py` 末段就是 block_hash hex。若某版本追加 `@{layer_id}` 后缀，末段会变成 layer_id（数字也是合法 hex）→ 误取 | 确认目标 connector 版本 key 结构；必要时改取倒数第二段或按前缀规则 |
+| 4 | **线格式差异** | mmc 发 msgpack **具名 map**；vLLM `kv_events.py` 用 msgspec **array_like + tag**（位置数组）。vLLM 原生 `msgspec.Decoder` 解不了 map | 确认消费端是自研 indexer（map 可）还是 vLLM 原生 decoder（需改 array_like+tag） |
+| 5 | **可靠性 / replay** | vLLM `ZmqEventPublisher` 有 ROUTER replay + seq buffer；mmc 目前仅单调 seq、无 replay。PUB/SUB 慢加入或丢包后下游无法补洞（与“removed/cleared 不丢”承诺有张力） | 是否需补 replay endpoint，或在文档明确为已知差距 |
+| 6 | **消费端契约未最终锁定** | int/hex、字段集、topic、msgpack 编码形态均待与 Router owner 确认 | 一次性敲定契约（决定 #1/#2/#4） |
+| 7 | **connector 维护成本** | 接入 vLLM/SGLang 各需一份 connector；mmc 走 ascend out-of-tree 则自维护 | 评估 connector 是否进 vllm-ascend、由谁维护 |
+
+> 当前默认配置（`hash_as_int=true`）已对齐 vLLM 默认形态，上线前唯一**必须**锁定的是 #1 + #6（消费端 hash 空间与契约）。
+
 ## 参考
 
-- Mooncake RFC #1527：https://github.com/kvcache-ai/Mooncake/issues/1527
-- Mooncake PR #2214：https://github.com/kvcache-ai/Mooncake/pull/2214
+- Mooncake RFC #1527（KV event publisher 标准化）：https://github.com/kvcache-ai/Mooncake/issues/1527
+- Mooncake PR #2214（存储侧 ZMQ publisher 参考实现）：https://github.com/kvcache-ai/Mooncake/pull/2214
+- Mooncake RFC #1408（KV Event Integration / Scheme 1 vs 2）：https://github.com/kvcache-ai/Mooncake/issues/1408
 - vLLM Mooncake Store Connector RFC #38474：https://github.com/vllm-project/vllm/issues/38474
+- vLLM KV events 实现：`vllm/distributed/kv_events.py`、`vllm/v1/core/sched/scheduler.py`、`vllm/v1/core/kv_cache_utils.py`
+- vLLM connector 基类与样例：`vllm/distributed/kv_transfer/kv_connector/v1/base.py`、`.../mooncake/store/`、`.../lmcache_connector.py`

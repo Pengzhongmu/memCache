@@ -139,7 +139,7 @@ void KvEventPublisher::WorkerLoop()
         PublishBatch(batch);
     }
 
-    // 优雅退出：while 循环排空整个队列，确保尾批不丢（规避 Mooncake 仅 drain 一批的缺陷）。
+    // 优雅退出：while 循环排空整个队列，确保尾批不丢（不可只 drain 一批）。
     while (true) {
         std::vector<PendingEvent> batch;
         {
@@ -191,12 +191,13 @@ void KvEventPublisher::PublishBatch(const std::vector<PendingEvent> &batch)
     for (const auto &pending : batch) {
         KvEvent event = BuildEvent(pending);
         if (pending.kind != KvEventType::CLEARED) {
-            const auto seqHash = ParseSeqHashFromObjectKey(pending.objectKey);
-            if (!seqHash.has_value()) {
+            // 取 object_key 末段 block_hash hex 透传；是否截成 u64 由 codec 按 emitHashAsInt 决定。
+            const auto blockHash = ExtractBlockHashFromObjectKey(pending.objectKey);
+            if (!blockHash.has_value()) {
                 skippedUnparsedKeys_.fetch_add(1, std::memory_order_relaxed);
                 continue;
             }
-            event.seqHashes = {seqHash.value()};
+            event.blockHashes = {blockHash.value()};
         }
         event.eventId = NextEventId(event.backendId, event.medium);
         events.push_back(std::move(event));
@@ -206,8 +207,8 @@ void KvEventPublisher::PublishBatch(const std::vector<PendingEvent> &batch)
         return;
     }
 
-    const std::string payload =
-        SerializeEventBatch(events, config_.emitLegacyCompat, CurrentUnixTimeMs(), config_.dpRank);
+    const std::string payload = SerializeEventBatch(events, config_.emitLegacyCompat, CurrentUnixTimeMs(),
+                                                     config_.dpRank, config_.emitHashAsInt);
     const uint64_t seq = nextZmqSequence_++;
     if (transport_->Send(seq, payload)) {
         publishedBatches_.fetch_add(1, std::memory_order_relaxed);

@@ -53,6 +53,7 @@ mmc_meta_service_config_t create_default_meta_config()
     SafeCopy("default", config.kvEventsTenantId, sizeof(config.kvEventsTenantId));
     config.kvEventsBlockSize = 0U;
     config.kvEventsQueueCapacity = 65536U;
+    config.kvEventsHashAsInt = true;
     return config;
 }
 
@@ -74,6 +75,7 @@ std::string meta_config_to_string(const mmc_meta_service_config_t &config)
     oss << "  kv_events_enable: " << (config.kvEventsEnable ? "true" : "false") << "\n";
     oss << "  kv_events_endpoint: " << config.kvEventsEndpoint << "\n";
     oss << "  kv_events_backend_id: " << config.kvEventsBackendId << "\n";
+    oss << "  kv_events_hash_as_int: " << (config.kvEventsHashAsInt ? "true" : "false") << "\n";
     oss << "  tls_enable: " << (config.accTlsConfig.tlsEnable ? "true" : "false") << "\n";
     oss << "  tls_ca_path: " << config.accTlsConfig.caPath << "\n";
     oss << "  tls_ca_crl_path: " << config.accTlsConfig.crlPath << "\n";

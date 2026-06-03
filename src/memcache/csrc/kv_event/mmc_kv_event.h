@@ -54,26 +54,40 @@ struct KvEvent {
 
     std::optional<uint32_t> dpRank;
 
-    // 载荷（仅 stored/removed）
-    std::vector<uint64_t> seqHashes;
+    // 载荷（仅 stored/removed）。存从 object_key 末段提取的完整 block_hash hex 串
+    // （如 sha256 的 64 个十六进制字符）；codec 按 emitHashAsInt 决定发完整 hex 还是
+    // 截取低 64 位的整数，以对齐消费端（vLLM ExternalBlockHash 为 bytes|int 两形态）。
+    std::vector<std::string> blockHashes;
     std::optional<uint32_t> baseBlockIdx;  // memcache 恒空
     std::optional<uint64_t> parentHash;    // memcache 恒空
 };
 
 /**
- * 从 object_key 解析 u64 seq_hash。失败返回 nullopt（调用方应计入 skipped_unparsed_keys）。
+ * 从 object_key 提取 block_hash 的 hex 串：取最后一个 '@' 之后的子串；无 '@' 时用整串。
+ * 空结果返回 nullopt（调用方应计入 skipped_unparsed_keys）。
  *
- * 注意：本实现当前对齐 Mooncake PR #2214——要求整串为十进制或 0x 前缀十六进制 u64。
- * 但 vllm-ascend AscendStoreConnector 的真实 key 是 composite 形式
- *   {model_name}@pcp{r}@dcp{r}@head_or_tp_rank:{r}@pp_rank:{r}@{block_hash_hex}[@{layer_id}]
- * 其具体解析（切分取 block_hash_hex、宽度、与 Router hash 空间一致性）为遗留项，
- * 待与 connector / Router owner 确认后在此处替换。本函数即为该“可替换解析点”。
+ * vllm(-ascend) store connector 的 key 形如
+ *   {model}@tp_rank:{r}@pcp{r}@dcp{r}@pp_rank:{r}@group:{g}@{block_hash_hex}
+ * 其中 block_hash_hex = BlockHash(bytes).hex()（默认 sha256 -> 64 hex 字符）。
+ * 本函数即“取末段 hash”的解析点；字段顺序随 vLLM 版本可能变化，故按末段而非固定位置切分。
+ */
+std::optional<std::string> ExtractBlockHashFromObjectKey(const std::string &objectKey);
+
+/**
+ * 将 block_hash hex 串转为 u64（取低 64 位，对齐 vLLM
+ * `int.from_bytes(hash_bytes, "big") & ((1<<64)-1)`：即末 16 个 hex 字符的大端值）。
+ * 容忍可选的 0x/0X 前缀；非 hex / 空串返回 nullopt。
+ */
+std::optional<uint64_t> BlockHashHexToU64(const std::string &hashHex);
+
+/**
+ * 便利封装：取末段 hash 并转 u64。失败返回 nullopt。
  */
 std::optional<uint64_t> ParseSeqHashFromObjectKey(const std::string &objectKey);
 
 /**
- * 单一来源的字段发射器：codec 打包与 map-size 计数共用此函数，从根本上规避
- * Mooncake PR #2214 “pack_map(size) 与实际字段数不一致导致反序列化崩溃”的缺陷。
+ * 单一来源的字段发射器：codec 打包与 map-size 计数共用此函数，从根本上保证
+ * pack_map(size) 与实际字段数恒一致，杜绝反序列化越界/崩溃。
  *
  * Sink 需提供以下成员（每次调用恰好对应 map 中的一个键值对）：
  *   void U64(const char *key, uint64_t v);
@@ -82,11 +96,13 @@ std::optional<uint64_t> ParseSeqHashFromObjectKey(const std::string &objectKey);
  *   void OptU32(const char *key, const std::optional<uint32_t> &v);// nullopt -> nil
  *   void NilField(const char *key);
  *   void U64Array(const char *key, const std::vector<uint64_t> &v);
+ *   void StrArray(const char *key, const std::vector<std::string> &v);
  *
- * 字段顺序与 RFC #1527 / Mooncake 对齐。
+ * 字段顺序与 RFC #1527 对齐。
+ * emitHashAsInt：seq_hashes/block_hashes 发整数（截取低 64 位）还是完整 hex 串。
  */
 template <typename Sink>
-void EmitEventMapFields(const KvEvent &event, bool emitLegacyCompat, Sink &sink)
+void EmitEventMapFields(const KvEvent &event, bool emitLegacyCompat, bool emitHashAsInt, Sink &sink)
 {
     // ---- 信封（所有事件类型共有）----
     sink.U64("event_id", event.eventId);
@@ -110,9 +126,23 @@ void EmitEventMapFields(const KvEvent &event, bool emitLegacyCompat, Sink &sink)
     }
 
     // ---- stored / removed 载荷 ----
-    sink.U64Array("seq_hashes", event.seqHashes);
-    if (emitLegacyCompat) {
-        sink.U64Array("block_hashes", event.seqHashes);
+    if (emitHashAsInt) {
+        // 截取低 64 位整数形态（对齐 vLLM VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES=1）。
+        std::vector<uint64_t> ints;
+        ints.reserve(event.blockHashes.size());
+        for (const auto &hex : event.blockHashes) {
+            ints.push_back(BlockHashHexToU64(hex).value_or(0));
+        }
+        sink.U64Array("seq_hashes", ints);
+        if (emitLegacyCompat) {
+            sink.U64Array("block_hashes", ints);
+        }
+    } else {
+        // 完整 hash hex 透传（默认，不丢信息，对齐 vLLM 默认 bytes 形态）。
+        sink.StrArray("seq_hashes", event.blockHashes);
+        if (emitLegacyCompat) {
+            sink.StrArray("block_hashes", event.blockHashes);
+        }
     }
 
     if (event.type == KvEventType::STORED) {
@@ -141,6 +171,7 @@ public:
     void OptU32(const char *, const std::optional<uint32_t> &) { ++count_; }
     void NilField(const char *) { ++count_; }
     void U64Array(const char *, const std::vector<uint64_t> &) { ++count_; }
+    void StrArray(const char *, const std::vector<std::string> &) { ++count_; }
 
     uint32_t Count() const { return count_; }
 
@@ -149,10 +180,11 @@ private:
 };
 
 // 计算事件 map 的字段数（pack_map 的入参来源，与打包共用 EmitEventMapFields）。
-inline uint32_t CountEventMapFields(const KvEvent &event, bool emitLegacyCompat)
+// 字段数与 emitHashAsInt 无关（int/hex 模式字段名一致），默认 false 即可。
+inline uint32_t CountEventMapFields(const KvEvent &event, bool emitLegacyCompat, bool emitHashAsInt = false)
 {
     CountingSink sink;
-    EmitEventMapFields(event, emitLegacyCompat, sink);
+    EmitEventMapFields(event, emitLegacyCompat, emitHashAsInt, sink);
     return sink.Count();
 }
 

@@ -43,6 +43,7 @@ struct KvEventConfig {
     std::optional<uint32_t> blockSize;
     uint32_t dpRank{0};
     bool emitLegacyCompat{true};       // 同时发 vLLM/SGLang 旧字段名
+    bool emitHashAsInt{true};          // 默认发低64位整数(对齐 vLLM VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES=1)；false 发完整 hex
     uint32_t queueCapacity{65536};     // 软上限：仅对 stored 生效（见下）
     uint32_t maxBatchSize{64};         // 单次批量发送的最大事件数
 };
@@ -67,7 +68,7 @@ public:
 /**
  * 标准化 KV Cache 事件发布者（RFC #1527）。
  *
- * 设计要点（规避 Mooncake PR #2214 的缺陷）：
+ * 设计要点：
  *  - 后台 worker 使用 condition_variable::wait(lock, pred) 阻塞挂起，不轮询；
  *  - 非对称丢弃：队列满时仅丢 stored（丢失一次命中，安全），removed/cleared 不丢
  *    （丢弃会让 Router 出现指向已释放内存的“幽灵缓存”）；

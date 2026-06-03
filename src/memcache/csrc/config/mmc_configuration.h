@@ -228,6 +228,8 @@ public:
         AddStrConf(OCK_MMC_KV_EVENTS_TENANT_ID, VNoCheck::Create(), 0);
         AddIntConf(OCK_MMC_KV_EVENTS_BLOCK_SIZE, VNoCheck::Create(), 0);
         AddIntConf(OCK_MMC_KV_EVENTS_QUEUE_CAPACITY, VNoCheck::Create(), 0);
+        AddBoolConf(OCK_MMC_KV_EVENTS_HASH_AS_INT,
+                    VStrEnum::Create(OCK_MMC_KV_EVENTS_HASH_AS_INT.first, BOOL_ENUM_STR), 0);
     }
 
     void GetMetaServiceConfig(mmc_meta_service_config_t &config)
@@ -260,6 +262,7 @@ public:
         SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_TENANT_ID), config.kvEventsTenantId, KV_EVENT_FIELD_SIZE);
         config.kvEventsBlockSize = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_KV_EVENTS_BLOCK_SIZE));
         config.kvEventsQueueCapacity = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_KV_EVENTS_QUEUE_CAPACITY));
+        config.kvEventsHashAsInt = GetBool(ConfConstant::OCK_MMC_KV_EVENTS_HASH_AS_INT);
     }
 };
 

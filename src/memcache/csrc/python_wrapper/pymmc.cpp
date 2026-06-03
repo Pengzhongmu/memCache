@@ -431,6 +431,11 @@ void DefineMmcStructModule(py::module_ &m)
                            R"pbdoc(
                     Enable RFC #1527 KV cache event publisher (default false).
                 )pbdoc")
+            .def_readwrite("kv_events_hash_as_int", &mmc_meta_service_config_t::kvEventsHashAsInt,
+                           R"pbdoc(
+                    Emit seq/block hash as low-64-bit int (true, default; aligns vLLM
+                    VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES) or full hex string (false).
+                )pbdoc")
             .def_property(
                 "kv_events_endpoint",
                 [](const mmc_meta_service_config_t &config) { return std::string(config.kvEventsEndpoint); },
