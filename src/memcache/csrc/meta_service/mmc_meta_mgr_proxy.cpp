@@ -114,6 +114,8 @@ Result MmcMetaMgrProxy::BatchUpdateState(const BatchUpdateRequest &req, BatchUpd
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
     metricManager.IncrementRequestCounter(RestMetricType::BATCH_UPDATE_STATE);
     const size_t keyCount = req.keys_.size();
+    MMC_LOG_DEBUG("BatchUpdateState enter, keysCnt=" << keyCount << ", operateId=" << req.operateId_
+                                                     << ", flags=" << req.flags_);
     if (keyCount != req.ranks_.size() || keyCount != req.mediaTypes_.size() || keyCount != req.actionResults_.size()) {
         metricManager.IncrementFailureCounter(RestMetricType::BATCH_UPDATE_STATE);
         MMC_LOG_ERROR("BatchUpdateState: Input vectors size mismatch {keyNum:"
@@ -124,14 +126,25 @@ Result MmcMetaMgrProxy::BatchUpdateState(const BatchUpdateRequest &req, BatchUpd
 
     for (size_t i = 0; i < keyCount; ++i) {
         MmcLocation loc{req.ranks_[i], static_cast<MediaType>(req.mediaTypes_[i])};
+        BlobActionResult action = req.actionResults_[i];
         metricManager.IncrementRequestCounter(RestMetricType::UPDATE_STATE);
-        Result ret = metaMangerPtr_->UpdateState(req.keys_[i], loc, req.actionResults_[i], req.operateId_);
+        Result ret = metaMangerPtr_->UpdateState(req.keys_[i], loc, action, req.operateId_);
         IncrementResultCounter(metricManager, RestMetricType::UPDATE_STATE, ret);
         if (ret != MMC_OK) {
-            MMC_LOG_ERROR("update for key: " << req.keys_[i] << " failed, error: " << ret);
+            MMC_LOG_WARN("BatchUpdateState key[" << i << "]=" << req.keys_[i]
+                                                 << " failed, loc=" << loc << ", action=" << static_cast<uint32_t>(action)
+                                                 << ", ret=" << ret);
         }
         resp.results_.push_back(ret);
     }
+
+    // 汇总失败数
+    size_t failCnt = 0;
+    for (auto r : resp.results_) {
+        if (r != MMC_OK) failCnt++;
+    }
+    MMC_LOG_DEBUG("BatchUpdateState exit, keysCnt=" << keyCount << ", failCnt=" << failCnt
+                                                    << ", operateId=" << req.operateId_);
     IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_UPDATE_STATE, resp.results_);
     return MMC_OK;
 }
