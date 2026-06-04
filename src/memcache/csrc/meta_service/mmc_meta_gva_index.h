@@ -45,31 +45,14 @@ public:
         }
     };
 
-    struct ReadableInfo {
-        std::string key_;
-        MmcMemObjMetaPtr objMeta_;
-        MmcMemBlobPtr blob_;
-
-        bool operator==(const ReadableInfo &other) const
-        {
-            return key_ == other.key_ && objMeta_ == other.objMeta_ && blob_ == other.blob_;
-        }
-    };
-
     Result RegisterSegment(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo);
 
     void UnregisterSegment(const MmcLocation &loc);
-
-    Result RegisterReadable(const std::string &key, const MmcMemObjMetaPtr &objMeta, const MmcMemBlobPtr &blob);
-
-    void UnregisterReadable(const MmcMemBlobPtr &blob);
 
     Result RegisterPendingWrite(const std::string &key, uint64_t operateId, const MmcMemObjMetaPtr &objMeta,
                                 const MmcMemBlobPtr &blob);
 
     void UnregisterPendingWrite(const MmcMemBlobPtr &blob);
-
-    bool QueryReadable(uint64_t gva, uint64_t size, ReadableInfo &info);
 
     bool UpdatePendingWrite(uint64_t gva, uint64_t size, bool removeDirectly, PendingWriteInfo &info, bool &filled);
 
@@ -93,7 +76,6 @@ private:
         uint64_t endGva_{0};
         std::mutex mutex_;
         SegmentNamespaceIndex<PendingWriteInfo> pendingWrite_;
-        SegmentNamespaceIndex<ReadableInfo> readable_;
 
         bool Contains(uint64_t gva) const
         {
@@ -102,11 +84,6 @@ private:
     };
 
     static const MmcMemBlobPtr &GetBlob(const PendingWriteInfo &info)
-    {
-        return info.blob_;
-    }
-
-    static const MmcMemBlobPtr &GetBlob(const ReadableInfo &info)
     {
         return info.blob_;
     }

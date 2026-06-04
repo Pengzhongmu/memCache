@@ -11,6 +11,7 @@
  */
 
 #include "mmc_meta_gva_index.h"
+#include "mmc_logger.h"
 
 namespace ock {
 namespace mmc {
@@ -81,12 +82,20 @@ Result MmcMetaGvaIndex::RegisterSegment(const MmcLocation &loc, const MmcLocalMe
     auto existing = FindSegmentByLocationLocked(loc);
     if (existing != nullptr) {
         const uint64_t expectedEnd = localMemInitInfo.bmAddr_ + localMemInitInfo.capacity_;
-        return (existing->startGva_ == localMemInitInfo.bmAddr_ && existing->endGva_ == expectedEnd) ? MMC_OK
-                                                                                                      : MMC_ERROR;
+        if (existing->startGva_ == localMemInitInfo.bmAddr_ && existing->endGva_ == expectedEnd) {
+            return MMC_OK;
+        }
+        MMC_LOG_ERROR("register gva segment conflict, loc:" << loc << ", existingStart:" << existing->startGva_
+                                                            << ", existingEnd:" << existing->endGva_
+                                                            << ", requestStart:" << localMemInitInfo.bmAddr_
+                                                            << ", requestEnd:" << expectedEnd);
+        return MMC_ERROR;
     }
 
     auto segment = std::make_shared<SegmentReverseIndex>();
     if (segment == nullptr) {
+        MMC_LOG_ERROR("allocate gva segment failed, loc:" << loc << ", start:" << localMemInitInfo.bmAddr_
+                                                          << ", capacity:" << localMemInitInfo.capacity_);
         return MMC_MALLOC_FAILED;
     }
     segment->loc_ = loc;
@@ -109,50 +118,16 @@ void MmcMetaGvaIndex::UnregisterSegment(const MmcLocation &loc)
             return;
         }
     }
-}
-
-Result MmcMetaGvaIndex::RegisterReadable(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                         const MmcMemBlobPtr &blob)
-{
-    if (objMeta == nullptr || blob == nullptr) {
-        return MMC_INVALID_PARAM;
-    }
-
-    std::shared_ptr<SegmentReverseIndex> segment;
-    {
-        std::lock_guard<std::mutex> guard(segmentsMutex_);
-        segment = FindSegmentByGvaLocked(blob->Gva());
-    }
-    if (segment == nullptr) {
-        return MMC_UNMATCHED_KEY;
-    }
-    std::lock_guard<std::mutex> guard(segment->mutex_);
-    ReadableInfo info{key, objMeta, blob};
-    return AddBlobToNamespace(segment->readable_, *segment, blob->Gva(), blob->Size(), info);
-}
-
-void MmcMetaGvaIndex::UnregisterReadable(const MmcMemBlobPtr &blob)
-{
-    if (blob == nullptr) {
-        return;
-    }
-
-    std::shared_ptr<SegmentReverseIndex> segment;
-    {
-        std::lock_guard<std::mutex> guard(segmentsMutex_);
-        segment = FindSegmentByGvaLocked(blob->Gva());
-    }
-    if (segment == nullptr) {
-        return;
-    }
-    std::lock_guard<std::mutex> guard(segment->mutex_);
-    RemoveBlobFromNamespace(segment->readable_, *segment, blob->Gva());
+    MMC_LOG_WARN("unregister gva segment not found, loc:" << loc);
 }
 
 Result MmcMetaGvaIndex::RegisterPendingWrite(const std::string &key, uint64_t operateId,
                                              const MmcMemObjMetaPtr &objMeta, const MmcMemBlobPtr &blob)
 {
     if (objMeta == nullptr || blob == nullptr) {
+        MMC_LOG_ERROR("register pending write invalid param, key:" << key << ", operateId:" << operateId
+                                                                   << ", objMeta:" << objMeta.Get()
+                                                                   << ", blob:" << blob.Get());
         return MMC_INVALID_PARAM;
     }
 
@@ -162,6 +137,9 @@ Result MmcMetaGvaIndex::RegisterPendingWrite(const std::string &key, uint64_t op
         segment = FindSegmentByGvaLocked(blob->Gva());
     }
     if (segment == nullptr) {
+        MMC_LOG_ERROR("register pending write segment not found, key:" << key << ", operateId:" << operateId
+                                                                       << ", gva:" << blob->Gva()
+                                                                       << ", size:" << blob->Size());
         return MMC_UNMATCHED_KEY;
     }
 
@@ -171,7 +149,13 @@ Result MmcMetaGvaIndex::RegisterPendingWrite(const std::string &key, uint64_t op
     info.operateId_ = operateId;
     info.objMeta_ = objMeta;
     info.blob_ = blob;
-    return AddBlobToNamespace(segment->pendingWrite_, *segment, blob->Gva(), blob->Size(), info);
+    Result ret = AddBlobToNamespace(segment->pendingWrite_, *segment, blob->Gva(), blob->Size(), info);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("register pending write failed, key:" << key << ", operateId:" << operateId
+                                                            << ", gva:" << blob->Gva() << ", size:" << blob->Size()
+                                                            << ", ret:" << ret);
+    }
+    return ret;
 }
 
 void MmcMetaGvaIndex::UnregisterPendingWrite(const MmcMemBlobPtr &blob)
@@ -192,25 +176,6 @@ void MmcMetaGvaIndex::UnregisterPendingWrite(const MmcMemBlobPtr &blob)
     RemoveBlobFromNamespace(segment->pendingWrite_, *segment, blob->Gva());
 }
 
-bool MmcMetaGvaIndex::QueryReadable(uint64_t gva, uint64_t size, ReadableInfo &info)
-{
-    std::shared_ptr<SegmentReverseIndex> segment;
-    {
-        std::lock_guard<std::mutex> guard(segmentsMutex_);
-        segment = FindSegmentByGvaLocked(gva);
-    }
-    if (segment == nullptr) {
-        return false;
-    }
-    std::lock_guard<std::mutex> guard(segment->mutex_);
-    auto *query = QueryBlobInNamespace(segment->readable_, *segment, gva, size);
-    if (query == nullptr) {
-        return false;
-    }
-    info = *query;
-    return true;
-}
-
 bool MmcMetaGvaIndex::UpdatePendingWrite(uint64_t gva, uint64_t size, bool removeDirectly, PendingWriteInfo &info,
                                          bool &filled)
 {
@@ -221,11 +186,16 @@ bool MmcMetaGvaIndex::UpdatePendingWrite(uint64_t gva, uint64_t size, bool remov
         segment = FindSegmentByGvaLocked(gva);
     }
     if (segment == nullptr) {
+        MMC_LOG_ERROR("update pending write segment not found, gva:" << gva << ", size:" << size
+                                                                     << ", removeDirectly:" << removeDirectly);
         return false;
     }
     std::lock_guard<std::mutex> guard(segment->mutex_);
     auto *query = QueryBlobInNamespace(segment->pendingWrite_, *segment, gva, size);
     if (query == nullptr) {
+        MMC_LOG_ERROR("update pending write interval not found, gva:" << gva << ", size:" << size
+                                                                      << ", removeDirectly:" << removeDirectly
+                                                                      << ", loc:" << segment->loc_);
         return false;
     }
 

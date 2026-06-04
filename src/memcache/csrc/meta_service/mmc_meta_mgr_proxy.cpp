@@ -139,18 +139,21 @@ Result MmcMetaMgrProxy::BatchUpdateState(const BatchUpdateRequest &req, BatchUpd
 Result MmcMetaMgrProxy::BatchUpdateBlobState(const BatchUpdateBlobRequest &req, BatchUpdateResponse &resp)
 {
     const size_t gvaCount = req.gvas_.size();
-    if (gvaCount != req.sizes_.size() || gvaCount != req.actionResults_.size() ||
-        (!req.operateIds_.empty() && gvaCount != req.operateIds_.size())) {
+    if (gvaCount != req.sizes_.size() || gvaCount != req.actionResults_.size()) {
         MMC_LOG_ERROR("Input vectors size mismatch {gvaNum:" << req.gvas_.size() << ", sizeNum:" << req.sizes_.size()
-                                                             << ", retNum:" << req.actionResults_.size()
-                                                             << ", operateIdNum:" << req.operateIds_.size() << "}");
+                                                             << ", retNum:" << req.actionResults_.size() << "}");
         return MMC_ERROR;
     }
 
     for (size_t i = 0; i < gvaCount; ++i) {
-        uint64_t operateId = req.operateIds_.empty() ? 0 : req.operateIds_[i];
-        Result ret = metaMangerPtr_->UpdateBlobActionByGva(req.gvas_[i], req.sizes_[i], operateId,
-                                                           req.actionResults_[i]);
+        if (req.actionResults_[i] != MMC_WRITE_OK && req.actionResults_[i] != MMC_WRITE_FAIL) {
+            MMC_LOG_ERROR("unsupported gva action " << req.actionResults_[i] << ", gva:" << req.gvas_[i]
+                                                    << ", size:" << req.sizes_[i]);
+            resp.results_.push_back(MMC_INVALID_PARAM);
+            continue;
+        }
+
+        Result ret = metaMangerPtr_->UpdateBlobState(req.gvas_[i], req.sizes_[i], req.actionResults_[i]);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("update for gva: " << req.gvas_[i] << ", size:" << req.sizes_[i]
                                              << ", action:" << req.actionResults_[i] << " failed, error: " << ret);

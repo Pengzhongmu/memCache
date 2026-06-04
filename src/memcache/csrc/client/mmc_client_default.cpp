@@ -252,11 +252,6 @@ bool MmcClientDefault::LocalGvaBlobInfo::TryClaimReadFinish()
     return readFinishInFlight.compare_exchange_strong(expected, true);
 }
 
-void MmcClientDefault::LocalGvaBlobInfo::ReleaseReadFinishClaim()
-{
-    readFinishInFlight.store(false);
-}
-
 Result MmcClientDefault::LocalGvaBlobTracker::FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info)
 {
     info = nullptr;
@@ -882,6 +877,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     }
     AsyncUpdateState(updateRequest);
     if (hasExpiredLease) {
+        MMC_LOG_ERROR("client " << name_ << " batch get lease expired.");
         return MMC_LEASE_EXPIRED;
     }
     return MMC_OK;
@@ -1165,14 +1161,6 @@ void MmcClientDefault::AsyncUpdateState(BatchUpdateRequest &updateRequest)
 
 Result MmcClientDefault::SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest)
 {
-    std::vector<Result> ignoredUpdateResults;
-    return SyncUpdateBlobByGva(updateRequest, ignoredUpdateResults);
-}
-
-Result MmcClientDefault::SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest,
-                                             std::vector<Result> &updateResults)
-{
-    updateResults.clear();
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_UPDATE_BLOB);
     BatchUpdateResponse updateResponse;
     Result updateResult = metaNetClient_->SyncCall(updateRequest, updateResponse, rpcRetryTimeOut_);
@@ -1182,8 +1170,6 @@ Result MmcClientDefault::SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateReque
                                 << updateRequest.gvas_.size() << ", ret size:" << updateResponse.results_.size());
         return updateResult != MMC_OK ? updateResult : MMC_ERROR;
     }
-
-    updateResults = updateResponse.results_;
 
     Result finalResult = MMC_OK;
     for (size_t i = 0; i < updateRequest.gvas_.size() && i < updateRequest.gvas_.size(); ++i) {
@@ -1196,15 +1182,6 @@ Result MmcClientDefault::SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateReque
         }
     }
     return finalResult;
-}
-
-void MmcClientDefault::AsyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest)
-{
-    auto future = threadPool_->Enqueue(
-        [&](BatchUpdateBlobRequest updateRequestL) { SyncUpdateBlobByGva(updateRequestL); }, updateRequest);
-    if (!future.valid()) {
-        SyncUpdateBlobByGva(updateRequest);
-    }
 }
 
 Result MmcClientDefault::StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds,
@@ -1243,56 +1220,32 @@ void MmcClientDefault::StopPeriodicTask()
 
 void MmcClientDefault::ProcessExpiredReadLeases()
 {
-    std::vector<LocalGvaBlobInfoPtr> expiredInfos;
-    gvaBlobTracker_.CollectExpired(expiredInfos);
-    if (expiredInfos.empty()) {
+    const uint64_t nowMs = NowMs();
+    std::vector<LocalGvaBlobInfoPtr> claimedInfos;
+    CollectExpiredReadFinishClaims(nowMs, claimedInfos);
+    if (claimedInfos.empty()) {
         return;
     }
 
-    const uint64_t nowMs = NowMs();
-    std::vector<LocalGvaBlobInfoPtr> claimedInfos;
-    std::vector<void *> finishGvas;
-    std::vector<size_t> finishSizes;
-    std::vector<BlobActionResult> finishActions;
-    std::vector<uint64_t> finishOperateIds;
-    finishGvas.reserve(expiredInfos.size());
-    finishSizes.reserve(expiredInfos.size());
-    finishActions.reserve(expiredInfos.size());
-    finishOperateIds.reserve(expiredInfos.size());
+    Result finishRet = NotifyReadFinishClaims(claimedInfos);
+    if (finishRet != MMC_OK) {
+        MMC_LOG_WARN("client " << name_ << " failed to cleanup expired read leases, ret:" << finishRet
+                               << ", count:" << claimedInfos.size());
+    }
+}
+
+void MmcClientDefault::CollectExpiredReadFinishClaims(uint64_t nowMs,
+                                                      std::vector<LocalGvaBlobInfoPtr> &claimedInfos)
+{
+    std::vector<LocalGvaBlobInfoPtr> expiredInfos;
+    gvaBlobTracker_.CollectExpired(expiredInfos);
+    claimedInfos.clear();
     claimedInfos.reserve(expiredInfos.size());
     for (const auto &info : expiredInfos) {
         if (info == nullptr || !info->IsLeaseExpired(nowMs) || !info->TryClaimReadFinish()) {
             continue;
         }
         claimedInfos.push_back(info);
-        finishGvas.push_back(reinterpret_cast<void *>(info->blob.gva_));
-        finishSizes.push_back(info->blob.size_);
-        finishActions.push_back(MMC_READ_FINISH);
-        finishOperateIds.push_back(info->operateId);
-    }
-    if (claimedInfos.empty()) {
-        return;
-    }
-
-    std::vector<Result> updateResults;
-    Result finishRet = NotifyUpdateBlobByGva(finishGvas, finishSizes, finishActions, finishOperateIds, updateResults);
-    if (updateResults.size() == claimedInfos.size()) {
-        for (size_t i = 0; i < claimedInfos.size(); ++i) {
-            if (updateResults[i] == MMC_OK) {
-                gvaBlobTracker_.Remove(claimedInfos[i]->blob.gva_);
-            } else {
-                claimedInfos[i]->ReleaseReadFinishClaim();
-            }
-        }
-    } else {
-        for (const auto &info : claimedInfos) {
-            info->ReleaseReadFinishClaim();
-        }
-    }
-
-    if (finishRet != MMC_OK || updateResults.size() != claimedInfos.size()) {
-        MMC_LOG_WARN("client " << name_ << " failed to cleanup expired gva read leases, ret:" << finishRet
-                               << ", count:" << claimedInfos.size() << ", resultCount:" << updateResults.size());
     }
 }
 
@@ -1523,6 +1476,8 @@ Result MmcClientDefault::FinalizeWriteTracking(const std::vector<void *> &gvas, 
         completedBlobStarts.reserve(writeInfos.size());
         for (size_t i = 0; i < writeInfos.size(); ++i) {
             if (writeInfos[i] == nullptr) {
+                MMC_LOG_ERROR("client " << name_ << " finalize write tracking hit null local gva info, gva:"
+                                        << reinterpret_cast<uint64_t>(gvas[i]) << ", size:" << sizes[i]);
                 return MMC_UNMATCHED_KEY;
             }
             size_t remainingHoleCount = 0;
@@ -1576,48 +1531,81 @@ Result MmcClientDefault::FinalizeWriteTracking(const std::vector<void *> &gvas, 
     return MMC_OK;
 }
 
+Result MmcClientDefault::ConsumeReadRangesAndCollectClaims(const std::vector<void *> &gvas,
+                                                           const std::vector<size_t> &sizes,
+                                                           const std::vector<LocalGvaBlobInfoPtr> &readInfos,
+                                                           bool &hasLeaseExpired,
+                                                           std::vector<LocalGvaBlobInfoPtr> &claimedInfos)
+{
+    hasLeaseExpired = false;
+    claimedInfos.clear();
+    claimedInfos.reserve(readInfos.size());
+    const uint64_t nowMs = NowMs();
+    for (size_t i = 0; i < gvas.size(); ++i) {
+        const auto &info = readInfos[i];
+        if (info == nullptr) {
+            MMC_LOG_ERROR("client " << name_ << " consume read ranges hit null local gva info, gva:"
+                                    << reinterpret_cast<uint64_t>(gvas[i]) << ", size:" << sizes[i]);
+            return MMC_UNMATCHED_KEY;
+        }
+        hasLeaseExpired = hasLeaseExpired || info->IsLeaseExpired(nowMs);
+
+        size_t remainingHoleCount = 0;
+        Result updateRet = info->ConsumePendingHole(reinterpret_cast<uint64_t>(gvas[i]), sizes[i], remainingHoleCount);
+        if (updateRet != MMC_OK) {
+            MMC_LOG_ERROR("client " << name_ << " mark batch copy read range failed, gva:"
+                                    << reinterpret_cast<uint64_t>(gvas[i]) << ", size:" << sizes[i]
+                                    << ", ret:" << updateRet);
+            return updateRet;
+        }
+        if (remainingHoleCount == 0 && info->TryClaimReadFinish()) {
+            claimedInfos.push_back(info);
+        }
+    }
+    return MMC_OK;
+}
+
+void MmcClientDefault::BuildReadFinishRequestsByOperateId(
+    const std::vector<LocalGvaBlobInfoPtr> &claimedInfos, std::vector<BatchUpdateRequest> &requests)
+{
+    requests.clear();
+    requests.reserve(claimedInfos.size());
+    for (const auto &claimedInfo : claimedInfos) {
+        size_t groupIndex = requests.size();
+        for (size_t i = 0; i < requests.size(); ++i) {
+            if (requests[i].operateId_ == claimedInfo->operateId) {
+                groupIndex = i;
+                break;
+            }
+        }
+        if (groupIndex == requests.size()) {
+            requests.emplace_back();
+            requests.back().operateId_ = claimedInfo->operateId;
+        }
+
+        requests[groupIndex].actionResults_.push_back(MMC_READ_FINISH);
+        requests[groupIndex].keys_.push_back(claimedInfo->key);
+        requests[groupIndex].ranks_.push_back(claimedInfo->blob.rank_);
+        requests[groupIndex].mediaTypes_.push_back(claimedInfo->blob.mediaType_);
+    }
+}
+
 Result MmcClientDefault::NotifyReadFinishClaims(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos)
 {
     if (claimedInfos.empty()) {
         return MMC_OK;
     }
 
-    std::vector<void *> finishGvas;
-    std::vector<size_t> finishSizes;
-    std::vector<BlobActionResult> finishActions;
-    std::vector<uint64_t> finishOperateIds;
-    finishGvas.reserve(claimedInfos.size());
-    finishSizes.reserve(claimedInfos.size());
-    finishActions.reserve(claimedInfos.size());
-    finishOperateIds.reserve(claimedInfos.size());
-    for (const auto &claimedInfo : claimedInfos) {
-        finishGvas.push_back(reinterpret_cast<void *>(claimedInfo->blob.gva_));
-        finishSizes.push_back(claimedInfo->blob.size_);
-        finishActions.push_back(MMC_READ_FINISH);
-        finishOperateIds.push_back(claimedInfo->operateId);
-    }
+    std::vector<BatchUpdateRequest> requests;
+    BuildReadFinishRequestsByOperateId(claimedInfos, requests);
 
-    std::vector<Result> finishResults;
-    Result finishRet = NotifyUpdateBlobByGva(finishGvas, finishSizes, finishActions, finishOperateIds, finishResults);
-    if (finishResults.size() == claimedInfos.size()) {
-        Result finalRet = finishRet;
-        for (size_t i = 0; i < claimedInfos.size(); ++i) {
-            if (finishResults[i] == MMC_OK) {
-                gvaBlobTracker_.Remove(claimedInfos[i]->blob.gva_);
-            } else {
-                claimedInfos[i]->ReleaseReadFinishClaim();
-                if (finalRet == MMC_OK) {
-                    finalRet = finishResults[i];
-                }
-            }
-        }
-        return finalRet;
+    for (auto &request : requests) {
+        AsyncUpdateState(request);
     }
-
     for (const auto &info : claimedInfos) {
-        info->ReleaseReadFinishClaim();
+        gvaBlobTracker_.Remove(info->blob.gva_);
     }
-    return finishRet != MMC_OK ? finishRet : MMC_ERROR;
+    return MMC_OK;
 }
 
 Result MmcClientDefault::BatchCopyWritePath(std::vector<void *> &gvas, std::vector<void *> &buffers,
@@ -1639,8 +1627,7 @@ Result MmcClientDefault::BatchCopyWritePath(std::vector<void *> &gvas, std::vect
 
     Result putResult = BatchDataOperation(gvas, buffers, sizes, direct);
     std::vector<BlobActionResult> actions(sizes.size(), (putResult == MMC_OK ? MMC_WRITE_OK : MMC_WRITE_FAIL));
-    std::vector<uint64_t> operateIds(sizes.size(), 0);
-    Result updateRet = NotifyUpdateBlobByGva(gvas, sizes, actions, operateIds);
+    Result updateRet = NotifyUpdateBlobByGva(gvas, sizes, actions);
     Result trackRet = FinalizeWriteTracking(gvas, sizes, writeInfos, putResult, updateRet);
     if (trackRet != MMC_OK) {
         return trackRet;
@@ -1673,29 +1660,14 @@ Result MmcClientDefault::BatchCopyReadPath(std::vector<void *> &gvas, std::vecto
     }
 
     bool hasLeaseExpired = false;
-    const uint64_t nowMs = NowMs();
-    for (size_t i = 0; i < gvas.size(); ++i) {
-        auto &info = readInfos[i];
-        if (info == nullptr) {
-            return MMC_UNMATCHED_KEY;
-        }
-        hasLeaseExpired = hasLeaseExpired || info->IsLeaseExpired(nowMs);
-
-        size_t remainingHoleCount = 0;
-        Result updateRet = info->ConsumePendingHole(reinterpret_cast<uint64_t>(gvas[i]), sizes[i], remainingHoleCount);
-        if (updateRet != MMC_OK) {
-            MMC_LOG_ERROR("client " << name_ << " mark batch copy read range failed, gva:"
-                                    << reinterpret_cast<uint64_t>(gvas[i]) << ", size:" << sizes[i]
-                                    << ", ret:" << updateRet);
-            return updateRet;
-        }
-        if (remainingHoleCount == 0 && info->TryClaimReadFinish()) {
-            claimedInfos.push_back(info);
-        }
+    Result claimRet = ConsumeReadRangesAndCollectClaims(gvas, sizes, readInfos, hasLeaseExpired, claimedInfos);
+    if (claimRet != MMC_OK) {
+        return claimRet;
     }
 
     Result finishRet = NotifyReadFinishClaims(claimedInfos);
     if (finishRet != MMC_OK) {
+        MMC_LOG_ERROR("client " << name_ << " batch copy read notify read finish failed.");
         return finishRet;
     }
     if (hasLeaseExpired) {
@@ -1729,24 +1701,12 @@ Result MmcClientDefault::BatchCopy(std::vector<void *> &gvas, std::vector<void *
 }
 
 Result MmcClientDefault::NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
-                                               const std::vector<BlobActionResult> &actions,
-                                               const std::vector<uint64_t> &operateIds)
+                                               const std::vector<BlobActionResult> &actions)
 {
-    std::vector<Result> ignoredUpdateResults;
-    return NotifyUpdateBlobByGva(gvas, sizes, actions, operateIds, ignoredUpdateResults);
-}
-
-Result MmcClientDefault::NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
-                                               const std::vector<BlobActionResult> &actions,
-                                               const std::vector<uint64_t> &operateIds,
-                                               std::vector<Result> &updateResults)
-{
-    MMC_VALIDATE_RETURN(gvas.size() == sizes.size() && gvas.size() == actions.size()
-                        && gvas.size() == operateIds.size(),
+    MMC_VALIDATE_RETURN(gvas.size() == sizes.size() && gvas.size() == actions.size(),
                         "Invalid batch update blob input size", MMC_INVALID_PARAM);
     BatchUpdateBlobRequest updateGva{};
     updateGva.gvas_.reserve(gvas.size());
-    updateGva.operateIds_ = operateIds;
 
     for (auto gva : gvas) {
         updateGva.gvas_.push_back(reinterpret_cast<uint64_t>(gva));
@@ -1756,7 +1716,7 @@ Result MmcClientDefault::NotifyUpdateBlobByGva(const std::vector<void *> &gvas, 
     updateGva.actionResults_ = actions;
 
     // 写需要同步更新，异步更新会出现立即读查询blob不可读的情况
-    return SyncUpdateBlobByGva(updateGva, updateResults);
+    return SyncUpdateBlobByGva(updateGva);
 }
 
 Result MmcClientDefault::BatchDataOperation(std::vector<void *> &gvas, std::vector<void *> &buffers,

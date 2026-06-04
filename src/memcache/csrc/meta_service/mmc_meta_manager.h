@@ -156,12 +156,7 @@ public:
     Result UpdateState(const std::string &key, const MmcLocation &loc, const BlobActionResult &actRet,
                        uint64_t operateId);
 
-    Result UpdateBlobActionByGva(const uint64_t gva, const uint64_t size, uint64_t operateId,
-                                 const BlobActionResult &actRet);
-
     Result UpdateBlobState(const uint64_t gva, const uint64_t size, const BlobActionResult &actRet);
-
-    Result UpdateReadLeaseByGva(const uint64_t gva, const uint64_t size, uint64_t operateId);
 
     /**
      * @brief remove the meta object
@@ -245,11 +240,6 @@ private:
     void PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta);
 
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta);
-
-    Result RegisterGvaReadableBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                   const MmcMemBlobPtr &blob);
-
-    void UnregisterGvaReadableBlob(const MmcMemBlobPtr &blob);
 
     Result RegisterGvaPendingWriteBlob(const std::string &key, uint64_t operateId, const MmcMemObjMetaPtr &objMeta,
                                        const MmcMemBlobPtr &blob);

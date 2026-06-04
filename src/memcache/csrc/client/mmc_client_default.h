@@ -142,8 +142,6 @@ private:
     void SyncUpdateState(BatchUpdateRequest &updateRequest);
     void AsyncUpdateState(BatchUpdateRequest &updateRequest);
     Result SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
-    Result SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest, std::vector<Result> &updateResults);
-    void AsyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
     std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     Result BatchDataOperation(std::vector<void *> &gvas, std::vector<void *> &buffers, std::vector<size_t> &sizes,
@@ -153,11 +151,7 @@ private:
     Result BatchCopyReadPath(std::vector<void *> &gvas, std::vector<void *> &buffers,
                              std::vector<size_t> &sizes, int32_t direct);
     Result NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
-                                 const std::vector<BlobActionResult> &actions,
-                                 const std::vector<uint64_t> &operateIds);
-    Result NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
-                                 const std::vector<BlobActionResult> &actions,
-                                 const std::vector<uint64_t> &operateIds, std::vector<Result> &updateResults);
+                                 const std::vector<BlobActionResult> &actions);
     Result StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void StopPeriodicTask();
     void ProcessExpiredReadLeases();
@@ -180,7 +174,6 @@ private:
         bool IsLeaseExpired(uint64_t nowMs) const;
         Result ConsumePendingHole(uint64_t gva, uint64_t size, size_t &remainingHoleCount);
         bool TryClaimReadFinish();
-        void ReleaseReadFinishClaim();
     };
     using LocalGvaBlobInfoPtr = MmcRef<LocalGvaBlobInfo>;
 
@@ -209,6 +202,13 @@ private:
     Result FinalizeWriteTracking(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
                                  const std::vector<LocalGvaBlobInfoPtr> &writeInfos, Result putResult,
                                  Result updateRet);
+    void CollectExpiredReadFinishClaims(uint64_t nowMs, std::vector<LocalGvaBlobInfoPtr> &claimedInfos);
+    Result ConsumeReadRangesAndCollectClaims(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
+                                             const std::vector<LocalGvaBlobInfoPtr> &readInfos,
+                                             bool &hasLeaseExpired,
+                                             std::vector<LocalGvaBlobInfoPtr> &claimedInfos);
+    void BuildReadFinishRequestsByOperateId(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos,
+                                            std::vector<BatchUpdateRequest> &requests);
     Result NotifyReadFinishClaims(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos);
 
     // UBS IO相关数据结构

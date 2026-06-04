@@ -188,7 +188,6 @@ struct BatchUpdateBlobRequest : MsgBase {
     std::vector<uint64_t> gvas_{};
     std::vector<uint64_t> sizes_{};
     std::vector<BlobActionResult> actionResults_;
-    std::vector<uint64_t> operateIds_{};
 
     BatchUpdateBlobRequest() : MsgBase{0, ML_BATCH_UPDATE_BLOB_REQ, 0} {}
 
@@ -200,7 +199,6 @@ struct BatchUpdateBlobRequest : MsgBase {
         packer.Serialize(gvas_);
         packer.Serialize(sizes_);
         packer.Serialize(actionResults_);
-        packer.Serialize(operateIds_);
         return MMC_OK;
     }
 
@@ -212,7 +210,6 @@ struct BatchUpdateBlobRequest : MsgBase {
         packer.Deserialize(gvas_);
         packer.Deserialize(sizes_);
         packer.Deserialize(actionResults_);
-        packer.Deserialize(operateIds_);
         return MMC_OK;
     }
 };
