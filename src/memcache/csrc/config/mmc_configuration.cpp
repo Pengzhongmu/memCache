@@ -112,6 +112,9 @@ bool Configuration::Setup(const local_config *config)
     res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_KEY_PATH.first, config->hcom_tls_key_path);
     res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_KEY_PASS_PATH.first, config->hcom_tls_key_pass_path);
     res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_DECRYPTER_PATH.first, config->hcom_tls_decrypter_path);
+    if (res) {
+        ResolveAllUrlDomains();
+    }
     return res;
 }
 
@@ -150,6 +153,8 @@ bool Configuration::LoadFromFile(const std::string &filePath)
         return false;
     }
     SAFE_DELETE(kvParser);
+
+    ResolveAllUrlDomains();
     return true;
 }
 
@@ -718,6 +723,53 @@ MemUnit Configuration::ParseMemUnit(const std::string &unit)
     }
 
     return MemUnit::UNKNOWN;
+}
+
+namespace {
+std::string ResolveUrlString(const std::string &url)
+{
+    if (url.empty()) {
+        return {};
+    }
+
+    UrlParser parser;
+    return parser.ResolveDomainToIp(url);
+}
+} // namespace
+
+void Configuration::ResolveUrlField(char *field, const size_t fieldSize)
+{
+    if (field == nullptr || fieldSize == 0) {
+        return;
+    }
+
+    const std::string url(field);
+    const std::string resolvedUrl = ResolveUrlString(url);
+    if (!resolvedUrl.empty() && resolvedUrl != url) {
+        SafeCopy(resolvedUrl, field, fieldSize);
+        MMC_LOG_INFO("Resolved domain in config " << url << " -> " << resolvedUrl);
+    }
+}
+
+void Configuration::ResolveAllUrlDomains()
+{
+    static constexpr const char *kUrlKeys[] = {
+        ConfConstant::OCK_MMC_META_SERVICE_URL.first,
+        ConfConstant::OCK_MMC_META_SERVICE_CONFIG_STORE_URL.first,
+        ConfConstant::OCK_MMC_META_SERVICE_HTTP_URL.first,
+        ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_IP_PORT.first,
+        ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL.first,
+    };
+    for (const char *key : kUrlKeys) {
+        const std::string url = GetString(std::make_pair(key, ""));
+        const std::string resolvedUrl = ResolveUrlString(url);
+        if (resolvedUrl.empty() || resolvedUrl == url) {
+            continue;
+        }
+
+        Set(key, resolvedUrl);
+        MMC_LOG_INFO("Resolved domain in config " << url << " -> " << resolvedUrl);
+    }
 }
 
 } // namespace mmc

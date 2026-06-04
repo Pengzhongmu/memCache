@@ -125,6 +125,7 @@ int MmcMetaServiceProcess::Setup(const mmc_meta_service_config_t &config)
     const auto oldConfig = config_;
     const auto oldIsSetupConfig = isSetupConfig_;
     config_ = config;
+    ResolveAllUrlDomains();
     isSetupConfig_ = true;
     if (ValidateConfig() != 0) {
         // recover old config
@@ -189,6 +190,13 @@ int MmcMetaServiceProcess::LoadConfig()
         return -1;
     }
     return 0;
+}
+
+void MmcMetaServiceProcess::ResolveAllUrlDomains()
+{
+    Configuration::ResolveUrlField(config_.discoveryURL, sizeof(config_.discoveryURL));
+    Configuration::ResolveUrlField(config_.configStoreURL, sizeof(config_.configStoreURL));
+    Configuration::ResolveUrlField(config_.httpURL, sizeof(config_.httpURL));
 }
 
 int MmcMetaServiceProcess::ValidateConfig() const
