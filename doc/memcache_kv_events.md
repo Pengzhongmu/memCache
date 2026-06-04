@@ -16,6 +16,15 @@ memcache 基于 MemFabric 已实现极致的跨机、跨介质（HBM/DRAM/SSD）
 - **传输协议**：ZeroMQ `ZMQ_PUB` 广播。
 - **序列化格式**：MessagePack（msgpack-c），禁用 JSON。
 
+**构建 vs 运行开关（两层）**
+
+| 层级 | 开关 | 作用 |
+|------|------|------|
+| 编译 | `MMC_ENABLE_KV_EVENTS`（CMake，默认 OFF） | 是否编译/链接 `kv_event/`、msgpack、libzmq |
+| 运行 | `ock.mmc.kv_events.enable`（默认 false） | 是否在 `MmcMetaService::Start` 创建 publisher |
+
+业务代码（`mmc_meta_service` / `process`）不再散落 `#ifdef`：由 `MmcMetaKvEvents`（`mmc_meta_kv_events.{h,cpp}`）封装生命周期；编译门控仅在该 bridge 的 `.cpp` 内。
+
 ```mermaid
 flowchart LR
   Client["mmc client (data plane)"]
@@ -67,8 +76,7 @@ struct KvEvent {
 
     // 数据载荷（仅 stored/removed）
     std::vector<uint64_t>   seq_hashes;     // 由 object_key 解析得到（见 4.3）
-    std::optional<uint32_t> base_block_idx; // memcache 无序列树，默认 nil
-    std::optional<uint64_t> parent_hash;    // 同上，默认 nil
+    // wire 上 stored 仍带 nil：base_block_idx / parent_hash / token_ids（C++ 结构体无对应字段）
 };
 ```
 
@@ -76,7 +84,7 @@ struct KvEvent {
 
 - ZMQ 三帧批量格式（对齐 Mooncake / vLLM / SGLang）：空 topic 帧 + 大端序列号帧 + msgpack payload 帧 `[timestamp, [events], dp_rank]`。
 - **map size 必须动态计算**：按 `std::optional` 字段是否有值、是否开启 legacy 兼容字段，精确声明 map 的键值对数量。硬编码 size 会在反序列化端 Crash（Mooncake 此处有 bug，见第六节）。
-- 可选 legacy 兼容字段（`type`、`block_hashes`，默认开启），便于 Dynamo/vLLM relay 模式无适配转发。
+- 可选 legacy 兼容字段（`type`、`block_hashes` 等，**代码默认开启**）。当前**无** `ock.mmc.kv_events.emit_legacy_compat` 配置项（固定 `KvEventConfig::emitLegacyCompat=true`）；RFC 消费端可忽略这些 duplicate 字段。
 - **网络字节序使用 `htobe64`**，禁止手写循环位移。
 
 ### 4.3 seq_hash 来源（从 composite key 末段提取，不计算）
@@ -123,16 +131,16 @@ struct KvEvent {
 
 ## 七、配置项 (Configuration)
 
-参照 `mmc_config_const.h` + `MetaServiceConfig::LoadDefault` + `mmc_def.h` 的现有模式新增（默认全部关闭）：
+`ock.mmc.kv_events.*` 定义见 `mmc_config_const.h`，映射见 `BuildKvEventConfig`：
 
 - `ock.mmc.kv_events.enable`：默认 `false`。
-- `ock.mmc.kv_events.endpoint`：ZMQ PUB bind 地址，如 `tcp://0.0.0.0:5557`。
-- `ock.mmc.kv_events.model_name` / `tenant_id` / `backend_id` / `block_size` / `dp_rank`。
-- `ock.mmc.kv_events.queue_capacity`：默认 65536。
-- `ock.mmc.kv_events.emit_legacy_compat`：默认 `true`。
-- `ock.mmc.kv_events.hash_as_int`：默认 `true`（发低 64 位整数，对齐 vLLM 默认）；`false` 时发完整 hex 串（见 4.3，需与消费端 `VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES` 对齐）。
+- `ock.mmc.kv_events.endpoint`：ZMQ PUB bind，如 `tcp://0.0.0.0:5557`（**必填**，空则 transport 失败）。
+- `ock.mmc.kv_events.model_name` / `tenant_id` / `block_size` / `queue_capacity`（默认 65536）。
+- `ock.mmc.kv_events.hash_as_int`：默认 `true`（见 4.3）。
+- `ock.mmc.kv_events.backend_id`：**可选**。空且 `enable=true` 时自动解析：`MMC_KV_EVENTS_BACKEND_ID` → 非 loopback IP → hostname。逐副本事件追加 `-{rank}`。
+- Legacy：`KvEventConfig::emitLegacyCompat` 默认 `true`，**无** ini 项；RFC 消费端可忽略 `type`/`block_hashes` 等 duplicate 键。
 
-依赖（msgpack-c C++ headers + libzmq 静态库）为 `3rdparty/` 下的 **git submodule**（`3rdparty/msgpack-c`、`3rdparty/libzmq`），随 `git submodule update --init 3rdparty/` 与 nlohmann/spdlog 一并拉取；libzmq 静态库由 `3rdparty/CMakeLists.txt` 在 `MMC_ENABLE_KV_EVENTS=ON` 时构建。加编译开关 `MMC_ENABLE_KV_EVENTS` 默认 `OFF`，未启用时不构建 kv_event 模块。
+编译 vs 运行两层开关见**第二节**。依赖为 `3rdparty/msgpack-c`、`3rdparty/libzmq` submodule，`MMC_ENABLE_KV_EVENTS=ON` 时由 `3rdparty/CMakeLists.txt` 构建 libzmq。
 
 ## 八、指标与运维 (Observability)
 
@@ -141,8 +149,7 @@ struct KvEvent {
 
 ## 九、开放问题 / 遗留项 (Open Questions)
 
-- **[遗留] seq_hash 解析规则**：vllm-ascend composite key 的具体解析方式、`block_hash_hex` 宽度与编码、与 Router hash 空间（vLLM `BlockHash` vs RFC XXH3-1337）的一致性 —— 后续与 connector / Router owner 讨论确定。
-- **副本/降级最终粒度**：与 SE 进一步确认。
+- **hash 算法空间**：mmc 不计算 hash，只解析 key 末段；与 vLLM `caching_hash_algo` / `PYTHONHASHSEED` 的一致性由 connector 保证 key 形态。
 - **HA failover 事件重放**：第一版不做。
 
 ## 十、开发与实施计划 (Target: develop branch)
@@ -156,7 +163,7 @@ struct KvEvent {
 
 - [x] CMake `find_library`/`find_path` 探测 libzmq + msgpack-c，加 `MMC_ENABLE_KV_EVENTS`（默认 OFF，不影响现有构建）。
 - [x] 定义 `KvEvent` 结构与 msgpack codec：用单一来源 `EmitEventMapFields` 同时驱动 `pack_map` 计数与打包，从结构上规避 Mooncake 的 map-size 缺陷；`htobe64` 大端帧；optional 按值 `pack_nil`。
-- [x] 实现 `ParseSeqHashFromObjectKey`（可替换解析点；当前对齐 Mooncake 整串语义，composite 解析按遗留项落地）。
+- [x] 实现 `ExtractBlockHashFromObjectKey` / `ParseSeqHashFromObjectKey`：取 composite key **最后一个 `@` 之后**的 hex 末段（见 4.3、十二节）。
 - [x] UT：核心 `test_kv_event`（依赖无关，10/10 通过）；`test_kv_event_codec`（门控，序列化/反序列化往返，3/3 通过）。
 - 落地位置：`src/memcache/csrc/kv_event/`（`mmc_kv_event.{h,cpp}` 核心、`mmc_kv_event_codec.{h,cpp}` 门控），测试 `test/ut/testcase/memcache/csrc/kv_event/`。
 
@@ -167,11 +174,11 @@ struct KvEvent {
 - [x] 传输层抽象 `IKvEventTransport` + `ZmqPubTransport`（3 帧 + `htobe64` + RAII `zmq_msg_t`）+ `MakeZmqPubTransport` 工厂。
 - [x] UT：`test_kv_event_publisher`（fake transport，5/5）；ZMQ 环回端到端冒烟验证通过。
 - [x] 配置项接入：`mmc_config_const.h`（`ock.mmc.kv_events.*`）+ `mmc_def.h`（`mmc_meta_service_config_t` 新字段）+ `MetaServiceConfig::LoadDefault`/`GetMetaServiceConfig` + `create_default_meta_config` + pybind 属性；`BuildKvEventConfig` 映射 + UT（默认 UT 12/12 通过）。
-- [x] publisher 所有权接入 `MmcMetaService`（`#ifdef MMC_ENABLE_KV_EVENTS` 门控）：`Start` 经 `BuildKvEventConfig` + `MakeZmqPubTransport` 创建；`Stop` 在 `metaMgrProxy_->Stop` 前 `reset()` 触发 drain。
+- [x] publisher 经 `MmcMetaKvEvents` 接入 `MmcMetaService`：`Start` → `BuildKvEventConfig` + `MakeZmqPubTransport` + 注入 `MmcMetaManager::SetEventSink`；`Stop` 顺序：cleared → 停 RPC/线程池 → `Shutdown`（解绑 sink + drain）。
 - [x] HA：仅 leader 发布——publisher 增 `SetActive(bool)`；`haEnable=false` 单节点 Start 即 active；`haEnable=true` 由 `MmcMetaServiceProcess` 主循环按 `leaderElection_->GetSnapshot().role == "leader"` 切换 `SetPublishActive`。
 - [x] ODR 安全：`MMC_ENABLE_KV_EVENTS` / `MSGPACK_NO_BOOST` 在顶层 `add_compile_definitions` 全局开启（ON 时），保证库与测试 TU 对 `MmcMetaService` 类布局一致。
 - [x] 指标与运维：`/metrics` 追加 `memcache_kv_events_{published,dropped,skipped_unparsed}_total`（经 `MmcRestApiFacade` 直接读 `metaService_->GetKvEventStats()`，不改 `MmcMetaMetricManager`、无重复计数）；新增 `GET /kv_events/status` 返回 `{enabled, published_batches, published_events, dropped_events, skipped_unparsed_keys}`。未启用/OFF 构建时端点存在但 `enabled=false`、计数为 0。
-- 落地位置：`mmc_kv_event_publisher.{h,cpp}`、`mmc_kv_event_zmq_transport.{h,cpp}`、`mmc_kv_event_config.{h,cpp}`；接线 `mmc_meta_service.{h,cpp}`、`mmc_meta_service_process.cpp`、`mmc_rest_api_facade.{h,cpp}`、`mmc_http_server.cpp`。
+- 落地位置：`mmc_kv_event_publisher.{h,cpp}`、`mmc_kv_event_zmq_transport.{h,cpp}`、`mmc_kv_event_config.{h,cpp}`、`mmc_meta_kv_events.{h,cpp}`；接线 `mmc_meta_service.{h,cpp}`、`mmc_meta_service_process.cpp`、`mmc_rest_api_facade.{h,cpp}`、`mmc_http_server.cpp`。
 
 > Phase 2 全部完成。
 
@@ -189,7 +196,7 @@ struct KvEvent {
   - `subscribe` 模式订阅真实 MetaService；`selftest` 模式本地合成同样线格式自检（无需服务）。本地 `selftest` 通过（降级 dram→hbm 检出、event_id 连续、stored/removed/cleared 计数正确）。
 - 落地位置：新增 `kv_event/mmc_kv_event_sink.h`；改 `kv_event/mmc_kv_event_publisher.{h,cpp}`、`meta_service/mmc_meta_manager.{h,cpp}`、`meta_service/mmc_meta_service.{h,cpp}`、`meta_service/mmc_meta_service_process.cpp`；测试 `meta_service/test_mmc_meta_manager_kv_events.cpp`、`test/python/memcache/kv_events/kv_events_e2e.py`。
 
-> Phase 3 完成：开启特性并 mount/写入/删除/驱逐时即按 `(seq_hash, backend_id, medium)` 粒度对外广播 stored/removed/cleared，已有 C++ 埋点 UT + Python E2E 订阅校验覆盖。唯一剩余为 seq_hash composite key 解析（遗留项，见第九节，需与 connector/Router owner 对齐）。
+> Phase 3 完成：开启特性并 mount/写入/删除/驱逐时即按 `(seq_hash, backend_id, medium)` 粒度对外广播 stored/removed/cleared，已有 C++ 埋点 UT + Python E2E 订阅校验覆盖。
 
 ### E2E 用法
 
@@ -210,8 +217,7 @@ python3 test/python/memcache/kv_events/kv_events_e2e.py subscribe \
 python3 test/python/memcache/kv_events/kv_events_e2e.py selftest
 ```
 
-对应 MetaService 侧需开启配置（见第七节）：`ock.mmc.kv_events.enable=true`、
-`ock.mmc.kv_events.endpoint=tcp://0.0.0.0:5557`、`ock.mmc.kv_events.backend_id=<节点标识>`。
+对应 MetaService 侧需开启配置（见第七节）：`ock.mmc.kv_events.enable=true`、`ock.mmc.kv_events.endpoint=tcp://0.0.0.0:5557`；`backend_id` 可省略（自动解析）或显式设置。
 
 **联调步骤、已知问题与故障排查**见 [memcache_kv_events_e2e_guide.md](./memcache_kv_events_e2e_guide.md)。
 
@@ -229,7 +235,7 @@ python3 test/python/memcache/kv_events/kv_events_e2e.py selftest
 | ④ Alloc | `mmc_meta_net_server.cpp:169 HandleAlloc` → `mmc_meta_manager.cpp:179 MmcMetaManager::Alloc(key,...)` | `metaContainer_->Insert(key, metaObj)`：key 成为元数据主键；GVA 场景记入 `gva2updateMap_(key)` |
 | ⑤ UpdateState | `mmc_meta_net_server.cpp:227 HandleUpdate` → `mmc_meta_manager.cpp:252 UpdateState(key, loc, MMC_WRITE_OK,...)` | blob `ALLOCATED→READABLE` 成功后收集 `(rank, medium)` 并 `EmitStored(key, rank, media)` |
 | ⑥ 埋点 | `mmc_meta_manager.cpp:47 EmitStored` → `eventSink_->OnStored(key, EventMedium(media), EventBackendId(base, rank))` | key 原样透传；`EventMedium`=小写 hbm/dram/ssd；`EventBackendId`=`{base}-{rank}` |
-| ⑦ 广播 | `mmc_kv_event_publisher.cpp:183 PublishBatch` → `ExtractBlockHashFromObjectKey(key)` → `SerializeEventBatch(..., emitHashAsInt)` → ZMQ 3 帧 | 末段 hash 提取在此发生 |
+| ⑦ 广播 | `mmc_kv_event_publisher.cpp` `PublishBatch` → `ExtractBlockHashFromObjectKey` → `SerializeEventBatch` → ZMQ 3 帧 | 末段 hash 提取在 worker 线程；`emitHashAsInt` 来自配置 |
 
 ```mermaid
 sequenceDiagram
@@ -383,6 +389,49 @@ mmc 在 C++ MetaService 广播**完整数据面事件**：逐副本逐介质的 
 | 7 | **connector 维护成本** | 接入 vLLM/SGLang 各需一份 connector；mmc 走 ascend out-of-tree 则自维护 | 评估 connector 是否进 vllm-ascend、由谁维护 |
 
 > 当前默认配置（`hash_as_int=true`）已对齐 vLLM 默认形态，上线前唯一**必须**锁定的是 #1 + #6（消费端 hash 空间与契约）。
+
+## 十六、实现速查（调试 / 读代码）
+
+### 16.1 关键源文件
+
+| 模块 | 文件 | 职责 |
+|------|------|------|
+| Bridge | `meta_service/mmc_meta_kv_events.{h,cpp}` | Start/Shutdown/PublishCleared/SetPublishActive；`MMC_ENABLE_KV_EVENTS` 仅在此 .cpp |
+| 配置 | `kv_event/mmc_kv_event_config.cpp` | ini → `KvEventConfig`；`backend_id` 自动解析 |
+| 发布 | `kv_event/mmc_kv_event_publisher.{h,cpp}` | 队列、worker、batch、stats |
+| 线格式 | `kv_event/mmc_kv_event_codec.cpp` + `mmc_kv_event.h` `EmitEventMapFields` | msgpack map size 与字段一致 |
+| 传输 | `kv_event/mmc_kv_event_zmq_transport.cpp` | 3 帧 PUB |
+| 埋点 | `meta_service/mmc_meta_manager.cpp` | `EmitStored` / `EmitRemovedBlobs`；`IKvEventSink*` |
+| 生命周期 | `meta_service/mmc_meta_service.cpp` | `kvEvents_.Start` → `PublishClearedEvent`；Stop 顺序见 Phase 3 |
+| HA | `meta_service/mmc_meta_service_process.cpp` | leader 切换 `SetPublishActive` + follower→leader 补发 cleared |
+| 运维 | `meta_service/mmc_rest_api_facade.cpp` | `/metrics`、`/kv_events/status` |
+
+### 16.2 启动 / 发布 checklist
+
+1. 二进制带 `MMC_ENABLE_KV_EVENTS=ON` 编译（否则 `/kv_events/status` 恒 `enabled=false`）。
+2. `ock.mmc.kv_events.enable=true`，`endpoint` 非空且 bind 成功。
+3. `backend_id` 非空（配置或 auto-resolve）；否则 `MakeZmqPubTransport` 返回 null → 日志 `enabled=0`。
+4. 非 HA：`SetActive(true)` 于 Start；HA：仅 leader `active`。
+5. 冷启动 cleared：`MmcMetaService::Start` 末尾 `PublishClearedEvent()`（HA follower 时为 no-op，leader 切换时 process 补发）。
+
+### 16.3 日志与指标
+
+```bash
+grep -i kv_events /tmp/memcache_hybrid/logs/mmc-meta.log | tail -30
+curl -s --noproxy '*' http://127.0.0.1:8000/kv_events/status | python3 -m json.tool
+curl -s --noproxy '*' http://127.0.0.1:8000/metrics | grep memcache_kv_events
+```
+
+| 日志 / 指标 | 含义 |
+|-------------|------|
+| `kv_events publisher bound on ...` | ZMQ bind 成功 |
+| `backend_id auto-resolved to "..."` | 未配 backend_id，走 env/IP/hostname |
+| `publisher created, enabled=1` | transport 就绪，可发布 |
+| `enabled=0` | transport 为 null（endpoint/backend/bind 失败） |
+| `skipped_unparsed_keys` 增加 | object_key 末段非 hex（见 4.3） |
+| `dropped_events` 增加 | stored 队列满被丢弃 |
+
+联调步骤与故障排查详见 [memcache_kv_events_e2e_guide.md](./memcache_kv_events_e2e_guide.md)。
 
 ## 参考
 

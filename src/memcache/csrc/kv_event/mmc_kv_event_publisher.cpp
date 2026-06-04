@@ -108,7 +108,6 @@ void KvEventPublisher::Enqueue(PendingEvent event)
 {
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
-        // 非对称丢弃：软上限仅约束 stored；removed/cleared 必须入队，避免 Router 幽灵缓存。
         if (event.kind == KvEventType::STORED && queue_.size() >= config_.queueCapacity) {
             droppedEvents_.fetch_add(1, std::memory_order_relaxed);
             return;
@@ -139,7 +138,6 @@ void KvEventPublisher::WorkerLoop()
         PublishBatch(batch);
     }
 
-    // 优雅退出：while 循环排空整个队列，确保尾批不丢（不可只 drain 一批）。
     while (true) {
         std::vector<PendingEvent> batch;
         {
@@ -155,9 +153,6 @@ void KvEventPublisher::WorkerLoop()
 
 uint64_t KvEventPublisher::NextEventId(const std::string &backendId, const std::string &medium)
 {
-    // 仅 worker 线程访问，无需加锁。每个流 (backend_id, medium) 独立单调递增，
-    // 对齐 RFC #1527：消费端按 consecutive event_id 处理同一流的事件。
-    // 用 '\x1f'(US, 单元分隔符) 拼接避免不同 (backend,medium) 组合产生歧义碰撞。
     const std::string streamKey = backendId + '\x1f' + medium;
     uint64_t &counter = nextEventIdByStream_[streamKey];
     return counter++;
@@ -173,7 +168,6 @@ KvEvent KvEventPublisher::BuildEvent(const PendingEvent &pending)
     event.additionalSalt = config_.additionalSalt;
     event.loraName = config_.loraName;
     event.tenantId = config_.tenantId;
-    // backend_id 优先用事件携带的逐副本标识；为空时回退到配置的静态 backend_id。
     event.backendId = pending.backendId.empty() ? config_.backendId : pending.backendId;
     event.medium = pending.medium;
     event.dpRank = config_.dpRank;
@@ -191,7 +185,6 @@ void KvEventPublisher::PublishBatch(const std::vector<PendingEvent> &batch)
     for (const auto &pending : batch) {
         KvEvent event = BuildEvent(pending);
         if (pending.kind != KvEventType::CLEARED) {
-            // 取 object_key 末段 block_hash hex 透传；是否截成 u64 由 codec 按 emitHashAsInt 决定。
             const auto blockHash = ExtractBlockHashFromObjectKey(pending.objectKey);
             if (!blockHash.has_value()) {
                 skippedUnparsedKeys_.fetch_add(1, std::memory_order_relaxed);

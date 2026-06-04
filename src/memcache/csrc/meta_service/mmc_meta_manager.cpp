@@ -38,7 +38,7 @@ std::string MmcMetaManager::EventMedium(uint16_t mediaType)
 std::string MmcMetaManager::EventBackendId(const std::string &base, uint32_t rank)
 {
     if (rank == UINT32_MAX) {
-        return base;  // rank 未知（如跨 rank 过滤），退化为节点级 backend_id
+        return base;
     }
     const std::string suffix = std::to_string(rank);
     return base.empty() ? ("rank-" + suffix) : (base + "-" + suffix);
@@ -271,8 +271,6 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
         return MMC_UNMATCHED_KEY;
     }
     MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(loc.rank_, loc.mediaType_, NONE);
-    // 收集本次成功转入 READABLE 的副本 (rank, medium)，待释放 metaObj 锁后再发 stored，
-    // 避免在持元数据锁期间触发下游逻辑（虽然入队非阻塞，仍以最小持锁为原则）。
     std::vector<std::pair<uint32_t, uint16_t>> storedBlobs;
     {
         std::unique_lock<std::mutex> guard(metaObj->Mutex());
@@ -290,7 +288,6 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
                 result = MMC_ERROR;
                 continue;
             }
-            // 写成功(ALLOCATED -> READABLE)即对外可见，与 Get 可见性严格一致 -> 发 stored。
             if (actRet == MMC_WRITE_OK && eventSink_ != nullptr) {
                 storedBlobs.emplace_back(blob->Rank(), blob->Type());
             }
@@ -359,7 +356,7 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
         MMC_LOG_ERROR("failed to update gva:" << gva << ", size: " << size << ", key:" << key << " with " << actRet
                                               << ", ret:" << ret);
     } else if (emitStored) {
-        EmitStored(key, storedRank, storedMedia);  // 写成功 -> READABLE -> stored
+        EmitStored(key, storedRank, storedMedia);
     }
 
     std::unique_lock<std::mutex> tmpGuard2(gvaMutex_);
@@ -378,7 +375,6 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
                 gva2updateMap_.RemoveAt(blob->Gva());
             }
             tmpGuard1.unlock();
-            // 物理释放完成 -> 逐副本逐介质发 removed（避免 Router 幽灵缓存）。
             EmitRemovedBlobs(keyL, blobs);
             return MMC_OK;
         },
@@ -541,7 +537,6 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
         }
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter, false);
-        // Unmount 物理释放该 loc 上的副本 -> 逐副本逐介质发 removed（两个返回分支都已释放）。
         EmitRemovedBlobs(key, blobs);
         if (objMeta->NumBlobs() == 0) {
             return true;
@@ -619,7 +614,6 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
 
     std::vector<MmcMemBlobPtr> blobs;
     Result ret = MMC_OK;
-    // 记录目标副本的 (rank, medium)，成功后发 stored（新副本或降级目标介质均适用）。
     uint32_t dstRank = UINT32_MAX;
     uint16_t dstMedia = MEDIA_NONE;
     do {
@@ -670,7 +664,6 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
         }
     }
     if (ret == MMC_OK) {
-        // 目标副本写入成功且可读 -> 发 stored（逐副本逐介质）。
         EmitStored(key, dstRank, dstMedia);
     }
     return ret;
@@ -719,7 +712,6 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
             gva2updateMap_.RemoveAt(blob->Gva());
         }
         tmpGuard1.unlock();
-        // 降级搬迁：源介质发 removed（目标介质的 stored 已在 CopyBlob 成功后发出）。
         EmitRemovedBlobs(key, blobs);
     }
     if (ubsIoEnable_ && dst.mediaType_ == MEDIA_SSD) {

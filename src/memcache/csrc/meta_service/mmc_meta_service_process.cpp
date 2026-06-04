@@ -108,23 +108,17 @@ int MmcMetaServiceProcess::MainForPython()
     }
 
     MMC_AUDIT_LOG("Meta Service launched successfully");
-#ifdef MMC_ENABLE_KV_EVENTS
-    bool wasLeader = false;  // 跟踪 leader 角色翻转，仅在 follower->leader 时补发 cleared
-#endif
+    bool wasLeader = false;
     while (g_processExitRequested == 0) {
         std::this_thread::sleep_for(PROCESS_EXIT_POLL_INTERVAL);
-#ifdef MMC_ENABLE_KV_EVENTS
-        // HA 下仅 leader 发布 KV 事件：按当前 leader 角色门控 publisher 活跃状态。
         if (config_.haEnable && leaderElection_ != nullptr && metaService_ != nullptr) {
             const bool isLeader = (leaderElection_->GetSnapshot().role == "leader");
             metaService_->SetPublishActive(isLeader);
             if (isLeader && !wasLeader) {
-                // 刚成为 leader：先发 cleared，通知下游丢弃可能由旧 leader 残留的脏拓扑。
                 metaService_->PublishClearedEvent();
             }
             wasLeader = isLeader;
         }
-#endif
     }
 
     std::cout << "Received exit signal[" << g_receivedExitSignal << "]" << std::endl;

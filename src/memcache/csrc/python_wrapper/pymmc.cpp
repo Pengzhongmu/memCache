@@ -461,7 +461,9 @@ void DefineMmcStructModule(py::module_ &m)
                     SafeCopy(value, config.kvEventsBackendId, sizeof(config.kvEventsBackendId));
                 },
                 R"pbdoc(
-                    backend_id for published KV events (cache owner identity).
+                    Node-level backend_id base for KV events. Empty: auto-resolve at start
+                    (MMC_KV_EVENTS_BACKEND_ID env, else non-loopback host IP, else hostname).
+                    Per-replica suffix "-{rank}" is appended automatically.
                 )pbdoc")
             .def_property(
                 "kv_events_tenant_id",

@@ -22,8 +22,6 @@ namespace mmc {
 namespace kv_event {
 namespace {
 
-// 将 EmitEventMapFields 的字段写入 msgpack packer。每个方法恰好对应 map 中一个键值对，
-// 与 CountingSink 一一对应，故 pack_map(size) 永不与实际字段数不一致。
 class MsgpackSink {
 public:
     explicit MsgpackSink(msgpack::packer<msgpack::sbuffer> &packer) : packer_(packer) {}
@@ -102,7 +100,6 @@ std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitLeg
 
     packer.pack_array(static_cast<uint32_t>(events.size()));
     for (const auto &event : events) {
-        // pack_map 的 size 与下面打包的字段共用 EmitEventMapFields，二者恒一致。
         const uint32_t fieldCount = CountEventMapFields(event, emitLegacyCompat, emitHashAsInt);
         packer.pack_map(fieldCount);
         MsgpackSink sink(packer);

@@ -31,33 +31,16 @@ const char *KvEventTypeName(KvEventType type)
     }
 }
 
-const char *KvEventLegacyTypeName(KvEventType type)
-{
-    switch (type) {
-        case KvEventType::STORED:
-            return "BlockStored";
-        case KvEventType::REMOVED:
-            return "BlockRemoved";
-        case KvEventType::CLEARED:
-            return "AllBlocksCleared";
-        default:
-            return "Unknown";
-    }
-}
-
 std::optional<std::string> ExtractBlockHashFromObjectKey(const std::string &objectKey)
 {
     if (objectKey.empty()) {
         return std::nullopt;
     }
-    // 取最后一个 '@' 之后的子串作为 block_hash hex；无 '@' 时整串即视为 hash。
     const auto pos = objectKey.rfind('@');
     std::string tail = (pos == std::string::npos) ? objectKey : objectKey.substr(pos + 1);
-    // 去可选 0x/0X 前缀，规整为 vLLM h.hex() 的无前缀形态。
     if (tail.size() >= 2 && tail[0] == '0' && (tail[1] == 'x' || tail[1] == 'X')) {
         tail = tail.substr(2);
     }
-    // 末段必须是非空 hex（否则视为不可解析，计入 skipped_unparsed_keys）。
     if (tail.empty() || tail.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
         return std::nullopt;
     }
@@ -67,14 +50,12 @@ std::optional<std::string> ExtractBlockHashFromObjectKey(const std::string &obje
 std::optional<uint64_t> BlockHashHexToU64(const std::string &hashHex)
 {
     std::string hex = hashHex;
-    // 容忍可选 0x/0X 前缀。
     if (hex.size() >= 2 && hex[0] == '0' && (hex[1] == 'x' || hex[1] == 'X')) {
         hex = hex.substr(2);
     }
     if (hex.empty() || hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos) {
         return std::nullopt;
     }
-    // 取低 64 位 = 末 16 个 hex 字符（大端语义，对齐 vLLM int.from_bytes(big) & mask）。
     const std::size_t kU64HexLen = 16;
     if (hex.size() > kU64HexLen) {
         hex = hex.substr(hex.size() - kU64HexLen);

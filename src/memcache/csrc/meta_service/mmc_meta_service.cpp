@@ -22,10 +22,6 @@
 #include "spdlogger4c.h"
 #include "spdlogger.h"
 #include "smem_store_factory.h"
-#ifdef MMC_ENABLE_KV_EVENTS
-#include "kv_event/mmc_kv_event_config.h"
-#include "kv_event/mmc_kv_event_zmq_transport.h"
-#endif
 
 namespace ock {
 namespace mmc {
@@ -83,31 +79,16 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
                                                            ock::smem::ConfigStoreModel::CSM_SERVER);
     MMC_VALIDATE_RETURN(confStore_ != nullptr, "Failed to start config store server", MMC_ERROR);
 
-#ifdef MMC_ENABLE_KV_EVENTS
-    {
-        kv_event::KvEventConfig kvConfig = kv_event::BuildKvEventConfig(options_);
-        if (kvConfig.enabled) {
-            auto transport = kv_event::MakeZmqPubTransport(kvConfig);
-            kvEventPublisher_ = std::make_unique<kv_event::KvEventPublisher>(kvConfig, std::move(transport));
-            // 非 HA 单节点即 leader，立即活跃；HA 下先关闭，待 process 主循环按 leader 角色开启。
-            kvEventPublisher_->SetActive(!options.haEnable);
-            // 将 publisher 作为事件下沉接口注入 MmcMetaManager，供存取/驱逐路径埋点调用。
-            if (metaMgrProxy_ != nullptr && metaMgrProxy_->GetMetaManager() != nullptr) {
-                metaMgrProxy_->GetMetaManager()->SetEventSink(kvEventPublisher_.get(), kvConfig.backendId);
-            }
-            MMC_LOG_INFO("kv_events publisher created, enabled=" << kvEventPublisher_->Enabled()
-                                                                << " ha=" << options.haEnable);
-        }
+    MmcMetaManager *metaManager = nullptr;
+    if (metaMgrProxy_ != nullptr && metaMgrProxy_->GetMetaManager() != nullptr) {
+        metaManager = metaMgrProxy_->GetMetaManager().Get();
     }
-#endif
+    kvEvents_.Start(options_, metaManager);
 
     started_ = true;
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
 
-    // 启动完成：通知下游丢弃本节点的陈旧拓扑（冷启动）。非 HA 立即生效；
-    // HA 下此时尚非 leader（active=false）为 no-op，待成为 leader 时由 process 循环补发。
     PublishClearedEvent();
-
     StartMetricsReportTask();
     return MMC_OK;
 }
@@ -199,41 +180,22 @@ Result MmcMetaService::ClearResource(uint32_t rank)
 
 void MmcMetaService::SetPublishActive(bool active)
 {
-#ifdef MMC_ENABLE_KV_EVENTS
-    if (kvEventPublisher_ != nullptr) {
-        kvEventPublisher_->SetActive(active);
-    }
-#else
-    (void)active;
-#endif
+    kvEvents_.SetPublishActive(active);
 }
 
 bool MmcMetaService::KvEventsEnabled() const
 {
-#ifdef MMC_ENABLE_KV_EVENTS
-    return kvEventPublisher_ != nullptr && kvEventPublisher_->Enabled();
-#else
-    return false;
-#endif
+    return kvEvents_.Enabled();
 }
 
-kv_event::KvEventStats MmcMetaService::GetKvEventStats() const
+MmcKvEventStats MmcMetaService::GetKvEventStats() const
 {
-#ifdef MMC_ENABLE_KV_EVENTS
-    if (kvEventPublisher_ != nullptr) {
-        return kvEventPublisher_->GetStats();
-    }
-#endif
-    return kv_event::KvEventStats{};
+    return kvEvents_.GetStats();
 }
 
 void MmcMetaService::PublishClearedEvent()
 {
-#ifdef MMC_ENABLE_KV_EVENTS
-    if (kvEventPublisher_ != nullptr) {
-        kvEventPublisher_->PublishCleared();  // 内部按 active 门控
-    }
-#endif
+    kvEvents_.PublishCleared();
 }
 
 void MmcMetaService::Stop()
@@ -244,26 +206,15 @@ void MmcMetaService::Stop()
         return;
     }
     StopPeriodicTask();
-#ifdef MMC_ENABLE_KV_EVENTS
-    // 退出前先发 cleared（publisher 此刻仍存活、worker 仍在跑），通知下游丢弃本节点拓扑，
-    // 防止节点下线后 Router 仍指向已释放内存的“幽灵缓存”。
-    if (kvEventPublisher_ != nullptr) {
-        kvEventPublisher_->PublishCleared();
-    }
-#endif
+    kvEvents_.PublishCleared();
     metaBackUpMgrPtr_->Stop();
     metaMgrProxy_->Stop();
     metaNetServer_->Stop();
-#ifdef MMC_ENABLE_KV_EVENTS
-    // 此时 metaMgrProxy_（线程池）与 metaNetServer_（RPC 线程）均已停止，不会再有埋点调用。
-    // 先解除 manager 对 sink 的悬挂引用，再销毁 publisher（析构触发 while 循环 drain 排空尾批）。
-    if (kvEventPublisher_ != nullptr) {
-        if (metaMgrProxy_ != nullptr && metaMgrProxy_->GetMetaManager() != nullptr) {
-            metaMgrProxy_->GetMetaManager()->SetEventSink(nullptr, std::string());
-        }
-        kvEventPublisher_.reset();
+    MmcMetaManager *metaManager = nullptr;
+    if (metaMgrProxy_ != nullptr && metaMgrProxy_->GetMetaManager() != nullptr) {
+        metaManager = metaMgrProxy_->GetMetaManager().Get();
     }
-#endif
+    kvEvents_.Shutdown(metaManager);
     if (options_.ubsIoEnable && ubsIoProxyPtr_ != nullptr) {
         ubsIoProxyPtr_->DestroyUbsIo();
         ubsIoProxyPtr_ = nullptr;

@@ -20,7 +20,6 @@ namespace ock {
 namespace mmc {
 namespace kv_event {
 
-// 从 meta service 的 C 配置结构构建 KvEventConfig（依赖无关，便于单测）。
 KvEventConfig BuildKvEventConfig(const mmc_meta_service_config_t &meta);
 
 }  // namespace kv_event

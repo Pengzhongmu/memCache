@@ -1,84 +1,59 @@
 # KV Cache 事件 E2E 联调与调试指南
 
-本文档基于 2026-06-02 在本机（WSL2）实际跑通的步骤与踩坑记录，供后续 Phase 3 联调、回归与问题定位使用。设计背景见 [memcache_kv_events.md](./memcache_kv_events.md)。
+本文档供 Phase 3 联调、回归与问题定位使用。设计背景与代码地图见 [memcache_kv_events.md](./memcache_kv_events.md)（**第十六节：实现速查**）。
 
 ---
 
 ## 1. 测试分层概览
 
-| 层级 | 命令/入口 | 依赖 MetaService | 当前状态 |
-|------|-----------|------------------|----------|
-| **L0 单元测试** | `bash script/run_ut.sh --fast "*KvEvent*"` | 否 | C++ UT 设计 16/16（需 `MMC_ENABLE_KV_EVENTS=ON` 完整构建） |
-| **L1 脚本自检** | `python3 test/python/memcache/kv_events/kv_events_e2e.py selftest` | 否 | **PASS** |
-| **L2 订阅联调** | `kv_events_e2e.py subscribe` + 运行中的 MetaService | 是 | **FAIL**（见 §5.1） |
-| **L3 业务负载** | mock server / `DistributedObjectStore` put/remove | 是 + Python whl | **阻塞**（见 §5.2） |
+| 层级 | 命令/入口 | 依赖 MetaService | 说明 |
+|------|-----------|------------------|------|
+| **L0 单元测试** | `bash script/run_ut.sh --fast "*KvEvent*"` | 否 | 需 `MMC_ENABLE_KV_EVENTS=ON` 构建 |
+| **L0+ 埋点 UT** | `bash script/run_ut.sh --fast "*MetaManager*KvEvents*"` | 否 | fake `IKvEventSink`，无 ZMQ |
+| **L1 脚本自检** | `python3 test/python/memcache/kv_events/kv_events_e2e.py selftest` | 否 | 校验解码/不变量逻辑 |
+| **L2 订阅联调** | `kv_events_e2e.py subscribe` + MetaService | 是 | 真实 ZMQ + cleared/stats |
+| **L3 业务负载** | client put/remove 或 mock server | 是 + Python whl | stored/removed 业务埋点 |
 
-推荐顺序：**L1 → L2 → L3**。L1 通过说明 Python 解码/校验逻辑正确；L2 验证真实 ZMQ 发布链路；L3 验证 stored/removed 业务埋点。
+推荐顺序：**L0 → L1 → L2 → L3**。
 
 ---
 
 ## 2. 环境与依赖
 
-### 2.1 系统依赖
-
-KV Events 的 C++ 依赖（msgpack-c、libzmq）为 `3rdparty/` 子模块，与 memfabric_hybrid、nlohmann 相同，在 clone 后执行：
+### 2.1 Submodule
 
 ```bash
 git submodule update --init 3rdparty/
 ```
 
-即可，**无需额外脚本**。
-
-### 2.2 Python 依赖（E2E 脚本）
+### 2.2 Python（E2E / L3）
 
 ```bash
 pip install --user --break-system-packages pyzmq msgpack
-
-# L3 mock server 额外需要（CPU 版即可）
+# L3 可选：torch CPU 版
 pip install --user --break-system-packages torch --index-url https://download.pytorch.org/whl/cpu
 ```
 
-### 2.3 编译 MetaService（开启 KV Events）
+### 2.3 编译（开启 KV Events）
 
 ```bash
-cd ~/code/cursor_code/memcache
-git submodule update --recursive --init   # 或至少 --init 3rdparty/
-
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=RELEASE \
   -DMMC_ENABLE_KV_EVENTS=ON \
   -DBUILD_PYTHON=ON
-
 cmake --build build -j$(nproc)
-# 或使用打包脚本：bash script/build_and_pack_run.sh ...
 ```
 
-**关键 CMake 开关**：`MMC_ENABLE_KV_EVENTS` 默认 OFF；必须为 ON 才会编译 `src/memcache/csrc/kv_event/` 并在 `MmcMetaService::Start` 中创建 publisher。
+- **编译** `MMC_ENABLE_KV_EVENTS=ON`：编进 `kv_event/` 与 ZMQ/msgpack。
+- **运行** `ock.mmc.kv_events.enable=true`：真正创建 publisher（见设计文档第二节）。
 
-产物路径（二选一，以本机实际为准）：
+产物：`build/.../mmc_meta_service` 或 `output/memcache/bin/mmc_meta_service`；库 `libmf_memcache.so`。
 
-- `build/src/memcache/csrc/daemon/mmc_meta_service`
-- `output/memcache/bin/mmc_meta_service`
-
-动态库：
-
-- `build/src/memcache/csrc/libmf_memcache.so`
-- `output/memcache/lib64/libmf_memcache.so`
-
-### 2.4 运行时环境变量
+### 2.4 运行时环境
 
 ```bash
-# MetaService 配置（见 §3）
 export MMC_META_CONFIG_PATH=/tmp/mmc-meta-kv-events.conf
-
-# 动态库（memcache + memfabric_hybrid）
-export LD_LIBRARY_PATH=\
-$HOME/code/cursor_code/memcache/build/src/memcache/csrc:\
-$HOME/code/cursor_code/memcache/3rdparty/memfabric_hybrid/output/smem/lib64:\
-$HOME/code/cursor_code/memcache/3rdparty/memfabric_hybrid/output/hybm/lib64:\
-$LD_LIBRARY_PATH
-
-# 本机若开了 HTTP 代理（如 127.0.0.1:7890），必须绕过 loopback
+export LD_LIBRARY_PATH=<memcache_build_dir>:<hybrid_smem/hybm lib64>:$LD_LIBRARY_PATH
 export NO_PROXY=127.0.0.1,localhost
 export no_proxy=127.0.0.1,localhost
 ```
@@ -87,7 +62,7 @@ export no_proxy=127.0.0.1,localhost
 
 ## 3. MetaService 测试配置
 
-写入 `/tmp/mmc-meta-kv-events.conf`：
+最小示例（`/tmp/mmc-meta-kv-events.conf`）：
 
 ```ini
 ock.mmc.meta_service_url = tcp://127.0.0.1:5000
@@ -95,209 +70,223 @@ ock.mmc.meta_service.config_store_url = tcp://127.0.0.1:6000
 ock.mmc.meta_service.metrics_url = http://127.0.0.1:8000
 ock.mmc.log_level = info
 ock.mmc.log_path = /tmp/memcache_hybrid
-# 单节点联调务必关闭 HA，否则 cleared 仅在成为 leader 后发布
 ock.mmc.meta.ha.enable = false
 ock.mmc.kv_events.enable = true
 ock.mmc.kv_events.endpoint = tcp://0.0.0.0:5557
-ock.mmc.kv_events.backend_id = npu-0
+# backend_id 可省略，启动时 auto-resolve（env / IP / hostname）
+# ock.mmc.kv_events.backend_id = npu-0
 ock.mmc.kv_events.model_name = llama-test
 ock.mmc.kv_events.block_size = 64
-ock.mmc.kv_events.tenant_id = default
 ```
 
-| 配置项 | 联调默认值 | 说明 |
-|--------|------------|------|
-| `kv_events.endpoint` | `tcp://0.0.0.0:5557` | PUB bind；订阅端用 `tcp://127.0.0.1:5557` |
-| `kv_events.backend_id` | `npu-0` | 必填，空则 publisher 不创建 |
-| `meta.ha.enable` | `false` | HA 开启时启动期 `active=false`，cleared 延迟到 leader 选举后 |
-| HTTP metrics | `127.0.0.1:8000` | `GET /kv_events/status`、`GET /metrics` |
+| 配置项 | 联调建议 | 说明 |
+|--------|----------|------|
+| `kv_events.enable` | `true` | 运行开关 |
+| `kv_events.endpoint` | `tcp://0.0.0.0:5557` | 订阅用 `tcp://127.0.0.1:5557` |
+| `kv_events.backend_id` | 可选 | 空则 auto-resolve；全空且解析失败 → publisher `enabled=0` |
+| `meta.ha.enable` | `false`（单节点） | HA 下启动期 `active=false`，cleared 在成为 leader 后补发 |
+| HTTP | `:8000` | `GET /kv_events/status`、`GET /metrics` |
+
+可选环境变量：`export MMC_KV_EVENTS_BACKEND_ID=my-node-1`
 
 ---
 
 ## 4. 标准测试流程
 
-### 4.1 L1：脚本自检（无需 MetaService）
+### 4.1 L1：selftest（无需 MetaService）
 
 ```bash
-cd ~/code/cursor_code/memcache
 python3 test/python/memcache/kv_events/kv_events_e2e.py selftest
 ```
 
-**期望输出**：`结果: PASS`、`自检断言: PASS`；应看到 stored/removed/cleared 计数与 1 次 dram→hbm 降级。
-
-**2026-06-02 实测**：PASS（7 事件 / 4 批次）。
+期望：`结果: PASS`；含 stored/removed/cleared 与 dram→hbm 降级样例。
 
 ### 4.2 L2：订阅真实 MetaService
 
-> **ZMQ PUB/SUB 慢加入**：必须先启动订阅端，再启动 MetaService，否则可能丢失启动时的 `cleared` 事件。
+**ZMQ PUB/SUB 慢加入**：先启动 subscribe，再启动 MetaService。
 
-**终端 A — 订阅（先启动）**
+**终端 A**
 
 ```bash
 python3 test/python/memcache/kv_events/kv_events_e2e.py subscribe \
   --endpoint tcp://127.0.0.1:5557 \
   --status-url http://127.0.0.1:8000/kv_events/status \
-  --duration 60 \
-  --settle 3.0 \
-  --expect-events 1 \
-  --verbose
+  --duration 60 --settle 3.0 --expect-events 1 --verbose
 ```
 
-**终端 B — MetaService（后启动）**
+**终端 B**
 
 ```bash
-rm -f /tmp/mmc_meta_service.lock   # 避免单实例锁残留
+rm -f /tmp/mmc_meta_service.lock
 ./output/memcache/bin/mmc_meta_service
-# 或 build/.../daemon/mmc_meta_service
 ```
 
-**期望**
+**期望（单节点、非 HA）**
 
-- 订阅端至少收到 1 条 `cleared`（冷启动拓扑重置）
-- `/kv_events/status` 中 `published_events >= 1`
-- 校验报告 `结果: PASS` 且 `--expect-events` 满足
+- 日志：`kv_events publisher bound on ...`、`publisher created, enabled=1 ha=0`
+- 至少 1 条 `cleared`；`/kv_events/status` 中 `published_events >= 1`
 
-**2026-06-02 实测**：订阅 0 事件；`published_batches=0`、`published_events=0`（见 §5.1）。
-
-### 4.3 快速健康检查（MetaService 已运行）
+### 4.3 快速健康检查
 
 ```bash
-# 状态 JSON（脚本内 fetch_status 已绕过代理）
 curl -s --noproxy '*' http://127.0.0.1:8000/kv_events/status | python3 -m json.tool
-
-# Prometheus 计数
 curl -s --noproxy '*' http://127.0.0.1:8000/metrics | grep memcache_kv_events
-
-# 端口
 ss -ltnp | grep -E '5000|5557|8000'
-
-# 日志
 grep -i kv_events /tmp/memcache_hybrid/logs/mmc-meta.log | tail -20
 ```
 
-### 4.4 L3：业务负载（stored / removed）
+### 4.4 L3：业务 stored / removed
 
-**前提**：L2 发布链路正常 + `memcache_hybrid` Python 包可 import。
+前提：L2 正常 + `memcache_hybrid` whl 与源码 pybind 一致。
 
-1. 启动 MetaService（§4.2 终端 B）
-2. 启动 mock local service / 客户端，对 MetaService 执行 **纯 u64 字符串** object_key 的 put/remove（如 `"1000"`、`"1001"`）
-3. 订阅端应看到 `stored` / `removed`，且每 `(backend_id, medium)` 流 `event_id` 连续
+1. 启动 MetaService + subscribe
+2. 对 MetaService 执行 put/remove
 
-> **object_key 约束**：当前 `ParseSeqHashFromObjectKey` 仅接受整串 u64（十进制或 `0x` 十六进制）。vLLM composite key 会被跳过并计入 `skipped_unparsed_keys`（遗留项，见设计文档第九节）。
+**object_key 格式**（当前实现 `ExtractBlockHashFromObjectKey`）：
 
-**2026-06-02 实测**：L3 未跑通，`import memcache_hybrid` 失败（§5.2）。
+- 取**最后一个 `@` 之后**的子串作为 block hash hex（去可选 `0x` 前缀）
+- vLLM composite key 示例：`llama@tp_rank:0@...@deadbeef` → hash `deadbeef`
+- 纯 hex / 纯 u64 整串也可（无 `@` 时整串即 hash）
+- 末段非 hex → 跳过，计入 `skipped_unparsed_keys`
 
-### 4.5 优雅退出（cleared 二次验证）
+### 4.5 优雅退出
 
 ```bash
-kill -TERM <meta_pid>   # 不要用 kill -9，否则跳过 Stop() 尾批 drain
+kill -TERM <meta_pid>   # 勿 kill -9，否则跳过 Stop() drain
 ```
 
-`MmcMetaService::Stop()` 会在销毁 publisher 前再发一次 `cleared`。退出后 `/kv_events/status` 不可达属正常。
+`MmcMetaService::Stop` 会再发一次 `cleared`（publisher 仍存活时）。
+
+### 4.6 一键诊断（curl + grep）
+
+在仓库根目录执行（**Meta 未启动也会秒级返回**，不会长时间卡住）：
+
+```bash
+bash script/kv_events_diag.sh
+```
+
+可选环境变量：
+
+| 变量 | 默认 | 说明 |
+|------|------|------|
+| `KV_DIAG_HTTP` | `http://127.0.0.1:8000` | metrics / status 基址 |
+| `KV_DIAG_LOG` | `/tmp/memcache_hybrid/logs/mmc-meta.log` | 日志路径 |
+| `KV_DIAG_ZMQ_PORT` | `5557` | grep 端口用 |
+| `KV_DIAG_RPC_PORT` | `5000` | grep 端口用 |
+| `KV_DIAG_CURL_CONNECT` | `2` | curl 连接超时（秒） |
+| `KV_DIAG_CURL_MAX` | `5` | curl 总超时（秒） |
+
+```bash
+KV_DIAG_HTTP=http://127.0.0.1:9000 KV_DIAG_CURL_CONNECT=1 bash script/kv_events_diag.sh
+```
+
+脚本检查：进程 → 端口 → `/kv_events/status` → `/metrics` → `/leader` → 日志 → lock。
+
+**如何读结果**
+
+| 输出 | 含义 |
+|------|------|
+| `enabled=true` + `published_events>=1` | 发布端基本正常；L2 仍 0 事件则查 ZMQ 订阅顺序 |
+| `enabled=false` | 未编译 kv_event 或未配 `enable=true` |
+| `enabled=true` 但 `published_events=0` | 日志找 `enabled=0` / 无 `publisher bound`；HA follower |
+| HTTP curl 失败 | Meta 未起、metrics 端口错、或需 `NO_PROXY`（脚本默认 2s 连接超时，不会长时间挂起） |
 
 ---
 
-## 5. 已知问题与阻塞项
+## 5. 故障排查
 
-### 5.1 【P0】启动后 `published_events=0`，收不到 `cleared`
+### 5.1 `enabled=false` 或 `published_events=0`
 
-**现象**
+按顺序查：
 
-- 日志有：`kv_events publisher bound on tcp://0.0.0.0:5557`、`kv_events publisher created, enabled=1 ha=0`
-- `GET /kv_events/status`：`enabled=true`，但 `published_batches/events=0`
-- ZMQ 5557 已 LISTEN，订阅端 20–25s 内 0 事件
-- fake transport 的 C++ UT 设计为通过；**仅真实 ZMQ + 运行中 MetaService 复现**
+| 检查 | 命令 / 日志 | 处理 |
+|------|-------------|------|
+| 未编译 kv_event | `enabled` 恒 false | `-DMMC_ENABLE_KV_EVENTS=ON` 重编 |
+| 运行未开 | 配置 | `kv_events.enable=true` |
+| transport 失败 | 日志无 `publisher bound` 或 `enabled=0` | 检查 `endpoint` 非空、端口未占用、`backend_id` 可解析 |
+| HA follower | `ha=1` 且非 leader | 查 `/leader`；或联调时 `meta.ha.enable=false` |
+| 未 active | HA / SetPublishActive | 单节点应 Start 时 `SetActive(true)` |
+| 订阅太晚 | 0 事件 | 先 subscribe 后启动 Meta；`--settle >= 2` |
 
-**已排除**
-
-- HA leader 门控（`ha=0`，单节点应 `SetActive(true)`）
-- 订阅慢加入（已先 subscribe 后启动 Meta）
-- HTTP 代理导致 status 误读（已设 `NO_PROXY` + `curl --noproxy`）
-- `MMC_ENABLE_KV_EVENTS` 未编译（库中含 `KvEventPublisher` 符号，日志有 bind）
-
-**建议排查步骤（开发侧）**
-
-1. 在 `KvEventPublisher::PublishCleared`、`PublishBatch`、`ZmqPubTransport::Send` 加临时 INFO 日志，确认：
-   - `IsAcceptingEvents()` 是否为 true
-   - 队列是否入队、worker 是否调用 `PublishBatch`
-   - `SerializeEventBatch` 是否抛异常（worker 线程未捕获会导致 `std::terminate`）
-   - `zmq_msg_send` 返回值与 `zmq_strerror`
-2. GDB 断点（需 `-g` 构建）：
-   ```bash
-   gdb -p <meta_pid>
-   break ock::mmc::kv_event::KvEventPublisher::PublishBatch
-   break ock::mmc::kv_event::ZmqPubTransport::Send
-   continue
-   ```
-3. 对比 **fake transport UT** 与 **ZMQ 环回 UT**（`test_kv_event_publisher`）在同一构建树是否均通过
-4. 检查 ZMQ socket 是否跨线程使用（main 创建、worker 发送）——按 ØMQ 规范需保证线程归属或迁移
-
-**Workaround（临时）**：在确认修复前，L2/L3 无法作为发布端验收依据；可继续用 L1 `selftest` 验证消费端逻辑。
-
-### 5.2 【P1】`memcache_hybrid` import 失败（L3 阻塞）
+**日志关键字**
 
 ```
-ImportError: arg(): could not convert default argument into a Python object
+kv_events publisher bound on tcp://0.0.0.0:5557
+kv_events backend_id auto-resolved to "192.168.x.x"
+kv_events publisher created, enabled=1 ha=0
 ```
 
-**原因**：已安装的 `memcache-hybrid` 1.2.0 whl 与当前源码中 `mmc_meta_service_config_t` 新增 `kv_events_*` 字段的 pybind 定义不同步。
+`enabled=0` 表示 `MakeZmqPubTransport` 返回 null 或 transport 未就绪，cleared 不会发出。
 
-**修复方向**
+**开发侧深查**（仍无事件时）：
+
+1. GDB：`-p <pid>`，断点 `KvEventPublisher::PublishCleared`、`PublishBatch`、`ZmqPubTransport::Send`
+2. C++ UT：`bash script/run_ut.sh --fast "*KvEvent*"`（含 fake transport publisher）
+3. 确认 worker 线程未因未捕获异常退出（msgpack 序列化错误等）
+
+### 5.2 Python whl 与源码不同步（L3）
+
+```
+ImportError: arg(): could not convert default argument...
+```
+
+从当前源码重装 whl（`BUILD_PYTHON=ON`、与运行相同的 `MMC_ENABLE_KV_EVENTS`）：
 
 ```bash
-# 从当前源码重建 whl（需 BUILD_PYTHON=ON、MMC_ENABLE_KV_EVENTS 与线上一致）
-cd ~/code/cursor_code/memcache
-cmake --build build --target memcache_hybrid  # 或完整 packaging 脚本
+cmake --build build --target memcache_hybrid
 pip install --user --force-reinstall dist/memcache_hybrid-*.whl
-python3 -c "from memcache_hybrid import DistributedObjectStore; print('ok')"
 ```
 
-### 5.3 单实例锁
+### 5.3 其他
 
-路径：`/tmp/mmc_meta_service.lock`。重复启动失败时需 `rm -f /tmp/mmc_meta_service.lock`（确认旧进程已退出）。
-
-### 5.4 日志目录权限
-
-推荐 `ock.mmc.log_path = /tmp/memcache_hybrid`。若指向无写权限路径，MetaService 仍可能启动，但审计/滚动日志异常。
-
-`ptracer` 初始化失败（`/var/log/memfabric_hybrid` errno 13）可忽略，不影响 KV Events。
-
-### 5.5 HTTP 代理
-
-环境变量 `http_proxy=127.0.0.1:7890` 会导致访问 `127.0.0.1:8000` 走代理返回 502。E2E 脚本 `fetch_status()` 已用 `ProxyHandler({})`；手工 `curl` 请加 `--noproxy '*'`。
+- **单实例锁**：`/tmp/mmc_meta_service.lock`
+- **日志目录**：推荐 `ock.mmc.log_path=/tmp/memcache_hybrid`
+- **HTTP 代理**：`curl` 加 `--noproxy '*'`
 
 ---
 
-## 6. 校验不变量（E2E 脚本）
+## 6. E2E 脚本不变量
 
-`kv_events_e2e.py` 校验内容与 RFC #1527 / Phase 3 目标对齐：
+`kv_events_e2e.py` 校验：
 
-1. **ZMQ 帧 seq**：8 字节大端 u64，单调递增，从 1 起
-2. **event_id**：每个 `(backend_id, medium)` 流内连续、无空洞、无重复、无回退
-3. **降级搬迁**：同一 `seq_hash` 存在 `removed(mediumA)` + `stored(mediumB)`（顺序无关）
-4. **HTTP 交叉核对**：订阅计数不应长期大于 `published_events`（否则发布端统计异常）
+1. ZMQ seq：8B 大端 u64，从 1 单调递增
+2. `event_id`：每个 `(backend_id, medium)` 流内连续
+3. 降级：同一 `seq_hash` 的 `removed(A)` + `stored(B)` 可配对
+4. HTTP：`published_events` 与订阅计数大致一致
 
 线格式：
 
 ```
-ZMQ 三帧: [空 topic] [8B seq BE] [msgpack payload]
-payload:  [batch_timestamp_ms(u64), [event_map, ...], dp_rank(u32)]
+ZMQ: [空 topic] [8B seq BE] [msgpack]
+payload: [batch_ts_u64, [event_map, ...], dp_rank_u32]
 ```
+
+`event_map` 字段见脚本 docstring 与设计文档 4.2。
 
 ---
 
-## 7. 故障排查 Checklist
+## 7. 代码路径（读实现）
 
-| 症状 | 检查项 | 处理 |
-|------|--------|------|
-| `enabled=false` | 配置 / 编译 | 确认 `kv_events.enable=true` 且 `MMC_ENABLE_KV_EVENTS=ON` 重编 |
-| `enabled=true` 但 0 事件 | §5.1 | 开发侧查 publisher worker / ZMQ Send |
-| 收不到启动 cleared | 订阅顺序 | 先 subscribe 后启动 Meta；`--settle >= 2` |
-| HA 下无事件 | leader 角色 | 查 `/leader`；仅 leader 发布，follower→leader 时补发 cleared |
-| 有 stored 但 skipped 增加 | object_key 格式 | 改用纯 u64 key；composite key 为遗留项 |
-| curl 502 / timeout | 代理 | `NO_PROXY` + `--noproxy '*'` |
-| 启动失败 address in use | 旧进程 / 锁 | `pgrep -f mmc_meta_service`；删 lock；换端口 |
-| Python L3 失败 | whl 版本 | 从源码重装 memcache_hybrid（§5.2） |
+```
+MmcMetaService::Start
+  └─ MmcMetaKvEvents::Start          # mmc_meta_kv_events.cpp
+       ├─ BuildKvEventConfig         # backend_id auto-resolve
+       ├─ MakeZmqPubTransport
+       └─ MmcMetaManager::SetEventSink(publisher, backendIdBase)
+  └─ PublishClearedEvent()           # Start 末尾
+
+MmcMetaManager::UpdateState (WRITE_OK)
+  └─ EmitStored → IKvEventSink::OnStored
+       └─ KvEventPublisher::PublishStored → worker → PublishBatch
+            └─ ExtractBlockHashFromObjectKey → SerializeEventBatch → ZMQ
+
+MmcMetaService::Stop
+  └─ kvEvents_.PublishCleared()      # RPC 仍存活
+  └─ metaMgrProxy_/metaNetServer Stop
+  └─ kvEvents_.Shutdown()            # 解绑 sink + publisher drain
+```
+
+完整文件表见 [memcache_kv_events.md §16](./memcache_kv_events.md#十六实现速查调试--读代码)。
 
 ---
 
@@ -305,28 +294,26 @@ payload:  [batch_timestamp_ms(u64), [event_map, ...], dp_rank(u32)]
 
 | 文件 | 用途 |
 |------|------|
-| [doc/memcache_kv_events.md](./memcache_kv_events.md) | 设计与 Phase 进度 |
-| [test/python/memcache/kv_events/kv_events_e2e.py](../test/python/memcache/kv_events/kv_events_e2e.py) | E2E 订阅/自检脚本 |
-| `src/memcache/csrc/kv_event/` | Publisher / ZMQ / Codec |
-| `src/memcache/csrc/meta_service/mmc_meta_service.cpp` | Start/Stop cleared、HA 门控 |
-| `test/ut/.../test_mmc_meta_manager_kv_events.cpp` | 埋点 UT（fake sink） |
-| `test/ut/.../test_mmc_kv_event_publisher.cpp` | Publisher UT（fake transport） |
+| [doc/memcache_kv_events.md](./memcache_kv_events.md) | 设计、Phase 进度、§16 调试速查 |
+| [test/python/memcache/kv_events/kv_events_e2e.py](../test/python/memcache/kv_events/kv_events_e2e.py) | E2E subscribe/selftest |
+| [script/kv_events_diag.sh](../script/kv_events_diag.sh) | §4.6 一键 curl+grep 诊断 |
+| `src/memcache/csrc/kv_event/` | Publisher / codec / ZMQ |
+| `src/memcache/csrc/meta_service/mmc_meta_kv_events.{h,cpp}` | MetaService bridge |
+| `src/memcache/csrc/meta_service/mmc_meta_service.cpp` | Start/Stop / cleared |
+| `test/ut/.../test_mmc_meta_manager_kv_events.cpp` | 埋点 UT |
+| `test/ut/.../test_mmc_kv_event*.cpp` | codec / publisher UT |
 
 ---
 
-## 9. 2026-06-02 测试结论摘要
+## 9. Checklist 速查
 
-| 项目 | 结果 |
+| 症状 | 处理 |
 |------|------|
-| `selftest` | **PASS** |
-| `subscribe` + MetaService 启动 cleared | **FAIL**（0 事件，`published_events=0`） |
-| `/kv_events/status` | `enabled=true`，计数全 0 |
-| `memcache_hybrid` import | **FAIL**（pybind 默认参数错误） |
-| C++ UT（历史记录） | KvEvent + 埋点 16/16（需完整 UT 构建） |
-
-**下一步建议**
-
-1. 修复 §5.1 发布链路（优先）
-2. 重建 Python whl，完成 L3 stored/removed 联调
-3. L2 通过后，将 `--expect-events` 提高并覆盖降级 / Remove / 驱逐场景
-4. composite `object_key` 解析与 connector 对齐（设计文档遗留项）
+| `enabled=false` | 编译 ON + `enable=true` |
+| `enabled=true`, 计数 0 | §5.1（endpoint/backend/active/订阅顺序） |
+| 无启动 cleared | 先 subscribe；非 HA；看 `enabled=1` |
+| HA 无事件 | 仅 leader 发布 |
+| skipped 增加 | key 末段非 hex |
+| curl 502 | `NO_PROXY` / `--noproxy '*'` |
+| 快速总览 | §4.6 一键诊断脚本 |
+| L3 import 失败 | 重装 whl §5.2 |

@@ -59,15 +59,15 @@ typedef struct {
     mmc_tls_config configStoreTlsConfig;
     bool ubsIoEnable;
     uint32_t metricsReportIntervalSeconds;
-    /* RFC #1527 KV cache event publisher (opt-in, default disabled). */
+    /* KV cache event publisher (opt-in, default disabled). */
     bool kvEventsEnable;
     char kvEventsEndpoint[DISCOVERY_URL_SIZE];   /* ZMQ PUB bind, e.g. tcp://0.0.0.0:5557 */
     char kvEventsModelName[KV_EVENT_FIELD_SIZE];
-    char kvEventsBackendId[KV_EVENT_FIELD_SIZE]; /* cache owner, e.g. node + npu id */
+    char kvEventsBackendId[KV_EVENT_FIELD_SIZE]; /* empty -> auto-resolve when enabled */
     char kvEventsTenantId[KV_EVENT_FIELD_SIZE];
     uint32_t kvEventsBlockSize;
     uint32_t kvEventsQueueCapacity;
-    bool kvEventsHashAsInt; /* seq/block hash 发整数(截低64位,默认,对齐 vLLM)还是完整 hex 串 */
+    bool kvEventsHashAsInt; /* true: u64 hash (default); false: hex string */
 } mmc_meta_service_config_t;
 
 typedef struct {

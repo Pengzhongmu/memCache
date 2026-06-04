@@ -615,9 +615,8 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
         AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumSsd, ssdUsage.usedBytes);
     }
 
-    // RFC #1527 KV cache 事件发布者指标（未启用时全为 0）。
-    const kv_event::KvEventStats kvStats =
-        metaService_ != nullptr ? metaService_->GetKvEventStats() : kv_event::KvEventStats{};
+    const MmcKvEventStats kvStats =
+        metaService_ != nullptr ? metaService_->GetKvEventStats() : MmcKvEventStats{};
     AppendMetricHeader(oss, "memcache_kv_events_published_total", "Total KV cache events published", "counter");
     AppendMetricValue(oss, "memcache_kv_events_published_total", kvStats.publishedEvents);
     AppendMetricHeader(oss, "memcache_kv_events_dropped_total",
@@ -635,8 +634,8 @@ nlohmann::json MmcRestApiFacade::BuildKvEventsStatus() const
 {
     nlohmann::json body;
     const bool enabled = metaService_ != nullptr && metaService_->KvEventsEnabled();
-    const kv_event::KvEventStats stats =
-        metaService_ != nullptr ? metaService_->GetKvEventStats() : kv_event::KvEventStats{};
+    const MmcKvEventStats stats =
+        metaService_ != nullptr ? metaService_->GetKvEventStats() : MmcKvEventStats{};
     body["enabled"] = enabled;
     body["published_batches"] = stats.publishedBatches;
     body["published_events"] = stats.publishedEvents;

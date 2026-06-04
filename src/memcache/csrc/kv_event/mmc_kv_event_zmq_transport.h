@@ -20,11 +20,6 @@ namespace ock {
 namespace mmc {
 namespace kv_event {
 
-/**
- * 创建绑定到 config.bindEndpoint 的 ZMQ PUB 传输。
- * 校验失败（未启用 / endpoint 为空 / backend_id 为空 / bind 失败）返回 nullptr，
- * 此时 KvEventPublisher 视为未启用，所有 Publish*() 为 no-op。
- */
 std::unique_ptr<IKvEventTransport> MakeZmqPubTransport(const KvEventConfig &config);
 
 }  // namespace kv_event

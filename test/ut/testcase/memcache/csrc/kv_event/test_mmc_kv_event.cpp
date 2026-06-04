@@ -167,8 +167,6 @@ TEST(MmcKvEventTypeTest, TypeNames)
     EXPECT_STREQ(KvEventTypeName(KvEventType::STORED), "stored");
     EXPECT_STREQ(KvEventTypeName(KvEventType::REMOVED), "removed");
     EXPECT_STREQ(KvEventTypeName(KvEventType::CLEARED), "cleared");
-    EXPECT_STREQ(KvEventLegacyTypeName(KvEventType::STORED), "BlockStored");
-    EXPECT_STREQ(KvEventLegacyTypeName(KvEventType::REMOVED), "BlockRemoved");
 }
 
 // ---- BuildKvEventConfig：从 meta C 配置映射 ----
@@ -203,4 +201,14 @@ TEST(MmcKvEventConfigTest, DefaultsWhenUnset)
     EXPECT_EQ(config.tenantId, "default");          // 空 tenant 回退默认
     EXPECT_FALSE(config.blockSize.has_value());      // block_size=0 -> 省略
     EXPECT_EQ(config.queueCapacity, 65536u);         // capacity=0 -> 保留结构默认
+    EXPECT_TRUE(config.backendId.empty());           // 未启用时不做 auto-resolve
+}
+
+TEST(MmcKvEventConfigTest, BackendIdAutoResolvesWhenEnabledAndUnset)
+{
+    mmc_meta_service_config_t meta{};
+    meta.kvEventsEnable = true;
+    SafeCopyForTest(meta.kvEventsEndpoint, "tcp://0.0.0.0:5557");
+    const KvEventConfig config = BuildKvEventConfig(meta);
+    EXPECT_FALSE(config.backendId.empty());  // env / 本机 IP / hostname 至少一项可用
 }

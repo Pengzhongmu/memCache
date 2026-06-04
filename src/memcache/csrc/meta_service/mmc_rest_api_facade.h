@@ -68,7 +68,6 @@ public:
     std::string GetHaStatus() const;
     nlohmann::json BuildHealth(bool serviceReady) const;
     nlohmann::json BuildLeader() const;
-    // RFC #1527 KV cache 事件发布者状态（enabled + 统计计数）。未启用时 enabled=false。
     nlohmann::json BuildKvEventsStatus() const;
 
     Result QueryKey(const std::string &key, nlohmann::json &result) const;
