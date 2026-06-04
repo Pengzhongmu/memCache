@@ -43,6 +43,11 @@ TEST_F(TestMetaConfigUtils, CreateDefaultMetaConfigReturnsExpectedDefaults)
     EXPECT_EQ(config.evictThresholdLow, 80U);
     EXPECT_FALSE(config.ubsIoEnable);
 
+    EXPECT_FALSE(config.kvEventsEnable);
+    EXPECT_STREQ(config.kvEventsEndpoint, "");
+    EXPECT_STREQ(config.kvEventsBackendId, "");
+    EXPECT_TRUE(config.kvEventsHashAsInt);
+
     EXPECT_FALSE(config.accTlsConfig.tlsEnable);
     EXPECT_STREQ(config.accTlsConfig.caPath, "");
     EXPECT_STREQ(config.accTlsConfig.crlPath, "");
@@ -108,6 +113,10 @@ TEST_F(TestMetaConfigUtils, MetaConfigToStringReturnsExpectedFormat)
                                  "  evict_threshold_high: 95\n"
                                  "  evict_threshold_low: 70\n"
                                  "  ubs_io_enable: true\n"
+                                 "  kv_events_enable: false\n"
+                                 "  kv_events_endpoint: \n"
+                                 "  kv_events_backend_id: \n"
+                                 "  kv_events_hash_as_int: false\n"
                                  "  tls_enable: true\n"
                                  "  tls_ca_path: /tls/ca.pem\n"
                                  "  tls_ca_crl_path: /tls/ca.crl\n"
