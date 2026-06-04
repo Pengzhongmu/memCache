@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_meta_manager.h"
+#include "mmc_def.h"
 #include "mmc_ref.h"
 #include "gtest/gtest.h"
 #include <chrono>
@@ -35,6 +36,12 @@ TestMmcMetaManager::TestMmcMetaManager() {}
 void TestMmcMetaManager::SetUp() {}
 
 void TestMmcMetaManager::TearDown() {}
+
+static Result QueryWithGvaReadStart(const MmcRef<MmcMetaManager> &metaMng, const std::string &key, uint64_t operateId,
+                                    MemObjQueryInfo &queryInfo)
+{
+    return metaMng->Query(key, operateId, MMC_QUERY_FLAG_GVA_READ_START, queryInfo);
+}
 
 TEST_F(TestMmcMetaManager, Init)
 {
@@ -383,10 +390,14 @@ TEST_F(TestMmcMetaManager, GvaAlloc_PendingWriteCannotRead)
     ASSERT_EQ(objMeta.NumBlobs(), 1);
 
     const auto &blob = objMeta.blobs_[0];
-    uint64_t leaseTimeoutTtlMs = 0;
-    ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
-    ASSERT_EQ(ret, MMC_UNMATCHED_KEY);
-    ASSERT_EQ(leaseTimeoutTtlMs, 0);
+    MemObjQueryInfo queryInfo;
+    ret = QueryWithGvaReadStart(metaMng, "gva_key_1", opId2, queryInfo);
+    ASSERT_EQ(ret, MMC_OK);
+    ASSERT_TRUE(queryInfo.valid_);
+    ASSERT_EQ(queryInfo.numBlobs_, 1);
+    ASSERT_EQ(queryInfo.blobs_[0].state_, ALLOCATED);
+    ASSERT_EQ(queryInfo.blobs_[0].leaseTimeoutTtlMs_, 0);
+    ASSERT_EQ(metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START), MMC_INVALID_PARAM);
 
     metaMng->Remove("gva_key_1");
     metaMng->Stop();
@@ -420,13 +431,13 @@ TEST_F(TestMmcMetaManager, GvaWriteOk_BecomesReadable)
     int loopTimes = 50;
     int64_t sleepMs = 20;
     for (int i = 0; i < loopTimes; ++i) {
-        uint64_t leaseTimeoutTtlMs = 0;
-        ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
-        if (ret == MMC_OK) {
-            ASSERT_GT(leaseTimeoutTtlMs, 0);
-            ASSERT_LE(leaseTimeoutTtlMs, defaultTtl);
-            ASSERT_EQ(metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_FINISH, &leaseTimeoutTtlMs),
-                      MMC_OK);
+        MemObjQueryInfo queryInfo;
+        ret = QueryWithGvaReadStart(metaMng, "gva_key_2", opId2, queryInfo);
+        if (ret == MMC_OK && queryInfo.valid_ && queryInfo.numBlobs_ == 1 &&
+            queryInfo.blobs_[0].leaseTimeoutTtlMs_ > 0) {
+            ASSERT_EQ(queryInfo.blobs_[0].state_, READABLE);
+            ASSERT_LE(queryInfo.blobs_[0].leaseTimeoutTtlMs_, defaultTtl);
+            ASSERT_EQ(metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_FINISH), MMC_OK);
             matched = true;
             break;
         }
@@ -463,10 +474,13 @@ TEST_F(TestMmcMetaManager, GvaPartialWrite_StillNotReadable)
     ret = metaMng->UpdateBlobActionByGva(blob.gva_, partialSize, 0, MMC_WRITE_OK);
     ASSERT_EQ(ret, MMC_OK);
 
-    uint64_t leaseTimeoutTtlMs = 0;
-    ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
-    ASSERT_EQ(ret, MMC_UNMATCHED_KEY);
-    ASSERT_EQ(leaseTimeoutTtlMs, 0);
+    MemObjQueryInfo queryInfo;
+    ret = QueryWithGvaReadStart(metaMng, "gva_key_3", opId2, queryInfo);
+    ASSERT_EQ(ret, MMC_OK);
+    ASSERT_TRUE(queryInfo.valid_);
+    ASSERT_EQ(queryInfo.numBlobs_, 1);
+    ASSERT_EQ(queryInfo.blobs_[0].state_, ALLOCATED);
+    ASSERT_EQ(queryInfo.blobs_[0].leaseTimeoutTtlMs_, 0);
 
     metaMng->Remove("gva_key_3");
     metaMng->Stop();
@@ -501,10 +515,9 @@ TEST_F(TestMmcMetaManager, GvaRemoveAfterReadable_CleansIndex)
     int loopTimes = 50;
     int64_t sleepMs = 20;
     for (int i = 0; i < loopTimes; ++i) {
-        uint64_t leaseTimeoutTtlMs = 0;
-        ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
+        MemObjQueryInfo queryInfo;
+        ret = QueryWithGvaReadStart(metaMng, "gva_key_4", opId2, queryInfo);
         if (ret == MMC_UNMATCHED_KEY) {
-            ASSERT_EQ(leaseTimeoutTtlMs, 0);
             matched = true;
             break;
         }
@@ -544,10 +557,9 @@ TEST_F(TestMmcMetaManager, GvaWriteFail_RemovesKey)
     int loopTimes = 50;
     int64_t sleepMs = 20;
     for (int i = 0; i < loopTimes; ++i) {
-        uint64_t leaseTimeoutTtlMs = 0;
-        ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
+        MemObjQueryInfo queryInfo;
+        ret = QueryWithGvaReadStart(metaMng, "gva_key_5", opId2, queryInfo);
         if (ret == MMC_UNMATCHED_KEY) {
-            ASSERT_EQ(leaseTimeoutTtlMs, 0);
             matched = true;
             break;
         }
@@ -583,10 +595,9 @@ TEST_F(TestMmcMetaManager, GvaUnmount_CleansSegmentIndex)
 
     ASSERT_EQ(metaMng->Unmount(loc), MMC_OK);
 
-    uint64_t leaseTimeoutTtlMs = 0;
-    ret = metaMng->UpdateBlobActionByGva(blob.gva_, blob.size_, opId2, MMC_READ_START, &leaseTimeoutTtlMs);
+    MemObjQueryInfo queryInfo;
+    ret = QueryWithGvaReadStart(metaMng, "gva_key_6", opId2, queryInfo);
     ASSERT_EQ(ret, MMC_UNMATCHED_KEY);
-    ASSERT_EQ(leaseTimeoutTtlMs, 0);
 
     metaMng->Stop();
 }

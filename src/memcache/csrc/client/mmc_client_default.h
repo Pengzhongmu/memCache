@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <condition_variable>
+#include <memory>
 #include <thread>
 
 #include "mmc_common_includes.h"
@@ -24,6 +25,7 @@
 #include "mmc_ubs_io_proxy.h"
 #include "mmc_thread_pool.h"
 #include "mmc_msg_client_meta.h"
+#include "mmc_periodic_task.h"
 
 namespace ock {
 namespace mmc {
@@ -139,17 +141,25 @@ private:
                       std::vector<int> &batchResult);
     void SyncUpdateState(BatchUpdateRequest &updateRequest);
     void AsyncUpdateState(BatchUpdateRequest &updateRequest);
-    Result SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest, std::vector<Result> *updateResults = nullptr);
+    Result SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
+    Result SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest, std::vector<Result> &updateResults);
     void AsyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
     std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     Result BatchDataOperation(std::vector<void *> &gvas, std::vector<void *> &buffers, std::vector<size_t> &sizes,
                               int32_t direct);
+    Result BatchCopyWritePath(std::vector<void *> &gvas, std::vector<void *> &buffers,
+                              std::vector<size_t> &sizes, int32_t direct);
+    Result BatchCopyReadPath(std::vector<void *> &gvas, std::vector<void *> &buffers,
+                             std::vector<size_t> &sizes, int32_t direct);
     Result NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
                                  const std::vector<BlobActionResult> &actions,
-                                 const std::vector<uint64_t> &operateIds,
-                                 std::vector<Result> *updateResults = nullptr);
-    void LeaseCleanupLoop();
+                                 const std::vector<uint64_t> &operateIds);
+    Result NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
+                                 const std::vector<BlobActionResult> &actions,
+                                 const std::vector<uint64_t> &operateIds, std::vector<Result> &updateResults);
+    Result StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
+    void StopPeriodicTask();
     void ProcessExpiredReadLeases();
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
                                const std::vector<size_t> &sizes, bool isPut, MediaType mediaType, size_t chunkSize);
@@ -165,9 +175,10 @@ private:
         std::map<uint64_t, uint64_t> holes{};
         mutable std::mutex mutex{};
 
+        bool IsWritable() const;
         bool IsReadable() const;
         bool IsLeaseExpired(uint64_t nowMs) const;
-        Result UpdateUnreadHole(uint64_t gva, uint64_t size, size_t &remainingHoleCount);
+        Result ConsumePendingHole(uint64_t gva, uint64_t size, size_t &remainingHoleCount);
         bool TryClaimReadFinish();
         void ReleaseReadFinishClaim();
     };
@@ -178,7 +189,9 @@ private:
         Result RegisterFromBatchAlloc(const std::string &key, const MmcMemBlobDesc &blob);
         Result UpdateFromQuery(const std::string &key, const MmcMemBlobDesc &blob, uint64_t operateId,
                                uint64_t leaseDeadlineMs);
+        Result FindWritable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info);
         Result FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info);
+        void MarkWriteSuccess(uint64_t blobStartGva);
         void CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos);
         void Remove(uint64_t blobStartGva);
         void Clear();
@@ -193,6 +206,11 @@ private:
         std::unordered_map<std::string, uint64_t> blobStartByKey_{};
         MmcIntervalMap<LocalGvaBlobInfoPtr> intervals_{};
     };
+    Result FinalizeWriteTracking(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
+                                 const std::vector<LocalGvaBlobInfoPtr> &writeInfos, Result putResult,
+                                 Result updateRet);
+    Result NotifyReadFinishClaims(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos);
+
     // UBS IO相关数据结构
     struct UbsIoBatchGetData {
         const std::vector<std::string> &keys;
@@ -227,10 +245,7 @@ private:
     uint64_t batchChunkSize_ = 0;
     uint32_t batchChunkCount_ = 0;
     LocalGvaBlobTracker gvaBlobTracker_{};
-    std::mutex leaseCleanupMutex_{};
-    std::condition_variable leaseCleanupCv_{};
-    bool stopLeaseCleanup_{false};
-    std::thread leaseCleanupThread_{};
+    std::unique_ptr<MmcPeriodicTask> periodicTask_;
 };
 
 uint32_t MmcClientDefault::RankId(const affinity_policy &policy)

@@ -24,7 +24,6 @@ import torch_npu
 
 from memcache_hybrid import DistributedObjectStore
 from memcache_hybrid import MetaService
-from memcache_hybrid import QUERY_FLAG_GVA_READ_START
 
 
 WORKER_DEFAULT_SHAPE = (61, 10, 1024)
@@ -138,7 +137,7 @@ def reader_worker(keys, shape, device_id, barrier, barrier_timeout_seconds, erro
         wait_process_barrier(barrier, "writer_finished", barrier_timeout_seconds)
 
         read_tensors, read_buffers, sizes = build_read_tensors(num_tensors=len(keys), shape=shape)
-        infos = store.batch_get_key_info(keys, QUERY_FLAG_GVA_READ_START)
+        infos = store.batch_get_key_info(keys, 1)
         if len(infos) != len(keys):
             raise AssertionError(f"batch_get_key_info returned {len(infos)} infos, expect {len(keys)}")
 
@@ -269,7 +268,7 @@ class TestExample(unittest.TestCase):
             ret = store.batch_copy(gvas, buffers, sizes, 0)
             self.assertEqual(ret, 0)
 
-            infos = store.batch_get_key_info(keys, QUERY_FLAG_GVA_READ_START)
+            infos = store.batch_get_key_info(keys, 1)
             self.assertEqual(len(infos), len(keys))
 
             ret = store.batch_copy(gvas, read_buffers, sizes, 1)

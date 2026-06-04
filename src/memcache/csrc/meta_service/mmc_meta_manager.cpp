@@ -278,18 +278,18 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
 }
 
 Result MmcMetaManager::UpdateBlobActionByGva(const uint64_t gva, const uint64_t size, uint64_t operateId,
-                                             const BlobActionResult &actRet, uint64_t *leaseTimeoutTtlMs)
+                                             const BlobActionResult &actRet)
 {
     if (actRet == MMC_WRITE_OK || actRet == MMC_WRITE_FAIL) {
         return UpdateBlobState(gva, size, actRet);
     }
-    if (actRet == MMC_READ_START || actRet == MMC_READ_FINISH) {
-        uint64_t ttlMs = 0;
-        Result ret = UpdateReadLeaseByGva(gva, size, operateId, actRet, ttlMs);
-        if (leaseTimeoutTtlMs != nullptr) {
-            *leaseTimeoutTtlMs = ttlMs;
-        }
-        return ret;
+    if (actRet == MMC_READ_FINISH) {
+        return UpdateReadLeaseByGva(gva, size, operateId);
+    }
+    if (actRet == MMC_READ_START) {
+        MMC_LOG_ERROR("READ_START should be triggered by Query with GVA read start flag, gva:" << gva
+                      << ", size:" << size);
+        return MMC_INVALID_PARAM;
     }
 
     MMC_LOG_ERROR("Unsupported gva action " << actRet << ", gva:" << gva << ", size:" << size);
@@ -358,12 +358,8 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
     return ret;
 }
 
-Result MmcMetaManager::UpdateReadLeaseByGva(const uint64_t gva, const uint64_t size, uint64_t operateId,
-                                            const BlobActionResult &actRet, uint64_t &leaseTimeoutTtlMs)
+Result MmcMetaManager::UpdateReadLeaseByGva(const uint64_t gva, const uint64_t size, uint64_t operateId)
 {
-    MMC_VALIDATE_RETURN(actRet == MMC_READ_START || actRet == MMC_READ_FINISH, "invalid action", MMC_INVALID_PARAM);
-    leaseTimeoutTtlMs = 0;
-
     MmcMetaGvaIndex::ReadableInfo info;
     if (!gvaIndex_.QueryReadable(gva, size, info)) {
         MMC_LOG_ERROR("query readable gva failed, gva:" << gva << ", size:" << size);
@@ -378,11 +374,7 @@ Result MmcMetaManager::UpdateReadLeaseByGva(const uint64_t gva, const uint64_t s
     uint32_t opRankId = GetRankIdByOperateId(operateId);
     uint32_t opSeq = GetSequenceByOperateId(operateId);
     std::unique_lock<std::mutex> metaGuard(info.objMeta_->Mutex());
-    Result ret = info.blob_->UpdateState(info.key_, opRankId, opSeq, actRet);
-    if (ret == MMC_OK && actRet == MMC_READ_START) {
-        leaseTimeoutTtlMs = info.blob_->LeaseTimeoutTtlMs();
-    }
-    return ret;
+    return info.blob_->UpdateState(info.key_, opRankId, opSeq, MMC_READ_FINISH);
 }
 
 void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta)
@@ -589,11 +581,6 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
 nlohmann::json MmcMetaManager::GetAllSegmentInfo() const
 {
     return globalAllocator_->GetAllSegmentInfo();
-}
-
-Result MmcMetaManager::Query(const std::string &key, MemObjQueryInfo &queryInfo)
-{
-    return Query(key, 0, 0, queryInfo);
 }
 
 Result MmcMetaManager::Query(const std::string &key, uint64_t operateId, uint32_t flags, MemObjQueryInfo &queryInfo)

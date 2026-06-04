@@ -9,11 +9,13 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
+#include <chrono>
 #include <iostream>
 #include <memory>
 #include <stdlib.h>
 #include <cstdio>
 #include <fstream>
+#include <thread>
 #include "gtest/gtest.h"
 #include "mmcache.h"
 #include "mmc_def.h"
@@ -354,6 +356,7 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     metaServiceConfig.evictThresholdHigh = 80;
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
+    metaServiceConfig.leaseTtlMs = 100;
     metaServiceConfig.ubsIoEnable = false;
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
@@ -394,13 +397,22 @@ TEST_F(TestMmcacheStore, BatchMalloc)
 
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
     EXPECT_EQ(ret, 0);
+    ret = store->BatchCopy(gvas, buffer1, sizes, 0);
+    EXPECT_EQ(ret, MMC_UNMATCHED_STATE);
+    ret = store->BatchCopy(gvas, buffer2, sizes, 1);
+    EXPECT_EQ(ret, MMC_UNMATCHED_STATE);
     auto infos = store->BatchGetKeyInfo(keys, MMC_QUERY_FLAG_GVA_READ_START);
     EXPECT_EQ(infos.size(), keys.size());
     ret = store->BatchCopy(gvas, buffer2, sizes, 1);
     EXPECT_EQ(ret, 0);
     for (auto i = 0; i < sizes.size(); ++i) {
-        ret = memcmp(buffer1[i], buffer2[i], sizes[i]);
+        EXPECT_EQ(memcmp(buffer1[i], buffer2[i], sizes[i]), 0);
     }
+    auto leaseInfos = store->BatchGetKeyInfo(keys, MMC_QUERY_FLAG_GVA_READ_START);
+    EXPECT_EQ(leaseInfos.size(), keys.size());
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    ret = store->BatchCopy(gvas, buffer2, sizes, 1);
+    EXPECT_EQ(ret, MMC_LEASE_EXPIRED);
 
     store->BatchRemove(keys);
     store->TearDown();
@@ -410,4 +422,3 @@ TEST_F(TestMmcacheStore, BatchMalloc)
         free(buffer2[i]);
     }
 }
-

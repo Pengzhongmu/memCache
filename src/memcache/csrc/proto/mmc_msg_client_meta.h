@@ -544,7 +544,6 @@ struct Response : MsgBase {
 
 struct BatchUpdateResponse : MsgBase {
     std::vector<Result> results_;
-    std::vector<uint64_t> leaseTimeoutTtlMs_;
 
     BatchUpdateResponse() : MsgBase{0, ML_BATCH_UPDATE_RESP, 0} {}
 
@@ -558,7 +557,6 @@ struct BatchUpdateResponse : MsgBase {
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
         packer.Serialize(results_);
-        packer.Serialize(leaseTimeoutTtlMs_);
         return MMC_OK;
     }
 
@@ -568,7 +566,6 @@ struct BatchUpdateResponse : MsgBase {
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
         packer.Deserialize(results_);
-        packer.Deserialize(leaseTimeoutTtlMs_);
         return MMC_OK;
     }
 };

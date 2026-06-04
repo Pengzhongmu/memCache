@@ -157,12 +157,11 @@ public:
                        uint64_t operateId);
 
     Result UpdateBlobActionByGva(const uint64_t gva, const uint64_t size, uint64_t operateId,
-                                 const BlobActionResult &actRet, uint64_t *leaseTimeoutTtlMs = nullptr);
+                                 const BlobActionResult &actRet);
 
     Result UpdateBlobState(const uint64_t gva, const uint64_t size, const BlobActionResult &actRet);
 
-    Result UpdateReadLeaseByGva(const uint64_t gva, const uint64_t size, uint64_t operateId,
-                                const BlobActionResult &actRet, uint64_t &leaseTimeoutTtlMs);
+    Result UpdateReadLeaseByGva(const uint64_t gva, const uint64_t size, uint64_t operateId);
 
     /**
      * @brief remove the meta object
@@ -202,13 +201,6 @@ public:
      * @param key          [in] key of the meta object
      */
     Result ExistKey(const std::string &key);
-
-    /**
-     * @brief Get blob query info with key
-     * @param key            [in] key of the meta object
-     * @param queryInfo      [out] the query info of the meta object
-     */
-    Result Query(const std::string &key, MemObjQueryInfo &queryInfo);
 
     Result Query(const std::string &key, uint64_t operateId, uint32_t flags, MemObjQueryInfo &queryInfo);
 

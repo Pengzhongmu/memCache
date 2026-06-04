@@ -16,7 +16,6 @@ __all__ = [
     "LocalConfig",
     "MetaConfig",
     "MetaService",
-    "QUERY_FLAG_GVA_READ_START",
     "ReplicateConfig",
 ]
 
@@ -40,6 +39,5 @@ from _pymmc import (
     LocalConfig,
     MetaConfig,
     MetaService,
-    QUERY_FLAG_GVA_READ_START,
     ReplicateConfig,
 )

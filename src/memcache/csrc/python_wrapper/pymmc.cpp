@@ -603,7 +603,6 @@ void DefineMmcStructModule(py::module_ &m)
 PYBIND11_MODULE(_pymmc, m)
 {
     DefineMmcStructModule(m);
-    m.attr("QUERY_FLAG_GVA_READ_START") = py::int_(MMC_QUERY_FLAG_GVA_READ_START);
     ock::mmc::ReplicateConfig defaultConfig;
     // Support starting the meta service from python
     py::class_<MmcMetaServiceProcess>(m, "MetaService", R"pbdoc(

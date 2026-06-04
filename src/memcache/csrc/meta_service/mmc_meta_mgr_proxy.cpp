@@ -148,16 +148,14 @@ Result MmcMetaMgrProxy::BatchUpdateBlobState(const BatchUpdateBlobRequest &req, 
     }
 
     for (size_t i = 0; i < gvaCount; ++i) {
-        uint64_t leaseTimeoutTtlMs = 0;
         uint64_t operateId = req.operateIds_.empty() ? 0 : req.operateIds_[i];
         Result ret = metaMangerPtr_->UpdateBlobActionByGva(req.gvas_[i], req.sizes_[i], operateId,
-                                                           req.actionResults_[i], &leaseTimeoutTtlMs);
+                                                           req.actionResults_[i]);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("update for gva: " << req.gvas_[i] << ", size:" << req.sizes_[i]
                                              << ", action:" << req.actionResults_[i] << " failed, error: " << ret);
         }
         resp.results_.push_back(ret);
-        resp.leaseTimeoutTtlMs_.push_back(leaseTimeoutTtlMs);
     }
     return MMC_OK;
 }

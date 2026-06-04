@@ -681,7 +681,7 @@ key_info = store.get_key_info(key, flag=0)
 **参数**:
 
 - `key`: 数据的键
-- `flag`: 查询标志，默认值为 `0`；在单 blob 场景下，可传入 `QUERY_FLAG_GVA_READ_START` 为后续基于 GVA 的读取流程做准备
+- `flag`: 查询标志，默认值为 `0`；在单 blob 场景下，可传入 `1` 为后续基于 GVA 的读取流程做准备
 
 **返回值**:
 
@@ -703,7 +703,7 @@ key_infos = store.batch_get_key_info(keys, flag=0)
 **参数**:
 
 - `keys`: 数据键列表
-- `flag`: 查询标志，默认值为 `0`；在单 blob 场景下，可传入 `QUERY_FLAG_GVA_READ_START` 为后续基于 GVA 的读取流程做准备
+- `flag`: 查询标志，默认值为 `0`；在单 blob 场景下，可传入 `1` 为后续基于 GVA 的读取流程做准备
 
 **返回值**:
 
@@ -719,14 +719,12 @@ key_infos = store.batch_get_key_info(keys, flag=0)
 #### get_key_info / batch_get_key_info 补充说明
 
 - 这两个接口的实际签名分别为 `store.get_key_info(key, flag=0)` 和 `store.batch_get_key_info(keys, flag=0)`
-- 当 `flag` 传入 `QUERY_FLAG_GVA_READ_START` 时，可在单 blob 场景下为后续基于 GVA 的读取流程做准备
+- 当 `flag` 传入 `1` 时，可在单 blob 场景下为后续基于 GVA 的读取流程做准备
 - `KeyInfo` 除 `size()`、`loc_list()`、`type_list()` 外，还提供 `gva_list()`，用于返回每个 blob 对应的 GVA 列表
 
 ```python
-from memcache_hybrid import QUERY_FLAG_GVA_READ_START
-
-key_info = store.get_key_info(key, QUERY_FLAG_GVA_READ_START)
-key_infos = store.batch_get_key_info(keys, QUERY_FLAG_GVA_READ_START)
+key_info = store.get_key_info(key, flag=1)
+key_infos = store.batch_get_key_info(keys, flag=1)
 gvas = key_info.gva_list()
 ```
 
@@ -793,7 +791,7 @@ result = store.batch_copy_layers(gva_ptrs, buffer_ptrs, sizes, direct=SMEMB_COPY
 - `0`: 成功
 - 其他: 失败
 
-> 典型 GVA 流程：`batch_alloc -> batch_copy`（写入）-> `get_key_info(..., QUERY_FLAG_GVA_READ_START)` 或 `batch_get_key_info(..., QUERY_FLAG_GVA_READ_START)` -> `batch_copy` / `batch_copy_layers`（读取）
+> 典型 GVA 流程：`batch_alloc -> batch_copy`（写入）-> `get_key_info(..., flag=1)` 或 `batch_get_key_info(..., flag=1)` -> `batch_copy` / `batch_copy_layers`（读取）
 
 #### register_buffer
 
