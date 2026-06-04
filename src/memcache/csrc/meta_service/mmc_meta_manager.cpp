@@ -275,8 +275,15 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
 Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &loc, const BlobActionResult &actRet,
                                    uint64_t operateId)
 {
+    uint32_t opRankId = GetRankIdByOperateId(operateId);
+    uint32_t opSeq = GetSequenceByOperateId(operateId);
+    MMC_LOG_DEBUG("UpdateState enter, key=" << key << ", loc=" << loc
+                                            << ", action=" << static_cast<uint32_t>(actRet)
+                                            << ", opRank=" << opRankId << ", opSeq=" << opSeq);
+
     Result ret;
     if (actRet == MMC_WRITE_FAIL) {
+        MMC_LOG_WARN("UpdateState: WRITE_FAIL for key=" << key << ", loc=" << loc << ", removing key");
         ret = Remove(key);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("UpdateState: Failed remove key " << key << ", ret: " << ret);
@@ -290,7 +297,8 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
     ret = metaContainer_->Get(key, metaObj);
     if (ret != MMC_OK || metaObj == nullptr) {
         MMC_LOG_ERROR("UpdateState: Cannot find " << key << " memObjMeta! ret:" << ret
-                                                  << ", action:" << static_cast<uint32_t>(actRet));
+                                                  << ", action:" << static_cast<uint32_t>(actRet)
+                                                  << ", loc=" << loc);
         return MMC_UNMATCHED_KEY;
     }
     MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(loc.rank_, loc.mediaType_, NONE);
@@ -299,20 +307,32 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
 
         std::vector<MmcMemBlobPtr> blobs = metaObj->GetBlobs(filter);
 
-        uint32_t opRankId = GetRankIdByOperateId(operateId);
-        uint32_t opSeq = GetSequenceByOperateId(operateId);
+        if (blobs.empty()) {
+            MMC_LOG_WARN("UpdateState: no matching blobs for key=" << key << ", loc=" << loc
+                                                                   << ", action=" << static_cast<uint32_t>(actRet));
+        }
 
         for (auto blob : blobs) {
+            MMC_LOG_DEBUG("UpdateState: updating blob, key=" << key << ", gva=" << blob->Gva()
+                                                             << ", curState=" << static_cast<uint32_t>(blob->State())
+                                                             << ", newState=" << static_cast<uint32_t>(actRet));
             auto ret = blob->UpdateState(key, opRankId, opSeq, actRet);
             if (ret != MMC_OK) {
-                MMC_LOG_ERROR("Update rank:" << opRankId << ", seq:" << opSeq << " blob state by "
-                                             << std::to_string(actRet) << " Fail!");
+                MMC_LOG_ERROR("UpdateState: blob UpdateState failed, key=" << key
+                              << ", gva=" << blob->Gva()
+                              << ", rank=" << opRankId << ", seq=" << opSeq
+                              << ", curState=" << static_cast<uint32_t>(blob->State())
+                              << ", action=" << static_cast<uint32_t>(actRet)
+                              << ", ret=" << ret);
                 result = MMC_ERROR;
             } else if (actRet == MMC_READ_START) {
                 blob->NotifyReadable();
             }
         }
     }
+    MMC_LOG_DEBUG("UpdateState exit, key=" << key << ", loc=" << loc
+                                           << ", action=" << static_cast<uint32_t>(actRet)
+                                           << ", result=" << result);
     return result;
 }
 
