@@ -114,8 +114,7 @@ Result MmcMetaMgrProxy::BatchUpdateState(const BatchUpdateRequest &req, BatchUpd
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
     metricManager.IncrementRequestCounter(RestMetricType::BATCH_UPDATE_STATE);
     const size_t keyCount = req.keys_.size();
-    MMC_LOG_DEBUG("BatchUpdateState enter, keysCnt=" << keyCount << ", operateId=" << req.operateId_
-                                                     << ", flags=" << req.flags_);
+    MMC_LOG_DEBUG("BatchUpdateState enter, keysCnt=" << keyCount << ", operateId=" << req.operateId_);
     if (keyCount != req.ranks_.size() || keyCount != req.mediaTypes_.size() || keyCount != req.actionResults_.size()) {
         metricManager.IncrementFailureCounter(RestMetricType::BATCH_UPDATE_STATE);
         MMC_LOG_ERROR("BatchUpdateState: Input vectors size mismatch {keyNum:"

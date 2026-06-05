@@ -16,6 +16,7 @@
 #include <thread>
 #include <list>
 #include <mutex>
+#include <atomic>
 
 #include "mmc_global_allocator.h"
 #include "mmc_mem_obj_meta.h"
@@ -211,6 +212,11 @@ public:
                          std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &ssdDesc,
                          MmcMemBlobPtr &dramBlob);
 
+    // P8.4: Query 命中 SSD 异步回温
+    static constexpr int MAX_PENDING_ASYNC_REWARM = 16;
+    void TriggerAsyncRewarm(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                            const MmcMemBlobDesc &ssdDesc);
+
     /**
      * @brief Get blob query info with key
      * @param key            [in] key of the meta object
@@ -281,6 +287,7 @@ private:
     uint16_t evictThresholdLow_;
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
+    std::atomic<int> pendingAsyncRewarmCount_{0};  // P8.4: 异步回温并发上限
 
     struct GvaMapInfo {
         std::string key_;
