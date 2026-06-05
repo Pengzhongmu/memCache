@@ -12,11 +12,13 @@
 
 #include "gtest/gtest.h"
 
-#include <filesystem>
+#include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <string>
 
 #define private public
+#include "ha/mmc_leader_election.h"
 #include "mmc_configuration.h"
 #undef private
 
@@ -25,22 +27,22 @@ using namespace std;
 using namespace ock::mmc;
 
 namespace {
-constexpr const char *kLocalhostMetaUrl = "tcp://localhost:5000";
-constexpr const char *kLocalhostConfigStoreUrl = "tcp://localhost:6000";
-constexpr const char *kLocalhostHcomUrl = "tcp://localhost:7000";
-constexpr const char *kInvalidDomainUrl = "tcp://not-exist-domain-for-mmc-test.invalid:5000";
-constexpr const char *kInvalidConfigStoreUrl = "tcp://not-exist-domain-for-mmc-test.invalid:6000";
-constexpr const char *kInvalidHcomUrl = "tcp://not-exist-domain-for-mmc-test.invalid:7000";
+constexpr const char *LOCAL_META_URL = "tcp://localhost:5000";
+constexpr const char *LOCAL_CFG_URL = "tcp://localhost:6000";
+constexpr const char *LOCAL_HCOM_URL = "tcp://localhost:7000";
+constexpr const char *INVALID_META_URL = "tcp://not-exist-domain-for-mmc-test.invalid:5000";
+constexpr const char *INVALID_CFG_URL = "tcp://not-exist-domain-for-mmc-test.invalid:6000";
+constexpr const char *INVALID_HCOM_URL = "tcp://not-exist-domain-for-mmc-test.invalid:7000";
 
 local_config CreateLocalConfigForUrlResolveTest()
 {
     local_config config{};
-    SafeCopy(kLocalhostMetaUrl, config.meta_service_url, sizeof(config.meta_service_url));
-    SafeCopy(kLocalhostConfigStoreUrl, config.config_store_url, sizeof(config.config_store_url));
+    SafeCopy(LOCAL_META_URL, config.meta_service_url, sizeof(config.meta_service_url));
+    SafeCopy(LOCAL_CFG_URL, config.config_store_url, sizeof(config.config_store_url));
     SafeCopy("info", config.log_level, sizeof(config.log_level));
     config.world_size = 1UL;
     SafeCopy("host_rdma", config.protocol, sizeof(config.protocol));
-    SafeCopy(kLocalhostHcomUrl, config.hcom_url, sizeof(config.hcom_url));
+    SafeCopy(LOCAL_HCOM_URL, config.hcom_url, sizeof(config.hcom_url));
     SafeCopy("1GB", config.dram_size, sizeof(config.dram_size));
     SafeCopy("0", config.hbm_size, sizeof(config.hbm_size));
     SafeCopy("64GB", config.max_dram_size, sizeof(config.max_dram_size));
@@ -71,8 +73,12 @@ void ExpectResolvedUrl(const std::string &url, const std::string &scheme, uint16
 
 std::string WriteTempConfigFile()
 {
-    const auto tempDir = std::filesystem::temp_directory_path();
-    const auto filePath = tempDir / std::filesystem::path("mmc_url_resolve_test.conf");
+    char fileName[L_tmpnam] = {0};
+    if (std::tmpnam(fileName) == nullptr) {
+        return {};
+    }
+
+    const std::string filePath = std::string(fileName) + ".conf";
     std::ofstream ofs(filePath, std::ios::trunc);
     ofs << "ock.mmc.meta_service_url=tcp://localhost:5000\n";
     ofs << "ock.mmc.meta_service.config_store_url=tcp://localhost:6000\n";
@@ -82,7 +88,7 @@ std::string WriteTempConfigFile()
     ofs << "ock.mmc.local_service.protocol=host_rdma\n";
     ofs << "ock.mmc.local_service.dram.size=1GB\n";
     ofs.close();
-    return filePath.string();
+    return filePath;
 }
 } // namespace
 
@@ -99,11 +105,11 @@ void TestMmcConfigurationUrlResolve::TearDown() {}
 
 TEST_F(TestMmcConfigurationUrlResolve, ResolveUrlField_Success)
 {
-    const std::string resolvedUrl = Configuration::ResolveUrlField(kLocalhostMetaUrl);
+    const std::string resolvedUrl = Configuration::ResolveUrlField(LOCAL_META_URL);
     ASSERT_FALSE(resolvedUrl.empty());
 
     EXPECT_TRUE(resolvedUrl.rfind("tcp://", 0) == 0);
-    EXPECT_NE(resolvedUrl, kLocalhostMetaUrl);
+    EXPECT_NE(resolvedUrl, LOCAL_META_URL);
 
     UrlParser parser;
     ASSERT_TRUE(parser.Initialize(resolvedUrl));
@@ -113,8 +119,8 @@ TEST_F(TestMmcConfigurationUrlResolve, ResolveUrlField_Success)
 
 TEST_F(TestMmcConfigurationUrlResolve, ResolveUrlField_InvalidDomain_KeepsOriginalValue)
 {
-    const std::string resolvedUrl = Configuration::ResolveUrlField(kInvalidDomainUrl);
-    EXPECT_EQ(resolvedUrl, kInvalidDomainUrl);
+    const std::string resolvedUrl = Configuration::ResolveUrlField(INVALID_META_URL);
+    EXPECT_EQ(resolvedUrl, INVALID_META_URL);
 }
 
 TEST_F(TestMmcConfigurationUrlResolve, Setup_ResolvesConfiguredUrls)
@@ -138,17 +144,17 @@ TEST_F(TestMmcConfigurationUrlResolve, Setup_InvalidUrlKeepsOriginalValue)
 {
     ClientConfig clientConfig;
     auto config = CreateLocalConfigForUrlResolveTest();
-    SafeCopy(kInvalidDomainUrl, config.meta_service_url, sizeof(config.meta_service_url));
-    SafeCopy(kInvalidConfigStoreUrl, config.config_store_url, sizeof(config.config_store_url));
-    SafeCopy(kInvalidHcomUrl, config.hcom_url, sizeof(config.hcom_url));
+    SafeCopy(INVALID_META_URL, config.meta_service_url, sizeof(config.meta_service_url));
+    SafeCopy(INVALID_CFG_URL, config.config_store_url, sizeof(config.config_store_url));
+    SafeCopy(INVALID_HCOM_URL, config.hcom_url, sizeof(config.hcom_url));
 
     const bool ret = clientConfig.Setup(&config);
     ASSERT_TRUE(ret);
 
-    EXPECT_EQ(clientConfig.GetString(ConfConstant::OCK_MMC_META_SERVICE_URL), std::string(kInvalidDomainUrl));
+    EXPECT_EQ(clientConfig.GetString(ConfConstant::OCK_MMC_META_SERVICE_URL), std::string(INVALID_META_URL));
     EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_IP_PORT),
-              std::string(kInvalidConfigStoreUrl));
-    EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL), std::string(kInvalidHcomUrl));
+              std::string(INVALID_CFG_URL));
+    EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL), std::string(INVALID_HCOM_URL));
 }
 
 TEST_F(TestMmcConfigurationUrlResolve, Setup_LoadFromFile_ResolvesConfiguredUrls)
@@ -167,6 +173,5 @@ TEST_F(TestMmcConfigurationUrlResolve, Setup_LoadFromFile_ResolvesConfiguredUrls
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_IP_PORT), "tcp://", 6000U);
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL), "tcp://", 7000U);
 
-    std::error_code ec;
-    std::filesystem::remove(filePath, ec);
+    std::remove(filePath.c_str());
 }

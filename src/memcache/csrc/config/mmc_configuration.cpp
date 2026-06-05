@@ -756,7 +756,6 @@ void Configuration::ResolveAllUrlDomains()
         }
 
         Set(key, resolvedUrl);
-        MMC_LOG_INFO("Resolved domain in config " << url << " -> " << resolvedUrl);
     }
 }
 
