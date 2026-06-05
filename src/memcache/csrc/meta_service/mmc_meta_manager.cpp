@@ -152,6 +152,8 @@ Result MmcMetaManager::ExistKey(const std::string &key)
         return ret;
     }
 
+    MmcMemBlobDesc ssdDesc;
+    bool hasOnlyReadableSsd = false;
     {
         std::unique_lock<std::mutex> guard(memObj->Mutex());
         MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
@@ -164,8 +166,29 @@ Result MmcMetaManager::ExistKey(const std::string &key)
             MMC_LOG_ERROR("Key is exist but do not have readable blob key:" << key);
             return MMC_OBJECT_NOT_EXISTS;
         }
+
+        bool hasReadableHigher = false;
+        for (auto &blob : blobs) {
+            if (blob == nullptr) {
+                continue;
+            }
+            MediaType type = blob->Type();
+            if (type == MEDIA_HBM || type == MEDIA_DRAM) {
+                hasReadableHigher = true;
+                break;
+            }
+            if (type == MEDIA_SSD) {
+                ssdDesc = blob->GetDesc();
+            }
+        }
+        hasOnlyReadableSsd = (!hasReadableHigher && ssdDesc.size_ > 0);
+        guard.unlock();
     }
-    
+
+    if (hasOnlyReadableSsd) {
+        TriggerAsyncRewarm(key, memObj, ssdDesc);
+    }
+
     return MMC_OK;
 }
 
@@ -216,11 +239,8 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         return ret;
     }
 
-    uint32_t opRankId = GetRankIdByOperateId(operateId);
-    uint32_t opSeq = GetSequenceByOperateId(operateId);
     for (auto &blob : blobs) {
         MMC_LOG_DEBUG("Blob allocated, key=" << key << ", size=" << blob->Size() << ", rank=" << blob->Rank());
-        blob->UpdateState(key, opRankId, opSeq, MMC_ALLOCATED_OK);
         tempMetaObj->AddBlob(blob);
     }
 
@@ -434,6 +454,32 @@ Result MmcMetaManager::BlobDeleteRpc(const std::string &key, const MmcMemBlobDes
     }
     MMC_LOG_INFO("BlobDeleteRpc success, key=" << key << ", rank=" << blob.rank_);
     return MMC_OK;
+}
+
+void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                       const MmcMemBlobDesc &ssdDesc)
+{
+    int current = pendingAsyncRewarmCount_.fetch_add(1, std::memory_order_relaxed);
+    if (current >= MAX_PENDING_ASYNC_REWARM) {
+        pendingAsyncRewarmCount_.fetch_sub(1, std::memory_order_relaxed);
+        MMC_LOG_DEBUG("Async rewarm skipped for key " << key
+                       << ": pending count " << current << " >= max " << MAX_PENDING_ASYNC_REWARM);
+        return;
+    }
+
+    threadPool_->Enqueue([this, key, objMeta, ssdDesc]() {
+        struct Finally {
+            std::atomic<int> &counter;
+            ~Finally() { counter.fetch_sub(1, std::memory_order_relaxed); }
+        } finally{pendingAsyncRewarmCount_};
+
+        std::unique_lock<std::mutex> guard(objMeta->Mutex());
+        MmcMemBlobPtr dramBlob = nullptr;
+        Result ret = RewarmFromSSD(key, objMeta, guard, ssdDesc, dramBlob);
+        if (ret != MMC_OK) {
+            MMC_LOG_DEBUG("Async rewarm failed for key " << key << ", ret=" << ret);
+        }
+    });
 }
 
 Result MmcMetaManager::Remove(const std::string &key)
@@ -912,18 +958,6 @@ Result MmcMetaManager::RewarmFromSSD(const std::string &key, const MmcMemObjMeta
     }
 
     guard.lock();
-
-    // 验证 key 在 RPC 窗口期间未被并发 Remove
-    {
-        MmcMemObjMetaPtr checkMeta;
-        if (metaContainer_->Get(key, checkMeta) != MMC_OK || checkMeta.Get() != objMeta.Get()) {
-            MMC_LOG_WARN("RewarmFromSSD: key " << key << " removed during RPC, rolling back DRAM");
-            guard.unlock();
-            rollbackDram();
-            guard.lock();
-            return MMC_ERROR;
-        }
-    }
 
     // 成功: UpdateState → READABLE + Promote LRU，带出 DRAM blob
     ret = newBlobs[0]->UpdateState(MMC_WRITE_OK);
