@@ -14,8 +14,12 @@
 #define MMC_IP_VALIDATOR_H
 
 #include <arpa/inet.h>
+#include <netdb.h>
 #include <string>
 #include <vector>
+#include <cstdint>
+#include <cstdlib>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <unordered_map>
@@ -136,6 +140,55 @@ public:
         addr4->sin_family = AF_INET;
         addr4->sin_port = htons(port);
         return {reinterpret_cast<const sockaddr *>(&peerStorage_), sizeof(sockaddr_in)};
+    }
+
+    [[nodiscard]] std::string ResolveDomainToIp(const std::string &url)
+    {
+        addrinfo hints {};
+        hints.ai_family = AF_UNSPEC;
+        hints.ai_socktype = SOCK_STREAM;
+
+        addrinfo *result = nullptr;
+        if (!ParseUrl(url)) {
+            return {};
+        }
+        if (getaddrinfo(ip_.c_str(), nullptr, &hints, &result) != 0 || result == nullptr) {
+            return {};
+        }
+
+        std::string resolved_ip;
+        for (addrinfo *cur = result; cur != nullptr; cur = cur->ai_next) {
+            if (cur->ai_family == AF_INET) {
+                auto *addr4 = reinterpret_cast<sockaddr_in *>(cur->ai_addr);
+                char ip_str[INET_ADDRSTRLEN] {};
+                if (inet_ntop(AF_INET, &addr4->sin_addr, ip_str, sizeof(ip_str)) != nullptr) {
+                    resolved_ip = ip_str;
+                    is_ipv6_ = false;
+                }
+                break;
+            }
+            if (cur->ai_family == AF_INET6) {
+                auto *addr6 = reinterpret_cast<sockaddr_in6 *>(cur->ai_addr);
+                char ip_str[INET6_ADDRSTRLEN] {};
+                if (inet_ntop(AF_INET6, &addr6->sin6_addr, ip_str, sizeof(ip_str)) != nullptr) {
+                    resolved_ip = ip_str;
+                    is_ipv6_ = true;
+                }
+                break;
+            }
+        }
+        freeaddrinfo(result);
+        if (resolved_ip.empty()) {
+            return {};
+        }
+        ip_ = resolved_ip;
+        std::string out_url = protocol_;
+        if (is_ipv6_) {
+            out_url += "[" + resolved_ip + "]:" + std::to_string(port_);
+        } else {
+            out_url += resolved_ip + ":" + std::to_string(port_);
+        }
+        return out_url;
     }
 
 private:
