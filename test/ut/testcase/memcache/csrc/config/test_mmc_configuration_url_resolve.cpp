@@ -1,14 +1,14 @@
 /*
- * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+* Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
  * MemCache_Hybrid is licensed under Mulan PSL v2.
  * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
  *          http://license.coscl.org.cn/MulanPSL2
- * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
  * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
- */
+*/
 
 #include "gtest/gtest.h"
 
@@ -16,11 +16,11 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <unistd.h>
 
-#define private public
-#include "ha/mmc_leader_election.h"
 #include "mmc_configuration.h"
-#undef private
+#include "common/mmc_functions.h"
+#include "common/mmc_ip_validator.h"
 
 using namespace testing;
 using namespace std;
@@ -73,13 +73,18 @@ void ExpectResolvedUrl(const std::string &url, const std::string &scheme, uint16
 
 std::string WriteTempConfigFile()
 {
-    char fileName[L_tmpnam] = {0};
-    if (std::tmpnam(fileName) == nullptr) {
+    char fileNameTemplate[] = "/tmp/mmc_config_test_url_resolve_XXXXXX";
+    int fd = mkstemp(fileNameTemplate);
+    if (fd == -1) {
         return {};
     }
+    close(fd);
 
-    const std::string filePath = std::string(fileName) + ".conf";
+    const std::string filePath = std::string(fileNameTemplate) + ".conf";
     std::ofstream ofs(filePath, std::ios::trunc);
+    if (!ofs.is_open()) {
+        return {};
+    }
     ofs << "ock.mmc.meta_service_url=tcp://localhost:5000\n";
     ofs << "ock.mmc.meta_service.config_store_url=tcp://localhost:6000\n";
     ofs << "ock.mmc.meta_service.metrics_url=http://localhost:8000\n";
@@ -88,20 +93,19 @@ std::string WriteTempConfigFile()
     ofs << "ock.mmc.local_service.protocol=host_rdma\n";
     ofs << "ock.mmc.local_service.dram.size=1GB\n";
     ofs.close();
+    
+    // 删除 mkstemp 创建的临时文件
+    std::remove(fileNameTemplate);
+    
     return filePath;
 }
 } // namespace
 
 class TestMmcConfigurationUrlResolve : public testing::Test {
 public:
-    TestMmcConfigurationUrlResolve();
-    void SetUp() override;
-    void TearDown() override;
+    void SetUp() override {}
+    void TearDown() override {}
 };
-
-TestMmcConfigurationUrlResolve::TestMmcConfigurationUrlResolve() = default;
-void TestMmcConfigurationUrlResolve::SetUp() {}
-void TestMmcConfigurationUrlResolve::TearDown() {}
 
 TEST_F(TestMmcConfigurationUrlResolve, ResolveUrlField_Success)
 {
@@ -115,6 +119,12 @@ TEST_F(TestMmcConfigurationUrlResolve, ResolveUrlField_Success)
     ASSERT_TRUE(parser.Initialize(resolvedUrl));
     EXPECT_EQ(parser.GetPort(), 5000U);
     EXPECT_FALSE(parser.GetIp().empty());
+}
+
+TEST_F(TestMmcConfigurationUrlResolve, ResolveUrlField_EmptyUrl_ReturnsEmpty)
+{
+    const std::string resolvedUrl = Configuration::ResolveUrlField("");
+    EXPECT_TRUE(resolvedUrl.empty());
 }
 
 TEST_F(TestMmcConfigurationUrlResolve, ResolveUrlField_InvalidDomain_KeepsOriginalValue)
@@ -162,6 +172,9 @@ TEST_F(TestMmcConfigurationUrlResolve, Setup_LoadFromFile_ResolvesConfiguredUrls
     ClientConfig clientConfig;
     local_config config{};
     const std::string filePath = WriteTempConfigFile();
+    if (filePath.empty()) {
+        GTEST_SKIP() << "Failed to create temp config file";
+    }
     SafeCopy(filePath, config.config_path, sizeof(config.config_path));
 
     const bool ret = clientConfig.Setup(&config);
