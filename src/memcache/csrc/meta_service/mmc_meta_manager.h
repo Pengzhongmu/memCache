@@ -197,6 +197,13 @@ public:
      */
     Result ExistKey(const std::string &key);
 
+    /**	 
+      * @brief Get blob query info with key 
+      * @param key            [in] key of the meta object 
+      * @param operateId      [in] operateId of the meta object
+      * @param flags          [int] the flags of query operation, see MMC_QUERY_FLAG_GVA_READ_START
+      * @param queryInfo      [out] the query info of the meta object 
+      */
     Result Query(const std::string &key, uint64_t operateId, uint32_t flags, MemObjQueryInfo &queryInfo);
 
     /**
@@ -265,9 +272,7 @@ private:
     MmcUbsIoProxyPtr ubsIoProxy_;
     MmcMetaGvaIndex gvaIndex_;
 };
-
 using MmcMetaManagerPtr = MmcRef<MmcMetaManager>;
-
 } // namespace mmc
 } // namespace ock
 

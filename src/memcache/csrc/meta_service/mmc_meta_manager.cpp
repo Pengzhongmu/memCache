@@ -252,10 +252,7 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
                 MMC_LOG_ERROR("Update rank:" << opRankId << ", seq:" << opSeq << " blob state by "
                                              << std::to_string(actRet) << " Fail!");
                 result = MMC_ERROR;
-                continue;
             }
-            // Regular key-based put/get only relies on metaContainer_ and blob state.
-            // The GVA index is reserved for batch_alloc/batch_copy flows.
         }
     }
     return result;
@@ -266,7 +263,7 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
     MmcMetaGvaIndex::PendingWriteInfo infoCopy;
     bool filled = false;
     if (!gvaIndex_.UpdatePendingWrite(gva, size, actRet == MMC_WRITE_FAIL, infoCopy, filled)) {
-        MMC_LOG_ERROR("query pending gva failed, gva:" << gva << ", size:" << size);
+        MMC_LOG_DEBUG("query pending gva failed, gva:" << gva << ", size:" << size);
         return MMC_OK;
     }
 
@@ -455,7 +452,6 @@ Result MmcMetaManager::RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMa
             std::unique_lock<std::mutex> guard(objMeta->Mutex());
             if (objMeta->AddBlob(blobPtr) != MMC_OK) {
                 globalAllocator_->Free(blobPtr);
-            } else {
             }
             continue;
         }
