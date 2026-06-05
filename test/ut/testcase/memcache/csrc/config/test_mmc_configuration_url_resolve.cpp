@@ -12,7 +12,8 @@
 
 #include "gtest/gtest.h"
 
-#include <filesystem>
+#include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <string>
 
@@ -71,8 +72,12 @@ void ExpectResolvedUrl(const std::string &url, const std::string &scheme, uint16
 
 std::string WriteTempConfigFile()
 {
-    const auto tempDir = std::filesystem::temp_directory_path();
-    const auto filePath = tempDir / std::filesystem::path("mmc_url_resolve_test.conf");
+    char fileName[L_tmpnam] = {0};
+    if (std::tmpnam(fileName) == nullptr) {
+        return {};
+    }
+
+    const std::string filePath = std::string(fileName) + ".conf";
     std::ofstream ofs(filePath, std::ios::trunc);
     ofs << "ock.mmc.meta_service_url=tcp://localhost:5000\n";
     ofs << "ock.mmc.meta_service.config_store_url=tcp://localhost:6000\n";
@@ -82,7 +87,7 @@ std::string WriteTempConfigFile()
     ofs << "ock.mmc.local_service.protocol=host_rdma\n";
     ofs << "ock.mmc.local_service.dram.size=1GB\n";
     ofs.close();
-    return filePath.string();
+    return filePath;
 }
 } // namespace
 
@@ -167,6 +172,5 @@ TEST_F(TestMmcConfigurationUrlResolve, Setup_LoadFromFile_ResolvesConfiguredUrls
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_IP_PORT), "tcp://", 6000U);
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL), "tcp://", 7000U);
 
-    std::error_code ec;
-    std::filesystem::remove(filePath, ec);
+    std::remove(filePath.c_str());
 }

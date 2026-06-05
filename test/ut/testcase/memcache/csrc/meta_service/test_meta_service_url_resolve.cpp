@@ -31,7 +31,7 @@ void FillMetaConfig(mmc_meta_service_config_t &config, const std::string &metaUr
                     const std::string &configStoreUrl, const std::string &metricsUrl)
 {
     config.logLevel = INFO_LEVEL;
-    config.logRotationFileSize = 2 * 1024 * 1024;
+    config.logRotationFileSize = 2UL * 1024UL * 1024UL;
     config.logRotationFileCount = 20UL;
     config.evictThresholdHigh = 70UL;
     config.evictThresholdLow = 60UL;
