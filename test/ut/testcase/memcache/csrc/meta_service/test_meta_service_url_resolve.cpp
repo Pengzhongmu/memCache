@@ -13,6 +13,7 @@
 #include "gtest/gtest.h"
 
 #define private public
+#include "ha/mmc_leader_election.h"
 #include "mmc_meta_service_process.h"
 #undef private
 
@@ -23,15 +24,15 @@ using namespace std;
 using namespace ock::mmc;
 
 namespace {
-constexpr const char *kInvalidMetaUrl = "tcp://not-exist-domain-for-mmc-test.invalid:5000";
-constexpr const char *kInvalidConfigStoreUrl = "tcp://not-exist-domain-for-mmc-test.invalid:6000";
-constexpr const char *kInvalidMetricsUrl = "http://not-exist-domain-for-mmc-test.invalid:8000";
+constexpr const char *INVALID_META_URL = "tcp://not-exist-domain-for-mmc-test.invalid:5000";
+constexpr const char *INVALID_CFG_URL = "tcp://not-exist-domain-for-mmc-test.invalid:6000";
+constexpr const char *INVALID_HTTP_URL = "http://not-exist-domain-for-mmc-test.invalid:8000";
 
 void FillMetaConfig(mmc_meta_service_config_t &config, const std::string &metaUrl,
                     const std::string &configStoreUrl, const std::string &metricsUrl)
 {
     config.logLevel = INFO_LEVEL;
-    config.logRotationFileSize = 2 * 1024 * 1024;
+    config.logRotationFileSize = 2UL * 1024UL * 1024UL;
     config.logRotationFileCount = 20UL;
     config.evictThresholdHigh = 70UL;
     config.evictThresholdLow = 60UL;
@@ -80,9 +81,9 @@ TEST_F(TestMetaServiceUrlResolve, Setup_InvalidUrlKeepsOriginalValue)
 {
     auto &process = MmcMetaServiceProcess::getInstance();
     mmc_meta_service_config_t config{};
-    FillMetaConfig(config, "tcp://not-exist-domain-for-mmc-test.invalid:5000",
-                   "tcp://not-exist-domain-for-mmc-test.invalid:6000",
-                   "http://not-exist-domain-for-mmc-test.invalid:8000");
+    FillMetaConfig(config, INVALID_META_URL,
+                   INVALID_CFG_URL,
+                   INVALID_HTTP_URL);
 
     ASSERT_EQ(process.Setup(config), 0);
     EXPECT_STREQ(process.config_.discoveryURL, "tcp://not-exist-domain-for-mmc-test.invalid:5000");
