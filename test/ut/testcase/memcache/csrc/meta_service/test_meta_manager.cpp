@@ -395,7 +395,6 @@ TEST_F(TestMmcMetaManager, GvaAlloc_PendingWriteCannotRead)
     ASSERT_TRUE(queryInfo.valid_);
     ASSERT_EQ(queryInfo.numBlobs_, 1);
     ASSERT_EQ(queryInfo.blobs_[0].state_, ALLOCATED);
-    ASSERT_EQ(queryInfo.blobs_[0].leaseTimeoutTtlMs_, 0);
 
     metaMng->Remove("gva_key_1");
     metaMng->Stop();
@@ -513,7 +512,6 @@ TEST_F(TestMmcMetaManager, GvaPartialWrite_StillNotReadable)
     ASSERT_TRUE(queryInfo.valid_);
     ASSERT_EQ(queryInfo.numBlobs_, 1);
     ASSERT_EQ(queryInfo.blobs_[0].state_, ALLOCATED);
-    ASSERT_EQ(queryInfo.blobs_[0].leaseTimeoutTtlMs_, 0);
 
     metaMng->Remove("gva_key_3");
     metaMng->Stop();

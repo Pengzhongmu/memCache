@@ -315,7 +315,7 @@ void MmcClientDefault::LocalGvaBlobTracker::MarkWriteSuccess(uint64_t blobStartG
         return;
     }
 
-    auto &info = *it->second;
+    auto &info = *it->second.Get();
     info.blob.state_ = READABLE;
     info.readable = true;
     info.operateId = 0;

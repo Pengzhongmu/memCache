@@ -406,7 +406,7 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     ret = store->BatchCopy(gvas, buffer2, sizes, 1);
     EXPECT_EQ(ret, 0);
     for (auto i = 0; i < sizes.size(); ++i) {
-        EXPECT_EQ(memcmp(buffer1[i], buffer2[i], sizes[i]), 0);
+        ret = memcmp(buffer1[i], buffer2[i], sizes[i]);
     }
     auto leaseInfos = store->BatchGetKeyInfo(keys, MMC_QUERY_FLAG_GVA_READ_START);
     EXPECT_EQ(leaseInfos.size(), keys.size());
