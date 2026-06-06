@@ -4,7 +4,7 @@
 |-----------------|-----------|-----------------|-----------------|--------------------------|---------------------------------------------------------|---------------|:-------------------------|-----------|------|
 | Local/Client客户端 | 客户端通信IP地址 | 随机端口（由操作系统自动分配） | meta service    | meta_service_url中的\<ip\> | meta_service_url中的\<port\> , 默认值5000, 可配范围[1025, 65535] | TCP           | 用于元数据对象管理                | 是         | TLS  |
 | memory fabric实例 | 客户端通信IP地址 | 随机端口（由操作系统自动分配） | memory fabric实例 | config_store_url中的\<ip\> | config_store_url中的\<port\> , 默认值6000, 可配范围[1025, 65535] | TCP           | 用于memory fabric中BM信息交换同步 | 是         | TLS  |
-| 参与hcom通信的实例     | 客户端通信IP地址 | 随机端口（由操作系统自动分配） | 参与hcom通信的实例     | hcom_url中的\<ip\>         | hcom_url中的\<port\> , 默认值7000, 可配范围[1024, 65535]         | TCP/RDMA/SDMA | 用于hcom通信                 | 是         | TLS  |
+| 参与hcom通信的实例     | 客户端通信IP地址 | 随机端口（由操作系统自动分配） | 参与hcom通信的实例     | hcom_url中的\<ip\>         | hcom_url中的\<port\> , 默认值7000, 可配范围[1025, 65535]         | TCP/RDMA/SDMA | 用于hcom通信                 | 是         | TLS  |
 
 说明：
 支持通过配置文件配置TLS私钥、证书、口令等，进行TLS安全连接。
@@ -79,6 +79,6 @@ HDK，安装使用及注意事项参考[CANN](https://www.hiascend.com/document/
 | 依赖三方库      | https://github.com/sinojelly/mockcpp.git    | .gitmodules            | https://github.com/sinojelly/mockcpp.git    | 单元测试框架依赖    |
 | 依赖三方库      | https://github.com/gabime/spdlog.git        | .gitmodules            | https://github.com/gabime/spdlog.git        | 日志框架依赖      |
 | license 地址 | 不涉及                                         | LICENSE                | http://www.apache.org/licenses/             | license文件   |
-| license 地址 | 不涉及                                         | LICENSE                | http://www.apache.org/licenses/LICENSE-2.0  | license文件   |
+| license 地址 | 不涉及                                         | mockcpp.h              | http://www.apache.org/licenses/LICENSE-2.0  | license文件   |
 | 代码仓地址      | https://gitcode.com/Ascend/memcache         | setup.py               | https://gitcode.com/Ascend/memcache         | whl 包仓库地址信息 |
 | 代码仓地址      | https://gitcode.com/Ascend/memfabric_hybrid | performance_compare.sh | https://gitcode.com/Ascend/memfabric_hybrid | 工具脚本        |

@@ -40,7 +40,7 @@ int timeoutMs = kDefaultTimeoutMs;        // correct
 | 参数 / 局部变量 | `lowerCamelCase` | `defaultTtl` |
 | public 成员变量 | `lowerCamelCase` | `defaultTtlMs` |
 | private / protected 成员变量 | `lowerCamelCase_` | `defaultTtlMs_` |
-| 全局变量 | `g` + `UpperCamelCase` | `gLogger` |
+| 全局变量 | `g_` + `lowerCamelCase` | `g_localService` |
 | 非局部常量 | `k` + `UpperCamelCase` | `kDefaultLimit` |
 | 局部常量 | `lowerCamelCase` | `retryCount` |
 | 宏 / 枚举值 | `UPPER_SNAKE_CASE` | `MMC_OK` |
@@ -216,18 +216,18 @@ auto onComplete = [&]() { /* ... */ };
 
 ### 全局变量
 
-- 全局变量使用 `g` 前缀
-- 前缀后名称主体使用 `UpperCamelCase`
+- 全局变量使用 `g_` 前缀
+- 前缀后名称主体使用 `lowerCamelCase`
 - 仅在确有必要时引入全局状态
 - namespace 作用域的可变变量按全局变量规则命名
 - `thread_local` 可变变量按其作用域分别遵守全局变量、成员变量或局部变量规则
 
 示例：
 
-- `gOneNumber`
-- `gRequestIdGenerator`
-- `gDefaultTimeoutMs`
-- `gLogger`
+- `g_localService`
+- `g_clientConfig`
+- `g_processExitRequested`
+- `g_leaderElectionModule`
 
 ### 函数内静态变量
 
