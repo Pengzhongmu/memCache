@@ -394,7 +394,12 @@ virtual int GetLocalServiceId(uint32_t &localServiceId) = 0;
 | SMEMB_COPY_G2L | 1 | 从全局内存复制到卡上内存 |
 | SMEMB_COPY_G2H | 2 | 从全局内存复制到主机内存 |
 | SMEMB_COPY_H2G | 3 | 从主机内存复制到全局内存 |
+| SMEMB_COPY_L2GH | 4 | 从卡上内存复制到全局主机内存 |
+| SMEMB_COPY_GH2L | 5 | 从全局主机内存复制到卡上内存 |
+| SMEMB_COPY_GH2H | 6 | 从全局主机内存复制到主机内存 |
+| SMEMB_COPY_H2GH | 7 | 从主机内存复制到全局主机内存 |
 | SMEMB_COPY_G2G | 8 | 从全局内存复制到全局内存 |
+| SMEMB_COPY_AUTO | 9 | 自动选择数据拷贝方向 |
 
 ## 错误码
 

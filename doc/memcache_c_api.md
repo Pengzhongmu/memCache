@@ -349,10 +349,16 @@ int32_t mmc_set_log_level(int level);
 ### smem_bm_copy_type 枚举类型
 
 用于指定数据拷贝方向的枚举类型：
-- `SMEMB_COPY_H2G`: 从主机内存到全局内存
-- `SMEMB_COPY_L2G`: 从卡上内存到全局内存
-- `SMEMB_COPY_G2H`: 从全局内存到主机内存
-- `SMEMB_COPY_G2L`: 从全局内存到卡上内存
+- `SMEMB_COPY_L2G` (0): 从卡上内存到全局内存
+- `SMEMB_COPY_G2L` (1): 从全局内存到卡上内存
+- `SMEMB_COPY_G2H` (2): 从全局内存到主机内存
+- `SMEMB_COPY_H2G` (3): 从主机内存到全局内存
+- `SMEMB_COPY_L2GH` (4): 从卡上内存到全局主机内存
+- `SMEMB_COPY_GH2L` (5): 从全局主机内存到卡上内存
+- `SMEMB_COPY_GH2H` (6): 从全局主机内存到主机内存
+- `SMEMB_COPY_H2GH` (7): 从主机内存到全局主机内存
+- `SMEMB_COPY_G2G` (8): 从全局内存到全局内存
+- `SMEMB_COPY_AUTO` (9): 自动选择数据拷贝方向
 
 ## 数据结构
 
