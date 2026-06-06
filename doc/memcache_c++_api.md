@@ -218,7 +218,7 @@ virtual std::vector<int> BatchGetInto(const std::vector<std::string> &keys, cons
 - `direct`: 数据流向
 
 **返回值**:
-- 每个键操作成功时返回实际读取的字节数，失败时返回负数
+- 返回每个键对应的处理结果列表，每个元素 `0` 表示成功，负数表示失败
 
 #### BatchPutFrom
 ```c++
@@ -236,7 +236,7 @@ virtual std::vector<int> BatchPutFrom(const std::vector<std::string> &keys, cons
 - `replicateConfig`: 副本策略配置
 
 **返回值**:
-- 返回每个键对应的处理结果列表，每个元素0表示成功，负数表示失败
+- 返回每个键对应的处理结果列表，每个元素 `0` 表示成功，负数表示失败
 
 #### BatchRemove
 ```c++
@@ -248,8 +248,7 @@ virtual std::vector<int> BatchRemove(const std::vector<std::string> &keys) = 0;
 - `keys`: 数据键列表（每个键长度 < 256字节）
 
 **返回值**:
-- `0`: 成功
-- 其他: 失败
+- 返回每个键对应的处理结果列表，每个元素 `0` 表示成功，负数表示失败
 
 #### BatchIsExist
 ```c++
@@ -337,9 +336,7 @@ virtual std::vector<int> BatchPutFromLayers(const std::vector<std::string> &keys
 - `replicateConfig`: 副本策略配置
 
 **返回值**:
-返回每个key对应的处理结果列表
-- `0`: 成功
-- 其他: 失败
+返回每个键对应的处理结果列表，每个元素 `0` 表示成功，负数表示失败
 
 #### BatchGetIntoLayers
 ```c++
@@ -357,8 +354,7 @@ virtual std::vector<int> BatchGetIntoLayers(const std::vector<std::string> &keys
 - `direct`: 数据流向
 
 **返回值**:
-返回每个key对应的处理结果列表
-- 每个键操作成功时返回实际读取的字节数，失败时返回负数
+返回每个键对应的处理结果列表，每个元素 `0` 表示成功，负数表示失败
 
 ### 6. 辅助接口
 
