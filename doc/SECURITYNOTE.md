@@ -79,6 +79,6 @@ HDK，安装使用及注意事项参考[CANN](https://www.hiascend.com/document/
 | 依赖三方库      | https://github.com/sinojelly/mockcpp.git    | .gitmodules            | https://github.com/sinojelly/mockcpp.git    | 单元测试框架依赖    |
 | 依赖三方库      | https://github.com/gabime/spdlog.git        | .gitmodules            | https://github.com/gabime/spdlog.git        | 日志框架依赖      |
 | license 地址 | 不涉及                                         | LICENSE                | http://www.apache.org/licenses/             | license文件   |
-| license 地址 | 不涉及                                         | mockcpp.h              | http://www.apache.org/licenses/LICENSE-2.0  | license文件   |
+| license 地址 | 不涉及                                         | LICENSE                | http://www.apache.org/licenses/LICENSE-2.0  | license文件   |
 | 代码仓地址      | https://gitcode.com/Ascend/memcache         | setup.py               | https://gitcode.com/Ascend/memcache         | whl 包仓库地址信息 |
 | 代码仓地址      | https://gitcode.com/Ascend/memfabric_hybrid | performance_compare.sh | https://gitcode.com/Ascend/memfabric_hybrid | 工具脚本        |
