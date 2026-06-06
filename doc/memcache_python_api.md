@@ -200,7 +200,7 @@ LocalConfig是分布式内存缓存的配置类，用于设置客户端的各种
 | max_hbm_size | str | "0" | 所有本地进程中hbm_size的最大值 |
 | client_retry_milliseconds | int | 0 | 客户端请求meta service时的总重试时间(毫秒) |
 | client_timeout_seconds | int | 60 | 客户端请求超时时间(秒) |
-| read_thread_pool_size | int | 32 | 读线程池大小 |
+| read_thread_pool_size | int | 4 | 读线程池大小 |
 | write_thread_pool_size | int | 4 | 写线程池大小 |
 | aggregate_io | bool | true | 是否启用读/写聚合 |
 | aggregate_num | int | 122 | 聚合数量 |

@@ -236,8 +236,7 @@ virtual std::vector<int> BatchPutFrom(const std::vector<std::string> &keys, cons
 - `replicateConfig`: 副本策略配置
 
 **返回值**:
-- `0`: 成功
-- 其他: 失败
+- 返回每个键对应的处理结果列表，每个元素0表示成功，负数表示失败
 
 #### BatchRemove
 ```c++
