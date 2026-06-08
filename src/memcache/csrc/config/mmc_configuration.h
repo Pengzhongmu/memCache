@@ -118,6 +118,7 @@ public:
         return mInitialized;
     }
     static std::string ResolveUrlField(const std::string &field);
+    static void ResolveMetaServiceConfig(mmc_meta_service_config_t &config);
 
 private:
     bool SetWithStrAutoConvert(const std::string &key, const std::string &value);
@@ -144,7 +145,7 @@ private:
 
     void LoadConfigurations();
 
-    void ResolveAllUrlDomains();
+    void ResolveMmcConfig();
 
     virtual void LoadDefault() {}
 

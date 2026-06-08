@@ -34,7 +34,10 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
         MMC_LOG_INFO("MetaService " << name_ << " already started");
         return MMC_OK;
     }
-    options_ = options;
+    
+    mmc_meta_service_config_t resolvedOptions = options;
+    Configuration::ResolveMetaServiceConfig(resolvedOptions);
+    options_ = resolvedOptions;
     MMC_VALIDATE_RETURN(options.evictThresholdHigh > options.evictThresholdLow,
                         "invalid param, evictThresholdHigh must large than evictThresholdLow", MMC_INVALID_PARAM);
 

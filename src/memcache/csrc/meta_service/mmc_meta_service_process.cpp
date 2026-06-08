@@ -125,7 +125,7 @@ int MmcMetaServiceProcess::Setup(const mmc_meta_service_config_t &config)
     const auto oldConfig = config_;
     const auto oldIsSetupConfig = isSetupConfig_;
     config_ = config;
-    ResolveAllUrlDomains();
+    Configuration::ResolveMetaServiceConfig(config_);
     isSetupConfig_ = true;
     if (ValidateConfig() != 0) {
         // recover old config
@@ -184,27 +184,13 @@ int MmcMetaServiceProcess::LoadConfig()
         }
     }
     configManager.GetMetaServiceConfig(config_);
+    Configuration::ResolveMetaServiceConfig(config_);
 
     if (ValidateConfig() != 0) {
         std::cerr << "Error, invalid config." << std::endl;
         return -1;
     }
     return 0;
-}
-
-void MmcMetaServiceProcess::ResolveAllUrlDomains()
-{
-    std::string discoveryURL = config_.discoveryURL;
-    std::string configStoreURL = config_.configStoreURL;
-    std::string httpURL = config_.httpURL;
-
-    discoveryURL = Configuration::ResolveUrlField(discoveryURL);
-    configStoreURL = Configuration::ResolveUrlField(configStoreURL);
-    httpURL = Configuration::ResolveUrlField(httpURL);
-
-    SafeCopy(discoveryURL, config_.discoveryURL, sizeof(config_.discoveryURL));
-    SafeCopy(configStoreURL, config_.configStoreURL, sizeof(config_.configStoreURL));
-    SafeCopy(httpURL, config_.httpURL, sizeof(config_.httpURL));
 }
 
 int MmcMetaServiceProcess::ValidateConfig() const
