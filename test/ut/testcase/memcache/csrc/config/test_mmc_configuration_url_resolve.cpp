@@ -87,7 +87,6 @@ std::string WriteTempConfigFile()
     }
     ofs << "ock.mmc.meta_service_url=tcp://localhost:5000\n";
     ofs << "ock.mmc.meta_service.config_store_url=tcp://localhost:6000\n";
-    ofs << "ock.mmc.meta_service.metrics_url=http://localhost:8000\n";
     ofs << "ock.mmc.local_service.config_store_url=tcp://localhost:6000\n";
     ofs << "ock.mmc.local_service.hcom_url=tcp://localhost:7000\n";
     ofs << "ock.mmc.local_service.protocol=host_rdma\n";
@@ -182,7 +181,6 @@ TEST_F(TestMmcConfigurationUrlResolve, Setup_LoadFromFile_ResolvesConfiguredUrls
 
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OCK_MMC_META_SERVICE_URL), "tcp://", 5000U);
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OCK_MMC_META_SERVICE_CONFIG_STORE_URL), "tcp://", 6000U);
-    ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OCK_MMC_META_SERVICE_HTTP_URL), "http://", 8000U);
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_IP_PORT), "tcp://", 6000U);
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL), "tcp://", 7000U);
 

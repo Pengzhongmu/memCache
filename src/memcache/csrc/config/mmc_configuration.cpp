@@ -728,6 +728,7 @@ MemUnit Configuration::ParseMemUnit(const std::string &unit)
 std::string Configuration::ResolveUrlField(const std::string &url)
 {
     if (url.empty()) {
+        MMC_LOG_WARN("URL is empty, skip resolving.");
         return {};
     }
     UrlParser parser;
@@ -736,11 +737,15 @@ std::string Configuration::ResolveUrlField(const std::string &url)
         MMC_LOG_INFO("Resolved domain in config " << url << " -> " << resolvedUrl);
         return resolvedUrl;
     }
+    if (resolvedUrl == url) {
+        MMC_LOG_DEBUG("URL " << url << " is already an IP or cannot be resolved, keep as is.");
+    }
     return url;
 }
 
 void Configuration::ResolveAllUrlDomains()
 {
+    MMC_LOG_INFO("start resolving all URL domains.");
     static constexpr const char *kUrlKeys[] = {
         ConfConstant::OCK_MMC_META_SERVICE_URL.first,
         ConfConstant::OCK_MMC_META_SERVICE_CONFIG_STORE_URL.first,
@@ -754,7 +759,6 @@ void Configuration::ResolveAllUrlDomains()
         if (resolvedUrl.empty() || resolvedUrl == url) {
             continue;
         }
-
         Set(key, resolvedUrl);
     }
 }
