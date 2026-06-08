@@ -23,6 +23,7 @@
 #include <memory>
 #include <mutex>
 #include <unordered_map>
+#include "mmc_logger.h"
 
 namespace ock {
 namespace mmc {
@@ -150,9 +151,11 @@ public:
 
         addrinfo *result = nullptr;
         if (!ParseUrl(url)) {
+            MMC_LOG_WARN("Failed to parse URL: " << url);
             return {};
         }
         if (getaddrinfo(ip_.c_str(), nullptr, &hints, &result) != 0 || result == nullptr) {
+            MMC_LOG_WARN("Failed to resolve domain: " << ip_);
             return {};
         }
 
@@ -179,6 +182,7 @@ public:
         }
         freeaddrinfo(result);
         if (resolved_ip.empty()) {
+            MMC_LOG_WARN("Failed to resolve IP for domain: " << ip_);
             return {};
         }
         ip_ = resolved_ip;
