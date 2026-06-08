@@ -113,7 +113,7 @@ bool Configuration::Setup(const local_config *config)
     res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_KEY_PASS_PATH.first, config->hcom_tls_key_pass_path);
     res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_HCOM_TLS_DECRYPTER_PATH.first, config->hcom_tls_decrypter_path);
     if (res) {
-        ResolveAllUrlDomains();
+        ResolveMmcConfig();
     }
     return res;
 }
@@ -154,7 +154,7 @@ bool Configuration::LoadFromFile(const std::string &filePath)
     }
     SAFE_DELETE(kvParser);
 
-    ResolveAllUrlDomains();
+    ResolveMmcConfig();
     return true;
 }
 
@@ -743,7 +743,22 @@ std::string Configuration::ResolveUrlField(const std::string &url)
     return url;
 }
 
-void Configuration::ResolveAllUrlDomains()
+void Configuration::ResolveMetaServiceConfig(mmc_meta_service_config_t &config)
+{
+    std::string discoveryURL = config.discoveryURL;
+    std::string configStoreURL = config.configStoreURL;
+    std::string httpURL = config.httpURL;
+
+    discoveryURL = ResolveUrlField(discoveryURL);
+    configStoreURL = ResolveUrlField(configStoreURL);
+    httpURL = ResolveUrlField(httpURL);
+
+    SafeCopy(discoveryURL, config.discoveryURL, sizeof(config.discoveryURL));
+    SafeCopy(configStoreURL, config.configStoreURL, sizeof(config.configStoreURL));
+    SafeCopy(httpURL, config.httpURL, sizeof(config.httpURL));
+}
+
+void Configuration::ResolveMmcConfig()
 {
     static constexpr const char *kUrlKeys[] = {
         ConfConstant::OCK_MMC_META_SERVICE_URL.first,
