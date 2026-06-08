@@ -14,13 +14,12 @@
 
 #include <cstdint>
 #include <memory>
+#include <string>
 
 #include "mmc_def.h"
 
 namespace ock {
 namespace mmc {
-
-class IMmcMetaChangeObserver;
 
 struct MmcKvEventStats {
     uint64_t publishedBatches{0};
@@ -42,9 +41,10 @@ public:
     void PublishCleared();
     void Shutdown();
     void SetPublishActive(bool active);
+    void OnMetaStored(const std::string &key, uint32_t rank, uint16_t mediaType);
+    void OnMetaRemoved(const std::string &key, uint32_t rank, uint16_t mediaType);
     bool Enabled() const;
     MmcKvEventStats GetStats() const;
-    IMmcMetaChangeObserver *Observer() const;
 
 private:
     struct Impl;

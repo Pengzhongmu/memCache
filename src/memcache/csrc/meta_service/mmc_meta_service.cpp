@@ -12,6 +12,7 @@
 #include "mmc_meta_service.h"
 
 #include <memory>
+#include <utility>
 
 #include "mmc_logger.h"
 #include "mmc_ref.h"
@@ -85,7 +86,14 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     }
     kvEvents_.Start(options_);
     if (metaManager != nullptr) {
-        metaManager->SetChangeObserver(kvEvents_.Observer());
+        MmcMetaChangeCallbacks callbacks;
+        callbacks.stored = [this](const std::string &key, uint32_t rank, uint16_t mediaType) {
+            kvEvents_.OnMetaStored(key, rank, mediaType);
+        };
+        callbacks.removed = [this](const std::string &key, uint32_t rank, uint16_t mediaType) {
+            kvEvents_.OnMetaRemoved(key, rank, mediaType);
+        };
+        metaManager->SetChangeCallbacks(std::move(callbacks));
     }
     SetPublishActive(!options.haEnable);
 
@@ -219,7 +227,7 @@ void MmcMetaService::Stop()
         metaManager = metaMgrProxy_->GetMetaManager().Get();
     }
     if (metaManager != nullptr) {
-        metaManager->SetChangeObserver(nullptr);
+        metaManager->SetChangeCallbacks({});
     }
     kvEvents_.Shutdown();
     if (options_.ubsIoEnable && ubsIoProxyPtr_ != nullptr) {

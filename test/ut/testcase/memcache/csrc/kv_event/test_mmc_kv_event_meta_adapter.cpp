@@ -90,8 +90,8 @@ TEST(MmcKvEventMetaAdapterTest, ConvertsMetaObserverEvents)
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
         KvEventMetaAdapter adapter(&publisher);
 
-        adapter.OnStored("0x2a", 3, static_cast<uint16_t>(MEDIA_HBM));
-        adapter.OnRemoved("0x2a", 3, static_cast<uint16_t>(MEDIA_DRAM));
+        adapter.Stored("0x2a", 3, static_cast<uint16_t>(MEDIA_HBM));
+        adapter.Removed("0x2a", 3, static_cast<uint16_t>(MEDIA_DRAM));
     }
 
     std::lock_guard<std::mutex> lock(rec->mutex);

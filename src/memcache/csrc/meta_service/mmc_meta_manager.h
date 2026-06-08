@@ -12,16 +12,18 @@
 #ifndef MEM_FABRIC_MMC_META_MANAGER_H
 #define MEM_FABRIC_MMC_META_MANAGER_H
 
+#include <cstdint>
 #include <functional>
-#include <thread>
 #include <list>
 #include <mutex>
+#include <string>
+#include <thread>
+#include <utility>
 
 #include "mmc_global_allocator.h"
 #include "mmc_mem_obj_meta.h"
 #include "mmc_meta_container.h"
 #include "mmc_meta_backup_mgr.h"
-#include "mmc_meta_change_observer.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_interval_map.h"
 #include "mmc_thread_pool.h"
@@ -31,6 +33,13 @@ namespace ock {
 namespace mmc {
 
 constexpr int METAMGR_POOL_BASE = 16;
+
+struct MmcMetaChangeCallbacks {
+    using Callback = std::function<void(const std::string &key, uint32_t rank, uint16_t mediaType)>;
+
+    Callback stored;
+    Callback removed;
+};
 
 struct MmcMemMetaDesc {
     uint16_t prot_{0};
@@ -237,9 +246,9 @@ public:
         metaNetServer_ = metaNetServer;
     }
 
-    void SetChangeObserver(IMmcMetaChangeObserver *observer)
+    void SetChangeCallbacks(MmcMetaChangeCallbacks callbacks)
     {
-        changeObserver_ = observer;
+        changeCallbacks_ = std::move(callbacks);
     }
 
 private:
@@ -270,7 +279,7 @@ private:
     MmcThreadPoolPtr threadPool_;
     MmcUbsIoProxyPtr ubsIoProxy_;
 
-    IMmcMetaChangeObserver *changeObserver_{nullptr};
+    MmcMetaChangeCallbacks changeCallbacks_;
 
     struct GvaMapInfo {
         std::string key_;

@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
 */
 
-// Phase 3 埋点验证：用 fake IMmcMetaChangeObserver 直接驱动 MmcMetaManager，校验 stored/removed
+// Phase 3 埋点验证：用 fake callbacks 直接驱动 MmcMetaManager，校验 stored/removed
 // 是否在正确时机、以正确的 (rank, mediaType) 逐副本逐介质粒度触发。
 // 依赖无关（无 ZMQ / msgpack），随 test_mmc_test 一起运行。
 
@@ -21,7 +21,6 @@
 
 #include "gtest/gtest.h"
 
-#include "mmc_meta_change_observer.h"
 #include "mmc_meta_manager.h"
 #include "mmc_ref.h"
 
@@ -36,17 +35,24 @@ struct RecordedEvent {
     uint16_t mediaType{UINT16_MAX};
 };
 
-class FakeMetaChangeObserver : public IMmcMetaChangeObserver {
+class FakeMetaChangeSink {
 public:
-    void OnStored(const std::string &key, uint32_t rank, uint16_t mediaType) override
+    MmcMetaChangeCallbacks Callbacks()
     {
-        std::lock_guard<std::mutex> lock(mutex_);
-        events_.push_back(RecordedEvent{"stored", key, rank, mediaType});
+        MmcMetaChangeCallbacks callbacks;
+        callbacks.stored = [this](const std::string &key, uint32_t rank, uint16_t mediaType) {
+            Record("stored", key, rank, mediaType);
+        };
+        callbacks.removed = [this](const std::string &key, uint32_t rank, uint16_t mediaType) {
+            Record("removed", key, rank, mediaType);
+        };
+        return callbacks;
     }
-    void OnRemoved(const std::string &key, uint32_t rank, uint16_t mediaType) override
+
+    void Record(const std::string &type, const std::string &key, uint32_t rank, uint16_t mediaType)
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        events_.push_back(RecordedEvent{"removed", key, rank, mediaType});
+        events_.push_back(RecordedEvent{type, key, rank, mediaType});
     }
 
     std::vector<RecordedEvent> Snapshot()
@@ -73,7 +79,7 @@ private:
 };
 
 // 轮询等待某类型事件至少出现 expect 个（removed 经线程池异步释放，需等待）。
-bool WaitForCount(FakeMetaChangeObserver &sink, const std::string &type, size_t expect, int timeoutMs = 3000)
+bool WaitForCount(FakeMetaChangeSink &sink, const std::string &type, size_t expect, int timeoutMs = 3000)
 {
     const int stepMs = 10;
     for (int waited = 0; waited < timeoutMs; waited += stepMs) {
@@ -99,8 +105,8 @@ TEST_F(TestMetaManagerKvEvents, UpdateStateEmitsStored)
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
 
-    FakeMetaChangeObserver sink;
-    metaMng->SetChangeObserver(&sink);
+    FakeMetaChangeSink sink;
+    metaMng->SetChangeCallbacks(sink.Callbacks());
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -131,8 +137,8 @@ TEST_F(TestMetaManagerKvEvents, RemoveEmitsRemoved)
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
 
-    FakeMetaChangeObserver sink;
-    metaMng->SetChangeObserver(&sink);
+    FakeMetaChangeSink sink;
+    metaMng->SetChangeCallbacks(sink.Callbacks());
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -164,7 +170,7 @@ TEST_F(TestMetaManagerKvEvents, NoSinkIsNoop)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
-    // 不调用 SetChangeObserver
+    // 不调用 SetChangeCallbacks
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -185,8 +191,8 @@ TEST_F(TestMetaManagerKvEvents, RemoveAllEmitsRemovedPerKey)
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
 
-    FakeMetaChangeObserver sink;
-    metaMng->SetChangeObserver(&sink);
+    FakeMetaChangeSink sink;
+    metaMng->SetChangeCallbacks(sink.Callbacks());
 
     const int numKeys = 5;
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};

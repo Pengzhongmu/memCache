@@ -82,6 +82,32 @@ void MmcKvEventRuntime::SetPublishActive(bool active)
 #endif
 }
 
+void MmcKvEventRuntime::OnMetaStored(const std::string &key, uint32_t rank, uint16_t mediaType)
+{
+#ifdef MMC_ENABLE_KV_EVENTS
+    if (impl_ != nullptr && impl_->adapter != nullptr) {
+        impl_->adapter->Stored(key, rank, mediaType);
+    }
+#else
+    (void)key;
+    (void)rank;
+    (void)mediaType;
+#endif
+}
+
+void MmcKvEventRuntime::OnMetaRemoved(const std::string &key, uint32_t rank, uint16_t mediaType)
+{
+#ifdef MMC_ENABLE_KV_EVENTS
+    if (impl_ != nullptr && impl_->adapter != nullptr) {
+        impl_->adapter->Removed(key, rank, mediaType);
+    }
+#else
+    (void)key;
+    (void)rank;
+    (void)mediaType;
+#endif
+}
+
 bool MmcKvEventRuntime::Enabled() const
 {
 #ifdef MMC_ENABLE_KV_EVENTS
@@ -104,15 +130,6 @@ MmcKvEventStats MmcKvEventRuntime::GetStats() const
     }
 #endif
     return stats;
-}
-
-IMmcMetaChangeObserver *MmcKvEventRuntime::Observer() const
-{
-#ifdef MMC_ENABLE_KV_EVENTS
-    return impl_ != nullptr ? impl_->adapter.get() : nullptr;
-#else
-    return nullptr;
-#endif
 }
 
 } // namespace mmc

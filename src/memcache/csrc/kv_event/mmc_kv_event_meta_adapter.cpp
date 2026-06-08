@@ -32,7 +32,7 @@ std::string KvEventMediumName(uint16_t mediaType)
     }
 }
 
-void KvEventMetaAdapter::OnStored(const std::string &key, uint32_t rank, uint16_t mediaType)
+void KvEventMetaAdapter::Stored(const std::string &key, uint32_t rank, uint16_t mediaType)
 {
     if (publisher_ == nullptr) {
         return;
@@ -40,7 +40,7 @@ void KvEventMetaAdapter::OnStored(const std::string &key, uint32_t rank, uint16_
     publisher_->PublishStored(key, KvEventMediumName(mediaType), rank);
 }
 
-void KvEventMetaAdapter::OnRemoved(const std::string &key, uint32_t rank, uint16_t mediaType)
+void KvEventMetaAdapter::Removed(const std::string &key, uint32_t rank, uint16_t mediaType)
 {
     if (publisher_ == nullptr) {
         return;

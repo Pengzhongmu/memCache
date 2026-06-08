@@ -15,20 +15,18 @@
 #include <cstdint>
 #include <string>
 
-#include "mmc_meta_change_observer.h"
-
 namespace ock {
 namespace mmc {
 namespace kv_event {
 
 class KvEventPublisher;
 
-class KvEventMetaAdapter : public IMmcMetaChangeObserver {
+class KvEventMetaAdapter {
 public:
     explicit KvEventMetaAdapter(KvEventPublisher *publisher) : publisher_(publisher) {}
 
-    void OnStored(const std::string &key, uint32_t rank, uint16_t mediaType) override;
-    void OnRemoved(const std::string &key, uint32_t rank, uint16_t mediaType) override;
+    void Stored(const std::string &key, uint32_t rank, uint16_t mediaType);
+    void Removed(const std::string &key, uint32_t rank, uint16_t mediaType);
 
 private:
     KvEventPublisher *publisher_{nullptr};
