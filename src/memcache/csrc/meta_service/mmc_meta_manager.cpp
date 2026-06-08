@@ -274,7 +274,7 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
     MmcMemBlobPtr blobPtr = infoCopy.blob_;
 
     if (blobPtr == nullptr) {
-        MMC_LOG_ERROR("UpdateBlobState got null blob from pending write info, gva:" << gva << ", size:" << size
+        MMC_LOG_DEBUG("UpdateBlobState got null blob from pending write info, gva:" << gva << ", size:" << size
                                                                                     << ", action:" << actRet);
         return MMC_OK;
     }
@@ -541,15 +541,17 @@ Result MmcMetaManager::Query(const std::string &key, uint64_t operateId, uint32_
     }
     std::vector<MmcMemBlobDesc> blobs;
     objMeta->GetBlobsDesc(blobs);
-    uint32_t i = 0;
-    for (auto blob : blobs) {
-        if (i >= MAX_BLOB_COPIES) {
+    queryInfo.blobs_.clear();
+    const size_t reservedBlobCount = blobs.size() < static_cast<size_t>(MAX_BLOB_COPIES) ?
+                                     blobs.size() : static_cast<size_t>(MAX_BLOB_COPIES);
+    queryInfo.blobs_.reserve(reservedBlobCount);
+    for (const auto &blob : blobs) {
+        if (queryInfo.blobs_.size() >= MAX_BLOB_COPIES) {
             break;
         }
-        queryInfo.blobs_[i] = blob;
-        i++;
+        queryInfo.blobs_.push_back(blob);
     }
-    queryInfo.numBlobs_ = i;
+    queryInfo.numBlobs_ = static_cast<uint8_t>(queryInfo.blobs_.size());
     queryInfo.size_ = objMeta->Size();
     queryInfo.prot_ = objMeta->Prot();
     queryInfo.valid_ = true;

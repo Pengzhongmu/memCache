@@ -28,35 +28,21 @@ uint64_t NowMs()
     return ock::dagger::Monotonic::TimeUs() / 1000ULL;
 }
 
-uint64_t ToLocalLeaseDeadlineMs(const uint64_t leaseTimeoutTtlMs)
+uint64_t ToLocalLeaseDeadlineMs(const MmcMemBlobDesc &blob)
 {
-    return leaseTimeoutTtlMs == 0 ? 0 : (NowMs() + leaseTimeoutTtlMs);
+    return blob.leaseTimeoutTtlMs_ == 0 ? 0 : (NowMs() + blob.leaseTimeoutTtlMs_);
 }
 
-std::vector<uint64_t> ToLocalLeaseDeadlinesMs(const std::vector<uint64_t> &leaseTimeoutTtlMsVec)
+std::vector<uint64_t> ToLocalLeaseDeadlinesMs(const std::vector<std::vector<MmcMemBlobDesc>> &blobs)
 {
     const uint64_t nowMs = NowMs();
     std::vector<uint64_t> deadlines;
-    deadlines.reserve(leaseTimeoutTtlMsVec.size());
-    for (const auto &leaseTimeoutTtlMs : leaseTimeoutTtlMsVec) {
+    deadlines.reserve(blobs.size());
+    for (const auto &blobList : blobs) {
+        const uint64_t leaseTimeoutTtlMs = blobList.empty() ? 0 : blobList[0].leaseTimeoutTtlMs_;
         deadlines.push_back(leaseTimeoutTtlMs == 0 ? 0 : (nowMs + leaseTimeoutTtlMs));
     }
     return deadlines;
-}
-
-uint64_t GetLeaseTimeoutFromBlob(const MmcMemBlobDesc &blob)
-{
-    return blob.leaseTimeoutTtlMs_;
-}
-
-std::vector<uint64_t> GetLeaseTimeoutsFromBlobs(const std::vector<std::vector<MmcMemBlobDesc>> &blobs)
-{
-    std::vector<uint64_t> leaseTimeoutTtlMsVec;
-    leaseTimeoutTtlMsVec.reserve(blobs.size());
-    for (const auto &blobList : blobs) {
-        leaseTimeoutTtlMsVec.push_back(blobList.empty() ? 0 : blobList[0].leaseTimeoutTtlMs_);
-    }
-    return leaseTimeoutTtlMsVec;
 }
 
 Result CheckLeaseDeadline(const uint64_t localLeaseDeadlineMs)
@@ -718,7 +704,7 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
         }
     }
     auto &blob = response.blobs_[0];
-    uint64_t localLeaseDeadlineMs = ToLocalLeaseDeadlineMs(GetLeaseTimeoutFromBlob(blob));
+    uint64_t localLeaseDeadlineMs = ToLocalLeaseDeadlineMs(blob);
     auto ret = bmProxy_->BatchGet(bufArr, blob);
     Result leaseCheckRet = CheckLeaseDeadline(localLeaseDeadlineMs);
 
@@ -787,6 +773,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         return MMC_ERROR;
     }
     // read data
+    std::vector<uint64_t> localLeaseDeadlinesMs = ToLocalLeaseDeadlinesMs(response.blobs_);
     MediaType mediaType = MEDIA_NONE;
     std::vector<std::tuple<uint32_t, uint32_t, std::future<int32_t>>> futures;
     size_t startKeyIndex = 0;
@@ -851,7 +838,6 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         ProcessUbsIoBatchGetWithHBM(batchGetData);
     }
 
-    std::vector<uint64_t> localLeaseDeadlinesMs = ToLocalLeaseDeadlinesMs(GetLeaseTimeoutsFromBlobs(response.blobs_));
     TP_TRACE_BEGIN(TP_MMC_LOCAL_GET_WAIT_FUTURE);
     WaitFeatures(futures, batchResult);
     TP_TRACE_END(TP_MMC_LOCAL_GET_WAIT_FUTURE, 0);
@@ -988,17 +974,20 @@ Result MmcClientDefault::Query(const std::string &key, mmc_data_info &query_info
                      "client " << name_ << " Query " << key << " failed");
     query_info.size = response.queryInfo_.size_;
     query_info.prot = response.queryInfo_.prot_;
-    query_info.numBlobs =
-        response.queryInfo_.numBlobs_ > MAX_BLOB_COPIES ? MAX_BLOB_COPIES : response.queryInfo_.numBlobs_;
+    const size_t queryBlobCount = std::min(
+        std::min(static_cast<size_t>(response.queryInfo_.numBlobs_), response.queryInfo_.blobs_.size()),
+        static_cast<size_t>(MAX_BLOB_COPIES));
+    query_info.numBlobs = static_cast<uint8_t>(queryBlobCount);
     query_info.valid = response.queryInfo_.valid_;
-    for (int i = 0; i < query_info.numBlobs && i < MAX_BLOB_COPIES; i++) {
+    for (size_t i = 0; i < queryBlobCount; i++) {
         query_info.ranks[i] = response.queryInfo_.blobs_[i].rank_;
         query_info.types[i] = response.queryInfo_.blobs_[i].mediaType_;
         query_info.gvas[i] = response.queryInfo_.blobs_[i].gva_;
     }
-    if ((flags & MMC_QUERY_FLAG_GVA_READ_START) != 0 && query_info.valid && query_info.numBlobs == 1) {
+    if ((flags & MMC_QUERY_FLAG_GVA_READ_START) != 0 && query_info.valid && query_info.numBlobs == 1 &&
+        !response.queryInfo_.blobs_.empty()) {
         Result trackRet = gvaBlobTracker_.UpdateFromQuery(key, response.queryInfo_.blobs_[0], operateId,
-            ToLocalLeaseDeadlineMs(response.queryInfo_.blobs_[0].leaseTimeoutTtlMs_));
+            ToLocalLeaseDeadlineMs(response.queryInfo_.blobs_[0]));
         if (trackRet != MMC_OK) {
             MMC_LOG_ERROR("failed to track query result for key " << key << ", ret:" << trackRet);
             return trackRet;
@@ -1040,17 +1029,21 @@ Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::v
             continue;
         }
 
-        for (int i = 0; i < info.numBlobs_ && i < MAX_BLOB_COPIES; i++) {
+        const size_t queryBlobCount =
+            std::min(std::min(static_cast<size_t>(info.numBlobs_), info.blobs_.size()),
+                     static_cast<size_t>(MAX_BLOB_COPIES));
+        for (size_t i = 0; i < queryBlobCount; i++) {
             outInfo.ranks[i] = info.blobs_[i].rank_;
             outInfo.types[i] = info.blobs_[i].mediaType_;
             outInfo.gvas[i] = info.blobs_[i].gva_;
         }
         outInfo.size = info.size_;
         outInfo.prot = info.prot_;
-        outInfo.numBlobs = info.numBlobs_;
-        if ((flags & MMC_QUERY_FLAG_GVA_READ_START) != 0 && outInfo.valid && outInfo.numBlobs == 1) {
+        outInfo.numBlobs = static_cast<uint8_t>(queryBlobCount);
+        if ((flags & MMC_QUERY_FLAG_GVA_READ_START) != 0 && outInfo.valid && outInfo.numBlobs == 1 &&
+            !info.blobs_.empty()) {
             Result trackRet = gvaBlobTracker_.UpdateFromQuery(keys[idx], info.blobs_[0],
-                operateId, ToLocalLeaseDeadlineMs(info.blobs_[0].leaseTimeoutTtlMs_));
+                operateId, ToLocalLeaseDeadlineMs(info.blobs_[0]));
             if (trackRet != MMC_OK) {
                 MMC_LOG_ERROR("failed to track batch query result for key " << keys[idx] << ", ret:" << trackRet);
                 outInfo = {};
@@ -1193,14 +1186,12 @@ Result MmcClientDefault::StartPeriodicTask(const std::string &taskName, uint32_t
         return MMC_INVALID_PARAM;
     }
 
-    if (periodicTask_ == nullptr) {
-        periodicTask_ = std::make_unique<MmcPeriodicTask>();
-    }
-    if (!periodicTask_->RegisterTask(taskName, intervalSeconds, std::move(task))) {
+    auto &periodicTask = GetLocalSharedPeriodicTask();
+    if (!periodicTask.RegisterTask(taskName, intervalSeconds, std::move(task))) {
         MMC_LOG_ERROR("Failed to register periodic task: " << taskName << ", intervalSeconds=" << intervalSeconds);
         return MMC_ERROR;
     }
-    if (!periodicTask_->IsRunning() && !periodicTask_->Start()) {
+    if (!periodicTask.IsRunning() && !periodicTask.Start()) {
         MMC_LOG_ERROR("Failed to start periodic task scheduler in client");
         return MMC_ERROR;
     }
@@ -1211,10 +1202,7 @@ Result MmcClientDefault::StartPeriodicTask(const std::string &taskName, uint32_t
 
 void MmcClientDefault::StopPeriodicTask()
 {
-    if (periodicTask_ != nullptr) {
-        periodicTask_->Stop();
-        periodicTask_.reset();
-    }
+    GetLocalSharedPeriodicTask().Stop();
     MMC_LOG_INFO("Stopped periodic task worker in client");
 }
 

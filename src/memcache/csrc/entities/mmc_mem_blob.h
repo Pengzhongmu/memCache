@@ -12,6 +12,8 @@
 #ifndef MEM_FABRIC_MMC_MEM_BLOB_H
 #define MEM_FABRIC_MMC_MEM_BLOB_H
 
+#include <vector>
+
 #include "nlohmann/json.hpp"
 
 #include "mmc_blob_state.h"
@@ -28,10 +30,10 @@ struct MemObjQueryInfo {
     uint16_t prot_;
     uint8_t numBlobs_;
     bool valid_;
-    MmcMemBlobDesc blobs_[MAX_BLOB_COPIES];
+    std::vector<MmcMemBlobDesc> blobs_;
     MemObjQueryInfo() : size_(0), prot_(0), numBlobs_(0), valid_(false), blobs_{} {}
     MemObjQueryInfo(const uint64_t size, const uint16_t prot, const uint8_t numBlobs, const bool valid)
-        : size_(size), prot_(prot), numBlobs_(numBlobs), valid_(valid)
+        : size_(size), prot_(prot), numBlobs_(numBlobs), valid_(valid), blobs_{}
     {}
 
     nlohmann::json toJson(const std::string &key) const
@@ -44,7 +46,9 @@ struct MemObjQueryInfo {
         queryInfo["valid"] = valid_;
 
         nlohmann::json blobsArray = nlohmann::json::array();
-        for (uint32_t i = 0; i < numBlobs_; i++) {
+        const uint32_t blobCount =
+            numBlobs_ < static_cast<uint32_t>(blobs_.size()) ? numBlobs_ : static_cast<uint32_t>(blobs_.size());
+        for (uint32_t i = 0; i < blobCount; i++) {
             nlohmann::json blobJson;
             blobJson["rank"] = blobs_[i].rank_;
             blobJson["medium"] = MediumTypeToString(static_cast<MediaType>(blobs_[i].mediaType_));

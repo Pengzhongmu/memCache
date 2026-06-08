@@ -245,7 +245,6 @@ private:
     uint64_t batchChunkSize_ = 0;
     uint32_t batchChunkCount_ = 0;
     LocalGvaBlobTracker gvaBlobTracker_{};
-    std::unique_ptr<MmcPeriodicTask> periodicTask_;
 };
 
 uint32_t MmcClientDefault::RankId(const affinity_policy &policy)

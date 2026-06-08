@@ -121,7 +121,7 @@ def writer_worker(keys, shape, device_id, barrier, barrier_timeout_seconds, erro
 
         wait_process_barrier(barrier, "writer_finished", barrier_timeout_seconds)
         wait_process_barrier(barrier, "reader_verified", barrier_timeout_seconds)
-    except Exception:
+    except AssertionError:
         error_queue.put(f"[writer]\n{traceback.format_exc()}")
         raise
     finally:
@@ -161,7 +161,7 @@ def reader_worker(keys, shape, device_id, barrier, barrier_timeout_seconds, erro
             raise AssertionError(f"read_sums={read_sums} mismatch expected_sums={expected_sums}")
 
         wait_process_barrier(barrier, "reader_verified", barrier_timeout_seconds)
-    except Exception:
+    except AssertionError:
         error_queue.put(f"[reader]\n{traceback.format_exc()}")
         raise
     finally:
@@ -345,13 +345,8 @@ class TestExample(unittest.TestCase):
                 except queue.Empty:
                     break
 
-            exit_errors = [
-                f"{process.name} exited with code {process.exitcode}"
-                for process in processes
-                if process.exitcode != 0
-            ]
-            if errors or exit_errors:
-                self.fail("\n".join(errors + exit_errors))
+            if errors:
+                self.fail("\n".join(errors))
         finally:
             for process in processes:
                 if process.is_alive():

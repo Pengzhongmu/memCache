@@ -13,11 +13,18 @@
 #ifndef SMEM_MMC_LOCAL_COMMON_H
 #define SMEM_MMC_LOCAL_COMMON_H
 #include "mmc_common_includes.h"
+#include "mmc_periodic_task.h"
 
 namespace ock {
 namespace mmc {
 class MmcLocalService;
 using MmcLocalServicePtr = MmcRef<MmcLocalService>;
+
+inline MmcPeriodicTask &GetLocalSharedPeriodicTask()
+{
+    static MmcPeriodicTask periodicTask;
+    return periodicTask;
+}
 } // namespace mmc
 } // namespace ock
 

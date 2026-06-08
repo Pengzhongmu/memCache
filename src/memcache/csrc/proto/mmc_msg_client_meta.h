@@ -849,6 +849,24 @@ struct QueryRequest : MsgBase {
     }
 };
 
+inline void SerializeMemObjQueryInfo(NetMsgPacker &packer, const MemObjQueryInfo &queryInfo)
+{
+    packer.Serialize(queryInfo.size_);
+    packer.Serialize(queryInfo.prot_);
+    packer.Serialize(queryInfo.numBlobs_);
+    packer.Serialize(queryInfo.valid_);
+    packer.Serialize(queryInfo.blobs_);
+}
+
+inline void DeserializeMemObjQueryInfo(NetMsgUnpacker &packer, MemObjQueryInfo &queryInfo)
+{
+    packer.Deserialize(queryInfo.size_);
+    packer.Deserialize(queryInfo.prot_);
+    packer.Deserialize(queryInfo.numBlobs_);
+    packer.Deserialize(queryInfo.valid_);
+    packer.Deserialize(queryInfo.blobs_);
+}
+
 struct QueryResponse : MsgBase {
     MemObjQueryInfo queryInfo_;
 
@@ -860,7 +878,7 @@ struct QueryResponse : MsgBase {
         packer.Serialize(msgVer);
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
-        packer.Serialize(queryInfo_);
+        SerializeMemObjQueryInfo(packer, queryInfo_);
         return MMC_OK;
     }
 
@@ -869,7 +887,7 @@ struct QueryResponse : MsgBase {
         packer.Deserialize(msgVer);
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
-        packer.Deserialize(queryInfo_);
+        DeserializeMemObjQueryInfo(packer, queryInfo_);
         return MMC_OK;
     }
 };
@@ -920,7 +938,11 @@ struct BatchQueryResponse : MsgBase {
         packer.Serialize(msgVer);
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
-        packer.Serialize(batchQueryInfos_);
+        const std::size_t size = batchQueryInfos_.size();
+        packer.Serialize(size);
+        for (const auto &queryInfo : batchQueryInfos_) {
+            SerializeMemObjQueryInfo(packer, queryInfo);
+        }
         return MMC_OK;
     }
 
@@ -929,7 +951,19 @@ struct BatchQueryResponse : MsgBase {
         packer.Deserialize(msgVer);
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
-        packer.Deserialize(batchQueryInfos_);
+        std::size_t size = 0;
+        packer.Deserialize(size);
+        if (size > MAX_CONTAINER_SIZE) {
+            MMC_LOG_ERROR("container size: " << size << " exceeds limit: " << MAX_CONTAINER_SIZE);
+            return MMC_ERROR;
+        }
+        batchQueryInfos_.clear();
+        batchQueryInfos_.reserve(size);
+        for (std::size_t i = 0; i < size; ++i) {
+            MemObjQueryInfo queryInfo;
+            DeserializeMemObjQueryInfo(packer, queryInfo);
+            batchQueryInfos_.push_back(std::move(queryInfo));
+        }
         return MMC_OK;
     }
 };
