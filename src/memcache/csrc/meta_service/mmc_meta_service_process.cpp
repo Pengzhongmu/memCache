@@ -194,6 +194,7 @@ int MmcMetaServiceProcess::LoadConfig()
 
 void MmcMetaServiceProcess::ResolveAllUrlDomains()
 {
+    MMC_LOG_INFO("start resolving all URL domains.");
     std::string discoveryURL = config_.discoveryURL;
     std::string configStoreURL = config_.configStoreURL;
     std::string httpURL = config_.httpURL;
