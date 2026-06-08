@@ -65,6 +65,7 @@ set(MMC_SRC_NET "")
 set(MMC_SRC_PROTO "")
 set(MMC_SRC_UNDER_API_MF_SMEM "")
 set(MMC_SRC_UNDER_API_UBS_IO "")
+set(MMC_SRC_KV_EVENT_RUNTIME "")
 
 ## add files into src variables
 aux_source_directory(common MMC_SRC_COMMON)
@@ -92,6 +93,8 @@ if (MMC_ENABLE_KV_EVENTS)
     endif ()
     include_directories(${MMC_KV_EVENTS_MSGPACK_INCLUDE_DIR} ${MMC_KV_EVENTS_ZMQ_INCLUDE_DIR})
     message(STATUS "kv_events enabled: zmq=${MMC_KV_EVENTS_ZMQ_LIBRARY} msgpack=${MMC_KV_EVENTS_MSGPACK_INCLUDE_DIR}")
+else ()
+    set(MMC_SRC_KV_EVENT_RUNTIME kv_event/mmc_kv_event_runtime.cpp)
 endif ()
 
 # set whole source for platform
@@ -108,6 +111,7 @@ set(PLATFORM_SRC ${MMC_SRC_COMMON}
         ${MMC_SRC_PROTO}
         ${MMC_SRC_UNDER_API_MF_SMEM}
         ${MMC_SRC_UNDER_API_UBS_IO}
+        ${MMC_SRC_KV_EVENT_RUNTIME}
         ${MMC_SRC_KV_EVENT}
         mmc.cpp
         mmc_client.cpp

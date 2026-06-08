@@ -45,6 +45,17 @@ typedef struct {
 } mmc_tls_config;
 
 typedef struct {
+    bool enable;
+    char endpoint[DISCOVERY_URL_SIZE];   /* ZMQ PUB bind, e.g. tcp://0.0.0.0:5557 */
+    char modelName[KV_EVENT_FIELD_SIZE];
+    char backendId[KV_EVENT_FIELD_SIZE]; /* deprecated name; optional topic source id */
+    char tenantId[KV_EVENT_FIELD_SIZE];
+    uint32_t blockSize;
+    uint32_t queueCapacity;
+    bool hashAsInt; /* true: u64 hash (default); false: hex string */
+} mmc_kv_events_config_t;
+
+typedef struct {
     char discoveryURL[DISCOVERY_URL_SIZE];   /* composed by schema and url, e.g. tcp:// or etcd:// or zk:// */
     char configStoreURL[DISCOVERY_URL_SIZE]; /* composed by schema and url, e.g. tcp:// or etcd:// or zk:// */
     char httpURL[DISCOVERY_URL_SIZE];
@@ -60,14 +71,7 @@ typedef struct {
     bool ubsIoEnable;
     uint32_t metricsReportIntervalSeconds;
     /* KV cache event publisher (opt-in, default disabled). */
-    bool kvEventsEnable;
-    char kvEventsEndpoint[DISCOVERY_URL_SIZE];   /* ZMQ PUB bind, e.g. tcp://0.0.0.0:5557 */
-    char kvEventsModelName[KV_EVENT_FIELD_SIZE];
-    char kvEventsBackendId[KV_EVENT_FIELD_SIZE]; /* empty -> auto-resolve when enabled */
-    char kvEventsTenantId[KV_EVENT_FIELD_SIZE];
-    uint32_t kvEventsBlockSize;
-    uint32_t kvEventsQueueCapacity;
-    bool kvEventsHashAsInt; /* true: u64 hash (default); false: hex string */
+    mmc_kv_events_config_t kvEvents;
 } mmc_meta_service_config_t;
 
 typedef struct {

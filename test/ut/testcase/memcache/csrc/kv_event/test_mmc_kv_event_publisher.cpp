@@ -122,7 +122,8 @@ KvEventConfig MakeConfig()
     KvEventConfig config;
     config.enabled = true;
     config.bindEndpoint = "inproc://test";  // fake transport 不实际使用
-    config.backendId = "npu-0";
+    config.topic = "kv@npu-0@llama-3.1-8b";
+    config.sourceId = "npu-0";
     config.modelName = "llama-3.1-8b";
     config.blockSize = 64;
     config.tenantId = "default";
@@ -143,7 +144,7 @@ TEST(MmcKvEventPublisherTest, DisabledWhenTransportNull)
 {
     KvEventPublisher publisher(MakeConfig(), nullptr);
     EXPECT_FALSE(publisher.Enabled());
-    publisher.PublishStored("42", "hbm");
+    publisher.PublishStored("42", "hbm", 0);
     const auto stats = publisher.GetStats();
     EXPECT_EQ(stats.publishedEvents, 0u);
     EXPECT_EQ(stats.droppedEvents, 0u);
@@ -156,8 +157,8 @@ TEST(MmcKvEventPublisherTest, InactiveDropsAllEvents)
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
         ASSERT_TRUE(publisher.Enabled());
         publisher.SetActive(false);  // 模拟非 leader
-        publisher.PublishStored("0x2a", "hbm");
-        publisher.PublishRemoved("0x2a", "hbm");
+        publisher.PublishStored("0x2a", "hbm", 0);
+        publisher.PublishRemoved("0x2a", "hbm", 0);
         publisher.PublishCleared("hbm");
     }
     EXPECT_TRUE(Snapshot(rec).empty());
@@ -169,9 +170,9 @@ TEST(MmcKvEventPublisherTest, ReactivatePublishesAgain)
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
         publisher.SetActive(false);
-        publisher.PublishStored("1", "hbm");  // 丢弃
+        publisher.PublishStored("1", "hbm", 0);  // 丢弃
         publisher.SetActive(true);
-        publisher.PublishStored("2", "hbm");  // 投递
+        publisher.PublishStored("2", "hbm", 0);  // 投递
     }
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 1u);
@@ -184,8 +185,8 @@ TEST(MmcKvEventPublisherTest, BasicStoredRemovedDeliveredOnDrain)
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
         ASSERT_TRUE(publisher.Enabled());
-        publisher.PublishStored("0x2a", "hbm");
-        publisher.PublishRemoved("0x2a", "hbm");
+        publisher.PublishStored("0x2a", "hbm", 0);
+        publisher.PublishRemoved("0x2a", "hbm", 0);
         publisher.PublishCleared("hbm");
     }  // 析构触发 drain + join
 
@@ -203,8 +204,8 @@ TEST(MmcKvEventPublisherTest, UnparsableKeyIsSkipped)
     auto rec = std::make_shared<Recorded>();
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
-        publisher.PublishStored("not-a-hash", "hbm");  // 末段非 hex -> 被 skip
-        publisher.PublishStored("100", "hbm");         // hex 0x100 = 256
+        publisher.PublishStored("not-a-hash", "hbm", 0);  // 末段非 hex -> 被 skip
+        publisher.PublishStored("100", "hbm", 0);         // hex 0x100 = 256
     }
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 1u);
@@ -216,10 +217,10 @@ TEST(MmcKvEventPublisherTest, EventIdMonotonicPerMedium)
     auto rec = std::make_shared<Recorded>();
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
-        publisher.PublishStored("1", "hbm");
-        publisher.PublishStored("2", "dram");
-        publisher.PublishStored("3", "hbm");
-        publisher.PublishStored("4", "dram");
+        publisher.PublishStored("1", "hbm", 0);
+        publisher.PublishStored("2", "dram", 0);
+        publisher.PublishStored("3", "hbm", 0);
+        publisher.PublishStored("4", "dram", 0);
     }
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 4u);
@@ -261,10 +262,10 @@ TEST(MmcKvEventPublisherTest, AsymmetricDropStoredButNeverRemoved)
         // transport 阻塞期间 worker 至多取走 1 个 in-flight，队列最多容纳 capacity 个 stored，
         // 其余 stored 必被丢弃；removed 绕过软上限不丢。
         for (uint32_t i = 0; i < storedCount; ++i) {
-            publisher.PublishStored(std::to_string(1000 + i), "hbm");
+            publisher.PublishStored(std::to_string(1000 + i), "hbm", 0);
         }
         for (uint32_t i = 0; i < removedCount; ++i) {
-            publisher.PublishRemoved(std::to_string(1000 + i), "hbm");
+            publisher.PublishRemoved(std::to_string(1000 + i), "hbm", 0);
         }
 
         const auto midStats = publisher.GetStats();

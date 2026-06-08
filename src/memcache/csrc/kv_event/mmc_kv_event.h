@@ -39,7 +39,6 @@ struct KvEvent {
     std::string additionalSalt;
     std::string loraName;
     std::string tenantId{"default"};
-    std::string backendId;
     std::string medium;
 
     std::optional<uint32_t> dpRank;
@@ -84,7 +83,6 @@ void EmitEventMapFields(const KvEvent &event, bool emitLegacyCompat, bool emitHa
     sink.OptStr("additional_salt", event.additionalSalt);
     sink.OptStr("lora_name", event.loraName);
     sink.Str("tenant_id", event.tenantId);
-    sink.Str("backend_id", event.backendId);
     sink.OptStr("medium", event.medium);
     sink.OptU32("dp_rank", event.dpRank);
 

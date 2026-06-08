@@ -83,6 +83,7 @@ constexpr auto OCK_MMC_UBS_IO_ENABLE = std::make_pair("ock.mmc.ubs_io.enable", f
 constexpr auto OCK_MMC_KV_EVENTS_ENABLE = std::make_pair("ock.mmc.kv_events.enable", false);
 constexpr auto OCK_MMC_KV_EVENTS_ENDPOINT = std::make_pair("ock.mmc.kv_events.endpoint", "");
 constexpr auto OCK_MMC_KV_EVENTS_MODEL_NAME = std::make_pair("ock.mmc.kv_events.model_name", "");
+// Deprecated key name kept for compatibility; value is used only as ZMQ topic source id.
 constexpr auto OCK_MMC_KV_EVENTS_BACKEND_ID = std::make_pair("ock.mmc.kv_events.backend_id", "");
 constexpr auto OCK_MMC_KV_EVENTS_TENANT_ID = std::make_pair("ock.mmc.kv_events.tenant_id", "default");
 constexpr auto OCK_MMC_KV_EVENTS_BLOCK_SIZE = std::make_pair("ock.mmc.kv_events.block_size", 0);

@@ -255,14 +255,14 @@ public:
         GetConfigStoreTlsConfig(config.configStoreTlsConfig);
         config.ubsIoEnable = GetBool(ConfConstant::OCK_MMC_UBS_IO_ENABLE);
 
-        config.kvEventsEnable = GetBool(ConfConstant::OCK_MMC_KV_EVENTS_ENABLE);
-        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_ENDPOINT), config.kvEventsEndpoint, DISCOVERY_URL_SIZE);
-        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_MODEL_NAME), config.kvEventsModelName, KV_EVENT_FIELD_SIZE);
-        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_BACKEND_ID), config.kvEventsBackendId, KV_EVENT_FIELD_SIZE);
-        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_TENANT_ID), config.kvEventsTenantId, KV_EVENT_FIELD_SIZE);
-        config.kvEventsBlockSize = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_KV_EVENTS_BLOCK_SIZE));
-        config.kvEventsQueueCapacity = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_KV_EVENTS_QUEUE_CAPACITY));
-        config.kvEventsHashAsInt = GetBool(ConfConstant::OCK_MMC_KV_EVENTS_HASH_AS_INT);
+        config.kvEvents.enable = GetBool(ConfConstant::OCK_MMC_KV_EVENTS_ENABLE);
+        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_ENDPOINT), config.kvEvents.endpoint, DISCOVERY_URL_SIZE);
+        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_MODEL_NAME), config.kvEvents.modelName, KV_EVENT_FIELD_SIZE);
+        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_BACKEND_ID), config.kvEvents.backendId, KV_EVENT_FIELD_SIZE);
+        SafeCopy(GetString(ConfConstant::OCK_MMC_KV_EVENTS_TENANT_ID), config.kvEvents.tenantId, KV_EVENT_FIELD_SIZE);
+        config.kvEvents.blockSize = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_KV_EVENTS_BLOCK_SIZE));
+        config.kvEvents.queueCapacity = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_KV_EVENTS_QUEUE_CAPACITY));
+        config.kvEvents.hashAsInt = GetBool(ConfConstant::OCK_MMC_KV_EVENTS_HASH_AS_INT);
     }
 };
 

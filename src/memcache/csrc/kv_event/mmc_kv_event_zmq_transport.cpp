@@ -14,6 +14,7 @@
 #include <zmq.h>
 
 #include <cstring>
+#include <utility>
 
 #include "kv_event/mmc_kv_event_codec.h"
 #include "mmc_logger.h"
@@ -44,7 +45,9 @@ private:
 
 class ZmqPubTransport : public IKvEventTransport {
 public:
-    ZmqPubTransport(void *context, void *socket) : context_(context), socket_(socket) {}
+    ZmqPubTransport(void *context, void *socket, std::string topic)
+        : context_(context), socket_(socket), topic_(std::move(topic))
+    {}
 
     ~ZmqPubTransport() override
     {
@@ -65,9 +68,10 @@ public:
     {
         const auto seqBe = EncodeBigEndianU64(seq);
 
-        ZmqMsg topicMsg(0);
+        ZmqMsg topicMsg(topic_.size());
         ZmqMsg seqMsg(seqBe.size());
         ZmqMsg payloadMsg(payload.size());
+        std::memcpy(topicMsg.Data(), topic_.data(), topic_.size());
         std::memcpy(seqMsg.Data(), seqBe.data(), seqBe.size());
         std::memcpy(payloadMsg.Data(), payload.data(), payload.size());
 
@@ -89,6 +93,7 @@ public:
 private:
     void *context_{nullptr};
     void *socket_{nullptr};
+    std::string topic_;
 };
 
 }  // namespace
@@ -102,8 +107,8 @@ std::unique_ptr<IKvEventTransport> MakeZmqPubTransport(const KvEventConfig &conf
         MMC_LOG_ERROR("kv_events enabled but bind_endpoint is empty, publisher disabled");
         return nullptr;
     }
-    if (config.backendId.empty()) {
-        MMC_LOG_ERROR("kv_events enabled but backend_id is empty, publisher disabled");
+    if (config.topic.empty()) {
+        MMC_LOG_ERROR("kv_events enabled but topic is empty, publisher disabled");
         return nullptr;
     }
 
@@ -133,10 +138,10 @@ std::unique_ptr<IKvEventTransport> MakeZmqPubTransport(const KvEventConfig &conf
     }
 
     MMC_LOG_INFO("kv_events publisher bound on " << config.bindEndpoint
-                                                 << " backend_id=" << config.backendId
+                                                 << " topic=" << config.topic
                                                  << " model_name=" << config.modelName
                                                  << " tenant_id=" << config.tenantId);
-    return std::make_unique<ZmqPubTransport>(context, socket);
+    return std::make_unique<ZmqPubTransport>(context, socket, config.topic);
 }
 
 }  // namespace kv_event

@@ -108,16 +108,11 @@ int MmcMetaServiceProcess::MainForPython()
     }
 
     MMC_AUDIT_LOG("Meta Service launched successfully");
-    bool wasLeader = false;
     while (g_processExitRequested == 0) {
         std::this_thread::sleep_for(PROCESS_EXIT_POLL_INTERVAL);
         if (config_.haEnable && leaderElection_ != nullptr && metaService_ != nullptr) {
             const bool isLeader = (leaderElection_->GetSnapshot().role == "leader");
             metaService_->SetPublishActive(isLeader);
-            if (isLeader && !wasLeader) {
-                metaService_->PublishClearedEvent();
-            }
-            wasLeader = isLeader;
         }
     }
 

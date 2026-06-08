@@ -46,14 +46,14 @@ mmc_meta_service_config_t create_default_meta_config()
     config.configStoreTlsConfig.tlsEnable = false;
     config.ubsIoEnable = false;
     config.metricsReportIntervalSeconds = 0U;
-    config.kvEventsEnable = false;
-    SafeCopy("", config.kvEventsEndpoint, sizeof(config.kvEventsEndpoint));
-    SafeCopy("", config.kvEventsModelName, sizeof(config.kvEventsModelName));
-    SafeCopy("", config.kvEventsBackendId, sizeof(config.kvEventsBackendId));
-    SafeCopy("default", config.kvEventsTenantId, sizeof(config.kvEventsTenantId));
-    config.kvEventsBlockSize = 0U;
-    config.kvEventsQueueCapacity = 65536U;
-    config.kvEventsHashAsInt = true;
+    config.kvEvents.enable = false;
+    SafeCopy("", config.kvEvents.endpoint, sizeof(config.kvEvents.endpoint));
+    SafeCopy("", config.kvEvents.modelName, sizeof(config.kvEvents.modelName));
+    SafeCopy("", config.kvEvents.backendId, sizeof(config.kvEvents.backendId));
+    SafeCopy("default", config.kvEvents.tenantId, sizeof(config.kvEvents.tenantId));
+    config.kvEvents.blockSize = 0U;
+    config.kvEvents.queueCapacity = 65536U;
+    config.kvEvents.hashAsInt = true;
     return config;
 }
 
@@ -72,10 +72,10 @@ std::string meta_config_to_string(const mmc_meta_service_config_t &config)
     oss << "  evict_threshold_high: " << config.evictThresholdHigh << "\n";
     oss << "  evict_threshold_low: " << config.evictThresholdLow << "\n";
     oss << "  ubs_io_enable: " << (config.ubsIoEnable ? "true" : "false") << "\n";
-    oss << "  kv_events_enable: " << (config.kvEventsEnable ? "true" : "false") << "\n";
-    oss << "  kv_events_endpoint: " << config.kvEventsEndpoint << "\n";
-    oss << "  kv_events_backend_id: " << config.kvEventsBackendId << "\n";
-    oss << "  kv_events_hash_as_int: " << (config.kvEventsHashAsInt ? "true" : "false") << "\n";
+    oss << "  kv_events_enable: " << (config.kvEvents.enable ? "true" : "false") << "\n";
+    oss << "  kv_events_endpoint: " << config.kvEvents.endpoint << "\n";
+    oss << "  kv_events_topic_source: " << config.kvEvents.backendId << "\n";
+    oss << "  kv_events_hash_as_int: " << (config.kvEvents.hashAsInt ? "true" : "false") << "\n";
     oss << "  tls_enable: " << (config.accTlsConfig.tlsEnable ? "true" : "false") << "\n";
     oss << "  tls_ca_path: " << config.accTlsConfig.caPath << "\n";
     oss << "  tls_ca_crl_path: " << config.accTlsConfig.crlPath << "\n";

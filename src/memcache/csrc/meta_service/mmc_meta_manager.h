@@ -21,11 +21,11 @@
 #include "mmc_mem_obj_meta.h"
 #include "mmc_meta_container.h"
 #include "mmc_meta_backup_mgr.h"
+#include "mmc_meta_change_observer.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_interval_map.h"
 #include "mmc_thread_pool.h"
 #include "mmc_ubs_io_proxy.h"
-#include "kv_event/mmc_kv_event_sink.h"
 
 namespace ock {
 namespace mmc {
@@ -237,10 +237,9 @@ public:
         metaNetServer_ = metaNetServer;
     }
 
-    void SetEventSink(kv_event::IKvEventSink *sink, const std::string &backendIdBase)
+    void SetChangeObserver(IMmcMetaChangeObserver *observer)
     {
-        eventSink_ = sink;
-        backendIdBase_ = backendIdBase;
+        changeObserver_ = observer;
     }
 
 private:
@@ -252,12 +251,6 @@ private:
     void PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta);
 
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta);
-
-    static std::string EventMedium(uint16_t mediaType);
-    static std::string EventBackendId(const std::string &base, uint32_t rank);
-    void EmitStored(const std::string &key, uint32_t rank, uint16_t mediaType);
-    void EmitRemoved(const std::string &key, uint32_t rank, uint16_t mediaType);
-    void EmitRemovedBlobs(const std::string &key, const std::vector<MmcMemBlobPtr> &blobs);
 
 private:
     std::mutex mutex_;
@@ -277,8 +270,7 @@ private:
     MmcThreadPoolPtr threadPool_;
     MmcUbsIoProxyPtr ubsIoProxy_;
 
-    kv_event::IKvEventSink *eventSink_{nullptr};
-    std::string backendIdBase_;
+    IMmcMetaChangeObserver *changeObserver_{nullptr};
 
     struct GvaMapInfo {
         std::string key_;

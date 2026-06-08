@@ -83,12 +83,15 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     if (metaMgrProxy_ != nullptr && metaMgrProxy_->GetMetaManager() != nullptr) {
         metaManager = metaMgrProxy_->GetMetaManager().Get();
     }
-    kvEvents_.Start(options_, metaManager);
+    kvEvents_.Start(options_);
+    if (metaManager != nullptr) {
+        metaManager->SetChangeObserver(kvEvents_.Observer());
+    }
+    SetPublishActive(!options.haEnable);
 
     started_ = true;
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
 
-    PublishClearedEvent();
     StartMetricsReportTask();
     return MMC_OK;
 }
@@ -180,7 +183,12 @@ Result MmcMetaService::ClearResource(uint32_t rank)
 
 void MmcMetaService::SetPublishActive(bool active)
 {
+    const bool activated = active && !kvEventsPublishActive_;
     kvEvents_.SetPublishActive(active);
+    kvEventsPublishActive_ = active;
+    if (activated) {
+        kvEvents_.PublishCleared();
+    }
 }
 
 bool MmcMetaService::KvEventsEnabled() const
@@ -193,11 +201,6 @@ MmcKvEventStats MmcMetaService::GetKvEventStats() const
     return kvEvents_.GetStats();
 }
 
-void MmcMetaService::PublishClearedEvent()
-{
-    kvEvents_.PublishCleared();
-}
-
 void MmcMetaService::Stop()
 {
     std::lock_guard<std::mutex> guard(mutex_);
@@ -207,6 +210,7 @@ void MmcMetaService::Stop()
     }
     StopPeriodicTask();
     kvEvents_.PublishCleared();
+    kvEventsPublishActive_ = false;
     metaBackUpMgrPtr_->Stop();
     metaMgrProxy_->Stop();
     metaNetServer_->Stop();
@@ -214,7 +218,10 @@ void MmcMetaService::Stop()
     if (metaMgrProxy_ != nullptr && metaMgrProxy_->GetMetaManager() != nullptr) {
         metaManager = metaMgrProxy_->GetMetaManager().Get();
     }
-    kvEvents_.Shutdown(metaManager);
+    if (metaManager != nullptr) {
+        metaManager->SetChangeObserver(nullptr);
+    }
+    kvEvents_.Shutdown();
     if (options_.ubsIoEnable && ubsIoProxyPtr_ != nullptr) {
         ubsIoProxyPtr_->DestroyUbsIo();
         ubsIoProxyPtr_ = nullptr;

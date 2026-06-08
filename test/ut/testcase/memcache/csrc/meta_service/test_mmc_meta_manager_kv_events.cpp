@@ -10,8 +10,8 @@
  * See the Mulan PSL v2 for more details.
 */
 
-// Phase 3 埋点验证：用 fake IKvEventSink 直接驱动 MmcMetaManager，校验 stored/removed
-// 是否在正确时机、以正确的 (medium, backend_id) 逐副本逐介质粒度触发。
+// Phase 3 埋点验证：用 fake IMmcMetaChangeObserver 直接驱动 MmcMetaManager，校验 stored/removed
+// 是否在正确时机、以正确的 (rank, mediaType) 逐副本逐介质粒度触发。
 // 依赖无关（无 ZMQ / msgpack），随 test_mmc_test 一起运行。
 
 #include <chrono>
@@ -21,9 +21,9 @@
 
 #include "gtest/gtest.h"
 
+#include "mmc_meta_change_observer.h"
 #include "mmc_meta_manager.h"
 #include "mmc_ref.h"
-#include "kv_event/mmc_kv_event_sink.h"
 
 using namespace ock::mmc;
 
@@ -32,26 +32,21 @@ namespace {
 struct RecordedEvent {
     std::string type;  // "stored" / "removed" / "cleared"
     std::string key;
-    std::string medium;
-    std::string backendId;
+    uint32_t rank{UINT32_MAX};
+    uint16_t mediaType{UINT16_MAX};
 };
 
-class FakeKvEventSink : public kv_event::IKvEventSink {
+class FakeMetaChangeObserver : public IMmcMetaChangeObserver {
 public:
-    void OnStored(const std::string &objectKey, const std::string &medium, const std::string &backendId) override
+    void OnStored(const std::string &key, uint32_t rank, uint16_t mediaType) override
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        events_.push_back(RecordedEvent{"stored", objectKey, medium, backendId});
+        events_.push_back(RecordedEvent{"stored", key, rank, mediaType});
     }
-    void OnRemoved(const std::string &objectKey, const std::string &medium, const std::string &backendId) override
+    void OnRemoved(const std::string &key, uint32_t rank, uint16_t mediaType) override
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        events_.push_back(RecordedEvent{"removed", objectKey, medium, backendId});
-    }
-    void OnCleared() override
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        events_.push_back(RecordedEvent{"cleared", "", "", ""});
+        events_.push_back(RecordedEvent{"removed", key, rank, mediaType});
     }
 
     std::vector<RecordedEvent> Snapshot()
@@ -78,7 +73,7 @@ private:
 };
 
 // 轮询等待某类型事件至少出现 expect 个（removed 经线程池异步释放，需等待）。
-bool WaitForCount(FakeKvEventSink &sink, const std::string &type, size_t expect, int timeoutMs = 3000)
+bool WaitForCount(FakeMetaChangeObserver &sink, const std::string &type, size_t expect, int timeoutMs = 3000)
 {
     const int stepMs = 10;
     for (int waited = 0; waited < timeoutMs; waited += stepMs) {
@@ -94,7 +89,7 @@ bool WaitForCount(FakeKvEventSink &sink, const std::string &type, size_t expect,
 
 class TestMetaManagerKvEvents : public testing::Test {};
 
-// 写入成功(MMC_WRITE_OK)后应发 stored，medium/backend_id 与副本一致。
+// 写入成功(MMC_WRITE_OK)后应发 stored，rank/mediaType 与副本一致。
 TEST_F(TestMetaManagerKvEvents, UpdateStateEmitsStored)
 {
     MmcLocation loc{0, MEDIA_DRAM};
@@ -104,8 +99,8 @@ TEST_F(TestMetaManagerKvEvents, UpdateStateEmitsStored)
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
 
-    FakeKvEventSink sink;
-    metaMng->SetEventSink(&sink, "npu");
+    FakeMetaChangeObserver sink;
+    metaMng->SetChangeObserver(&sink);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -120,8 +115,8 @@ TEST_F(TestMetaManagerKvEvents, UpdateStateEmitsStored)
     const auto &stored = events.front();
     EXPECT_EQ(stored.type, "stored");
     EXPECT_EQ(stored.key, "k_stored");
-    EXPECT_EQ(stored.medium, "dram");
-    EXPECT_EQ(stored.backendId, "npu-0");  // base "npu" + rank 0
+    EXPECT_EQ(stored.rank, 0u);
+    EXPECT_EQ(stored.mediaType, static_cast<uint16_t>(MEDIA_DRAM));
 
     metaMng->Stop();
 }
@@ -136,8 +131,8 @@ TEST_F(TestMetaManagerKvEvents, RemoveEmitsRemoved)
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
 
-    FakeKvEventSink sink;
-    metaMng->SetEventSink(&sink, "npu");
+    FakeMetaChangeObserver sink;
+    metaMng->SetChangeObserver(&sink);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -150,8 +145,8 @@ TEST_F(TestMetaManagerKvEvents, RemoveEmitsRemoved)
     bool found = false;
     for (const auto &e : sink.Snapshot()) {
         if (e.type == "removed" && e.key == "k_rm") {
-            EXPECT_EQ(e.medium, "dram");
-            EXPECT_EQ(e.backendId, "npu-0");
+            EXPECT_EQ(e.rank, 0u);
+            EXPECT_EQ(e.mediaType, static_cast<uint16_t>(MEDIA_DRAM));
             found = true;
         }
     }
@@ -169,7 +164,7 @@ TEST_F(TestMetaManagerKvEvents, NoSinkIsNoop)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
-    // 不调用 SetEventSink
+    // 不调用 SetChangeObserver
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -190,8 +185,8 @@ TEST_F(TestMetaManagerKvEvents, RemoveAllEmitsRemovedPerKey)
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
 
-    FakeKvEventSink sink;
-    metaMng->SetEventSink(&sink, "npu");
+    FakeMetaChangeObserver sink;
+    metaMng->SetChangeObserver(&sink);
 
     const int numKeys = 5;
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};

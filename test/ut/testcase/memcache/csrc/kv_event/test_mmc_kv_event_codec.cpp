@@ -48,7 +48,6 @@ KvEvent MakeStored()
     event.modelName = "llama-3.1-8b";
     event.blockSize = 64;
     event.tenantId = "default";
-    event.backendId = "npu-0";
     event.medium = "hbm";
     event.dpRank = 0;
     event.blockHashes = {"499602d2"};  // 0x499602d2 = 1234567890
@@ -77,9 +76,9 @@ TEST(MmcKvEventCodecTest, StoredRemovedRoundtripNoLegacy)
     ASSERT_EQ(events.via.array.size, 2u);
 
     auto storedMap = AsMap(events.via.array.ptr[0]);
-    EXPECT_EQ(storedMap.size(), 15u);
+    EXPECT_EQ(storedMap.size(), 14u);
     EXPECT_EQ(storedMap["event_type"].as<std::string>(), "stored");
-    EXPECT_EQ(storedMap["backend_id"].as<std::string>(), "npu-0");
+    EXPECT_EQ(storedMap.count("backend_id"), 0u);
     // 默认 hex 透传：seq_hashes 为字符串数组（完整 block_hash hex）。
     EXPECT_EQ(storedMap["seq_hashes"].via.array.ptr[0].as<std::string>(), "499602d2");
     EXPECT_TRUE(storedMap["lora_name"].is_nil());
@@ -87,7 +86,7 @@ TEST(MmcKvEventCodecTest, StoredRemovedRoundtripNoLegacy)
     EXPECT_EQ(storedMap.count("type"), 0u);
 
     auto removedMap = AsMap(events.via.array.ptr[1]);
-    EXPECT_EQ(removedMap.size(), 13u);
+    EXPECT_EQ(removedMap.size(), 12u);
     EXPECT_EQ(removedMap["event_type"].as<std::string>(), "removed");
     EXPECT_EQ(removedMap["medium"].as<std::string>(), "dram");
 }
@@ -100,7 +99,7 @@ TEST(MmcKvEventCodecTest, StoredRoundtripWithLegacy)
 
     EXPECT_EQ(root.via.array.ptr[2].as<uint32_t>(), 7u);
     auto map = AsMap(root.via.array.ptr[1].via.array.ptr[0]);
-    EXPECT_EQ(map.size(), 18u);
+    EXPECT_EQ(map.size(), 17u);
     EXPECT_EQ(map["type"].as<std::string>(), "BlockStored");
     EXPECT_EQ(map["block_hashes"].via.array.ptr[0].as<std::string>(), "499602d2");
     EXPECT_TRUE(map["parent_block_hash"].is_nil());

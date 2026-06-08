@@ -25,7 +25,6 @@
 #include <vector>
 
 #include "kv_event/mmc_kv_event.h"
-#include "kv_event/mmc_kv_event_sink.h"
 
 namespace ock {
 namespace mmc {
@@ -34,8 +33,9 @@ namespace kv_event {
 struct KvEventConfig {
     bool enabled{false};
     std::string bindEndpoint;
+    std::string topic;
+    std::string sourceId;
     std::string modelName;
-    std::string backendId;
     std::string tenantId{"default"};
     std::string additionalSalt;
     std::string loraName;
@@ -60,31 +60,19 @@ public:
     virtual bool Send(uint64_t seq, const std::string &payload) = 0;
 };
 
-class KvEventPublisher : public IKvEventSink {
+class KvEventPublisher {
 public:
     KvEventPublisher(KvEventConfig config, std::unique_ptr<IKvEventTransport> transport);
-    ~KvEventPublisher() override;
+    ~KvEventPublisher();
 
     KvEventPublisher(const KvEventPublisher &) = delete;
     KvEventPublisher &operator=(const KvEventPublisher &) = delete;
 
     bool Enabled() const { return enabled_; }
 
-    void PublishStored(const std::string &objectKey, const std::string &medium,
-                       const std::string &backendId = std::string());
-    void PublishRemoved(const std::string &objectKey, const std::string &medium,
-                        const std::string &backendId = std::string());
-    void PublishCleared(const std::string &medium = std::string(), const std::string &backendId = std::string());
-
-    void OnStored(const std::string &objectKey, const std::string &medium, const std::string &backendId) override
-    {
-        PublishStored(objectKey, medium, backendId);
-    }
-    void OnRemoved(const std::string &objectKey, const std::string &medium, const std::string &backendId) override
-    {
-        PublishRemoved(objectKey, medium, backendId);
-    }
-    void OnCleared() override { PublishCleared(); }
+    void PublishStored(const std::string &objectKey, const std::string &medium, uint32_t rank);
+    void PublishRemoved(const std::string &objectKey, const std::string &medium, uint32_t rank);
+    void PublishCleared(const std::string &medium = std::string());
 
     void SetActive(bool active);
     KvEventStats GetStats() const;
@@ -94,7 +82,7 @@ private:
         KvEventType kind;
         std::string objectKey;
         std::string medium;
-        std::string backendId;
+        uint32_t rank{0};
     };
 
     bool IsAcceptingEvents() const;
@@ -103,7 +91,7 @@ private:
     void MoveBatchLocked(std::vector<PendingEvent> &batch);
     void PublishBatch(const std::vector<PendingEvent> &batch);
     KvEvent BuildEvent(const PendingEvent &pending);
-    uint64_t NextEventId(const std::string &backendId, const std::string &medium);
+    uint64_t NextEventId(const std::string &medium, uint32_t rank);
 
     KvEventConfig config_;
     std::unique_ptr<IKvEventTransport> transport_;

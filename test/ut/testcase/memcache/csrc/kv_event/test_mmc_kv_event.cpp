@@ -56,7 +56,6 @@ KvEvent MakeStoredEvent()
     event.modelName = "llama-3.1-8b";
     event.blockSize = 64;
     event.tenantId = "default";
-    event.backendId = "npu-0";
     event.medium = "hbm";
     event.dpRank = 0;
     event.blockHashes = {"499602d2"};  // 0x499602d2 = 1234567890
@@ -110,28 +109,28 @@ TEST(MmcKvEventParseTest, ParseSeqHashFromCompositeKey)
 
 TEST(MmcKvEventFieldTest, StoredFieldCountWithLegacy)
 {
-    EXPECT_EQ(CountEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/true), 18u);
+    EXPECT_EQ(CountEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/true), 17u);
 }
 
 TEST(MmcKvEventFieldTest, StoredFieldCountWithoutLegacy)
 {
-    EXPECT_EQ(CountEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/false), 15u);
+    EXPECT_EQ(CountEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/false), 14u);
 }
 
 TEST(MmcKvEventFieldTest, RemovedFieldCount)
 {
     KvEvent event = MakeStoredEvent();
     event.type = KvEventType::REMOVED;
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/true), 15u);
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 13u);
+    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/true), 14u);
+    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 12u);
 }
 
 TEST(MmcKvEventFieldTest, ClearedHasEnvelopeOnly)
 {
     KvEvent event = MakeStoredEvent();
     event.type = KvEventType::CLEARED;
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/true), 12u);
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 11u);
+    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/true), 11u);
+    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 10u);
 }
 
 // 字段数必须严格等于发射的键数（核心不变量：杜绝 pack_map 与字段数不一致）。
@@ -156,7 +155,7 @@ TEST(MmcKvEventFieldTest, StoredKeyOrderMatchesRfc)
     EmitEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/true, /*emitHashAsInt=*/false, sink);
     const std::vector<std::string> expected = {
         "event_id", "timestamp", "event_type", "type", "model_name", "block_size",
-        "additional_salt", "lora_name", "tenant_id", "backend_id", "medium", "dp_rank",
+        "additional_salt", "lora_name", "tenant_id", "medium", "dp_rank",
         "seq_hashes", "block_hashes", "base_block_idx", "parent_hash", "token_ids",
         "parent_block_hash"};
     EXPECT_EQ(sink.Keys(), expected);
@@ -174,19 +173,20 @@ TEST(MmcKvEventTypeTest, TypeNames)
 TEST(MmcKvEventConfigTest, MapsFieldsFromMetaConfig)
 {
     mmc_meta_service_config_t meta{};
-    meta.kvEventsEnable = true;
-    SafeCopyForTest(meta.kvEventsEndpoint, "tcp://0.0.0.0:5557");
-    SafeCopyForTest(meta.kvEventsModelName, "llama-3.1-8b");
-    SafeCopyForTest(meta.kvEventsBackendId, "npu-0");
-    SafeCopyForTest(meta.kvEventsTenantId, "tenantA");
-    meta.kvEventsBlockSize = 64;
-    meta.kvEventsQueueCapacity = 1024;
+    meta.kvEvents.enable = true;
+    SafeCopyForTest(meta.kvEvents.endpoint, "tcp://0.0.0.0:5557");
+    SafeCopyForTest(meta.kvEvents.modelName, "llama-3.1-8b");
+    SafeCopyForTest(meta.kvEvents.backendId, "npu-0");
+    SafeCopyForTest(meta.kvEvents.tenantId, "tenantA");
+    meta.kvEvents.blockSize = 64;
+    meta.kvEvents.queueCapacity = 1024;
 
     const KvEventConfig config = BuildKvEventConfig(meta);
     EXPECT_TRUE(config.enabled);
     EXPECT_EQ(config.bindEndpoint, "tcp://0.0.0.0:5557");
     EXPECT_EQ(config.modelName, "llama-3.1-8b");
-    EXPECT_EQ(config.backendId, "npu-0");
+    EXPECT_EQ(config.sourceId, "npu-0");
+    EXPECT_EQ(config.topic, "kv@npu-0@llama-3.1-8b");
     EXPECT_EQ(config.tenantId, "tenantA");
     ASSERT_TRUE(config.blockSize.has_value());
     EXPECT_EQ(config.blockSize.value(), 64u);
@@ -201,14 +201,16 @@ TEST(MmcKvEventConfigTest, DefaultsWhenUnset)
     EXPECT_EQ(config.tenantId, "default");          // 空 tenant 回退默认
     EXPECT_FALSE(config.blockSize.has_value());      // block_size=0 -> 省略
     EXPECT_EQ(config.queueCapacity, 65536u);         // capacity=0 -> 保留结构默认
-    EXPECT_TRUE(config.backendId.empty());           // 未启用时不做 auto-resolve
+    EXPECT_TRUE(config.sourceId.empty());
+    EXPECT_EQ(config.topic, "kv");
 }
 
-TEST(MmcKvEventConfigTest, BackendIdAutoResolvesWhenEnabledAndUnset)
+TEST(MmcKvEventConfigTest, DoesNotAutoResolveBackendWhenEnabledAndUnset)
 {
     mmc_meta_service_config_t meta{};
-    meta.kvEventsEnable = true;
-    SafeCopyForTest(meta.kvEventsEndpoint, "tcp://0.0.0.0:5557");
+    meta.kvEvents.enable = true;
+    SafeCopyForTest(meta.kvEvents.endpoint, "tcp://0.0.0.0:5557");
     const KvEventConfig config = BuildKvEventConfig(meta);
-    EXPECT_FALSE(config.backendId.empty());  // env / 本机 IP / hostname 至少一项可用
+    EXPECT_TRUE(config.sourceId.empty());
+    EXPECT_EQ(config.topic, "kv");
 }

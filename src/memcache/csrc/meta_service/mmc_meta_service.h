@@ -26,7 +26,7 @@
 #include "mmc_periodic_task.h"
 #include "mmc_ubs_io_proxy.h"
 #include "smem_config_store.h"
-#include "mmc_meta_kv_events.h"
+#include "kv_event/mmc_kv_event_runtime.h"
 
 namespace ock {
 namespace mmc {
@@ -62,7 +62,6 @@ public:
     void SetPublishActive(bool active);
     bool KvEventsEnabled() const;
     MmcKvEventStats GetKvEventStats() const;
-    void PublishClearedEvent();
 
 private:
     MetaNetServerPtr metaNetServer_;
@@ -78,7 +77,8 @@ private:
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
     std::unordered_map<std::string, std::string> metadata_;
     ock::smem::StorePtr confStore_ = nullptr;
-    MmcMetaKvEvents kvEvents_;
+    MmcKvEventRuntime kvEvents_;
+    bool kvEventsPublishActive_{false};
 
     bool StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void StopPeriodicTask();

@@ -9,13 +9,13 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include "mmc_meta_kv_events.h"
+#include "kv_event/mmc_kv_event_runtime.h"
 
 #include "mmc_logger.h"
-#include "mmc_meta_manager.h"
 
 #ifdef MMC_ENABLE_KV_EVENTS
 #include "kv_event/mmc_kv_event_config.h"
+#include "kv_event/mmc_kv_event_meta_adapter.h"
 #include "kv_event/mmc_kv_event_zmq_transport.h"
 #endif
 
@@ -23,19 +23,20 @@ namespace ock {
 namespace mmc {
 
 #ifdef MMC_ENABLE_KV_EVENTS
-struct MmcMetaKvEvents::Impl {
+struct MmcKvEventRuntime::Impl {
     std::unique_ptr<kv_event::KvEventPublisher> publisher;
+    std::unique_ptr<kv_event::KvEventMetaAdapter> adapter;
 };
 #else
-struct MmcMetaKvEvents::Impl {};
+struct MmcKvEventRuntime::Impl {};
 #endif
 
-MmcMetaKvEvents::MmcMetaKvEvents() = default;
-MmcMetaKvEvents::~MmcMetaKvEvents() = default;
-MmcMetaKvEvents::MmcMetaKvEvents(MmcMetaKvEvents &&) noexcept = default;
-MmcMetaKvEvents &MmcMetaKvEvents::operator=(MmcMetaKvEvents &&) noexcept = default;
+MmcKvEventRuntime::MmcKvEventRuntime() = default;
+MmcKvEventRuntime::~MmcKvEventRuntime() = default;
+MmcKvEventRuntime::MmcKvEventRuntime(MmcKvEventRuntime &&) noexcept = default;
+MmcKvEventRuntime &MmcKvEventRuntime::operator=(MmcKvEventRuntime &&) noexcept = default;
 
-void MmcMetaKvEvents::Start(const mmc_meta_service_config_t &options, MmcMetaManager *metaManager)
+void MmcKvEventRuntime::Start(const mmc_meta_service_config_t &options)
 {
 #ifdef MMC_ENABLE_KV_EVENTS
     kv_event::KvEventConfig kvConfig = kv_event::BuildKvEventConfig(options);
@@ -46,18 +47,15 @@ void MmcMetaKvEvents::Start(const mmc_meta_service_config_t &options, MmcMetaMan
     auto transport = kv_event::MakeZmqPubTransport(kvConfig);
     impl_->publisher = std::make_unique<kv_event::KvEventPublisher>(kvConfig, std::move(transport));
     impl_->publisher->SetActive(!options.haEnable);
-    if (metaManager != nullptr) {
-        metaManager->SetEventSink(impl_->publisher.get(), kvConfig.backendId);
-    }
+    impl_->adapter = std::make_unique<kv_event::KvEventMetaAdapter>(impl_->publisher.get());
     MMC_LOG_INFO("kv_events publisher created, enabled=" << impl_->publisher->Enabled()
                                                         << " ha=" << options.haEnable);
 #else
     (void)options;
-    (void)metaManager;
 #endif
 }
 
-void MmcMetaKvEvents::PublishCleared()
+void MmcKvEventRuntime::PublishCleared()
 {
 #ifdef MMC_ENABLE_KV_EVENTS
     if (impl_ != nullptr && impl_->publisher != nullptr) {
@@ -66,19 +64,14 @@ void MmcMetaKvEvents::PublishCleared()
 #endif
 }
 
-void MmcMetaKvEvents::Shutdown(MmcMetaManager *metaManager)
+void MmcKvEventRuntime::Shutdown()
 {
 #ifdef MMC_ENABLE_KV_EVENTS
-    if (metaManager != nullptr) {
-        metaManager->SetEventSink(nullptr, std::string());
-    }
     impl_.reset();
-#else
-    (void)metaManager;
 #endif
 }
 
-void MmcMetaKvEvents::SetPublishActive(bool active)
+void MmcKvEventRuntime::SetPublishActive(bool active)
 {
 #ifdef MMC_ENABLE_KV_EVENTS
     if (impl_ != nullptr && impl_->publisher != nullptr) {
@@ -89,7 +82,7 @@ void MmcMetaKvEvents::SetPublishActive(bool active)
 #endif
 }
 
-bool MmcMetaKvEvents::Enabled() const
+bool MmcKvEventRuntime::Enabled() const
 {
 #ifdef MMC_ENABLE_KV_EVENTS
     return impl_ != nullptr && impl_->publisher != nullptr && impl_->publisher->Enabled();
@@ -98,7 +91,7 @@ bool MmcMetaKvEvents::Enabled() const
 #endif
 }
 
-MmcKvEventStats MmcMetaKvEvents::GetStats() const
+MmcKvEventStats MmcKvEventRuntime::GetStats() const
 {
     MmcKvEventStats stats;
 #ifdef MMC_ENABLE_KV_EVENTS
@@ -111,6 +104,15 @@ MmcKvEventStats MmcMetaKvEvents::GetStats() const
     }
 #endif
     return stats;
+}
+
+IMmcMetaChangeObserver *MmcKvEventRuntime::Observer() const
+{
+#ifdef MMC_ENABLE_KV_EVENTS
+    return impl_ != nullptr ? impl_->adapter.get() : nullptr;
+#else
+    return nullptr;
+#endif
 }
 
 } // namespace mmc

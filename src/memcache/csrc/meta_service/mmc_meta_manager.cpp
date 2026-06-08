@@ -21,57 +21,6 @@ namespace mmc {
 
 constexpr int TIMEOUT_SECOND = 60;
 
-std::string MmcMetaManager::EventMedium(uint16_t mediaType)
-{
-    switch (static_cast<MediaType>(mediaType)) {
-        case MEDIA_HBM:
-            return "hbm";
-        case MEDIA_DRAM:
-            return "dram";
-        case MEDIA_SSD:
-            return "ssd";
-        default:
-            return std::string();
-    }
-}
-
-std::string MmcMetaManager::EventBackendId(const std::string &base, uint32_t rank)
-{
-    if (rank == UINT32_MAX) {
-        return base;
-    }
-    const std::string suffix = std::to_string(rank);
-    return base.empty() ? ("rank-" + suffix) : (base + "-" + suffix);
-}
-
-void MmcMetaManager::EmitStored(const std::string &key, uint32_t rank, uint16_t mediaType)
-{
-    if (eventSink_ == nullptr) {
-        return;
-    }
-    eventSink_->OnStored(key, EventMedium(mediaType), EventBackendId(backendIdBase_, rank));
-}
-
-void MmcMetaManager::EmitRemoved(const std::string &key, uint32_t rank, uint16_t mediaType)
-{
-    if (eventSink_ == nullptr) {
-        return;
-    }
-    eventSink_->OnRemoved(key, EventMedium(mediaType), EventBackendId(backendIdBase_, rank));
-}
-
-void MmcMetaManager::EmitRemovedBlobs(const std::string &key, const std::vector<MmcMemBlobPtr> &blobs)
-{
-    if (eventSink_ == nullptr) {
-        return;
-    }
-    for (const auto &blob : blobs) {
-        if (blob != nullptr) {
-            EmitRemoved(key, blob->Rank(), blob->Type());
-        }
-    }
-}
-
 Result MmcMetaManager::Get(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
                            MmcMemMetaDesc &objMeta)
 {
@@ -288,13 +237,15 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
                 result = MMC_ERROR;
                 continue;
             }
-            if (actRet == MMC_WRITE_OK && eventSink_ != nullptr) {
+            if (actRet == MMC_WRITE_OK && changeObserver_ != nullptr) {
                 storedBlobs.emplace_back(blob->Rank(), blob->Type());
             }
         }
     }
     for (const auto &b : storedBlobs) {
-        EmitStored(key, b.first, b.second);
+        if (changeObserver_ != nullptr) {
+            changeObserver_->OnStored(key, b.first, b.second);
+        }
     }
     return result;
 }
@@ -346,7 +297,7 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
     uint32_t storedRank = 0;
     uint16_t storedMedia = 0;
     bool emitStored = false;
-    if (ret == MMC_OK && actRet == MMC_WRITE_OK && eventSink_ != nullptr && blobPtr != nullptr) {
+    if (ret == MMC_OK && actRet == MMC_WRITE_OK && changeObserver_ != nullptr && blobPtr != nullptr) {
         storedRank = blobPtr->Rank();
         storedMedia = blobPtr->Type();
         emitStored = true;
@@ -356,7 +307,9 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
         MMC_LOG_ERROR("failed to update gva:" << gva << ", size: " << size << ", key:" << key << " with " << actRet
                                               << ", ret:" << ret);
     } else if (emitStored) {
-        EmitStored(key, storedRank, storedMedia);
+        if (changeObserver_ != nullptr) {
+            changeObserver_->OnStored(key, storedRank, storedMedia);
+        }
     }
 
     std::unique_lock<std::mutex> tmpGuard2(gvaMutex_);
@@ -375,7 +328,13 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
                 gva2updateMap_.RemoveAt(blob->Gva());
             }
             tmpGuard1.unlock();
-            EmitRemovedBlobs(keyL, blobs);
+            if (changeObserver_ != nullptr) {
+                for (const auto &blob : blobs) {
+                    if (blob != nullptr) {
+                        changeObserver_->OnRemoved(keyL, blob->Rank(), blob->Type());
+                    }
+                }
+            }
             return MMC_OK;
         },
         key, meta, globalAllocator_);
@@ -390,7 +349,13 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
                 gva2updateMap_.RemoveAt(blob->Gva());
             }
         }
-        EmitRemovedBlobs(key, blobs);
+        if (changeObserver_ != nullptr) {
+            for (const auto &blob : blobs) {
+                if (blob != nullptr) {
+                    changeObserver_->OnRemoved(key, blob->Rank(), blob->Type());
+                }
+            }
+        }
     }
 }
 
@@ -537,7 +502,13 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
         }
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter, false);
-        EmitRemovedBlobs(key, blobs);
+        if (changeObserver_ != nullptr) {
+            for (const auto &blob : blobs) {
+                if (blob != nullptr) {
+                    changeObserver_->OnRemoved(key, blob->Rank(), blob->Type());
+                }
+            }
+        }
         if (objMeta->NumBlobs() == 0) {
             return true;
         }
@@ -664,7 +635,9 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
         }
     }
     if (ret == MMC_OK) {
-        EmitStored(key, dstRank, dstMedia);
+        if (changeObserver_ != nullptr) {
+            changeObserver_->OnStored(key, dstRank, dstMedia);
+        }
     }
     return ret;
 }
@@ -712,7 +685,13 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
             gva2updateMap_.RemoveAt(blob->Gva());
         }
         tmpGuard1.unlock();
-        EmitRemovedBlobs(key, blobs);
+        if (changeObserver_ != nullptr) {
+            for (const auto &blob : blobs) {
+                if (blob != nullptr) {
+                    changeObserver_->OnRemoved(key, blob->Rank(), blob->Type());
+                }
+            }
+        }
     }
     if (ubsIoEnable_ && dst.mediaType_ == MEDIA_SSD) {
         metaContainer_->Erase(key);

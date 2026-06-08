@@ -9,8 +9,8 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#ifndef MEM_FABRIC_MMC_META_KV_EVENTS_H
-#define MEM_FABRIC_MMC_META_KV_EVENTS_H
+#ifndef MEM_FABRIC_MMC_KV_EVENT_RUNTIME_H
+#define MEM_FABRIC_MMC_KV_EVENT_RUNTIME_H
 
 #include <cstdint>
 #include <memory>
@@ -20,7 +20,7 @@
 namespace ock {
 namespace mmc {
 
-class MmcMetaManager;
+class IMmcMetaChangeObserver;
 
 struct MmcKvEventStats {
     uint64_t publishedBatches{0};
@@ -29,21 +29,22 @@ struct MmcKvEventStats {
     uint64_t skippedUnparsedKeys{0};
 };
 
-class MmcMetaKvEvents {
+class MmcKvEventRuntime {
 public:
-    MmcMetaKvEvents();
-    ~MmcMetaKvEvents();
-    MmcMetaKvEvents(MmcMetaKvEvents &&) noexcept;
-    MmcMetaKvEvents &operator=(MmcMetaKvEvents &&) noexcept;
-    MmcMetaKvEvents(const MmcMetaKvEvents &) = delete;
-    MmcMetaKvEvents &operator=(const MmcMetaKvEvents &) = delete;
+    MmcKvEventRuntime();
+    ~MmcKvEventRuntime();
+    MmcKvEventRuntime(MmcKvEventRuntime &&) noexcept;
+    MmcKvEventRuntime &operator=(MmcKvEventRuntime &&) noexcept;
+    MmcKvEventRuntime(const MmcKvEventRuntime &) = delete;
+    MmcKvEventRuntime &operator=(const MmcKvEventRuntime &) = delete;
 
-    void Start(const mmc_meta_service_config_t &options, MmcMetaManager *metaManager);
+    void Start(const mmc_meta_service_config_t &options);
     void PublishCleared();
-    void Shutdown(MmcMetaManager *metaManager);
+    void Shutdown();
     void SetPublishActive(bool active);
     bool Enabled() const;
     MmcKvEventStats GetStats() const;
+    IMmcMetaChangeObserver *Observer() const;
 
 private:
     struct Impl;
@@ -53,4 +54,4 @@ private:
 } // namespace mmc
 } // namespace ock
 
-#endif // MEM_FABRIC_MMC_META_KV_EVENTS_H
+#endif // MEM_FABRIC_MMC_KV_EVENT_RUNTIME_H

@@ -427,59 +427,70 @@ void DefineMmcStructModule(py::module_ &m)
                            R"pbdoc(
                     Enable UBS_IO.
                 )pbdoc")
-            .def_readwrite("kv_events_enable", &mmc_meta_service_config_t::kvEventsEnable,
-                           R"pbdoc(
+            .def_property(
+                "kv_events_enable",
+                [](const mmc_meta_service_config_t &config) { return config.kvEvents.enable; },
+                [](mmc_meta_service_config_t &config, bool value) { config.kvEvents.enable = value; },
+                R"pbdoc(
                     Enable KV cache event publisher (default false).
                 )pbdoc")
-            .def_readwrite("kv_events_hash_as_int", &mmc_meta_service_config_t::kvEventsHashAsInt,
-                           R"pbdoc(
+            .def_property(
+                "kv_events_hash_as_int",
+                [](const mmc_meta_service_config_t &config) { return config.kvEvents.hashAsInt; },
+                [](mmc_meta_service_config_t &config, bool value) { config.kvEvents.hashAsInt = value; },
+                R"pbdoc(
                     Emit seq/block hash as low-64-bit int (true, default; aligns vLLM
                     VLLM_KV_EVENTS_USE_INT_BLOCK_HASHES) or full hex string (false).
                 )pbdoc")
             .def_property(
                 "kv_events_endpoint",
-                [](const mmc_meta_service_config_t &config) { return std::string(config.kvEventsEndpoint); },
+                [](const mmc_meta_service_config_t &config) { return std::string(config.kvEvents.endpoint); },
                 [](mmc_meta_service_config_t &config, const std::string &value) {
-                    SafeCopy(value, config.kvEventsEndpoint, sizeof(config.kvEventsEndpoint));
+                    SafeCopy(value, config.kvEvents.endpoint, sizeof(config.kvEvents.endpoint));
                 },
                 R"pbdoc(
                     ZMQ PUB bind endpoint for KV events, e.g. tcp://0.0.0.0:5557.
                 )pbdoc")
             .def_property(
                 "kv_events_model_name",
-                [](const mmc_meta_service_config_t &config) { return std::string(config.kvEventsModelName); },
+                [](const mmc_meta_service_config_t &config) { return std::string(config.kvEvents.modelName); },
                 [](mmc_meta_service_config_t &config, const std::string &value) {
-                    SafeCopy(value, config.kvEventsModelName, sizeof(config.kvEventsModelName));
+                    SafeCopy(value, config.kvEvents.modelName, sizeof(config.kvEvents.modelName));
                 },
                 R"pbdoc(
                     Model name tag for published KV events.
                 )pbdoc")
             .def_property(
                 "kv_events_backend_id",
-                [](const mmc_meta_service_config_t &config) { return std::string(config.kvEventsBackendId); },
+                [](const mmc_meta_service_config_t &config) { return std::string(config.kvEvents.backendId); },
                 [](mmc_meta_service_config_t &config, const std::string &value) {
-                    SafeCopy(value, config.kvEventsBackendId, sizeof(config.kvEventsBackendId));
+                    SafeCopy(value, config.kvEvents.backendId, sizeof(config.kvEvents.backendId));
                 },
                 R"pbdoc(
-                    Node-level backend_id base for KV events. Empty: auto-resolve at start
-                    (MMC_KV_EVENTS_BACKEND_ID env, else non-loopback host IP, else hostname).
-                    Per-replica suffix "-{rank}" is appended automatically.
+                    Deprecated name kept for compatibility. Optional topic source id for
+                    KV events; it is not emitted as backend_id in the event payload.
                 )pbdoc")
             .def_property(
                 "kv_events_tenant_id",
-                [](const mmc_meta_service_config_t &config) { return std::string(config.kvEventsTenantId); },
+                [](const mmc_meta_service_config_t &config) { return std::string(config.kvEvents.tenantId); },
                 [](mmc_meta_service_config_t &config, const std::string &value) {
-                    SafeCopy(value, config.kvEventsTenantId, sizeof(config.kvEventsTenantId));
+                    SafeCopy(value, config.kvEvents.tenantId, sizeof(config.kvEvents.tenantId));
                 },
                 R"pbdoc(
                     tenant_id for published KV events.
                 )pbdoc")
-            .def_readwrite("kv_events_block_size", &mmc_meta_service_config_t::kvEventsBlockSize,
-                           R"pbdoc(
+            .def_property(
+                "kv_events_block_size",
+                [](const mmc_meta_service_config_t &config) { return config.kvEvents.blockSize; },
+                [](mmc_meta_service_config_t &config, uint32_t value) { config.kvEvents.blockSize = value; },
+                R"pbdoc(
                     block_size for published KV events (0 = omit).
                 )pbdoc")
-            .def_readwrite("kv_events_queue_capacity", &mmc_meta_service_config_t::kvEventsQueueCapacity,
-                           R"pbdoc(
+            .def_property(
+                "kv_events_queue_capacity",
+                [](const mmc_meta_service_config_t &config) { return config.kvEvents.queueCapacity; },
+                [](mmc_meta_service_config_t &config, uint32_t value) { config.kvEvents.queueCapacity = value; },
+                R"pbdoc(
                     Bounded queue capacity for async KV event publishing.
                 )pbdoc")
             .def_property(

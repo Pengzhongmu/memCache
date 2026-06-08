@@ -1,0 +1,108 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ * MemCache_Hybrid is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+*/
+#include <memory>
+#include <mutex>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "gtest/gtest.h"
+
+#include <msgpack.hpp>
+
+#include "kv_event/mmc_kv_event_meta_adapter.h"
+#include "kv_event/mmc_kv_event_publisher.h"
+#include "mmc_types.h"
+
+using namespace ock::mmc;
+using namespace ock::mmc::kv_event;
+
+namespace {
+
+struct Recorded {
+    std::mutex mutex;
+    std::vector<std::string> eventTypes;
+    std::vector<std::string> media;
+    std::vector<uint32_t> dpRanks;
+    bool sawBackendId{false};
+};
+
+class RecordingTransport : public IKvEventTransport {
+public:
+    explicit RecordingTransport(std::shared_ptr<Recorded> rec) : rec_(std::move(rec)) {}
+
+    bool Send(uint64_t, const std::string &payload) override
+    {
+        msgpack::object_handle oh = msgpack::unpack(payload.data(), payload.size());
+        const msgpack::object events = oh.get().via.array.ptr[1];
+        std::lock_guard<std::mutex> lock(rec_->mutex);
+        for (uint32_t i = 0; i < events.via.array.size; ++i) {
+            const msgpack::object &event = events.via.array.ptr[i];
+            for (uint32_t j = 0; j < event.via.map.size; ++j) {
+                const auto &kv = event.via.map.ptr[j];
+                const std::string key = kv.key.as<std::string>();
+                if (key == "event_type") {
+                    rec_->eventTypes.push_back(kv.val.as<std::string>());
+                } else if (key == "medium") {
+                    rec_->media.push_back(kv.val.as<std::string>());
+                } else if (key == "dp_rank") {
+                    rec_->dpRanks.push_back(kv.val.as<uint32_t>());
+                } else if (key == "backend_id") {
+                    rec_->sawBackendId = true;
+                }
+            }
+        }
+        return true;
+    }
+
+private:
+    std::shared_ptr<Recorded> rec_;
+};
+
+KvEventConfig MakeConfig()
+{
+    KvEventConfig config;
+    config.enabled = true;
+    config.bindEndpoint = "inproc://adapter-test";
+    config.topic = "kv@worker-0@llama";
+    config.modelName = "llama";
+    config.tenantId = "default";
+    config.emitLegacyCompat = false;
+    config.emitHashAsInt = true;
+    return config;
+}
+
+} // namespace
+
+TEST(MmcKvEventMetaAdapterTest, ConvertsMetaObserverEvents)
+{
+    auto rec = std::make_shared<Recorded>();
+    {
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        KvEventMetaAdapter adapter(&publisher);
+
+        adapter.OnStored("0x2a", 3, static_cast<uint16_t>(MEDIA_HBM));
+        adapter.OnRemoved("0x2a", 3, static_cast<uint16_t>(MEDIA_DRAM));
+    }
+
+    std::lock_guard<std::mutex> lock(rec->mutex);
+    ASSERT_EQ(rec->eventTypes.size(), 2u);
+    EXPECT_EQ(rec->eventTypes[0], "stored");
+    EXPECT_EQ(rec->eventTypes[1], "removed");
+    ASSERT_EQ(rec->media.size(), 2u);
+    EXPECT_EQ(rec->media[0], "hbm");
+    EXPECT_EQ(rec->media[1], "dram");
+    ASSERT_EQ(rec->dpRanks.size(), 2u);
+    EXPECT_EQ(rec->dpRanks[0], 3u);
+    EXPECT_EQ(rec->dpRanks[1], 3u);
+    EXPECT_FALSE(rec->sawBackendId);
+}

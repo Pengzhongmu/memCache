@@ -9,27 +9,24 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#ifndef MEM_FABRIC_MMC_KV_EVENT_SINK_H
-#define MEM_FABRIC_MMC_KV_EVENT_SINK_H
+#ifndef MEM_FABRIC_MMC_META_CHANGE_OBSERVER_H
+#define MEM_FABRIC_MMC_META_CHANGE_OBSERVER_H
 
+#include <cstdint>
 #include <string>
 
 namespace ock {
 namespace mmc {
-namespace kv_event {
 
-// Minimal hook for MetaManager.
-class IKvEventSink {
+class IMmcMetaChangeObserver {
 public:
-    virtual ~IKvEventSink() = default;
+    virtual ~IMmcMetaChangeObserver() = default;
 
-    virtual void OnStored(const std::string &objectKey, const std::string &medium, const std::string &backendId) = 0;
-    virtual void OnRemoved(const std::string &objectKey, const std::string &medium, const std::string &backendId) = 0;
-    virtual void OnCleared() = 0;
+    virtual void OnStored(const std::string &key, uint32_t rank, uint16_t mediaType) = 0;
+    virtual void OnRemoved(const std::string &key, uint32_t rank, uint16_t mediaType) = 0;
 };
 
-}  // namespace kv_event
-}  // namespace mmc
-}  // namespace ock
+} // namespace mmc
+} // namespace ock
 
-#endif  // MEM_FABRIC_MMC_KV_EVENT_SINK_H
+#endif // MEM_FABRIC_MMC_META_CHANGE_OBSERVER_H

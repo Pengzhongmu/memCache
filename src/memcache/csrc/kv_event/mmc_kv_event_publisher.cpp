@@ -68,30 +68,28 @@ void KvEventPublisher::SetActive(bool active)
     active_.store(active, std::memory_order_relaxed);
 }
 
-void KvEventPublisher::PublishStored(const std::string &objectKey, const std::string &medium,
-                                     const std::string &backendId)
+void KvEventPublisher::PublishStored(const std::string &objectKey, const std::string &medium, uint32_t rank)
 {
     if (!IsAcceptingEvents()) {
         return;
     }
-    Enqueue(PendingEvent{KvEventType::STORED, objectKey, medium, backendId});
+    Enqueue(PendingEvent{KvEventType::STORED, objectKey, medium, rank});
 }
 
-void KvEventPublisher::PublishRemoved(const std::string &objectKey, const std::string &medium,
-                                      const std::string &backendId)
+void KvEventPublisher::PublishRemoved(const std::string &objectKey, const std::string &medium, uint32_t rank)
 {
     if (!IsAcceptingEvents()) {
         return;
     }
-    Enqueue(PendingEvent{KvEventType::REMOVED, objectKey, medium, backendId});
+    Enqueue(PendingEvent{KvEventType::REMOVED, objectKey, medium, rank});
 }
 
-void KvEventPublisher::PublishCleared(const std::string &medium, const std::string &backendId)
+void KvEventPublisher::PublishCleared(const std::string &medium)
 {
     if (!IsAcceptingEvents()) {
         return;
     }
-    Enqueue(PendingEvent{KvEventType::CLEARED, std::string(), medium, backendId});
+    Enqueue(PendingEvent{KvEventType::CLEARED, std::string(), medium, config_.dpRank});
 }
 
 KvEventStats KvEventPublisher::GetStats() const
@@ -151,9 +149,9 @@ void KvEventPublisher::WorkerLoop()
     }
 }
 
-uint64_t KvEventPublisher::NextEventId(const std::string &backendId, const std::string &medium)
+uint64_t KvEventPublisher::NextEventId(const std::string &medium, uint32_t rank)
 {
-    const std::string streamKey = backendId + '\x1f' + medium;
+    const std::string streamKey = std::to_string(rank) + '\x1f' + medium;
     uint64_t &counter = nextEventIdByStream_[streamKey];
     return counter++;
 }
@@ -168,9 +166,8 @@ KvEvent KvEventPublisher::BuildEvent(const PendingEvent &pending)
     event.additionalSalt = config_.additionalSalt;
     event.loraName = config_.loraName;
     event.tenantId = config_.tenantId;
-    event.backendId = pending.backendId.empty() ? config_.backendId : pending.backendId;
     event.medium = pending.medium;
-    event.dpRank = config_.dpRank;
+    event.dpRank = pending.rank;
     return event;
 }
 
@@ -192,7 +189,7 @@ void KvEventPublisher::PublishBatch(const std::vector<PendingEvent> &batch)
             }
             event.blockHashes = {blockHash.value()};
         }
-        event.eventId = NextEventId(event.backendId, event.medium);
+        event.eventId = NextEventId(event.medium, pending.rank);
         events.push_back(std::move(event));
     }
 
