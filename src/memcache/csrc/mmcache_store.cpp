@@ -287,10 +287,10 @@ int MmcacheStore::IsExist(const std::string &key)
     int32_t res = mmcc_exist(key.c_str(), 0);
     TP_TRACE_END(TP_MMC_PY_EXIST, res);
     if (res == MMC_OK) {
-        // 1 represents exist
+        // align with mooncake: 1 represents exist
         return 1;
     } else if (res == MMC_UNMATCHED_KEY) {
-        // 0 represents not exist
+        //  align with mooncake: 0 represents not exist
         return 0;
     }
     return res;
@@ -328,10 +328,10 @@ std::vector<int> MmcacheStore::BatchIsExist(const std::vector<std::string> &keys
 
     for (int &result : results) {
         if (result == MMC_OK) {
-            // 1 represents exist
+            //  align with mooncake: 1 represents exist
             result = 1;
         } else if (result == MMC_UNMATCHED_KEY) {
-            // 0 represents not exist
+            //  align with mooncake: 0 represents not exist
             result = 0;
         }
     }

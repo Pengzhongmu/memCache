@@ -429,7 +429,7 @@ void DefineMmcStructModule(py::module_ &m)
                 )pbdoc")
             .def_readwrite("kv_events_enable", &mmc_meta_service_config_t::kvEventsEnable,
                            R"pbdoc(
-                    Enable RFC #1527 KV cache event publisher (default false).
+                    Enable KV cache event publisher (default false).
                 )pbdoc")
             .def_readwrite("kv_events_hash_as_int", &mmc_meta_service_config_t::kvEventsHashAsInt,
                            R"pbdoc(
