@@ -55,7 +55,7 @@ public:
         if (!initialized_) {
             return {};
         }
-        return ip_;
+        return host_;
     }
 
     [[nodiscard]] uint16_t GetPort()
@@ -154,8 +154,8 @@ public:
             MMC_LOG_WARN("Failed to parse URL: " << url);
             return {};
         }
-        if (getaddrinfo(ip_.c_str(), nullptr, &hints, &result) != 0 || result == nullptr) {
-            MMC_LOG_WARN("Failed to resolve domain: " << ip_);
+        if (getaddrinfo(host_.c_str(), nullptr, &hints, &result) != 0 || result == nullptr) {
+            MMC_LOG_WARN("Failed to resolve domain: " << host_);
             return {};
         }
 
@@ -182,10 +182,10 @@ public:
         }
         freeaddrinfo(result);
         if (resolved_ip.empty()) {
-            MMC_LOG_WARN("Failed to resolve IP for domain: " << ip_);
+            MMC_LOG_WARN("Failed to resolve IP for domain: " << host_);
             return {};
         }
-        ip_ = resolved_ip;
+        host_ = resolved_ip;
         std::string out_url = protocol_;
         if (is_ipv6_) {
             out_url += "[" + resolved_ip + "]:" + std::to_string(port_);
@@ -244,15 +244,15 @@ private:
         if (host.front() == '[' && host.back() == ']') {
             constexpr size_t kLeftBracketLen = 1;   // 左括号 '[' 长度
             constexpr size_t kRightBracketLen = 1;  // 右括号 ']' 长度
-            ip_ = host.substr(kLeftBracketLen, host.length() - kLeftBracketLen - kRightBracketLen);
+            host_ = host.substr(kLeftBracketLen, host.length() - kLeftBracketLen - kRightBracketLen);
             is_ipv6_ = true;
         } else {
-            ip_ = host;
+            host_ = host;
             // 检查是否是IPv6地址（包含冒号）
             is_ipv6_ = (host.find(':') != std::string::npos);
         }
 
-        if (ip_.empty()) {
+        if (host_.empty()) {
             return false;
         }
         return true;
@@ -266,7 +266,7 @@ private:
             auto *addr6 = reinterpret_cast<struct sockaddr_in6 *>(&storage_);
             addr_len_ = sizeof(struct sockaddr_in6);
             address_family_ = AF_INET6;
-            if (inet_pton(AF_INET6, ip_.c_str(), &addr6->sin6_addr) != 1) {
+            if (inet_pton(AF_INET6, host_.c_str(), &addr6->sin6_addr) != 1) {
                 return false;
             }
             addr6->sin6_family = AF_INET6;
@@ -276,7 +276,7 @@ private:
         auto *addr4 = reinterpret_cast<struct sockaddr_in *>(&storage_);
         addr_len_ = sizeof(struct sockaddr_in);
         address_family_ = AF_INET;
-        if (inet_pton(AF_INET, ip_.c_str(), &addr4->sin_addr) != 1) {
+        if (inet_pton(AF_INET, host_.c_str(), &addr4->sin_addr) != 1) {
             return false;
         }
         addr4->sin_family = AF_INET;
@@ -285,7 +285,7 @@ private:
     }
 
     std::mutex mutex_{};
-    std::string ip_;
+    std::string host_;
     std::string protocol_;
     uint16_t port_ = 0;
     int address_family_ = 0;
