@@ -117,7 +117,7 @@ public:
     {
         return mInitialized;
     }
-    static std::string ResolveUrlField(const std::string &field);
+    static std::string ResolveUrlField(const std::string &field, const std::string &fieldName = "");
 
 private:
     bool SetWithStrAutoConvert(const std::string &key, const std::string &value);

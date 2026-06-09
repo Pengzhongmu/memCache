@@ -199,9 +199,9 @@ void MmcMetaServiceProcess::ResolveAllUrlDomains()
     std::string configStoreURL = config_.configStoreURL;
     std::string httpURL = config_.httpURL;
 
-    discoveryURL = Configuration::ResolveUrlField(discoveryURL);
-    configStoreURL = Configuration::ResolveUrlField(configStoreURL);
-    httpURL = Configuration::ResolveUrlField(httpURL);
+    discoveryURL = Configuration::ResolveUrlField(discoveryURL, "discoveryURL");
+    configStoreURL = Configuration::ResolveUrlField(configStoreURL, "configStoreURL");
+    httpURL = Configuration::ResolveUrlField(httpURL, "httpURL");
 
     SafeCopy(discoveryURL, config_.discoveryURL, sizeof(config_.discoveryURL));
     SafeCopy(configStoreURL, config_.configStoreURL, sizeof(config_.configStoreURL));
