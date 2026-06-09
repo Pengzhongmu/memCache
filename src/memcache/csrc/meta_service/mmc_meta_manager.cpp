@@ -58,7 +58,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
         if (blob == nullptr) {
             continue;
         }
-        MediaType type = blob->Type();
+        MediaType type = static_cast<MediaType>(blob->Type());
         if (type == MEDIA_SSD) {
             if (ssdBlob == nullptr) {
                 ssdBlob = blob;
@@ -166,7 +166,7 @@ Result MmcMetaManager::ExistKey(const std::string &key)
             if (blob == nullptr) {
                 continue;
             }
-            MediaType type = blob->Type();
+            MediaType type = static_cast<MediaType>(blob->Type());
             if (type == MEDIA_HBM || type == MEDIA_DRAM) {
                 hasReadableHigher = true;
                 break;
