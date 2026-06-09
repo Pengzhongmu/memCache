@@ -151,11 +151,11 @@ public:
 
         addrinfo *result = nullptr;
         if (!ParseUrl(url)) {
-            MMC_LOG_WARN("Failed to parse URL: " << url);
+            MMC_LOG_ERROR("Failed to parse URL: " << url);
             return {};
         }
         if (getaddrinfo(host_.c_str(), nullptr, &hints, &result) != 0 || result == nullptr) {
-            MMC_LOG_WARN("Failed to resolve domain: " << host_);
+            MMC_LOG_ERROR("Failed to resolve domain: " << host_);
             return {};
         }
 
@@ -182,7 +182,7 @@ public:
         }
         freeaddrinfo(result);
         if (resolved_ip.empty()) {
-            MMC_LOG_WARN("Failed to resolve IP for domain: " << host_);
+            MMC_LOG_ERROR("Failed to resolve IP for domain: " << host_);
             return {};
         }
         host_ = resolved_ip;
