@@ -190,6 +190,10 @@ public:
         auto iter = metaMap_.find(key);
         if (iter != metaMap_.end()) {
             ock::mf::WriteGuard lockGuard(lruLock_);
+            if (iter->second.mediaType_ != MEDIA_NONE) {
+                lruLists_[iter->second.mediaType_].erase(iter->second.lruIter_);
+                iter->second.mediaType_ = MEDIA_NONE;
+            }
             if (type != MEDIA_NONE) {
                 lruLists_[type].push_front(key);
                 iter->second.mediaType_ = type;

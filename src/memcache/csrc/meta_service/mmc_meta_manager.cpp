@@ -181,7 +181,21 @@ Result MmcMetaManager::ExistKey(const std::string &key)
                 ssdDesc = blob->GetDesc();
             }
         }
-        hasOnlyReadableSsd = (!hasReadableHigher && ssdDesc.size_ > 0);
+
+        bool hasPendingDram = false;
+        if (!hasReadableHigher) {
+            MmcBlobFilterPtr pendingFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, ALLOCATED);
+            if (pendingFilter != nullptr) {
+                std::vector<MmcMemBlobPtr> pendingBlobs = memObj->GetBlobs(pendingFilter);
+                for (auto &blob : pendingBlobs) {
+                    if (blob != nullptr && (blob->Type() == MEDIA_HBM || blob->Type() == MEDIA_DRAM)) {
+                        hasPendingDram = true;
+                        break;
+                    }
+                }
+            }
+        }
+        hasOnlyReadableSsd = (!hasReadableHigher && !hasPendingDram && ssdDesc.size_ > 0);
         guard.unlock();
     }
 
@@ -459,20 +473,7 @@ Result MmcMetaManager::BlobDeleteRpc(const std::string &key, const MmcMemBlobDes
 void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                        const MmcMemBlobDesc &ssdDesc)
 {
-    int current = pendingAsyncRewarmCount_.fetch_add(1, std::memory_order_relaxed);
-    if (current >= MAX_PENDING_ASYNC_REWARM) {
-        pendingAsyncRewarmCount_.fetch_sub(1, std::memory_order_relaxed);
-        MMC_LOG_DEBUG("Async rewarm skipped for key " << key
-                       << ": pending count " << current << " >= max " << MAX_PENDING_ASYNC_REWARM);
-        return;
-    }
-
     threadPool_->Enqueue([this, key, objMeta, ssdDesc]() {
-        struct Finally {
-            std::atomic<int> &counter;
-            ~Finally() { counter.fetch_sub(1, std::memory_order_relaxed); }
-        } finally{pendingAsyncRewarmCount_};
-
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         MmcMemBlobPtr dramBlob = nullptr;
         Result ret = RewarmFromSSD(key, objMeta, guard, ssdDesc, dramBlob);
