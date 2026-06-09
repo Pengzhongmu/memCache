@@ -44,13 +44,9 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
                                               MmcBlobFilterPtr filterPtr, const MmcMemObjMetaPtr &memObj,
                                               MmcMemMetaDesc &objMeta)
 {
-    constexpr int REWARM_WAIT_MS = 4;
+    constexpr int REWARM_WAIT_MS = 40;
 
     MMC_LOG_DEBUG("FillObjMetaWithRewarm key=" << key);
-
-    objMeta.prot_ = memObj->Prot();
-    objMeta.priority_ = memObj->Priority();
-    objMeta.size_ = memObj->Size();
 
     std::unique_lock<std::mutex> guard(memObj->Mutex());
     auto blobs = memObj->GetBlobs(filterPtr);
@@ -102,34 +98,32 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("FillObjMetaWithRewarm: ssdBlob UpdateState MMC_READ_START failed, key="
                           << key << ", ret=" << ret);
+            return ret;
         } else {
             MmcMemBlobPtr dramBlob = nullptr;
             auto rewarmRet = RewarmFromSSD(key, memObj, guard, ssdBlob->GetDesc(), dramBlob);
             MMC_LOG_DEBUG("Get: rewarm try for key " << key << ", ret=" << rewarmRet);
-            if (dramBlob != nullptr) {
-                selectedBlob = dramBlob;
+            if (rewarmRet != MMC_OK || dramBlob == nullptr) {
+                MMC_LOG_ERROR("FillObjMetaWithRewarm: rewarm failed for key " << key << ", ret=" << rewarmRet);
+                return MMC_ERROR;
             }
+            selectedBlob = dramBlob;
         }
     }
 
-    if (selectedBlob != nullptr) {
-        uint32_t opRankId = GetRankIdByOperateId(operateId);
-        uint32_t opSeq = GetSequenceByOperateId(operateId);
-        auto ret = selectedBlob->UpdateState(key, opRankId, opSeq, MMC_READ_START);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("update key " << key << " blob state failed with error: " << ret);
-        } else {
-            objMeta.blobs_.push_back(selectedBlob->GetDesc());
-        }
-        objMeta.numBlobs_ = objMeta.blobs_.size();
-    } else if (ssdBlob != nullptr) {
-        objMeta.blobs_.push_back(ssdBlob->GetDesc());
-        objMeta.numBlobs_ = 1;
+    objMeta.prot_ = memObj->Prot();
+    objMeta.priority_ = memObj->Priority();
+    objMeta.size_ = memObj->Size();
+    uint32_t opRankId = GetRankIdByOperateId(operateId);
+    uint32_t opSeq = GetSequenceByOperateId(operateId);
+    auto ret = selectedBlob->UpdateState(key, opRankId, opSeq, MMC_READ_START);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("update key " << key << " blob state failed with error: " << ret);
+        return ret;
     } else {
-        MMC_LOG_ERROR("get key: " << key << " do not have matched blob. ret:" << MMC_OBJECT_NOT_EXISTS);
-        return MMC_OBJECT_NOT_EXISTS;
+        objMeta.blobs_.push_back(selectedBlob->GetDesc());
     }
-
+    objMeta.numBlobs_ = objMeta.blobs_.size(); 
     return MMC_OK;
 }
 
@@ -202,7 +196,6 @@ Result MmcMetaManager::ExistKey(const std::string &key)
     if (hasOnlyReadableSsd) {
         TriggerAsyncRewarm(key, memObj, ssdDesc);
     }
-
     return MMC_OK;
 }
 
@@ -478,7 +471,7 @@ void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjM
         MmcMemBlobPtr dramBlob = nullptr;
         Result ret = RewarmFromSSD(key, objMeta, guard, ssdDesc, dramBlob);
         if (ret != MMC_OK) {
-            MMC_LOG_DEBUG("Async rewarm failed for key " << key << ", ret=" << ret);
+            MMC_LOG_ERROR("Async rewarm failed for key " << key << ", ret=" << ret);
         }
     });
 }
