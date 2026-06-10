@@ -18,7 +18,6 @@ namespace ock {
 namespace mmc {
 class MmcLocalService;
 using MmcLocalServicePtr = MmcRef<MmcLocalService>;
-
 } // namespace mmc
 } // namespace ock
 

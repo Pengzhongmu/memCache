@@ -1333,15 +1333,15 @@ Result MmcClientDefault::ExecuteConcurrently(const std::vector<void *> &gvas, co
         std::vector<void *> subBuffers;
         std::vector<size_t> subSizes;
 
-        size_t current_bytes = 0;
-        while (idx < total && current_bytes < chunkSize) {
+        size_t currentBytes = 0;
+        while (idx < total && currentBytes < chunkSize) {
             const size_t thisSize = sizes[idx];
 
             subGvas.push_back(gvas[idx]);
             subBuffers.push_back(buffers[idx]);
             subSizes.push_back(thisSize);
 
-            current_bytes += thisSize;
+            currentBytes += thisSize;
             ++idx;
         }
 

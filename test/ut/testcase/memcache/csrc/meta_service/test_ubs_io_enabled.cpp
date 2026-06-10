@@ -173,8 +173,8 @@ TEST_F(TestUbsIoEnabled, PutAndGetWithUbsIoFallback)
     free(hostSrc);
     free(hostDest);
     sleep(1);
-    mmcs_local_service_stop(local_service);
     MmcPeriodicTaskFactory::DestroyInstance();
+    mmcs_local_service_stop(local_service);
     mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
 }
@@ -271,8 +271,8 @@ TEST_F(TestUbsIoEnabled, BatchGetWithUbsIoFallback)
     }
 
     sleep(1);
-    mmcs_local_service_stop(local_service);
     MmcPeriodicTaskFactory::DestroyInstance();
+    mmcs_local_service_stop(local_service);
     mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
 }
@@ -351,8 +351,8 @@ TEST_F(TestUbsIoEnabled, ExistOperationsWithUbsIo)
     free(hostSrc);
     sleep(1);
     mmcs_local_service_stop(local_service);
-    MmcPeriodicTaskFactory::DestroyInstance();
     mmcc_uninit();
+    MmcPeriodicTaskFactory::DestroyInstance();
     mmcs_meta_service_stop(meta_service);
 }
 
@@ -432,8 +432,8 @@ TEST_F(TestUbsIoEnabled, QueryOperationsWithUbsIo)
 
     free(hostSrc);
     sleep(1);
-    mmcs_local_service_stop(local_service);
     MmcPeriodicTaskFactory::DestroyInstance();
+    mmcs_local_service_stop(local_service);
     mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
 }
@@ -517,8 +517,8 @@ TEST_F(TestUbsIoEnabled, UbsIoFallbackWhenMemcacheFull)
     free(hostSrc);
     free(hostDest);
     sleep(1);
-    mmcs_local_service_stop(local_service);
     MmcPeriodicTaskFactory::DestroyInstance();
+    mmcs_local_service_stop(local_service);
     mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
 }
@@ -598,8 +598,8 @@ TEST_F(TestUbsIoEnabled, UbsIoDisabledCompare)
     free(hostSrc);
     free(hostDest);
     sleep(1);
-    mmcs_local_service_stop(local_service);
     MmcPeriodicTaskFactory::DestroyInstance();
+    mmcs_local_service_stop(local_service);
     mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
 }
