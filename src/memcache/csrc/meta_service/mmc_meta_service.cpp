@@ -205,7 +205,7 @@ bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t int
         return false;
     }
     if (periodicTask_ == nullptr) {
-        periodicTask_ = std::make_unique<MmcPeriodicTask>();
+        periodicTask_ = std::make_unique<MmcPeriodicTask>(name_);
     }
 
     if (!periodicTask_->RegisterTask(taskName, intervalSeconds, std::move(task))) {

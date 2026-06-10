@@ -20,6 +20,7 @@
 #include "mmc_service.h"
 #include "mmc_thread_pool.h"
 #include "mmc_types.h"
+#include "mmc_periodic_task.h"
 
 using namespace ock::mmc;
 static mmc_local_service_t g_localService;
@@ -286,6 +287,7 @@ MMC_API void mmc_uninit()
         return;
     }
 
+    MmcPeriodicTaskFactory::DestroyInstance();
     if (g_localService != nullptr) {
         mmcs_local_service_stop(g_localService);
         g_localService = nullptr;

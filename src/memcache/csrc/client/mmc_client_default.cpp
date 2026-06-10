@@ -143,9 +143,9 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
     rpcRetryTimeOut_ = config.rpcRetryTimeOut;
     batchChunkSize_ = config.batchChunkSize;
     batchChunkCount_ = config.batchChunkCount;
-    MMC_RETURN_ERROR(StartPeriodicTask("client_lease_cleanup", GVA_LEASE_CLEANUP_INTERVAL_SECONDS,
-                                       [this]() { ProcessExpiredReadLeases(); }),
-                     "Failed to start client periodic task");
+    MMC_RETURN_ERROR(RegisterPeriodicTask("client_lease_cleanup", GVA_LEASE_CLEANUP_INTERVAL_SECONDS,
+                                          [this]() { ProcessExpiredReadLeases(); }),
+                     "Failed to register client periodic task");
     started_ = true;
     return MMC_OK;
 }
@@ -160,7 +160,6 @@ void MmcClientDefault::Stop()
         }
         started_ = false;
     }
-    StopPeriodicTask();
     std::lock_guard<std::mutex> guard(mutex_);
     if (readThreadPool_ != nullptr) {
         readThreadPool_->Destroy();
@@ -883,8 +882,8 @@ Result MmcClientDefault::SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateReque
     return finalResult;
 }
 
-Result MmcClientDefault::StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds,
-                                           MmcPeriodicTask::Task task)
+Result MmcClientDefault::RegisterPeriodicTask(const std::string &taskName, uint32_t intervalSeconds,
+                                              MmcPeriodicTask::Task task)
 {
     if (intervalSeconds == 0 || !task) {
         MMC_LOG_ERROR("Failed to start periodic task in client, invalid param: taskName=" << taskName
@@ -892,24 +891,18 @@ Result MmcClientDefault::StartPeriodicTask(const std::string &taskName, uint32_t
         return MMC_INVALID_PARAM;
     }
 
-    auto &periodicTask = GetLocalSharedPeriodicTask();
-    if (!periodicTask.RegisterTask(taskName, intervalSeconds, std::move(task))) {
+    auto periodicTask = MmcPeriodicTaskFactory::GetInstance();
+    if (!periodicTask->RegisterTask(taskName, intervalSeconds, std::move(task))) {
         MMC_LOG_ERROR("Failed to register periodic task: " << taskName << ", intervalSeconds=" << intervalSeconds);
         return MMC_ERROR;
     }
-    if (!periodicTask.IsRunning() && !periodicTask.Start()) {
+    if (!periodicTask->IsRunning() && !periodicTask->Start()) {
         MMC_LOG_ERROR("Failed to start periodic task scheduler in client");
         return MMC_ERROR;
     }
 
     MMC_LOG_INFO("Registered periodic task in client: " << taskName << ", intervalSeconds=" << intervalSeconds);
     return MMC_OK;
-}
-
-void MmcClientDefault::StopPeriodicTask()
-{
-    GetLocalSharedPeriodicTask().Stop();
-    MMC_LOG_INFO("Stopped periodic task worker in client");
 }
 
 void MmcClientDefault::ProcessExpiredReadLeases()
@@ -1300,19 +1293,19 @@ Result MmcClientDefault::NotifyUpdateBlobByGva(const std::vector<void *> &gvas, 
 Result MmcClientDefault::BatchDataOperation(std::vector<void *> &gvas, std::vector<void *> &buffers,
                                             std::vector<size_t> &sizes, int32_t direct)
 {
-    size_t kMinBytesForConcurrency = batchChunkSize_ * batchChunkCount_;
+    size_t minBytesForConcurrency = batchChunkSize_ * batchChunkCount_;
 
     const bool isPut = (direct == SMEMB_COPY_L2G || direct == SMEMB_COPY_H2G);
     const MediaType mediaType = (direct == SMEMB_COPY_L2G || direct == SMEMB_COPY_G2L) ? MEDIA_HBM : MEDIA_DRAM;
 
     // 计算总数据量
-    size_t total_bytes = 0;
+    size_t totalSize = 0;
     for (size_t s : sizes) {
-        total_bytes += s;
+        totalSize += s;
     }
 
     // 小数据量：直接一次性调用，不切片、不并发
-    if (total_bytes <= kMinBytesForConcurrency || sizes.size() <= batchChunkCount_) {
+    if (totalSize <= minBytesForConcurrency || sizes.size() <= batchChunkCount_) {
         Result ret = isPut ? bmProxy_->BatchDataPut(buffers, gvas, sizes, mediaType)
                            : bmProxy_->BatchDataGet(gvas, buffers, sizes, mediaType);
         if (ret != MMC_OK) {
@@ -1336,28 +1329,28 @@ Result MmcClientDefault::ExecuteConcurrently(const std::vector<void *> &gvas, co
 
     size_t idx = 0;
     while (idx < total) {
-        std::vector<void *> sub_gvas;
-        std::vector<void *> sub_buffers;
-        std::vector<size_t> sub_sizes;
+        std::vector<void *> subGvas;
+        std::vector<void *> subBuffers;
+        std::vector<size_t> subSizes;
 
         size_t current_bytes = 0;
         while (idx < total && current_bytes < chunkSize) {
-            const size_t this_size = sizes[idx];
+            const size_t thisSize = sizes[idx];
 
-            sub_gvas.push_back(gvas[idx]);
-            sub_buffers.push_back(buffers[idx]);
-            sub_sizes.push_back(this_size);
+            subGvas.push_back(gvas[idx]);
+            subBuffers.push_back(buffers[idx]);
+            subSizes.push_back(thisSize);
 
-            current_bytes += this_size;
+            current_bytes += thisSize;
             ++idx;
         }
 
-        if (sub_sizes.empty()) {
+        if (subSizes.empty()) {
             break;
         }
 
         // 提交任务到线程池
-        auto task = [this, sub_b = std::move(sub_buffers), sub_g = std::move(sub_gvas), sub_s = std::move(sub_sizes),
+        auto task = [this, sub_b = std::move(subBuffers), sub_g = std::move(subGvas), sub_s = std::move(subSizes),
                      mediaType, isPut]() mutable -> Result {
             return isPut ? bmProxy_->BatchDataPut(sub_b, sub_g, sub_s, mediaType)
                          : bmProxy_->BatchDataGet(sub_g, sub_b, sub_s, mediaType);
