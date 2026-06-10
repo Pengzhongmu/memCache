@@ -290,13 +290,6 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         // 后续优化：在此处对 ALLOCATED 状态的 blob 调用 WaitUntilReadable 等待回温完成，
         //   超时后返回错误，避免客户端拿到不可用的 blob。
         tempMetaObj->GetBlobsDesc(objMeta.blobs_);
-        for (const auto &blobDesc : objMeta.blobs_) {
-            if (blobDesc.state_ == BlobState::ALLOCATED) {
-                MMC_LOG_WARN("Alloc returning ALLOCATED blob for key=" << key
-                             << ", gva=" << blobDesc.gva_ << ", rank=" << blobDesc.rank_
-                             << ". May conflict with concurrent rewarm.");
-            }
-        }
         objMeta.numBlobs_ = objMeta.blobs_.size();
         // GVA_MALLOC场景，需要将对象的GVA信息记录下来，用于后续更新GVA信息
         // 但是重复key不需要重复记录了
