@@ -488,6 +488,7 @@ void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjM
                                        const MmcMemBlobDesc &ssdDesc)
 {
     threadPool_->Enqueue([this, key, objMeta, ssdDesc]() {
+        CheckAndEvict(MEDIA_DRAM, ssdDesc.size_);
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         MmcMemBlobPtr dramBlob = nullptr;
         Result ret = RewarmFromSSD(key, objMeta, guard, ssdDesc, dramBlob);
