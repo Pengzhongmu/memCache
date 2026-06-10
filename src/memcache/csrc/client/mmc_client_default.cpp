@@ -671,7 +671,7 @@ void MmcClientDefault::SyncUpdateState(BatchUpdateRequest &updateRequest)
     } else {
         for (size_t i = 0; i < updateRequest.keys_.size() && i < updateRequest.keys_.size(); ++i) {
             if (updateResponse.results_[i] != MMC_OK) {
-                MMC_LOG_ERROR("client " << name_ << " batch put update for key " << updateRequest.keys_[i]
+                MMC_LOG_ERROR("client " << name_ << " batch update for key " << updateRequest.keys_[i]
                                         << " failed:" << updateResponse.results_[i]);
             }
         }

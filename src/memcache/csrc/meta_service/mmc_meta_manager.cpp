@@ -60,6 +60,11 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
         }
         MediaType type = static_cast<MediaType>(blob->Type());
         if (type == MEDIA_SSD) {
+            if (blob->State() != READABLE) {
+                MMC_LOG_WARN("FillObjMetaWithRewarm: SSD blob not readable for key " << key
+                             << ", state=" << static_cast<int>(blob->State()));
+                continue;
+            }
             if (ssdBlob == nullptr) {
                 ssdBlob = blob;
             }
@@ -85,9 +90,10 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
         selectedBlob = pendingBlob;
     }
 
-    // 非回温场景下，如果 filter 不限 state，仍使用找到的 ALLOCATED blob
+    // ALLOCATED blob 无 SSD 伴生 → 写入进行中，对读路径不可见
     if (selectedBlob == nullptr && pendingBlob != nullptr) {
-        selectedBlob = pendingBlob;
+        MMC_LOG_WARN("Get: key " << key << " has ALLOCATED blob without SSD, write in progress");
+        return MMC_ERROR;
     }
 
     // 没有更高层 blob，只有 SSD → 触发回温
