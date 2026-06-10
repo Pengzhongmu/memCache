@@ -173,7 +173,7 @@ Result MmcMetaMgrProxy::Get(const GetRequest &req, AllocResponse &resp)
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
     metricManager.IncrementRequestCounter(RestMetricType::GET);
     MmcMemMetaDesc objMeta;
-    MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
+    MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, NONE);
     Result ret = metaMangerPtr_->Get(req.key_, req.operateId_, filterPtr, objMeta);
     if (ret != MMC_OK) {
         IncrementResultCounter(metricManager, RestMetricType::GET, ret);
@@ -254,7 +254,7 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
     resp.leases_.resize(req.keys_.size(), 0);
     resp.blobs_.resize(req.keys_.size());
 
-    MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
+    MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, NONE);
     for (size_t i = 0; i < req.keys_.size(); ++i) {
         MmcMemMetaDesc objMeta{};
         TP_TRACE_BEGIN(TP_MMC_META_MGR_GET);
