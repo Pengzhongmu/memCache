@@ -31,17 +31,17 @@ namespace mmc {
 class MmcMetaGvaIndex {
 public:
     struct PendingWriteInfo {
-        std::string key_;
-        uint64_t operateId_ = 0;
-        MmcMemObjMetaPtr objMeta_;
-        MmcMemBlobPtr blob_;
-        std::map<size_t, size_t> ranges_;
+        std::string key;
+        uint64_t operateId = 0;
+        MmcMemObjMetaPtr objMeta;
+        MmcMemBlobPtr blob;
+        std::map<size_t, size_t> ranges;
 
         bool Fill(size_t start, size_t fillSize);
 
         bool operator==(const PendingWriteInfo &other) const
         {
-            return key_ == other.key_ && operateId_ == other.operateId_;
+            return key == other.key && operateId == other.operateId;
         }
     };
 
@@ -85,7 +85,7 @@ private:
 
     static const MmcMemBlobPtr &GetBlob(const PendingWriteInfo &info)
     {
-        return info.blob_;
+        return info.blob;
     }
 
     std::shared_ptr<SegmentReverseIndex> FindSegmentByGvaLocked(uint64_t gva);

@@ -267,11 +267,11 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
         return MMC_OK;
     }
 
-    auto key = infoCopy.key_;
-    uint32_t opRankId = GetRankIdByOperateId(infoCopy.operateId_);
-    uint32_t opSeq = GetSequenceByOperateId(infoCopy.operateId_);
-    MmcMemObjMetaPtr metaObj = infoCopy.objMeta_;
-    MmcMemBlobPtr blobPtr = infoCopy.blob_;
+    auto key = infoCopy.key;
+    uint32_t opRankId = GetRankIdByOperateId(infoCopy.operateId);
+    uint32_t opSeq = GetSequenceByOperateId(infoCopy.operateId);
+    MmcMemObjMetaPtr metaObj = infoCopy.objMeta;
+    MmcMemBlobPtr blobPtr = infoCopy.blob;
 
     if (blobPtr == nullptr) {
         MMC_LOG_DEBUG("UpdateBlobState got null blob from pending write info, gva:" << gva << ", size:" << size

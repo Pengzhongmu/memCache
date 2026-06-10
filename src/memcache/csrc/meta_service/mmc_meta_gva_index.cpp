@@ -18,12 +18,12 @@ namespace mmc {
 
 bool MmcMetaGvaIndex::PendingWriteInfo::Fill(size_t start, size_t fillSize)
 {
-    if (fillSize == 0 || blob_ == nullptr) {
+    if (fillSize == 0 || blob == nullptr) {
         return false;
     }
 
-    size_t gva = blob_->Gva();
-    size_t size = blob_->Size();
+    size_t gva = blob->Gva();
+    size_t size = blob->Size();
 
     size_t absStart = std::max(start, gva);
     size_t absEnd = std::min(start + fillSize, gva + size);
@@ -31,23 +31,23 @@ bool MmcMetaGvaIndex::PendingWriteInfo::Fill(size_t start, size_t fillSize)
         return false;
     }
 
-    auto it = ranges_.upper_bound(absStart);
-    if (it != ranges_.begin()) {
+    auto it = ranges.upper_bound(absStart);
+    if (it != ranges.begin()) {
         auto prevIt = std::prev(it);
         if (prevIt->second >= absStart) {
             absStart = std::min(absStart, prevIt->first);
             absEnd = std::max(absEnd, prevIt->second);
-            it = ranges_.erase(prevIt);
+            it = ranges.erase(prevIt);
         }
     }
 
-    while (it != ranges_.end() && it->first <= absEnd) {
+    while (it != ranges.end() && it->first <= absEnd) {
         absEnd = std::max(absEnd, it->second);
-        it = ranges_.erase(it);
+        it = ranges.erase(it);
     }
 
-    ranges_[absStart] = absEnd;
-    return (ranges_.size() == 1 && ranges_.begin()->first == gva && ranges_.begin()->second == gva + size);
+    ranges[absStart] = absEnd;
+    return (ranges.size() == 1 && ranges.begin()->first == gva && ranges.begin()->second == gva + size);
 }
 
 std::shared_ptr<MmcMetaGvaIndex::SegmentReverseIndex> MmcMetaGvaIndex::FindSegmentByGvaLocked(uint64_t gva)
@@ -145,10 +145,10 @@ Result MmcMetaGvaIndex::RegisterPendingWrite(const std::string &key, uint64_t op
 
     std::lock_guard<std::mutex> guard(segment->mutex_);
     PendingWriteInfo info{};
-    info.key_ = key;
-    info.operateId_ = operateId;
-    info.objMeta_ = objMeta;
-    info.blob_ = blob;
+    info.key = key;
+    info.operateId = operateId;
+    info.objMeta = objMeta;
+    info.blob = blob;
     Result ret = AddBlobToNamespace(segment->pendingWrite_, *segment, blob->Gva(), blob->Size(), info);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("register pending write failed, key:" << key << ", operateId:" << operateId
@@ -201,14 +201,14 @@ bool MmcMetaGvaIndex::UpdatePendingWrite(uint64_t gva, uint64_t size, bool remov
 
     info = *query;
     if (removeDirectly) {
-        RemoveBlobFromNamespace(segment->pendingWrite_, *segment, info.blob_->Gva());
+        RemoveBlobFromNamespace(segment->pendingWrite_, *segment, info.blob->Gva());
         return true;
     }
 
     filled = query->Fill(gva, size);
     info = *query;
     if (filled) {
-        RemoveBlobFromNamespace(segment->pendingWrite_, *segment, info.blob_->Gva());
+        RemoveBlobFromNamespace(segment->pendingWrite_, *segment, info.blob->Gva());
     }
     return true;
 }
