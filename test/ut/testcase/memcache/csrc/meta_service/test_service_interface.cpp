@@ -16,6 +16,7 @@
 #include "mmc_client.h"
 #include "mmc_mem_blob.h"
 #include "mmc_blob_allocator.h"
+#include "mmc_periodic_task.h"
 #include "mmc_types.h"
 
 using namespace testing;
@@ -174,6 +175,7 @@ TEST_F(TestMmcServiceInterface, MultiLevelEvict)
     sleep(1);
     free(hostSrc);
     mmcs_local_service_stop(local_service);
+    MmcPeriodicTaskFactory::DestroyInstance();
     mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
 
@@ -295,6 +297,7 @@ TEST_F(TestMmcServiceInterface, metaServiceStart)
     free(hostSrc);
     free(hostDest);
     mmcs_local_service_stop(local_service);
+    MmcPeriodicTaskFactory::DestroyInstance();
     mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
 }
@@ -341,6 +344,8 @@ TEST_F(TestMmcServiceInterface, testPutInvalidParam)
     ASSERT_EQ(ret, ock::mmc::MMC_INVALID_PARAM);
 
     free((void *)validBuf.addr);
+    MmcPeriodicTaskFactory::DestroyInstance();
+    mmcc_uninit();
 }
 
 TEST_F(TestMmcServiceInterface, testBatchOperationsEdgeCases)
@@ -389,6 +394,8 @@ TEST_F(TestMmcServiceInterface, testExistOperations)
     ret = mmcc_batch_exist(keys, 3, exists, 0);
     ASSERT_EQ(ret, ock::mmc::MMC_LINK_NOT_FOUND);
     ASSERT_EQ(exists[2], ock::mmc::MMC_OK);
+    MmcPeriodicTaskFactory::DestroyInstance();
+    mmcc_uninit();
 }
 
 TEST_F(TestMmcServiceInterface, testBatchGetErrorHandling)
@@ -437,6 +444,8 @@ TEST_F(TestMmcServiceInterface, testBatchGetErrorHandling)
     free((void *)invalidBufs[0].addr);
     mmcc_remove("key1", 0);
     mmcc_remove("key2", 0);
+    MmcPeriodicTaskFactory::DestroyInstance();
+    mmcc_uninit();
 }
 
 TEST_F(TestMmcServiceInterface, testBatchGetWithPartialData)
@@ -490,6 +499,8 @@ TEST_F(TestMmcServiceInterface, testBatchGetWithPartialData)
         free(destData[i]);
         mmcc_remove(keys[i], 0);
     }
+    MmcPeriodicTaskFactory::DestroyInstance();
+    mmcc_uninit();
 }
 
 class TestMmcBlobAllocator : public testing::Test {
