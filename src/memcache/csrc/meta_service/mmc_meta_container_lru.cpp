@@ -175,13 +175,17 @@ public:
     {
         ock::mf::ReadGuard lockGuard(metaLock_);
         auto iter = metaMap_.find(key);
-        if (iter != metaMap_.end() && iter->second.mediaType_ != MEDIA_NONE) {
-            UpdateLRU(iter->first, iter->second);
-            MMC_LOG_DEBUG("Promote key=" << key << ", type=" << iter->second.mediaType_);
+        if (iter == metaMap_.end()) {
+            MMC_LOG_ERROR("Promote: Key " << key << " not found in MmcMetaContainer. ErrCode: " << MMC_UNMATCHED_KEY);
+            return MMC_UNMATCHED_KEY;
+        }
+        if (iter->second.mediaType_ == MEDIA_NONE) {
+            MMC_LOG_WARN("Promote key=" << key << " skipped, mediaType_ is NONE (key in transition)");
             return MMC_OK;
         }
-        MMC_LOG_ERROR("Promote: Key " << key << " not found in MmcMetaContainer. ErrCode: " << MMC_UNMATCHED_KEY);
-        return MMC_UNMATCHED_KEY;
+        UpdateLRU(iter->first, iter->second);
+        MMC_LOG_DEBUG("Promote key=" << key << ", type=" << iter->second.mediaType_);
+        return MMC_OK;
     }
 
     Result InsertLru(const Key &key, MediaType type)
