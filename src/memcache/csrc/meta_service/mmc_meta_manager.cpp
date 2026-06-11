@@ -52,7 +52,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
     std::unique_lock<std::mutex> guard(memObj->Mutex());
     auto blobs = memObj->GetBlobs(filterPtr);
     MmcMemBlobPtr selectedBlob = nullptr;
-    MmcMemBlobPtr ssdBlob = nullptr;
+    MmcMemBlobPtr lowerBlob = nullptr;
     MmcMemBlobPtr pendingBlob = nullptr;
 
     for (auto &blob : blobs) {
@@ -60,14 +60,10 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             continue;
         }
         MediaType type = static_cast<MediaType>(blob->Type());
-        if (type == MEDIA_SSD) {
-            if (blob->State() != READABLE) {
-                MMC_LOG_WARN("FillObjMetaWithRewarm: SSD blob not readable for key " << key
-                             << ", state=" << static_cast<int>(blob->State()));
-                continue;
-            }
-            if (ssdBlob == nullptr) {
-                ssdBlob = blob;
+        bool isLowestTier = (MoveDown(type) == MEDIA_NONE);
+        if (isLowestTier) {
+            if (blob->State() == READABLE && lowerBlob == nullptr) {
+                lowerBlob = blob;
             }
         } else if (type != MEDIA_NONE) {
             auto state = blob->State();
@@ -81,19 +77,19 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
         }
     }
 
-    // P7: 回温进行中（有 ALLOCATED 且同时存在 SSD）→ 等待其变为 READABLE
-    if (selectedBlob == nullptr && pendingBlob != nullptr && ssdBlob != nullptr) {
+    // 回温进行中（有 ALLOCATED 且有低层伴生）→ 等待其变为 READABLE
+    if (selectedBlob == nullptr && pendingBlob != nullptr && lowerBlob != nullptr) {
         MMC_LOG_DEBUG("Get: rewarm in progress for key " << key << ", waiting " << REWARM_WAIT_MS << "ms");
         if (!pendingBlob->WaitUntilReadable(guard, std::chrono::milliseconds(REWARM_WAIT_MS))) {
-            MMC_LOG_WARN("Get: rewarm wait timeout for key " << key);
+            MMC_LOG_ERROR("Get: rewarm wait timeout for key " << key);
             return MMC_TIMEOUT;
         }
         selectedBlob = pendingBlob;
     }
 
-    // ALLOCATED blob 无 SSD 伴生 → 写入进行中，对读路径不可见
+    // ALLOCATED blob 无低层伴生 → 写入进行中，对读路径不可见
     if (selectedBlob == nullptr && pendingBlob != nullptr) {
-        MMC_LOG_WARN("Get: key " << key << " has ALLOCATED blob without SSD, write in progress");
+        MMC_LOG_WARN("Get: key " << key << " has ALLOCATED blob without lower tier companion, write in progress");
         objMeta.prot_ = memObj->Prot();
         objMeta.priority_ = memObj->Priority();
         objMeta.size_ = memObj->Size();
@@ -101,27 +97,36 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
         return MMC_OK;
     }
 
-    // 没有更高层 blob，只有 SSD → 触发回温
-    if (selectedBlob == nullptr && ssdBlob != nullptr) {
-        uint32_t opRankId = GetRankIdByOperateId(operateId);
-        uint32_t opSeq = GetSequenceByOperateId(operateId);
-        auto ret = ssdBlob->UpdateState(key, opRankId, opSeq, MMC_READ_START);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("FillObjMetaWithRewarm: ssdBlob UpdateState MMC_READ_START failed, key="
-                          << key << ", ret=" << ret);
-            return ret;
+    // 没有更高层 blob，只有低层 → 触发回温
+    if (selectedBlob == nullptr && lowerBlob != nullptr) {
+        MediaType srcMedia = static_cast<MediaType>(lowerBlob->Type());
+        MediaType dstMedia = MoveUp(srcMedia);
+        if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
+            // 暂不支持回温到 HBM，或无上层介质，直接读取低层 blob
+            MMC_LOG_DEBUG("Get: skip rewarm, src=" << srcMedia << ", dst=" << dstMedia << ", key=" << key);
+            selectedBlob = lowerBlob;
         } else {
-            MmcMemBlobPtr dramBlob = nullptr;
-            auto rewarmRet = RewarmFromSSD(key, memObj, guard, ssdBlob->GetDesc(), dramBlob);
-            MMC_LOG_DEBUG("Get: rewarm try for key " << key << ", ret=" << rewarmRet);
-            if (rewarmRet != MMC_OK || dramBlob == nullptr) {
+            uint32_t opRankId = GetRankIdByOperateId(operateId);
+            uint32_t opSeq = GetSequenceByOperateId(operateId);
+            auto ret = lowerBlob->UpdateState(key, opRankId, opSeq, MMC_READ_START);
+            if (ret != MMC_OK) {
+                MMC_LOG_ERROR("FillObjMetaWithRewarm: lowerBlob UpdateState MMC_READ_START failed, key="
+                              << key << ", ret=" << ret);
+                return ret;
+            }
+            MmcMemBlobPtr dstBlob = nullptr;
+            auto rewarmRet = RewarmBlob(key, memObj, guard, lowerBlob->GetDesc(), dstMedia, dstBlob);
+            MMC_LOG_DEBUG("Get: rewarm try for key " << key << ", src=" << srcMedia
+                          << ", dst=" << dstMedia << ", ret=" << rewarmRet);
+            if (rewarmRet != MMC_OK || dstBlob == nullptr) {
                 MMC_LOG_WARN("FillObjMetaWithRewarm: rewarm failed for key " << key << ", ret=" << rewarmRet
-                             << ", fallback to SSD blob");
+                             << ", fallback to lower tier blob");
                 MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter();
-                ssdBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
-                selectedBlob = ssdBlob;
+                lowerBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
+                selectedBlob = lowerBlob;
             } else {
-                selectedBlob = dramBlob;
+                lowerBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
+                selectedBlob = dstBlob;
             }
         }
     }
@@ -298,8 +303,8 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         objMeta.priority_ = tempMetaObj->Priority();
         objMeta.size_ = tempMetaObj->Size();
         // TODO: GetBlobsDesc 不传 filter，会返回所有状态的 blob（含 ALLOCATED）。
-        // 并发场景下存在竞态：若 RewarmFromSSD 正在回温此 key，其 DRAM blob 尚处于 ALLOCATED
-        // （锁在 RewarmFromSSD 的 RPC 阶段释放过），此时客户端拿到 ALLOCATED blob 直接做
+        // 并发场景下存在竞态：若 RewarmBlob 正在回温此 key，其 DRAM blob 尚处于 ALLOCATED
+        // （锁在 RewarmBlob 的 RPC 阶段释放过），此时客户端拿到 ALLOCATED blob 直接做
         // PutData2Blobs + UpdateState(WRITE_OK) 会与回温线程的 WRITE_OK 冲突，
         // 导致状态机报错（READABLE 状态下无法再 WRITE_OK）。
         // 后续优化：在此处对 ALLOCATED 状态的 blob 调用 WaitUntilReadable 等待回温完成，
@@ -494,10 +499,16 @@ Result MmcMetaManager::BlobDeleteRpc(const std::string &key, const MmcMemBlobDes
 }
 
 void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                       const MmcMemBlobDesc &ssdDesc)
+                                       const MmcMemBlobDesc &srcDesc)
 {
-    threadPool_->Enqueue([this, key, objMeta, ssdDesc]() {
-        CheckAndEvict(MEDIA_DRAM, ssdDesc.size_);
+    MediaType srcMedia = srcDesc.mediaType_;
+    MediaType dstMedia = MoveUp(srcMedia);
+    if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
+        MMC_LOG_DEBUG("Async rewarm skipped for key " << key << ", src=" << srcMedia << ", dst=" << dstMedia);
+        return;
+    }
+    threadPool_->Enqueue([this, key, objMeta, srcDesc, dstMedia]() {
+        CheckAndEvict(dstMedia, srcDesc.size_);
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         // 二次检查：异步任务执行时，可能已有其他路径完成了回温
         for (auto &blob : objMeta->GetBlobs()) {
@@ -512,8 +523,8 @@ void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjM
                 }
             }
         }
-        MmcMemBlobPtr dramBlob = nullptr;
-        Result ret = RewarmFromSSD(key, objMeta, guard, ssdDesc, dramBlob);
+        MmcMemBlobPtr dstBlob = nullptr;
+        Result ret = RewarmBlob(key, objMeta, guard, srcDesc, dstMedia, dstBlob);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("Async rewarm failed for key " << key << ", ret=" << ret);
             MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter();
@@ -751,6 +762,12 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
         MMC_LOG_DEBUG("CopyBlob alloc ok, key=" << key << ", dstRank=" << blobDesc.rank_
                       << ", size=" << blobDesc.size_);
 
+        ret = blobs[0]->UpdateState(key, dstLoc.rank_, 0, MMC_ALLOCATED_OK);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("CopyBlob: UpdateState ALLOCATED_OK failed, key=" << key << ", ret=" << ret);
+            break;
+        }
+
         if (metaNetServer_.Get() == nullptr) {
             MMC_LOG_ERROR("metaNetServer_ is null, cannot perform RPC CopyBlob");
             ret = MMC_ERROR;
@@ -766,7 +783,7 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
             break;
         }
 
-        ret = blobs[0]->UpdateState(MMC_WRITE_OK);
+        ret = blobs[0]->UpdateState(key, dstLoc.rank_, 0, MMC_WRITE_OK);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("Failed to Update blob state, ret: " << ret);
             break;
@@ -949,78 +966,85 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     return EvictResult::MOVE_DOWN;
 }
 
-Result MmcMetaManager::RewarmFromSSD(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                     std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &ssdDesc,
-                                     MmcMemBlobPtr &dramBlob)
+Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                     std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
+                                     MediaType dstMediaType, MmcMemBlobPtr &dstBlob)
 {
-    // Alloc DRAM — 在持有锁的情况下分配并加入 objMeta
     AllocOptions allocOpt{};
-    allocOpt.blobSize_ = ssdDesc.size_;
+    allocOpt.blobSize_ = srcDesc.size_;
     allocOpt.numBlobs_ = 1;
-    allocOpt.mediaType_ = MEDIA_DRAM;
-    allocOpt.preferredRank_.push_back(ssdDesc.rank_);
-    allocOpt.flags_ = ALLOC_FORCE_BY_RANK;
+    allocOpt.mediaType_ = dstMediaType;
+    // HBM 随机节点分配，DRAM 优先分配到源数据所在节点以利用本地内存带宽
+    allocOpt.flags_ = (dstMediaType == MEDIA_HBM) ? 0 : ALLOC_FORCE_BY_RANK;
+    if (dstMediaType != MEDIA_HBM) {
+        allocOpt.preferredRank_.push_back(srcDesc.rank_);
+    }
 
     std::vector<MmcMemBlobPtr> newBlobs;
     Result ret = globalAllocator_->Alloc(allocOpt, newBlobs);
     if (ret != MMC_OK || newBlobs.empty()) {
-        MMC_LOG_ERROR("RewarmFromSSD: alloc DRAM failed, key=" << key << ", ret=" << ret);
+        MMC_LOG_ERROR("RewarmBlob: alloc failed, dstMedia=" << dstMediaType
+                      << ", key=" << key << ", ret=" << ret);
         return MMC_MALLOC_FAILED;
     }
 
     // AddBlob before CopyBlob，确保并发 Get 可感知 ALLOCATED 状态
-    ret = newBlobs[0]->UpdateState(MMC_ALLOCATED_OK);
+    ret = newBlobs[0]->UpdateState(key, srcDesc.rank_, 0, MMC_ALLOCATED_OK);
     if (ret != MMC_OK) {
-        MMC_LOG_ERROR("RewarmFromSSD: UpdateState ALLOCATED_OK failed, key=" << key << ", ret=" << ret);
+        MMC_LOG_ERROR("RewarmBlob: UpdateState ALLOCATED_OK failed, key=" << key << ", ret=" << ret);
         globalAllocator_->Free(newBlobs);
         return MMC_ERROR;
     }
     ret = objMeta->AddBlob(newBlobs[0]);
     if (ret != MMC_OK) {
-        MMC_LOG_ERROR("RewarmFromSSD: AddBlob failed, key=" << key << ", ret=" << ret);
+        MMC_LOG_ERROR("RewarmBlob: AddBlob failed, key=" << key << ", ret=" << ret);
         globalAllocator_->Free(newBlobs);
         return MMC_ERROR;
     }
-    MmcMemBlobDesc dramDesc = newBlobs[0]->GetDesc();
+    MmcMemBlobDesc dstDesc = newBlobs[0]->GetDesc();
     guard.unlock();
 
-    // RPC CopyBlob(SSD→DRAM)
-    auto rollbackDram = [&]() -> void {
-        MMC_LOG_WARN("RewarmFromSSD rollback, key=" << key);
+    // RPC CopyBlob(src → dst)
+    auto rollback = [&, rollbackRank = dstDesc.rank_]() -> void {
+        MMC_LOG_WARN("RewarmBlob rollback, key=" << key);
         std::unique_lock<std::mutex> rbGuard(objMeta->Mutex());
-        MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_DRAM, NONE);
+        MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(rollbackRank, dstMediaType, NONE);
         objMeta->FreeBlobs(key, globalAllocator_, rbFilter, false);
     };
 
     if (metaNetServer_.Get() == nullptr) {
-        MMC_LOG_WARN("RewarmFromSSD: metaNetServer_ is null, cannot copy blob for key=" << key);
-        rollbackDram();
+        MMC_LOG_WARN("RewarmBlob: metaNetServer_ is null, cannot copy blob for key=" << key);
+        rollback();
         guard.lock();
         return MMC_ERROR;
     }
 
-    BlobCopyRequest request{key, ssdDesc, dramDesc};
+    BlobCopyRequest request{key, srcDesc, dstDesc};
     Response response;
-    ret = metaNetServer_->SyncCall(dramDesc.rank_, request, response, TIMEOUT_SECOND);
+    ret = metaNetServer_->SyncCall(dstDesc.rank_, request, response, TIMEOUT_SECOND);
     if (ret != MMC_OK || response.ret_ != MMC_OK) {
-        MMC_LOG_ERROR("RewarmFromSSD: CopyBlob RPC failed, key=" << key << ", ret=" << ret
+        MMC_LOG_ERROR("RewarmBlob: CopyBlob RPC failed, key=" << key << ", ret=" << ret
                                                                   << ", resp=" << response.ret_);
-        rollbackDram();
+        rollback();
         guard.lock();
         return MMC_ERROR;
     }
 
     guard.lock();
 
-    // 成功: UpdateState → READABLE + Promote LRU，带出 DRAM blob
-    ret = newBlobs[0]->UpdateState(MMC_WRITE_OK);
+    ret = newBlobs[0]->UpdateState(key, srcDesc.rank_, 0, MMC_WRITE_OK);
     if (ret != MMC_OK) {
-        MMC_LOG_WARN("RewarmFromSSD: UpdateState WRITE_OK failed, key=" << key << ", ret=" << ret);
+        MMC_LOG_WARN("RewarmBlob: UpdateState WRITE_OK failed, key=" << key << ", ret=" << ret);
     }
-    metaContainer_->InsertLru(key, MEDIA_DRAM);
-    dramBlob = newBlobs[0];
+    dstBlob = newBlobs[0];
+    guard.unlock();
+
+    // InsertLru 需获取 metaLock_，必须在 objMeta 锁外调用，避免与淘汰路径（持有 metaLock_ → 获取 objMeta mutex）死锁
+    metaContainer_->InsertLru(key, dstMediaType);
     MmcMetaMetricManager::GetInstance().IncrementRewarmCounter();
-    MMC_LOG_INFO("RewarmFromSSD: key=" << key << " rewarmed from SSD to DRAM, size=" << ssdDesc.size_);
+    MMC_LOG_INFO("RewarmBlob: key=" << key << " rewarmed to " << dstMediaType << ", size=" << srcDesc.size_);
+
+    guard.lock();
     return MMC_OK;
 }
 
