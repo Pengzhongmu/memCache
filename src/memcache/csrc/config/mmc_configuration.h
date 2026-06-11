@@ -29,6 +29,7 @@
 #include "smem_bm_def.h"
 #include "mmc.h"
 #include "common/mmc_functions.h"
+#include "common/mmc_ip_validator.h"
 
 namespace ock {
 namespace mmc {
@@ -38,7 +39,8 @@ constexpr uint64_t HBM_SIZE_ALIGNMENT = 2097152;  // 2MB
 
 const std::string BOOL_ENUM_STR = "false||true";
 const std::string LOG_LEVEL_ENUM_STR = "debug||info||warn||error";
-const std::string LOCAL_SERVER_PROTOCAL_ENUM_STR = "host_rdma||host_urma||host_tcp||device_rdma||device_sdma||host_shm";
+const std::string LOCAL_SERVER_PROTOCAL_ENUM_STR =
+    "host_rdma||host_urma||host_tcp||device_rdma||device_urma||device_sdma||host_shm";
 
 // 定义单位与字节的转换关系
 enum class MemUnit { B, KB, MB, GB, TB, UNKNOWN };
@@ -116,6 +118,7 @@ public:
     {
         return mInitialized;
     }
+    static std::string ResolveUrlField(const std::string &field, const std::string &fieldName = "");
 
 private:
     bool SetWithStrAutoConvert(const std::string &key, const std::string &value);
@@ -141,6 +144,8 @@ private:
     void ValidateItem(const std::string &itemKey, std::vector<std::string> &errors);
 
     void LoadConfigurations();
+
+    void ResolveAllUrlDomains();
 
     virtual void LoadDefault() {}
 
@@ -178,8 +183,9 @@ public:
         AddStrConf(OCK_MMC_META_SERVICE_CONFIG_STORE_URL, VNoCheck::Create(), 0);
         AddStrConf(OCK_MMC_META_SERVICE_HTTP_URL, VNoCheck::Create(), 0);
         AddUInt64Conf(OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS,
-                      VUInt64Range::Create(OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS.first,
-                                           MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS), 0);
+                      VUInt64Range::Create(OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS.first, MIN_INTERVAL_SECONDS,
+                                           MAX_INTERVAL_SECONDS),
+                      0);
         AddStrConf(OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0);
         AddBoolConf(OCK_MMC_META_HA_ENABLE, VStrEnum::Create(OCK_MMC_META_HA_ENABLE.first, BOOL_ENUM_STR), 0);
         AddStrConf(OCK_MMC_LOG_LEVEL, VStrEnum::Create(OCK_MMC_LOG_LEVEL.first, LOG_LEVEL_ENUM_STR), 0);
@@ -372,7 +378,7 @@ public:
         uint64_t alignment = DRAM_SIZE_ALIGNMENT;          // 默认 2MB 对齐
         std::string protocol(config.dataOpType);
 
-        if (protocol == "device_rdma" || protocol == "device_sdma") {
+        if (protocol == "device_rdma" || protocol == "device_urma" || protocol == "device_sdma") {
             alignment = GB_SIZE_ALIGNMENT;
         }
 
@@ -442,6 +448,7 @@ public:
                                                            << ") exceeds (" << MAX_SSD_SIZE << ")");
             return MMC_INVALID_PARAM;
         }
+
 
         MMC_LOG_INFO("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
                                         << ", ock.mmc.local_service.dram.size is " << config.localDRAMSize
