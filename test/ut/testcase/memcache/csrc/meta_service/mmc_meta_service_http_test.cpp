@@ -472,8 +472,13 @@ TEST_F(MmcMetaServiceHttpTest, MetricsContract)
     const MmcMetaMetricSnapshot snapshot = MmcMetaMetricManager::GetInstance().GetSnapshot();
     std::ostringstream expectedSummary;
     expectedSummary
-        << "keys=" << kHttpExpectedBlobCount << " evict=" << snapshot.evictCount << " hbm_used=" << SIZE_32K << "/"
-        << kHttpSegmentCapacityBytes << " dram_used=" << kHttpZeroUsedBytes << "/" << kHttpSegmentCapacityBytes
+        << "keys=" << kHttpExpectedBlobCount << " evict=" << snapshot.evictCount
+        << " evict_to_ssd=" << snapshot.evictToSsdCount
+        << " ssd_evict_delete=" << snapshot.ssdEvictDeleteCount
+        << " rewarm=" << snapshot.rewarmCount << " rewarm_fail=" << snapshot.rewarmFailCount
+        << " hbm_used=" << SIZE_32K << "/" << kHttpSegmentCapacityBytes
+        << " dram_used=" << kHttpZeroUsedBytes << "/" << kHttpSegmentCapacityBytes
+        << " ssd_used=" << kHttpZeroUsedBytes << "/" << kHttpZeroUsedBytes
         << " alloc_req=" << snapshot.allocRequestCount << " alloc_success=" << snapshot.allocSuccessCount
         << " alloc_fail=" << snapshot.allocFailureCount << " batch_alloc_req=" << snapshot.batchAllocRequestCount
         << " batch_alloc_success=" << snapshot.batchAllocSuccessCount
