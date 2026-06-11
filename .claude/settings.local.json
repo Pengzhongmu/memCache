@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git *)",
+      "Bash(ssh *)",
+      "Bash(SSH_ASKPASS=/tmp/askpass.sh DISPLAY=dummy ssh *)"
+    ]
+  }
+}

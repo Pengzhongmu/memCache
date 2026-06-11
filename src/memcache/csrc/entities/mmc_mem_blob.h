@@ -26,7 +26,7 @@
 namespace ock {
 namespace mmc {
 
-using SsdPreFreeHandler = std::function<Result(const std::string& key, const MmcMemBlobDesc& desc)>;
+using SsdPreFreeHandler = std::function<void(const std::string& key, const MmcMemBlobDesc& desc)>;
 struct MemObjQueryInfo {
     uint64_t size_;
     uint16_t prot_;
@@ -172,7 +172,7 @@ public:
 
     Result BackupRemove(const std::string &key);
 
-    static Result SsdPreFree(const std::string& key, const MmcMemBlobDesc& desc);
+    static void SsdPreFree(const std::string& key, const MmcMemBlobDesc& desc);
 
     static SsdPreFreeHandler ssdPreFreeHandler_;
     mutable std::condition_variable cv_; /* P7: 回温完成时唤醒等待中的并发 Get() */
