@@ -13,6 +13,7 @@
 #include "mmc_meta_manager.h"
 
 #include "mmc_logger.h"
+#include "mmc_meta_metric_manager.h"
 #include "mmc_types.h"
 #include "mmc_ptracer.h"
 
@@ -93,7 +94,11 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
     // ALLOCATED blob 无 SSD 伴生 → 写入进行中，对读路径不可见
     if (selectedBlob == nullptr && pendingBlob != nullptr) {
         MMC_LOG_WARN("Get: key " << key << " has ALLOCATED blob without SSD, write in progress");
-        return MMC_ERROR;
+        objMeta.prot_ = memObj->Prot();
+        objMeta.priority_ = memObj->Priority();
+        objMeta.size_ = memObj->Size();
+        objMeta.numBlobs_ = 0;
+        return MMC_OK;
     }
 
     // 没有更高层 blob，只有 SSD → 触发回温
@@ -110,10 +115,14 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             auto rewarmRet = RewarmFromSSD(key, memObj, guard, ssdBlob->GetDesc(), dramBlob);
             MMC_LOG_DEBUG("Get: rewarm try for key " << key << ", ret=" << rewarmRet);
             if (rewarmRet != MMC_OK || dramBlob == nullptr) {
-                MMC_LOG_ERROR("FillObjMetaWithRewarm: rewarm failed for key " << key << ", ret=" << rewarmRet);
-                return MMC_ERROR;
+                MMC_LOG_WARN("FillObjMetaWithRewarm: rewarm failed for key " << key << ", ret=" << rewarmRet
+                             << ", fallback to SSD blob");
+                MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter();
+                ssdBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
+                selectedBlob = ssdBlob;
+            } else {
+                selectedBlob = dramBlob;
             }
-            selectedBlob = dramBlob;
         }
     }
 
@@ -490,10 +499,24 @@ void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjM
     threadPool_->Enqueue([this, key, objMeta, ssdDesc]() {
         CheckAndEvict(MEDIA_DRAM, ssdDesc.size_);
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
+        // 二次检查：异步任务执行时，可能已有其他路径完成了回温
+        for (auto &blob : objMeta->GetBlobs()) {
+            if (blob == nullptr) continue;
+            MediaType type = static_cast<MediaType>(blob->Type());
+            if (type == MEDIA_HBM || type == MEDIA_DRAM) {
+                BlobState state = static_cast<BlobState>(blob->State());
+                if (state == READABLE || state == ALLOCATED) {
+                    MMC_LOG_DEBUG("Async rewarm skipped for key " << key
+                                  << ", already has higher-tier blob type=" << type << " state=" << state);
+                    return;
+                }
+            }
+        }
         MmcMemBlobPtr dramBlob = nullptr;
         Result ret = RewarmFromSSD(key, objMeta, guard, ssdDesc, dramBlob);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("Async rewarm failed for key " << key << ", ret=" << ret);
+            MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter();
         }
     });
 }
@@ -871,6 +894,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     MMC_LOG_DEBUG("Evict key=" << key << " from " << srcMediaType);
 
+    MmcMetaMetricManager::GetInstance().IncrementEvictCounter();
+
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
 
     MediaType dstMedium = MoveDown(srcMediaType);
@@ -882,6 +907,9 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     if (dstMedium == MEDIA_NONE) {
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
         PushRemoveList(key, objMeta, srcFilter);
+        if (srcMediaType == MEDIA_SSD) {
+            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+        }
         return EvictResult::REMOVE;
     } else {
         uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
@@ -889,6 +917,9 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
             MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_space, freeSize="
                            << freeSize << ", need=" << objMeta->Size());
             PushRemoveList(key, objMeta);
+            if (srcMediaType == MEDIA_SSD) {
+                MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+            }
             return EvictResult::REMOVE;
         }
     }
@@ -907,7 +938,13 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     if (!future.valid()) {
         MMC_LOG_WARN("key: " << key << " move blob from " << src << " to " << dst << " failed");
         PushRemoveList(key, objMeta, srcFilter);
+        if (srcMediaType == MEDIA_SSD) {
+            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+        }
         return EvictResult::REMOVE; // 向下淘汰失败，直接删除
+    }
+    if (srcMediaType == MEDIA_DRAM) {
+        MmcMetaMetricManager::GetInstance().IncrementEvictToSsdCounter();
     }
     return EvictResult::MOVE_DOWN;
 }
@@ -982,6 +1019,7 @@ Result MmcMetaManager::RewarmFromSSD(const std::string &key, const MmcMemObjMeta
     }
     metaContainer_->InsertLru(key, MEDIA_DRAM);
     dramBlob = newBlobs[0];
+    MmcMetaMetricManager::GetInstance().IncrementRewarmCounter();
     MMC_LOG_INFO("RewarmFromSSD: key=" << key << " rewarmed from SSD to DRAM, size=" << ssdDesc.size_);
     return MMC_OK;
 }
