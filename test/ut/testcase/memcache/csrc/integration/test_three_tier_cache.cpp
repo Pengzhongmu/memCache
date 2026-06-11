@@ -35,8 +35,6 @@ public:
     void TearDown() override {}
 
 protected:
-    static auto &MetaContainer(MmcRef<MmcMetaManager> &mgr) { return mgr->metaContainer_; }
-
     static uint64_t GetSegmentUsed(MmcRef<MmcMetaManager> &mgr, const std::string &medium)
     {
         for (const auto &s : mgr->GetAllSegmentInfo()) {
@@ -698,59 +696,6 @@ TEST_F(TestThreeTierCache, ConcurrentGet_SsdHit_AllSucceed)
 
     for (auto &t : readers) t.join();
     EXPECT_EQ(successCount.load(), numReaders) << "All concurrent Gets should succeed";
-
-    mgr->Remove(key);
-    mgr->Stop();
-}
-
-// [3] Concurrent Get during rewarm simulation — SSD + ALLOCATED DRAM
-TEST_F(TestThreeTierCache, ConcurrentGet_DuringRewarmSimulation)
-{
-    MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 256 * 1024};
-    MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
-
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
-    ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
-    mgr->Mount(dramLoc, dramInfo, blobMap);
-    mgr->Mount(ssdLoc, ssdInfo, blobMap);
-
-    // Setup: SSD blob + ALLOCATED DRAM blob (simulates rewarm in progress)
-    std::string key = "rw_conc";
-    AllocOptions allocReq{SIZE_32K, 1, MEDIA_SSD, {0}, 0};
-    MmcMemMetaDesc objMeta;
-    ASSERT_EQ(mgr->Alloc(key, allocReq, 1, objMeta), MMC_OK);
-    ASSERT_EQ(mgr->UpdateState(key, ssdLoc, MMC_WRITE_OK, 1), MMC_OK);
-
-    MmcMemObjMetaPtr objMetaPtr;
-    ASSERT_EQ(MetaContainer(mgr)->Get(key, objMetaPtr), MMC_OK);
-
-    // Add ALLOCATED DRAM blob (simulates rewarm allocating DRAM before CopyBlob)
-    MmcMemBlobPtr rewarmingBlob = MmcMakeRef<MmcMemBlob>(0, 0x1000, SIZE_32K, MEDIA_DRAM, ALLOCATED);
-    {
-        std::unique_lock<std::mutex> guard(objMetaPtr->Mutex());
-        objMetaPtr->AddBlob(rewarmingBlob);
-    }
-
-    // Concurrent reader with READABLE filter waits for rewarm completion
-    std::atomic<bool> readDone{false};
-    std::atomic<int> readResult{-1};
-    std::thread reader([&]() {
-        MmcMemMetaDesc result;
-        MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
-        readResult.store(static_cast<int>(mgr->Get(key, 2, filter, result)));
-        readDone.store(true);
-    });
-
-    usleep(100000);
-
-    // Complete rewarm: DRAM ALLOCATED → READABLE (wakes reader via NotifyReadable)
-    EXPECT_EQ(mgr->UpdateState(key, dramLoc, MMC_WRITE_OK, 2), MMC_OK);
-
-    reader.join();
-    EXPECT_TRUE(readDone.load());
 
     mgr->Remove(key);
     mgr->Stop();

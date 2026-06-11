@@ -440,14 +440,14 @@ TEST_F(TestMmcMetaManager, EvictCallback_MoveDownIndependentOfBlobOrder)
     metaMng->Stop();
 }
 
-// RewarmFromSSD stub compile verification — construct + Start/Stop works
-TEST_F(TestMmcMetaManager, RewarmFromSSD_StubCompiles)
+// RewarmBlob stub compile verification — construct + Start/Stop works
+TEST_F(TestMmcMetaManager, RewarmBlob_StubCompiles)
 {
     uint64_t defaultTtl = 2000;
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     ASSERT_NE(metaMng, nullptr);
     metaMng->Start();
-    // RewarmFromSSD is a reserved interface, current stub returns MMC_ERROR
+    // RewarmBlob is a reserved interface, current stub returns MMC_ERROR
     metaMng->Stop();
 }
 
@@ -797,9 +797,9 @@ TEST_F(TestMmcMetaManager, Get_DramHit_NoSsdRewarm)
     metaMng->Stop();
 }
 
-// RewarmFromSSD CopyBlob fails — Alloc DRAM succeeds but CopyBlob(SSD→DRAM) RPC fails (no MetaNetServer)
+// RewarmBlob CopyBlob fails — Alloc DRAM succeeds but CopyBlob(SSD→DRAM) RPC fails (no MetaNetServer)
 // Verify: DRAM is rolled back (alloc + free offset), SSD blob unaffected, key still exists, no DRAM leak
-TEST_F(TestMmcMetaManager, RewarmFromSSD_CopyBlobFails_FreesDram)
+TEST_F(TestMmcMetaManager, RewarmBlob_CopyBlobFails_FreesDram)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
@@ -841,7 +841,7 @@ TEST_F(TestMmcMetaManager, RewarmFromSSD_CopyBlobFails_FreesDram)
     objMetaPtr->GetBlobsDesc(ssdBlobs, ssdFilter);
     ASSERT_FALSE(ssdBlobs.empty());
     MmcMemBlobPtr dramBlob = nullptr;
-    Result rewarmRet = metaMng->RewarmFromSSD(key, objMetaPtr, guard, ssdBlobs[0], dramBlob);
+    Result rewarmRet = metaMng->RewarmBlob(key, objMetaPtr, guard, ssdBlobs[0], MEDIA_DRAM, dramBlob);
     guard.unlock();
     EXPECT_NE(rewarmRet, MMC_OK);
     EXPECT_EQ(dramBlob, nullptr);
@@ -858,9 +858,9 @@ TEST_F(TestMmcMetaManager, RewarmFromSSD_CopyBlobFails_FreesDram)
     metaMng->Stop();
 }
 
-// RewarmFromSSD DRAM space insufficient — DRAM capacity only 1 byte, can't allocate SIZE_32K
-// Verify: RewarmFromSSD returns MMC_MALLOC_FAILED, SSD blob unaffected
-TEST_F(TestMmcMetaManager, RewarmFromSSD_NoDramSpace_ReturnsMallocFailed)
+// RewarmBlob DRAM space insufficient — DRAM capacity only 1 byte, can't allocate SIZE_32K
+// Verify: RewarmBlob returns MMC_MALLOC_FAILED, SSD blob unaffected
+TEST_F(TestMmcMetaManager, RewarmBlob_NoDramSpace_ReturnsMallocFailed)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     // DRAM 容量仅 1 字节，无法分配 SIZE_32K
@@ -892,7 +892,7 @@ TEST_F(TestMmcMetaManager, RewarmFromSSD_NoDramSpace_ReturnsMallocFailed)
     objMetaPtr->GetBlobsDesc(ssdBlobs, ssdFilter);
     ASSERT_FALSE(ssdBlobs.empty());
     MmcMemBlobPtr dramBlob = nullptr;
-    Result rewarmRet = metaMng->RewarmFromSSD(key, objMetaPtr, guard, ssdBlobs[0], dramBlob);
+    Result rewarmRet = metaMng->RewarmBlob(key, objMetaPtr, guard, ssdBlobs[0], MEDIA_DRAM, dramBlob);
     EXPECT_EQ(rewarmRet, MMC_MALLOC_FAILED);
     EXPECT_EQ(dramBlob, nullptr);
     guard.unlock();
@@ -903,9 +903,9 @@ TEST_F(TestMmcMetaManager, RewarmFromSSD_NoDramSpace_ReturnsMallocFailed)
     metaMng->Stop();
 }
 
-// RewarmFromSSD no SSD blob — key has only DRAM blob (no SSD mounted), Get returns DRAM blob
+// RewarmBlob no SSD blob — key has only DRAM blob (no SSD mounted), Get returns DRAM blob
 // Verify: when key has no SSD blob, Get returns DRAM blob normally, no rewarm branch
-TEST_F(TestMmcMetaManager, RewarmFromSSD_NoSsdBlob_ReturnsError)
+TEST_F(TestMmcMetaManager, RewarmBlob_NoSsdBlob_ReturnsError)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
@@ -1040,9 +1040,9 @@ TEST_F(TestMmcMetaManager, EvictDramAfterRewarm_NoDuplicateSsd)
     metaMng->Stop();
 }
 
-// RewarmFromSSD skips when DRAM already exists — objMeta already has READABLE DRAM blob
+// RewarmBlob skips when DRAM already exists — objMeta already has READABLE DRAM blob
 // Verify: Get traversal finds existing DRAM blob, returns directly, no duplicate rewarm, DRAM usage unchanged
-TEST_F(TestMmcMetaManager, RewarmFromSSD_AlreadyHasDram_SkipsRewarm)
+TEST_F(TestMmcMetaManager, RewarmBlob_AlreadyHasDram_SkipsRewarm)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
