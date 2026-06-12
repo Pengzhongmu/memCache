@@ -65,8 +65,6 @@ public:
         // insert into map
         auto ret = metaMap_.emplace(key, lruItem);
         if (ret.second) {
-            MMC_LOG_DEBUG("Insert key=" << key << ", type=" << blobType
-                                        << ", totalCount=" << metaMap_.size());
             return MMC_OK;
         }
         lruLists_[blobType].erase(lruItem.lruIter_);
@@ -80,7 +78,6 @@ public:
         auto iter = metaMap_.find(key);
         if (iter != metaMap_.end()) {
             value = iter->second.value_;
-            MMC_LOG_DEBUG("Get key=" << key << " ok, type=" << iter->second.mediaType_);
             return MMC_OK;
         }
         MMC_LOG_DEBUG("Get: Key " << key << " not found in MmcMetaContainer. ErrCode: " << MMC_UNMATCHED_KEY);
@@ -106,8 +103,6 @@ public:
         if (metaMap_.erase(key) > 0 && valueItem.mediaType_ != MEDIA_NONE) {
             ock::mf::WriteGuard lruLockGuard(lruLock_);
             lruLists_[valueItem.mediaType_].erase(valueItem.lruIter_);
-            MMC_LOG_DEBUG("Erase key=" << key << ", type=" << valueItem.mediaType_
-                                       << ", totalCount=" << metaMap_.size());
             return MMC_OK;
         }
         MMC_LOG_ERROR("Fail to erase " << key << " from MmcMetaContainer. ErrCode: " << MMC_ERROR);
@@ -123,13 +118,10 @@ public:
             removeFunc(pair.first, pair.second.value_);
         }
 
-        size_t count = metaMap_.size();
         metaMap_.clear();
         for (MediaType type = MEDIA_HBM; type != MEDIA_NONE; type = MoveDown(type)) {
             lruLists_[type].clear();
         }
-
-        MMC_LOG_DEBUG("EraseAll done, removed=" << count);
         return MMC_OK;
     }
 
@@ -168,7 +160,7 @@ public:
         for (const auto &pair : metaMap_) {
             keys.push_back(pair.first);
         }
-        MMC_LOG_DEBUG("GetAllKeys done, count=" << keys.size());
+        MMC_LOG_DEBUG("Retrieved all keys, count=" << keys.size());
     }
 
     Result Promote(const Key &key)
@@ -180,11 +172,10 @@ public:
             return MMC_UNMATCHED_KEY;
         }
         if (iter->second.mediaType_ == MEDIA_NONE) {
-            MMC_LOG_WARN("Promote key=" << key << " skipped, mediaType_ is NONE (key in transition)");
+            MMC_LOG_WARN("Skipped promotion for key=" << key << ", mediaType is NONE (key in transition)");
             return MMC_OK;
         }
         UpdateLRU(iter->first, iter->second);
-        MMC_LOG_DEBUG("Promote key=" << key << ", type=" << iter->second.mediaType_);
         return MMC_OK;
     }
 
@@ -203,7 +194,7 @@ public:
                 iter->second.mediaType_ = type;
                 iter->second.lruIter_ = lruLists_[type].begin();
             }
-            MMC_LOG_DEBUG("InsertLru key=" << key << ", type=" << type);
+            MMC_LOG_DEBUG("Inserted LRU entry, key=" << key << ", type=" << type);
             return MMC_OK;
         }
         MMC_LOG_ERROR("insert lru: Key " << key << " not found. ErrCode: " << MMC_UNMATCHED_KEY);

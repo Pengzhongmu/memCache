@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "mmc_logger.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
@@ -155,18 +156,11 @@ private:
 
             for (const auto &entry : dueTasks) {
                 try {
-                    // 记录任务耗时，超过 interval 的 50% 时告警，用于发现调度抖动或任务变慢
                     auto taskStart = std::chrono::steady_clock::now();
                     entry.task();
                     auto taskElapsed = std::chrono::steady_clock::now() - taskStart;
-                    auto threshold = entry.interval * 50 / 100;
-                    if (taskElapsed > threshold) {
-                        MMC_LOG_WARN("Periodic task " << entry.name << " took "
-                                     << std::chrono::duration_cast<std::chrono::milliseconds>(taskElapsed).count()
-                                     << "ms, exceeds 50% of interval "
-                                     << std::chrono::duration_cast<std::chrono::milliseconds>(entry.interval).count()
-                                     << "ms");
-                    }
+                    TP_TRACE_RECORD(TP_MMC_PERIODIC_TASK_DURATION,
+                                    std::chrono::duration_cast<std::chrono::microseconds>(taskElapsed).count(), 0);
                 } catch (const std::exception &e) {
                     MMC_LOG_ERROR("Periodic task " << entry.name << " failed: " << e.what());
                 } catch (...) {

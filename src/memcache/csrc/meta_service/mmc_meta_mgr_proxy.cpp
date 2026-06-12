@@ -130,7 +130,7 @@ Result MmcMetaMgrProxy::BatchUpdateState(const BatchUpdateRequest &req, BatchUpd
         Result ret = metaMangerPtr_->UpdateState(req.keys_[i], loc, action, req.operateId_);
         IncrementResultCounter(metricManager, RestMetricType::UPDATE_STATE, ret);
         if (ret != MMC_OK) {
-            MMC_LOG_WARN("BatchUpdateState key[" << i << "]=" << req.keys_[i]
+            MMC_LOG_ERROR("BatchUpdateState key[" << i << "]=" << req.keys_[i]
                                                  << " failed, loc=" << loc << ", action=" << static_cast<uint32_t>(action)
                                                  << ", ret=" << ret);
         }
