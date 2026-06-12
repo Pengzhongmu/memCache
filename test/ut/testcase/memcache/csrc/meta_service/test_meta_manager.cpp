@@ -145,7 +145,7 @@ TEST_F(TestMmcMetaManager, GetAndUpdate)
     ASSERT_TRUE(ret == MMC_OK);
 
     MmcMemMetaDesc objMeta2;
-    ret = metaMng->Get(keys[2], 1, nullptr, objMeta2);
+    ret = metaMng->Get(keys[2U], 1, nullptr, objMeta2);
     ASSERT_TRUE(ret == MMC_OK);
     std::vector<MmcMemBlobDesc> blobs = objMeta2.blobs_;
     ASSERT_TRUE(blobs.size() == 1);
@@ -428,7 +428,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_MoveDownIndependentOfBlobOrder)
         ASSERT_EQ(metaMng->UpdateState(keys[i], dramLoc, MMC_WRITE_OK, 1), MMC_OK);
     }
     MmcMemMetaDesc temp;
-    metaMng->Get(keys[2], 1, nullptr, temp);
+    metaMng->Get(keys[2U], 1, nullptr, temp);
 
     // SSD 空间不足(32KB allocated = 32KB capacity) → 回调返回 REMOVE
     // 验证 srcMediaType 由调用方传入，而非依赖 blobs_ 迭代顺序
@@ -478,7 +478,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_SsdEvictionDelegatesViaRpc)
     }
     // 访问 key2 使其成为 MRU
     MmcMemMetaDesc temp;
-    metaMng->Get(keys[2], 1, nullptr, temp);
+    metaMng->Get(keys[2U], 1, nullptr, temp);
 
     // 触发 DRAM 淘汰: MoveDown(MEDIA_DRAM)=MEDIA_SSD, SSD 有空闲空间
     // MoveBlob → CopyBlob attempts RPC (metaNetServer_ is null)

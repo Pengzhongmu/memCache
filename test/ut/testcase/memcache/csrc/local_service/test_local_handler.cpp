@@ -9,14 +9,15 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
+
+#include <dlfcn.h>
+#include <iostream>
+#include <memory>
 #include "mmc_meta_manager.h"
 #include "mmc_bm_proxy.h"
 #include "mmc_ref.h"
 #include "smem_bm.h"
 #include "gtest/gtest.h"
-#include <dlfcn.h>
-#include <iostream>
-#include <memory>
 
 namespace {
 using MockGetLastCreate2OptionFn = const smem_bm_create_option_t *(*)();

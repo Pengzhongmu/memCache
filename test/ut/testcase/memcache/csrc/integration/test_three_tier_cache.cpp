@@ -109,16 +109,16 @@ TEST_F(TestThreeTierCache, EvictDram_CascadingEviction)
 
     // Access ek4, ek5 to push ek0 to LRU tail
     MmcMemMetaDesc temp;
-    mgr->Get(keys[4], 1, nullptr, temp);
-    mgr->Get(keys[5], 1, nullptr, temp);
+    mgr->Get(keys[4U], 1, nullptr, temp);
+    mgr->Get(keys[5U], 1, nullptr, temp);
 
     // Trigger DRAM eviction
     mgr->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
     usleep(500000UL);
 
     // System should remain consistent; newer keys still exist
-    EXPECT_EQ(mgr->ExistKey(keys[4]), MMC_OK);
-    EXPECT_EQ(mgr->ExistKey(keys[5]), MMC_OK);
+    EXPECT_EQ(mgr->ExistKey(keys[4U]), MMC_OK);
+    EXPECT_EQ(mgr->ExistKey(keys[5U]), MMC_OK);
 
     for (const auto &k : keys) mgr->Remove(k);
     mgr->Stop();
@@ -181,7 +181,7 @@ TEST_F(TestThreeTierCache, MassivePut_MultiLevelEviction)
 
     // Allocate many keys on DRAM
     std::vector<std::string> keys;
-    for (int i = 0; i < 10; i++) {
+    for (int i = 0; i < 10U; i++) {
         std::string k = std::string("mass") + std::to_string(i);
         keys.push_back(k);
         AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
@@ -350,13 +350,13 @@ TEST_F(TestThreeTierCache, RepeatedPut_OverwritesOldData)
     mgr->Remove(key);
     AllocOptions req2{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc meta2;
-    ASSERT_EQ(mgr->Alloc(key, req2, 2, meta2), MMC_OK);
+    ASSERT_EQ(mgr->Alloc(key, req2, 2UL, meta2), MMC_OK);
     ASSERT_EQ(mgr->UpdateState(key, dramLoc, MMC_WRITE_OK, 2), MMC_OK);
 
     // Get returns latest version
     MmcMemMetaDesc result;
     MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
-    ASSERT_EQ(mgr->Get(key, 2, filter, result), MMC_OK);
+    ASSERT_EQ(mgr->Get(key, 2UL, filter, result), MMC_OK);
     EXPECT_GT(result.NumBlobs(), 0);
 
     bool found32k = false;
@@ -408,7 +408,8 @@ TEST_F(TestThreeTierCache, MultiRank_SsdIndependentAllocation)
     EXPECT_EQ(mgr->ExistKey(key1), MMC_OK);
 
     // Get segment info for both ranks
-    uint64_t r0Used = 0, r1Used = 0;
+    uint64_t r0Used = 0;
+    uint64_t r1Used = 0;
     for (const auto &s : mgr->GetAllSegmentInfo()) {
         if (s["medium"] == "SSD") {
             if (s["rank"] == 0) r0Used += s["allocatedSize"].get<uint64_t>();
@@ -552,7 +553,7 @@ TEST_F(TestThreeTierCache, SsdFull_DramEviction_HandlesGracefully)
     // Trigger multiple evictions
     for (int i = 0; i < 2; i++) {
         mgr->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
-        usleep(500000);
+        usleep(500000UL);
     }
 
     // System consistent
@@ -779,7 +780,7 @@ TEST_F(TestThreeTierCache, Eviction_Throughput)
     for (int i = 0; i < numEvictions; i++) {
         mgr->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
     }
-    usleep(500000);
+    usleep(500000UL);
     auto evictUs = chrono::duration_cast<chrono::microseconds>(
         chrono::steady_clock::now() - start).count();
 
@@ -809,7 +810,8 @@ TEST_F(TestThreeTierCache, ThreeTierFullPath_LatencyRegression)
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
-    std::vector<long> getAllocLat, getDramLat;
+    std::vector<long> getAllocLat;
+    std::vector<long> getDramLat;
 
     const int iterations = 8;
     for (int i = 0; i < iterations; i++) {
@@ -840,8 +842,8 @@ TEST_F(TestThreeTierCache, ThreeTierFullPath_LatencyRegression)
     printf("[PERF] Alloc P50=%ldus | Get P50=%ldus\n", allocP50, getP50);
 
     // In UT without real IO, latencies should be well under bounds
-    EXPECT_LT(allocP50, 5000) << "Alloc P50 latency " << allocP50 << "us excessive";
-    EXPECT_LT(getP50, 5000) << "Get P50 latency " << getP50 << "us excessive";
+    EXPECT_LT(allocP50, 5000L) << "Alloc P50 latency " << allocP50 << "us excessive";
+    EXPECT_LT(getP50, 5000L) << "Get P50 latency " << getP50 << "us excessive";
 
     for (int i = 0; i < iterations; i++) {
         mgr->Remove(std::string("reg") + std::to_string(i));
