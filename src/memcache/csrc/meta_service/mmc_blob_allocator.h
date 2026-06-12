@@ -145,8 +145,8 @@ public:
         spinlock_.lock();
         if (allocatedSize_ + alignedSize > capacity_) {
             spinlock_.unlock();
-            MMC_LOG_WARN("SsdAllocator rank: " << rank_ << ", cap:" << allocatedSize_ << "/" << capacity_
-                                               << " cannot allocate with size: " << blobSize);
+            MMC_LOG_WARN("SsdAllocator rank: " << rank_ << ", cap:" << allocatedSize_ << "/" << capacity_ <<
+                         " cannot allocate with size: " << blobSize);
             return nullptr;
         }
         allocatedSize_ += alignedSize;
@@ -159,8 +159,6 @@ public:
             spinlock_.unlock();
             return nullptr;
         }
-        MMC_LOG_DEBUG("SsdAlloc rank=" << rank_ << " allocated=" << blobSize
-                       << " total=" << allocatedSize_ << "/" << capacity_);
         return blob;
     }
 
@@ -180,8 +178,6 @@ public:
         }
         allocatedSize_ -= alignedSize;
         spinlock_.unlock();
-        MMC_LOG_DEBUG("SsdRelease rank=" << rank_ << " released=" << blob->Size()
-                       << " total=" << allocatedSize_ << "/" << capacity_);
         return MMC_OK;
     }
 
@@ -190,8 +186,8 @@ public:
         spinlock_.lock();
         if (started_) {
             spinlock_.unlock();
-            MMC_LOG_ERROR("rebuild ssd allocator failed, rank: " << rank_
-                                                                 << ", allocator must not started and empty");
+            MMC_LOG_ERROR("rebuild ssd allocator failed, rank: " << rank_ <<
+                          ", allocator must not started and empty");
             return MMC_ERROR;
         }
         for (auto it = blobMap.begin(); it != blobMap.end();) {

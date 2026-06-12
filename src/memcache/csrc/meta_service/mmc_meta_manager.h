@@ -209,8 +209,8 @@ public:
      * @param guard         [in/out] lock on objMeta, may be unlocked/relocked for RPC
      */
     Result RewarmBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                         std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
-                         MediaType dstMediaType, MmcMemBlobPtr &dstBlob);
+                      std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
+                      MediaType dstMediaType, MmcMemBlobPtr &dstBlob);
 
     void TriggerAsyncRewarm(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                             const MmcMemBlobDesc &srcDesc);

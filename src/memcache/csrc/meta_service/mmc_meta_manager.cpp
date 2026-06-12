@@ -42,10 +42,10 @@ Result MmcMetaManager::Get(const std::string &key, uint64_t operateId, MmcBlobFi
 }
 
 Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t operateId,
-                                              MmcBlobFilterPtr filterPtr, const MmcMemObjMetaPtr &memObj,
-                                              MmcMemMetaDesc &objMeta)
+                                             MmcBlobFilterPtr filterPtr, const MmcMemObjMetaPtr &memObj,
+                                             MmcMemMetaDesc &objMeta)
 {
-    constexpr int REWARM_WAIT_MS = 40;
+    constexpr int rewarmWaitMs = 100;
 
     MMC_LOG_DEBUG("FillObjMetaWithRewarm key=" << key);
 
@@ -79,8 +79,8 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
 
     // 回温进行中（有 ALLOCATED 且有低层伴生）→ 等待其变为 READABLE
     if (selectedBlob == nullptr && pendingBlob != nullptr && lowerBlob != nullptr) {
-        MMC_LOG_DEBUG("Get: rewarm in progress for key " << key << ", waiting " << REWARM_WAIT_MS << "ms");
-        if (!pendingBlob->WaitUntilReadable(guard, std::chrono::milliseconds(REWARM_WAIT_MS))) {
+        MMC_LOG_DEBUG("Get: rewarm in progress for key " << key << ", waiting " << rewarmWaitMs << "ms");
+        if (!pendingBlob->WaitUntilReadable(guard, std::chrono::milliseconds(rewarmWaitMs))) {
             MMC_LOG_ERROR("Get: rewarm wait timeout for key " << key);
             return MMC_TIMEOUT;
         }
@@ -145,7 +145,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
     } else {
         objMeta.blobs_.push_back(selectedBlob->GetDesc());
     }
-    objMeta.numBlobs_ = objMeta.blobs_.size(); 
+    objMeta.numBlobs_ = objMeta.blobs_.size();
     return MMC_OK;
 }
 
@@ -233,15 +233,18 @@ void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
     if (!evictCheck_.compare_exchange_strong(expected, true)) {
         return;
     }
-    auto moveFunc = [this](const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType) -> EvictResult {
+    auto moveFunc = [this](const std::string &key,
+                           const MmcMemObjMetaPtr &objMeta,
+                           MediaType srcMediaType) -> EvictResult {
         return this->EvictCallBackFunction(key, objMeta, srcMediaType);
     };
 
     auto evictFuture = threadPool_->Enqueue(
         [&](const std::vector<MediaType> &needEvictListL, const std::vector<uint16_t> &nowMemoryThresholds,
-            const std::function<EvictResult(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType)> &moveFuncL) {
-            metaContainer_->MultiLevelElimination(evictThresholdHigh_, evictThresholdLow_, needEvictListL,
-                                                  nowMemoryThresholds, moveFuncL);
+            const std::function<EvictResult(const std::string &key,
+            const MmcMemObjMetaPtr &objMeta, MediaType)> &moveFuncL) {
+            metaContainer_->MultiLevelElimination(evictThresholdHigh_, evictThresholdLow_,
+                                                  needEvictListL, nowMemoryThresholds, moveFuncL);
             bool expected = true;
             evictCheck_.compare_exchange_strong(expected, false);
         },
@@ -501,7 +504,7 @@ Result MmcMetaManager::BlobDeleteRpc(const std::string &key, const MmcMemBlobDes
 }
 
 void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                       const MmcMemBlobDesc &srcDesc)
+                                        const MmcMemBlobDesc &srcDesc)
 {
     MediaType srcMedia = static_cast<MediaType>(srcDesc.mediaType_);
     MediaType dstMedia = MoveUp(srcMedia);
@@ -870,7 +873,8 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         }
 
         auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter);
-        MMC_LOG_INFO("move " << key << " from " << src << " to " << dstSameRank << " " << blobsDesc[0] << ", " << objMeta);
+        MMC_LOG_INFO("move " << key << " from " << src << " to " << dstSameRank << " " <<
+                     blobsDesc[0] << ", " << objMeta);
         guard.unlock();
 
         std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
@@ -902,7 +906,7 @@ Result MmcMetaManager::ReplicateBlob(const std::string &key, const MmcLocation &
 }
 
 EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                                   MediaType srcMediaType)
+                                                  MediaType srcMediaType)
 {
     if (objMeta == nullptr) {
         MMC_LOG_ERROR("objMeta is null");
@@ -967,8 +971,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 }
 
 Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                     std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
-                                     MediaType dstMediaType, MmcMemBlobPtr &dstBlob)
+                                  std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
+                                  MediaType dstMediaType, MmcMemBlobPtr &dstBlob)
 {
     AllocOptions allocOpt{};
     allocOpt.blobSize_ = srcDesc.size_;

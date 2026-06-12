@@ -334,9 +334,9 @@ bool Configuration::SetWithStrAutoConvert(const std::string &key, const std::str
         key == ConfConstant::OCK_MMC_CLIENT_BATCH_CHUNK_SIZE.first) {
         auto memSize = ParseMemSize(tempValue);
         if (memSize == UINT64_MAX) {
-            std::cerr << "Memory size value (" << tempValue << ") is invalid." << std::endl
-                      << "please check 'ock.mmc.local_service.dram.size' 'ock.mmc.local_service.hbm.size'"
-                      << "or 'ock.mmc.local_service.ssd.size'" << std::endl;
+            std::cerr << "Memory size value (" << tempValue << ") is invalid." << std::endl <<
+                         "please check 'ock.mmc.local_service.dram.size' 'ock.mmc.local_service.hbm.size'" <<
+                         "or 'ock.mmc.local_service.ssd.size'" << std::endl;
             return false;
         }
         mUInt64Items.insert(std::make_pair(key, memSize));
