@@ -503,7 +503,7 @@ Result MmcMetaManager::BlobDeleteRpc(const std::string &key, const MmcMemBlobDes
 void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                        const MmcMemBlobDesc &srcDesc)
 {
-    MediaType srcMedia = srcDesc.mediaType_;
+    MediaType srcMedia = static_cast<MediaType>(srcDesc.mediaType_);
     MediaType dstMedia = MoveUp(srcMedia);
     if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
         MMC_LOG_DEBUG("Async rewarm skipped for key " << key << ", src=" << srcMedia << ", dst=" << dstMedia);
