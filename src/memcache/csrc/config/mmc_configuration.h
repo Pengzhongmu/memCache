@@ -437,12 +437,6 @@ public:
             return MMC_INVALID_PARAM;
         }
 
-        if (config.localDRAMSize == 0 && config.localHBMSize == 0) {
-            MMC_LOG_ERROR("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
-                                             << ", DRAM size and HBM size cannot be 0 at the same time");
-            return MMC_INVALID_PARAM;
-        }
-
         if (config.localSsdSize > MAX_SSD_SIZE) {
             MMC_LOG_ERROR("ock.mmc.local_service.ssd.size(" << config.localSsdSize
                                                            << ") exceeds (" << MAX_SSD_SIZE << ")");
