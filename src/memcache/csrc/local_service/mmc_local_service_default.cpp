@@ -197,7 +197,9 @@ Result MmcLocalServiceDefault::RegisterBm()
     int count = 0;
 
     while (it != end) {
-        if (it->second.mediaType_ == MEDIA_SSD && ubsIoProxyPtr_ != nullptr && ubsIoProxyPtr_->Exist(it->first) != MMC_OK) {
+        if (it->second.mediaType_ == MEDIA_SSD &&
+            ubsIoProxyPtr_ != nullptr &&
+            ubsIoProxyPtr_->Exist(it->first) != MMC_OK) {
             MMC_LOG_WARN("SSD blob " << it->first << " no longer exists on SSD, removing from rebuild");
             ++it;
             continue;
@@ -326,7 +328,8 @@ Result MmcLocalServiceDefault::BlobDelete(const std::string& key, const MmcMemBl
     }
 
     if (blob.mediaType_ != MEDIA_SSD) {
-        MMC_LOG_ERROR("blob type is mismatch, expected SSD(" << MEDIA_SSD << "), got " << blob.mediaType_ << ", key=" << key);
+        MMC_LOG_ERROR("blob type is mismatch, expected SSD(" << MEDIA_SSD << "), got "
+                                                             << blob.mediaType_ << ", key=" << key);
         return MMC_ERROR;
     }
 

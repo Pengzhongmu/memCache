@@ -391,8 +391,8 @@ TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeZeroValid)
     cfg.hcomTlsConfig.tlsEnable = false;
     cfg.configStoreTlsConfig.tlsEnable = false;
     SafeCopy("host_rdma", cfg.dataOpType, PROTOCOL_SIZE);
-    cfg.localDRAMSize = 2 * 1024 * 1024;
-    cfg.localMaxDRAMSize = 2 * 1024 * 1024;
+    cfg.localDRAMSize = 2UL * 1024UL * 1024UL;
+    cfg.localMaxDRAMSize = 2UL * 1024UL * 1024UL;
     cfg.localHBMSize = 0;
     cfg.localMaxHBMSize = 0;
     cfg.localSsdSize = 0;
@@ -410,8 +410,8 @@ TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeExceedsMax)
     cfg.hcomTlsConfig.tlsEnable = false;
     cfg.configStoreTlsConfig.tlsEnable = false;
     SafeCopy("host_rdma", cfg.dataOpType, PROTOCOL_SIZE);
-    cfg.localDRAMSize = 2 * 1024 * 1024;
-    cfg.localMaxDRAMSize = 2 * 1024 * 1024;
+    cfg.localDRAMSize = 2UL * 1024UL * 1024UL;
+    cfg.localMaxDRAMSize = 2UL * 1024UL * 1024UL;
     cfg.localHBMSize = 0;
     cfg.localMaxHBMSize = 0;
     cfg.localSsdSize = MAX_SSD_SIZE + 1;

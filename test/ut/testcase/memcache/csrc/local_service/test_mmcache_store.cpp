@@ -161,13 +161,13 @@ TEST_F(TestMmcacheStore, Init)
 
     mmc_meta_service_config_t metaServiceConfig{};
     metaServiceConfig.logLevel = INFO_LEVEL;
-    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
-    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.logRotationFileSize = 2UL * 1024UL * 1024UL;
+    metaServiceConfig.logRotationFileCount = 20UL;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.evictThresholdHigh = 80;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdHigh = 80UL;
+    metaServiceConfig.evictThresholdLow = 60UL;
     metaServiceConfig.haEnable = false;
-    //mmc_meta_service_config_t 不再有 localSsdSize
+    // mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -185,20 +185,20 @@ TEST_F(TestMmcacheStore, Init)
     std::string key = "test1";
     std::vector<void *> buffers;
     std::vector<size_t> sizes;
-    buffers.push_back((void *)malloc(1024));
-    sizes.push_back(1024);
-    buffers.push_back((void *)malloc(4096));
-    sizes.push_back(4096);
-    buffers.push_back((void *)malloc(1024));
-    sizes.push_back(1024);
-    buffers.push_back((void *)malloc(4096));
-    sizes.push_back(4096);
+    buffers.push_back((void *)malloc(1024UL));
+    sizes.push_back(1024UL);
+    buffers.push_back((void *)malloc(4096UL));
+    sizes.push_back(4096UL);
+    buffers.push_back((void *)malloc(1024UL));
+    sizes.push_back(1024UL);
+    buffers.push_back((void *)malloc(4096UL));
+    sizes.push_back(4096UL);
     TestStore(store, buffers, sizes);
-    ret = store->PutFromLayers(key, buffers, sizes, 3);
+    ret = store->PutFromLayers(key, buffers, sizes, 3UL);
     EXPECT_EQ(ret, 0);
     ret = store->IsExist(key);
     EXPECT_EQ(ret, 1);
-    ret = store->GetIntoLayers(key, buffers, sizes, 2);
+    ret = store->GetIntoLayers(key, buffers, sizes, 2UL);
     EXPECT_EQ(ret, 0);
     ret = store->Remove(key);
     EXPECT_EQ(ret, 0);
@@ -218,13 +218,13 @@ static mmc_meta_service_t StartMetaService()
 
     mmc_meta_service_config_t metaServiceConfig{};
     metaServiceConfig.logLevel = INFO_LEVEL;
-    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
+    metaServiceConfig.logRotationFileSize = 2UL * 1024UL * 1024UL;
     metaServiceConfig.logRotationFileCount = 20;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.evictThresholdHigh = 80;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdHigh = 80UL;
+    metaServiceConfig.evictThresholdLow = 60UL;
     metaServiceConfig.haEnable = false;
-    //mmc_meta_service_config_t 不再有 localSsdSize
+    // mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -233,8 +233,8 @@ static mmc_meta_service_t StartMetaService()
 
 TEST_F(TestMmcacheStore, RegisterBufferTest)
 {
-    uint64_t bufferTestSize2M = 1024 * 1024 * 2ULL;
-    uint64_t bufferTestSize4M = 1024 * 1024 * 4ULL;
+    uint64_t bufferTestSize2M = 1024UL * 1024UL * 2ULL;
+    uint64_t bufferTestSize4M = 1024UL * 1024UL * 4ULL;
     std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
     void *nonPtr = nullptr;
     int test = 1;
@@ -348,13 +348,13 @@ TEST_F(TestMmcacheStore, BatchMalloc)
 
     mmc_meta_service_config_t metaServiceConfig{};
     metaServiceConfig.logLevel = INFO_LEVEL;
-    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
-    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.logRotationFileSize = 2UL * 1024UL * 1024UL;
+    metaServiceConfig.logRotationFileCount = 20UL;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.evictThresholdHigh = 80;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdHigh = 80UL;
+    metaServiceConfig.evictThresholdLow = 60UL;
     metaServiceConfig.haEnable = false;
-    //mmc_meta_service_config_t 不再有 localSsdSize
+    // mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -370,7 +370,7 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     ASSERT_EQ(ret, 0);
 
     std::vector<std::string> keys{"key1", "key2", "key3", "key4"};
-    uint64_t bufferTestSize2M = 1024 * 1024 * 2ULL;
+    uint64_t bufferTestSize2M = 1024UL * 1024UL * 2ULL;
     std::vector<uint64_t> sizes(keys.size(), bufferTestSize2M);
     uint16_t media = 1;
 
@@ -449,11 +449,11 @@ TEST_F(TestMmcacheStore, SsdConfig_InitsUbsIoWithSsdSize)
 
     mmc_meta_service_config_t metaServiceConfig{};
     metaServiceConfig.logLevel = INFO_LEVEL;
-    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
+    metaServiceConfig.logRotationFileSize = 2UL * 1024UL * 1024UL;
     metaServiceConfig.logRotationFileCount = 20;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.evictThresholdHigh = 80;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdHigh = 80U;
+    metaServiceConfig.evictThresholdLow = 60U;
     metaServiceConfig.haEnable = false;
     //meta config 不再有 localSsdSize，SSD 由 LocalService 管理
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
@@ -504,13 +504,13 @@ TEST_F(TestMmcacheStore, SsdEvictHandler_DramToSsdCopy)
 
     mmc_meta_service_config_t metaServiceConfig{};
     metaServiceConfig.logLevel = INFO_LEVEL;
-    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
-    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.logRotationFileSize = 2UL * 1024UL * 1024UL;
+    metaServiceConfig.logRotationFileCount = 20UL;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.evictThresholdHigh = 80;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdHigh = 80U;
+    metaServiceConfig.evictThresholdLow = 60U;
     metaServiceConfig.haEnable = false;
-    //mmc_meta_service_config_t 不再有 localSsdSize
+    // mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -577,13 +577,13 @@ TEST_F(TestMmcacheStore, SsdExistQueryHandler)
 
     mmc_meta_service_config_t metaServiceConfig{};
     metaServiceConfig.logLevel = INFO_LEVEL;
-    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
+    metaServiceConfig.logRotationFileSize = 2UL * 1024UL * 1024UL;
     metaServiceConfig.logRotationFileCount = 20;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.evictThresholdHigh = 80;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdHigh = 80U;
+    metaServiceConfig.evictThresholdLow = 60U;
     metaServiceConfig.haEnable = false;
-    //mmc_meta_service_config_t 不再有 localSsdSize
+    // mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -635,13 +635,13 @@ TEST_F(TestMmcacheStore, SsdRemoveHandler)
 
     mmc_meta_service_config_t metaServiceConfig{};
     metaServiceConfig.logLevel = INFO_LEVEL;
-    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
-    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.logRotationFileSize = 2UL * 1024UL * 1024UL;
+    metaServiceConfig.logRotationFileCount = 20UL;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.evictThresholdHigh = 80;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdHigh = 80U;
+    metaServiceConfig.evictThresholdLow = 60U;
     metaServiceConfig.haEnable = false;
-    //mmc_meta_service_config_t 不再有 localSsdSize
+    // mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
@@ -652,7 +652,7 @@ TEST_F(TestMmcacheStore, SsdRemoveHandler)
     int ret = store->Init(0);
     ASSERT_EQ(ret, 0);
 
-    //验证 LocalService 处理 SSD Remove
+    // 验证 LocalService 处理 SSD Remove
     // MetaService 通过 RPC 委托 LocalService 从 SSD 删除 key
     auto bret = store->BatchRemove({"non_existent_ssd_key"});
     // key 不存在于 DRAM，但 SSD Remove handler 能被调用
@@ -715,11 +715,11 @@ TEST_F(TestMmcacheStore, CopyBlob_SsdToDram)
 
     mmc_meta_service_config_t metaServiceConfig{};
     metaServiceConfig.logLevel = INFO_LEVEL;
-    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
-    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.logRotationFileSize = 2UL * 1024UL * 1024UL;
+    metaServiceConfig.logRotationFileCount = 20UL;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.evictThresholdHigh = 80;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdHigh = 80UL;
+    metaServiceConfig.evictThresholdLow = 60UL;
     metaServiceConfig.haEnable = false;
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
@@ -736,10 +736,10 @@ TEST_F(TestMmcacheStore, CopyBlob_SsdToDram)
     std::string key = "p6_copyblob_test";
     std::vector<void *> buffers;
     std::vector<size_t> sizes;
-    buffers.push_back(malloc(1024));
-    sizes.push_back(1024);
+    buffers.push_back(malloc(1024UL));
+    sizes.push_back(1024UL);
 
-    ret = store->PutFromLayers(key, buffers, sizes, 3);
+    ret = store->PutFromLayers(key, buffers, sizes, 3UL);
     EXPECT_EQ(ret, 0);
     ret = store->IsExist(key);
     EXPECT_EQ(ret, 1);
@@ -783,11 +783,11 @@ TEST_F(TestMmcacheStore, RegisterBm_ReportsSsdMount)
 
     mmc_meta_service_config_t metaServiceConfig{};
     metaServiceConfig.logLevel = INFO_LEVEL;
-    metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
-    metaServiceConfig.logRotationFileCount = 20;
+    metaServiceConfig.logRotationFileSize = 2UL * 1024UL * 1024UL;
+    metaServiceConfig.logRotationFileCount = 20UL;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.evictThresholdHigh = 80;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdHigh = 80UL;
+    metaServiceConfig.evictThresholdLow = 60UL;
     metaServiceConfig.haEnable = false;
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
@@ -804,8 +804,8 @@ TEST_F(TestMmcacheStore, RegisterBm_ReportsSsdMount)
     std::string key = "p6_ssd_mount_test";
     std::vector<void *> buffers;
     std::vector<size_t> sizes;
-    buffers.push_back(malloc(1024));
-    sizes.push_back(1024);
+    buffers.push_back(malloc(1024UL));
+    sizes.push_back(1024UL);
 
     ret = store->PutFromLayers(key, buffers, sizes, 3);
     EXPECT_EQ(ret, 0);

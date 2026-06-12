@@ -397,7 +397,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_NoSsd_GoesToRemove)
     // 触发 DRAM 淘汰：MoveDown(MEDIA_DRAM)=MEDIA_SSD，GetFreeSpace(SSD)=0
     // → 回调返回 REMOVE → EvictOneLeastRecentlyUsed 从 metaMap 删除 key
     metaMng->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
-    usleep(500000); // 等待异步淘汰完成
+    usleep(500000UL); // 等待异步淘汰完成
 
     EXPECT_EQ(metaMng->ExistKey(keys[0]), MMC_UNMATCHED_KEY);
     EXPECT_EQ(metaMng->ExistKey(keys[keyId]), MMC_OK);
@@ -433,7 +433,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_MoveDownIndependentOfBlobOrder)
     // SSD 空间不足(32KB allocated = 32KB capacity) → 回调返回 REMOVE
     // 验证 srcMediaType 由调用方传入，而非依赖 blobs_ 迭代顺序
     metaMng->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
-    usleep(500000);
+    usleep(500000UL);
 
     EXPECT_EQ(metaMng->ExistKey(keys[0]), MMC_UNMATCHED_KEY);
 
@@ -484,7 +484,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_SsdEvictionDelegatesViaRpc)
     // MoveBlob → CopyBlob attempts RPC (metaNetServer_ is null)
     // → CopyBlob fails → Free SSD + Remove key
     metaMng->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
-    usleep(500000);
+    usleep(500000UL);
 
     // 由于没有 MetaNetServer (RPC 不可用)，淘汰的 key 会被 Remove
     EXPECT_EQ(metaMng->ExistKey(keys[0]), MMC_UNMATCHED_KEY);
@@ -1005,7 +1005,7 @@ TEST_F(TestMmcMetaManager, EvictDramAfterRewarm_NoDuplicateSsd)
 
     // Step 4: 触发 DRAM 淘汰
     metaMng->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
-    usleep(500000);
+    usleep(500000UL);
 
     // Step 5: 验证 key 仍然存在
     EXPECT_EQ(metaMng->ExistKey(key), MMC_OK);

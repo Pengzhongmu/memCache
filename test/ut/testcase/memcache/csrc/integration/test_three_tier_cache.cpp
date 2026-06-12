@@ -62,7 +62,7 @@ TEST_F(TestThreeTierCache, PutGet_HbmHit)
     MmcLocation hbmLoc{0, MEDIA_HBM};
     MmcLocalMemlInitInfo hbmInfo{0, 128 * 1024};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(hbmLoc, hbmInfo, blobMap);
@@ -86,18 +86,19 @@ TEST_F(TestThreeTierCache, PutGet_HbmHit)
 TEST_F(TestThreeTierCache, EvictDram_CascadingEviction)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 256 * 1024}; // 8 * 32K
+    MmcLocalMemlInitInfo dramInfo{0, 256UL * 1024UL}; // 8 * 32K
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 50);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
     std::vector<std::string> keys;
-    for (int i = 0; i < 6; i++) {
+    int keySize = 6;
+    for (int i = 0; i < keySize; i++) {
         std::string k = std::string("ek") + std::to_string(i);
         keys.push_back(k);
         AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
@@ -113,7 +114,7 @@ TEST_F(TestThreeTierCache, EvictDram_CascadingEviction)
 
     // Trigger DRAM eviction
     mgr->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
-    usleep(500000);
+    usleep(500000UL);
 
     // System should remain consistent; newer keys still exist
     EXPECT_EQ(mgr->ExistKey(keys[4]), MMC_OK);
@@ -127,11 +128,11 @@ TEST_F(TestThreeTierCache, EvictDram_CascadingEviction)
 TEST_F(TestThreeTierCache, SsdAndDram_AllocAndGet)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 256 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 256UL * 1024UL};
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -168,11 +169,11 @@ TEST_F(TestThreeTierCache, SsdAndDram_AllocAndGet)
 TEST_F(TestThreeTierCache, MassivePut_MultiLevelEviction)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 512 * 1024}; // 16 * 32K
+    MmcLocalMemlInitInfo dramInfo{0, 512UL * 1024UL}; // 16 * 32K
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 256 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 256UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 50);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -197,7 +198,7 @@ TEST_F(TestThreeTierCache, MassivePut_MultiLevelEviction)
 
     // Trigger cascading eviction
     mgr->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
-    usleep(500000);
+    usleep(500000UL);
 
     // System should be consistent: at least some keys survive
     size_t existCount = 0;
@@ -214,11 +215,11 @@ TEST_F(TestThreeTierCache, MassivePut_MultiLevelEviction)
 TEST_F(TestThreeTierCache, Get_HitsSsd_ReturnsSsdBlob)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 128UL * 1024UL};
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -254,11 +255,11 @@ TEST_F(TestThreeTierCache, Get_HitsSsd_ReturnsSsdBlob)
 TEST_F(TestThreeTierCache, RemoveKey_WithSsdBlob)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 128UL * 1024UL};
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -286,7 +287,7 @@ TEST_F(TestThreeTierCache, SsdFull_AllocFails)
     MmcLocation ssdLoc{0, MEDIA_SSD};
     MmcLocalMemlInitInfo ssdInfo{0, SIZE_32K};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
@@ -312,9 +313,9 @@ TEST_F(TestThreeTierCache, SsdFull_AllocFails)
 TEST_F(TestThreeTierCache, EmptyCluster_GetReturnsUnmatchedKey)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -330,9 +331,9 @@ TEST_F(TestThreeTierCache, EmptyCluster_GetReturnsUnmatchedKey)
 TEST_F(TestThreeTierCache, RepeatedPut_OverwritesOldData)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -372,15 +373,15 @@ TEST_F(TestThreeTierCache, RepeatedPut_OverwritesOldData)
 TEST_F(TestThreeTierCache, MultiRank_SsdIndependentAllocation)
 {
     MmcLocation rank0Dram{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo rank0DramInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo rank0DramInfo{0, 128UL * 1024UL};
     MmcLocation rank0Ssd{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo rank0SsdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo rank0SsdInfo{0, 128UL * 1024UL};
     MmcLocation rank1Dram{1, MEDIA_DRAM};
-    MmcLocalMemlInitInfo rank1DramInfo{1, 128 * 1024};
+    MmcLocalMemlInitInfo rank1DramInfo{1, 128UL * 1024UL};
     MmcLocation rank1Ssd{1, MEDIA_SSD};
-    MmcLocalMemlInitInfo rank1SsdInfo{1, 128 * 1024};
+    MmcLocalMemlInitInfo rank1SsdInfo{1, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 50);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(rank0Dram, rank0DramInfo, blobMap);
@@ -430,18 +431,19 @@ TEST_F(TestThreeTierCache, MultiRank_SsdIndependentAllocation)
 TEST_F(TestThreeTierCache, SsdWriteFailure_EvictionFallsBackToRemove)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 256 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 256UL * 1024UL};
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 50);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
     std::vector<std::string> keys;
-    for (int i = 0; i < 6; i++) {
+    int keySize = 6;
+    for (int i = 0; i < keySize; i++) {
         std::string k = std::string("wf") + std::to_string(i);
         keys.push_back(k);
         AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
@@ -457,7 +459,7 @@ TEST_F(TestThreeTierCache, SsdWriteFailure_EvictionFallsBackToRemove)
     }
 
     mgr->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
-    usleep(500000);
+    usleep(500000UL);
 
     // System remains consistent — no crash
     EXPECT_EQ(mgr->ExistKey(keys.back()), MMC_OK);
@@ -470,9 +472,9 @@ TEST_F(TestThreeTierCache, SsdWriteFailure_EvictionFallsBackToRemove)
 TEST_F(TestThreeTierCache, SsdReadFailure_ReturnsExistingBlob)
 {
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
@@ -497,9 +499,9 @@ TEST_F(TestThreeTierCache, SsdReadFailure_ReturnsExistingBlob)
 TEST_F(TestThreeTierCache, RebuildMeta_SegmentInfoConsistent)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -522,11 +524,11 @@ TEST_F(TestThreeTierCache, RebuildMeta_SegmentInfoConsistent)
 TEST_F(TestThreeTierCache, SsdFull_DramEviction_HandlesGracefully)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 256 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 256UL * 1024UL};
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 64 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 64UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 50);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -564,11 +566,11 @@ TEST_F(TestThreeTierCache, SsdFull_DramEviction_HandlesGracefully)
 TEST_F(TestThreeTierCache, NoMetaNetServer_RpcFailsGracefully)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 128UL * 1024UL};
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -593,9 +595,9 @@ TEST_F(TestThreeTierCache, NoMetaNetServer_RpcFailsGracefully)
 TEST_F(TestThreeTierCache, RemoveWithSsd_HandlesDeleteFailure)
 {
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
@@ -623,9 +625,9 @@ TEST_F(TestThreeTierCache, RemoveWithSsd_HandlesDeleteFailure)
 TEST_F(TestThreeTierCache, ConcurrentGet_DuringWrite)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -664,11 +666,11 @@ TEST_F(TestThreeTierCache, ConcurrentGet_DuringWrite)
 TEST_F(TestThreeTierCache, ConcurrentGet_SsdHit_AllSucceed)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 256 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 256UL * 1024UL};
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -709,11 +711,11 @@ TEST_F(TestThreeTierCache, ConcurrentGet_SsdHit_AllSucceed)
 TEST_F(TestThreeTierCache, GetLatency_Benchmark)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 256 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 256UL * 1024UL};
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -745,11 +747,11 @@ TEST_F(TestThreeTierCache, GetLatency_Benchmark)
 TEST_F(TestThreeTierCache, Eviction_Throughput)
 {
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 512 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 512UL * 1024UL};
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 512 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 512UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 50);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
@@ -794,13 +796,13 @@ TEST_F(TestThreeTierCache, Eviction_Throughput)
 TEST_F(TestThreeTierCache, ThreeTierFullPath_LatencyRegression)
 {
     MmcLocation hbmLoc{0, MEDIA_HBM};
-    MmcLocalMemlInitInfo hbmInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo hbmInfo{0, 128UL * 1024UL};
     MmcLocation dramLoc{0, MEDIA_DRAM};
-    MmcLocalMemlInitInfo dramInfo{0, 256 * 1024};
+    MmcLocalMemlInitInfo dramInfo{0, 256UL * 1024UL};
     MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
+    MmcLocalMemlInitInfo ssdInfo{0, 128UL * 1024UL};
 
-    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000, 70, 60);
+    MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U);
     ASSERT_EQ(mgr->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     mgr->Mount(hbmLoc, hbmInfo, blobMap);
