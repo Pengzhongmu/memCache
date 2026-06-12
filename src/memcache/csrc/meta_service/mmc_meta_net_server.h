@@ -19,7 +19,7 @@ namespace ock {
 namespace mmc {
 class MetaNetServer : public MmcReferable {
 public:
-    explicit MetaNetServer(const MmcMetaServicePtr &metaService, const std::string inputName = "");
+    explicit MetaNetServer(MmcMetaService *metaService, const std::string inputName = "");
 
     ~MetaNetServer() override;
 
@@ -74,7 +74,7 @@ private:
 
 private:
     NetEnginePtr engine_;
-    MmcMetaServicePtr metaService_;
+    MmcMetaService *metaService_ = nullptr;
 
     /* not hot used variables */
     std::mutex mutex_;

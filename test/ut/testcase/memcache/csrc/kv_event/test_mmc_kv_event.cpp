@@ -57,7 +57,9 @@ KvEvent MakeStoredEvent()
     event.blockSize = 64;
     event.tenantId = "default";
     event.medium = "hbm";
+    event.localServiceRank = 0;
     event.dpRank = 0;
+    event.objectKeys = {"llama@tp_rank:0@group:0@499602d2"};
     event.blockHashes = {"499602d2"};  // 0x499602d2 = 1234567890
     return event;
 }
@@ -109,28 +111,28 @@ TEST(MmcKvEventParseTest, ParseSeqHashFromCompositeKey)
 
 TEST(MmcKvEventFieldTest, StoredFieldCountWithLegacy)
 {
-    EXPECT_EQ(CountEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/true), 17u);
+    EXPECT_EQ(CountEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/true), 19u);
 }
 
 TEST(MmcKvEventFieldTest, StoredFieldCountWithoutLegacy)
 {
-    EXPECT_EQ(CountEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/false), 14u);
+    EXPECT_EQ(CountEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/false), 16u);
 }
 
 TEST(MmcKvEventFieldTest, RemovedFieldCount)
 {
     KvEvent event = MakeStoredEvent();
     event.type = KvEventType::REMOVED;
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/true), 14u);
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 12u);
+    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/true), 16u);
+    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 14u);
 }
 
 TEST(MmcKvEventFieldTest, ClearedHasEnvelopeOnly)
 {
     KvEvent event = MakeStoredEvent();
     event.type = KvEventType::CLEARED;
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/true), 11u);
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 10u);
+    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/true), 12u);
+    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 11u);
 }
 
 // 字段数必须严格等于发射的键数（核心不变量：杜绝 pack_map 与字段数不一致）。
@@ -155,8 +157,8 @@ TEST(MmcKvEventFieldTest, StoredKeyOrderMatchesRfc)
     EmitEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/true, /*emitHashAsInt=*/false, sink);
     const std::vector<std::string> expected = {
         "event_id", "timestamp", "event_type", "type", "model_name", "block_size",
-        "additional_salt", "lora_name", "tenant_id", "medium", "dp_rank",
-        "seq_hashes", "block_hashes", "base_block_idx", "parent_hash", "token_ids",
+        "additional_salt", "lora_name", "tenant_id", "medium", "local_service_rank", "dp_rank",
+        "seq_hashes", "block_hashes", "object_keys", "base_block_idx", "parent_hash", "token_ids",
         "parent_block_hash"};
     EXPECT_EQ(sink.Keys(), expected);
 }

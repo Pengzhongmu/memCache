@@ -27,6 +27,21 @@
 namespace ock {
 namespace mmc {
 
+namespace {
+
+std::vector<uint32_t> CollectRanks(
+    const std::unordered_map<uint32_t, std::unordered_set<uint16_t>> &rankMediaTypeMap)
+{
+    std::vector<uint32_t> ranks;
+    ranks.reserve(rankMediaTypeMap.size());
+    for (const auto &entry : rankMediaTypeMap) {
+        ranks.push_back(entry.first);
+    }
+    return ranks;
+}
+
+} // namespace
+
 Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 {
     const int threadCountBase = 4;
@@ -95,7 +110,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
         };
         metaManager->SetChangeCallbacks(std::move(callbacks));
     }
-    SetPublishActive(!options.haEnable);
+    kvEvents_.SetPublishActive(!options.haEnable);
+    kvEventsPublishActive_ = !options.haEnable;
 
     started_ = true;
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
@@ -133,14 +149,12 @@ Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType
     MMC_RETURN_ERROR(metaMgrProxy_->Mount(locs, infos, blobMap), "Mount loc { " << rank << " } failed");
     MMC_LOG_INFO("Mount loc {rank:" << rank << ", rebuild size:" << blobMap.size() << ", mediaNum:" << typeNum
                                     << "} finish");
-    if (blobMap.size() == 0) {
-        if (rankMediaTypeMap_.find(rank) == rankMediaTypeMap_.end()) {
-            rankMediaTypeMap_.insert({rank, {}});
-        }
+    if (rankMediaTypeMap_.find(rank) == rankMediaTypeMap_.end()) {
+        rankMediaTypeMap_.insert({rank, {}});
+    }
 
-        for (size_t i = 0; i < typeNum; i++) {
-            rankMediaTypeMap_[rank].insert(mediaType[i]);
-        }
+    for (size_t i = 0; i < typeNum; i++) {
+        rankMediaTypeMap_[rank].insert(mediaType[i]);
     }
     return MMC_OK;
 }
@@ -191,12 +205,17 @@ Result MmcMetaService::ClearResource(uint32_t rank)
 
 void MmcMetaService::SetPublishActive(bool active)
 {
-    const bool activated = active && !kvEventsPublishActive_;
-    kvEvents_.SetPublishActive(active);
-    kvEventsPublishActive_ = active;
-    if (activated) {
-        kvEvents_.PublishCleared();
+    std::vector<uint32_t> ranks;
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        const bool activated = active && !kvEventsPublishActive_;
+        kvEvents_.SetPublishActive(active);
+        kvEventsPublishActive_ = active;
+        if (activated) {
+            ranks = CollectRanks(rankMediaTypeMap_);
+        }
     }
+    PublishClearedForRanks(ranks);
 }
 
 bool MmcMetaService::KvEventsEnabled() const
@@ -217,7 +236,7 @@ void MmcMetaService::Stop()
         return;
     }
     StopPeriodicTask();
-    kvEvents_.PublishCleared();
+    PublishClearedForRanks(CollectRanks(rankMediaTypeMap_));
     kvEventsPublishActive_ = false;
     metaBackUpMgrPtr_->Stop();
     metaMgrProxy_->Stop();
@@ -239,6 +258,13 @@ void MmcMetaService::Stop()
     ock::smem::StoreFactory::DestroyStore(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
     started_ = false;
+}
+
+void MmcMetaService::PublishClearedForRanks(const std::vector<uint32_t> &ranks)
+{
+    for (uint32_t rank : ranks) {
+        kvEvents_.PublishCleared(rank);
+    }
 }
 
 bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds,

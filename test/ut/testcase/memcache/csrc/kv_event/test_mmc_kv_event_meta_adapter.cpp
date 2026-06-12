@@ -32,6 +32,8 @@ struct Recorded {
     std::mutex mutex;
     std::vector<std::string> eventTypes;
     std::vector<std::string> media;
+    std::vector<std::string> objectKeys;
+    std::vector<uint32_t> localServiceRanks;
     std::vector<uint32_t> dpRanks;
     bool sawBackendId{false};
 };
@@ -54,6 +56,10 @@ public:
                     rec_->eventTypes.push_back(kv.val.as<std::string>());
                 } else if (key == "medium") {
                     rec_->media.push_back(kv.val.as<std::string>());
+                } else if (key == "object_keys" && kv.val.via.array.size > 0) {
+                    rec_->objectKeys.push_back(kv.val.via.array.ptr[0].as<std::string>());
+                } else if (key == "local_service_rank") {
+                    rec_->localServiceRanks.push_back(kv.val.as<uint32_t>());
                 } else if (key == "dp_rank") {
                     rec_->dpRanks.push_back(kv.val.as<uint32_t>());
                 } else if (key == "backend_id") {
@@ -101,6 +107,12 @@ TEST(MmcKvEventMetaAdapterTest, ConvertsMetaObserverEvents)
     ASSERT_EQ(rec->media.size(), 2u);
     EXPECT_EQ(rec->media[0], "hbm");
     EXPECT_EQ(rec->media[1], "dram");
+    ASSERT_EQ(rec->objectKeys.size(), 2u);
+    EXPECT_EQ(rec->objectKeys[0], "0x2a");
+    EXPECT_EQ(rec->objectKeys[1], "0x2a");
+    ASSERT_EQ(rec->localServiceRanks.size(), 2u);
+    EXPECT_EQ(rec->localServiceRanks[0], 3u);
+    EXPECT_EQ(rec->localServiceRanks[1], 3u);
     ASSERT_EQ(rec->dpRanks.size(), 2u);
     EXPECT_EQ(rec->dpRanks[0], 3u);
     EXPECT_EQ(rec->dpRanks[1], 3u);

@@ -31,7 +31,7 @@ std::string Join(const std::vector<std::string> &vec)
     return result;
 }
 
-MetaNetServer::MetaNetServer(const MmcMetaServicePtr &metaService, const std::string inputName)
+MetaNetServer::MetaNetServer(MmcMetaService *metaService, const std::string inputName)
     : metaService_(metaService), name_(inputName)
 {}
 MetaNetServer::~MetaNetServer() {}

@@ -37,6 +37,8 @@ void KvEventMetaAdapter::Stored(const std::string &key, uint32_t rank, uint16_t 
     if (publisher_ == nullptr) {
         return;
     }
+    // MemCache emits storage-locality events from meta state changes. rank is the
+    // owning LocalService/storage rank, not a vLLM compute dp rank.
     publisher_->PublishStored(key, KvEventMediumName(mediaType), rank);
 }
 

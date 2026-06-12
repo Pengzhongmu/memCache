@@ -64,6 +64,8 @@ public:
     MmcKvEventStats GetKvEventStats() const;
 
 private:
+    void PublishClearedForRanks(const std::vector<uint32_t> &ranks);
+
     MetaNetServerPtr metaNetServer_;
     MmcMetaMgrProxyPtr metaMgrProxy_;
     MMCMetaBackUpMgrPtr metaBackUpMgrPtr_;

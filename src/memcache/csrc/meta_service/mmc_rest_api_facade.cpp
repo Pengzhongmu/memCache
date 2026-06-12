@@ -619,12 +619,49 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
         metaService_ != nullptr ? metaService_->GetKvEventStats() : MmcKvEventStats{};
     AppendMetricHeader(oss, "memcache_kv_events_published_total", "Total KV cache events published", "counter");
     AppendMetricValue(oss, "memcache_kv_events_published_total", kvStats.publishedEvents);
+    AppendMetricHeader(oss, "memcache_kv_events_published_by_type_total",
+                       "Total KV cache events published by event type", "counter");
+    AppendLabeledMetricValue(oss, "memcache_kv_events_published_by_type_total", "type", "stored",
+                             kvStats.publishedStoredEvents);
+    AppendLabeledMetricValue(oss, "memcache_kv_events_published_by_type_total", "type", "removed",
+                             kvStats.publishedRemovedEvents);
+    AppendLabeledMetricValue(oss, "memcache_kv_events_published_by_type_total", "type", "cleared",
+                             kvStats.publishedClearedEvents);
+    AppendMetricHeader(oss, "memcache_kv_events_published_by_medium_total",
+                       "Total KV cache events published by storage medium", "counter");
+    AppendLabeledMetricValue(oss, "memcache_kv_events_published_by_medium_total", "medium", kLowerMediumHbm,
+                             kvStats.publishedHbmEvents);
+    AppendLabeledMetricValue(oss, "memcache_kv_events_published_by_medium_total", "medium", kLowerMediumDram,
+                             kvStats.publishedDramEvents);
+    AppendLabeledMetricValue(oss, "memcache_kv_events_published_by_medium_total", "medium", kLowerMediumSsd,
+                             kvStats.publishedSsdEvents);
+    AppendLabeledMetricValue(oss, "memcache_kv_events_published_by_medium_total", "medium", "unknown",
+                             kvStats.publishedUnknownMediumEvents);
     AppendMetricHeader(oss, "memcache_kv_events_dropped_total",
-                       "Total KV cache stored events dropped on full queue", "counter");
+                       "Total KV cache events dropped on queue pressure", "counter");
     AppendMetricValue(oss, "memcache_kv_events_dropped_total", kvStats.droppedEvents);
+    AppendMetricHeader(oss, "memcache_kv_events_dropped_stored_total",
+                       "Total KV cache stored events dropped on full queue", "counter");
+    AppendMetricValue(oss, "memcache_kv_events_dropped_stored_total", kvStats.droppedStoredEvents);
+    AppendMetricHeader(oss, "memcache_kv_events_dropped_high_priority_total",
+                       "Total KV cache removed or cleared events dropped after hard queue limit", "counter");
+    AppendMetricValue(oss, "memcache_kv_events_dropped_high_priority_total", kvStats.droppedHighPriorityEvents);
     AppendMetricHeader(oss, "memcache_kv_events_skipped_unparsed_total",
-                       "Total KV cache events skipped due to unparsable object key", "counter");
+                       "Total KV cache events that could not derive block_hashes from object key", "counter");
     AppendMetricValue(oss, "memcache_kv_events_skipped_unparsed_total", kvStats.skippedUnparsedKeys);
+    AppendMetricHeader(oss, "memcache_kv_events_queue_size", "Current KV cache event queue size", "gauge");
+    AppendMetricValue(oss, "memcache_kv_events_queue_size", kvStats.queueSize);
+    AppendMetricHeader(oss, "memcache_kv_events_queue_capacity", "Configured KV cache event soft queue capacity",
+                       "gauge");
+    AppendMetricValue(oss, "memcache_kv_events_queue_capacity", kvStats.queueCapacity);
+    AppendMetricHeader(oss, "memcache_kv_events_publisher_active", "Whether KV event publishing is active", "gauge");
+    AppendMetricValue(oss, "memcache_kv_events_publisher_active", kvStats.publisherActive ? 1 : 0);
+    AppendMetricHeader(oss, "memcache_kv_events_last_sequence", "Last published KV event ZMQ sequence", "gauge");
+    AppendMetricValue(oss, "memcache_kv_events_last_sequence", kvStats.lastSequence);
+    AppendMetricHeader(oss, "memcache_kv_events_snapshot_required",
+                       "Whether consumers must rebuild state from snapshot after cleared or queue degradation",
+                       "gauge");
+    AppendMetricValue(oss, "memcache_kv_events_snapshot_required", kvStats.snapshotRequired ? 1 : 0);
 
     result = oss.str();
     return MMC_OK;
@@ -640,7 +677,25 @@ nlohmann::json MmcRestApiFacade::BuildKvEventsStatus() const
     body["published_batches"] = stats.publishedBatches;
     body["published_events"] = stats.publishedEvents;
     body["dropped_events"] = stats.droppedEvents;
+    body["dropped_stored_events"] = stats.droppedStoredEvents;
+    body["dropped_high_priority_events"] = stats.droppedHighPriorityEvents;
     body["skipped_unparsed_keys"] = stats.skippedUnparsedKeys;
+    body["queue_size"] = stats.queueSize;
+    body["queue_capacity"] = stats.queueCapacity;
+    body["publisher_active"] = stats.publisherActive;
+    body["last_sequence"] = stats.lastSequence;
+    body["snapshot_required"] = stats.snapshotRequired;
+    body["published_by_type"] = {
+        {"stored", stats.publishedStoredEvents},
+        {"removed", stats.publishedRemovedEvents},
+        {"cleared", stats.publishedClearedEvents},
+    };
+    body["published_by_medium"] = {
+        {"hbm", stats.publishedHbmEvents},
+        {"dram", stats.publishedDramEvents},
+        {"ssd", stats.publishedSsdEvents},
+        {"unknown", stats.publishedUnknownMediumEvents},
+    };
     return body;
 }
 

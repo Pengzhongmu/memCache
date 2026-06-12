@@ -327,12 +327,9 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
             for (auto &blob : blobs) {
                 gva2updateMap_.RemoveAt(blob->Gva());
             }
-            tmpGuard1.unlock();
             if (changeCallbacks_.removed) {
                 for (const auto &blob : blobs) {
-                    if (blob != nullptr) {
-                        changeCallbacks_.removed(keyL, blob->Rank(), blob->Type());
-                    }
+                    changeCallbacks_.removed(keyL, blob->Rank(), blob->Type());
                 }
             }
             return MMC_OK;
@@ -341,19 +338,15 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
 
     std::vector<MmcMemBlobPtr> blobs;
     if (!future.valid()) {
-        // already locked when call, no need lock again
+        std::unique_lock<std::mutex> guard(meta->Mutex());
         blobs = meta->FreeBlobs(key, globalAllocator_);
-        {
-            std::unique_lock<std::mutex> tmpGuard1(gvaMutex_); // 这里这一步在meta锁内操作，是否会有ABA问题？
-            for (auto &blob : blobs) {
-                gva2updateMap_.RemoveAt(blob->Gva());
-            }
+        std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
+        for (auto &blob : blobs) {
+            gva2updateMap_.RemoveAt(blob->Gva());
         }
         if (changeCallbacks_.removed) {
             for (const auto &blob : blobs) {
-                if (blob != nullptr) {
-                    changeCallbacks_.removed(key, blob->Rank(), blob->Type());
-                }
+                changeCallbacks_.removed(key, blob->Rank(), blob->Type());
             }
         }
     }
@@ -367,7 +360,6 @@ Result MmcMetaManager::Remove(const std::string &key)
         MMC_LOG_ERROR("Erase returned null objMeta for key: " << key);
         return MMC_ERROR;
     }
-    std::unique_lock<std::mutex> guard(objMeta->Mutex());
     PushRemoveList(key, objMeta);
     return MMC_OK;
 }
@@ -379,7 +371,6 @@ Result MmcMetaManager::RemoveAll()
             MMC_LOG_ERROR("objMeta is null in RemoveAll for key: " << key);
             return;
         }
-        std::unique_lock<std::mutex> guard(objMeta->Mutex());
         this->PushRemoveList(key, objMeta);
     };
 
@@ -502,21 +493,35 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
         }
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter, false);
+        const bool removeKey = objMeta->NumBlobs() == 0;
+        std::vector<std::pair<uint32_t, uint16_t>> removedBlobs;
         if (changeCallbacks_.removed) {
+            removedBlobs.reserve(blobs.size());
             for (const auto &blob : blobs) {
                 if (blob != nullptr) {
-                    changeCallbacks_.removed(key, blob->Rank(), blob->Type());
+                    removedBlobs.emplace_back(blob->Rank(), blob->Type());
                 }
             }
         }
-        if (objMeta->NumBlobs() == 0) {
+        guard.unlock();
+        if (removeKey) {
+            if (changeCallbacks_.removed) {
+                for (const auto &removedBlob : removedBlobs) {
+                    changeCallbacks_.removed(key, removedBlob.first, removedBlob.second);
+                }
+            }
             return true;
         }
-        guard.unlock();
 
         std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
         for (auto &blob : blobs) {
             gva2updateMap_.RemoveAt(blob->Gva());
+        }
+        tmpGuard1.unlock();
+        if (changeCallbacks_.removed) {
+            for (const auto &removedBlob : removedBlobs) {
+                changeCallbacks_.removed(key, removedBlob.first, removedBlob.second);
+            }
         }
 
         return false;

@@ -77,8 +77,9 @@ void NetEngineAcc::Stop()
         MMC_LOG_WARN("NetEngineAcc has not been started");
         return;
     }
-    if (threadPool_ == nullptr) {
+    if (threadPool_ != nullptr) {
         threadPool_->Destroy();
+        threadPool_ = nullptr;
     }
     MMC_ASSERT(StopInner() == MMC_OK);
 

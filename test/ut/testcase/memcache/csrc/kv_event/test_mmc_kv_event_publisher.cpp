@@ -17,9 +17,11 @@
 // 外部 shared_ptr<Recorded> 中，保证 publisher 析构后仍可安全读取。
 //
 #include <condition_variable>
+#include <chrono>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "gtest/gtest.h"
@@ -35,7 +37,11 @@ namespace {
 struct DecodedEvent {
     std::string eventType;
     std::string medium;
+    std::string objectKey;
     uint64_t eventId{0};
+    uint32_t batchDpRank{0};
+    uint32_t localServiceRank{0};
+    uint32_t eventDpRank{0};
     bool hasSeqHash{false};
     uint64_t seqHash{0};
 };
@@ -43,17 +49,21 @@ struct DecodedEvent {
 struct Recorded {
     std::mutex mutex;
     std::vector<DecodedEvent> events;
+    std::vector<uint32_t> batchDpRanks;
 };
 
 void DecodeBatch(const std::string &payload, Recorded &rec)
 {
     msgpack::object_handle oh = msgpack::unpack(payload.data(), payload.size());
     const msgpack::object root = oh.get();
+    const uint32_t batchDpRank = root.via.array.ptr[2].as<uint32_t>();
     const msgpack::object events = root.via.array.ptr[1];
     std::lock_guard<std::mutex> lock(rec.mutex);
+    rec.batchDpRanks.push_back(batchDpRank);
     for (uint32_t i = 0; i < events.via.array.size; ++i) {
         const msgpack::object &em = events.via.array.ptr[i];
         DecodedEvent de;
+        de.batchDpRank = batchDpRank;
         for (uint32_t j = 0; j < em.via.map.size; ++j) {
             const auto &kv = em.via.map.ptr[j];
             const std::string key = kv.key.as<std::string>();
@@ -63,6 +73,12 @@ void DecodeBatch(const std::string &payload, Recorded &rec)
                 de.medium = kv.val.as<std::string>();
             } else if (key == "event_id") {
                 de.eventId = kv.val.as<uint64_t>();
+            } else if (key == "object_keys" && kv.val.via.array.size > 0) {
+                de.objectKey = kv.val.via.array.ptr[0].as<std::string>();
+            } else if (key == "local_service_rank" && kv.val.type != msgpack::type::NIL) {
+                de.localServiceRank = kv.val.as<uint32_t>();
+            } else if (key == "dp_rank" && kv.val.type != msgpack::type::NIL) {
+                de.eventDpRank = kv.val.as<uint32_t>();
             } else if (key == "seq_hashes" && kv.val.via.array.size > 0) {
                 de.hasSeqHash = true;
                 de.seqHash = kv.val.via.array.ptr[0].as<uint64_t>();
@@ -148,6 +164,7 @@ TEST(MmcKvEventPublisherTest, DisabledWhenTransportNull)
     const auto stats = publisher.GetStats();
     EXPECT_EQ(stats.publishedEvents, 0u);
     EXPECT_EQ(stats.droppedEvents, 0u);
+    EXPECT_FALSE(stats.snapshotRequired);
 }
 
 TEST(MmcKvEventPublisherTest, InactiveDropsAllEvents)
@@ -159,7 +176,7 @@ TEST(MmcKvEventPublisherTest, InactiveDropsAllEvents)
         publisher.SetActive(false);  // 模拟非 leader
         publisher.PublishStored("0x2a", "hbm", 0);
         publisher.PublishRemoved("0x2a", "hbm", 0);
-        publisher.PublishCleared("hbm");
+        publisher.PublishCleared(0, "hbm");
     }
     EXPECT_TRUE(Snapshot(rec).empty());
 }
@@ -177,6 +194,9 @@ TEST(MmcKvEventPublisherTest, ReactivatePublishesAgain)
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 1u);
     EXPECT_EQ(events[0].seqHash, 2u);
+    EXPECT_EQ(events[0].objectKey, "2");
+    EXPECT_EQ(events[0].localServiceRank, 0u);
+    EXPECT_EQ(events[0].eventDpRank, 0u);
 }
 
 TEST(MmcKvEventPublisherTest, BasicStoredRemovedDeliveredOnDrain)
@@ -187,29 +207,66 @@ TEST(MmcKvEventPublisherTest, BasicStoredRemovedDeliveredOnDrain)
         ASSERT_TRUE(publisher.Enabled());
         publisher.PublishStored("0x2a", "hbm", 0);
         publisher.PublishRemoved("0x2a", "hbm", 0);
-        publisher.PublishCleared("hbm");
+        publisher.PublishCleared(0, "hbm");
     }  // 析构触发 drain + join
 
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 3u);
     EXPECT_EQ(events[0].eventType, "stored");
     EXPECT_EQ(events[0].seqHash, 42u);
+    EXPECT_EQ(events[0].objectKey, "0x2a");
+    EXPECT_EQ(events[0].localServiceRank, 0u);
     EXPECT_EQ(events[1].eventType, "removed");
+    EXPECT_EQ(events[1].objectKey, "0x2a");
+    EXPECT_EQ(events[1].localServiceRank, 0u);
     EXPECT_EQ(events[2].eventType, "cleared");
     EXPECT_FALSE(events[2].hasSeqHash);
 }
 
-TEST(MmcKvEventPublisherTest, UnparsableKeyIsSkipped)
+TEST(MmcKvEventPublisherTest, BatchIsSplitByRank)
 {
     auto rec = std::make_shared<Recorded>();
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
-        publisher.PublishStored("not-a-hash", "hbm", 0);  // 末段非 hex -> 被 skip
+        publisher.PublishStored("0x2a", "hbm", 1);
+        publisher.PublishRemoved("0x2b", "hbm", 3);
+    }
+
+    auto events = Snapshot(rec);
+    ASSERT_EQ(events.size(), 2u);
+    EXPECT_EQ(events[0].batchDpRank, 1u);
+    EXPECT_EQ(events[1].batchDpRank, 3u);
+    EXPECT_EQ(events[0].localServiceRank, 1u);
+    EXPECT_EQ(events[1].localServiceRank, 3u);
+
+    std::lock_guard<std::mutex> lock(rec->mutex);
+    ASSERT_EQ(rec->batchDpRanks.size(), 2u);
+    EXPECT_EQ(rec->batchDpRanks[0], 1u);
+    EXPECT_EQ(rec->batchDpRanks[1], 3u);
+}
+
+TEST(MmcKvEventPublisherTest, UnparsableKeyPublishesObjectOnlyEvent)
+{
+    auto rec = std::make_shared<Recorded>();
+    KvEventStats stats;
+    {
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        publisher.PublishStored("not-a-hash", "hbm", 0);  // 末段非 hex -> 仅 native fields
         publisher.PublishStored("100", "hbm", 0);         // hex 0x100 = 256
+        for (int i = 0; i < 50; ++i) {
+            stats = publisher.GetStats();
+            if (stats.skippedUnparsedKeys == 1) {
+                break;
+            }
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        }
     }
     auto events = Snapshot(rec);
-    ASSERT_EQ(events.size(), 1u);
-    EXPECT_EQ(events[0].seqHash, 0x100u);  // "100" 按 hex 解析 = 256
+    ASSERT_EQ(events.size(), 2u);
+    EXPECT_FALSE(events[0].hasSeqHash);
+    EXPECT_EQ(events[0].objectKey, "not-a-hash");
+    EXPECT_EQ(events[1].seqHash, 0x100u);  // "100" 按 hex 解析 = 256
+    EXPECT_EQ(stats.skippedUnparsedKeys, 1u);
 }
 
 TEST(MmcKvEventPublisherTest, EventIdMonotonicPerMedium)
@@ -270,7 +327,8 @@ TEST(MmcKvEventPublisherTest, AsymmetricDropStoredButNeverRemoved)
 
         const auto midStats = publisher.GetStats();
         // 至少 storedCount - capacity - 1(in-flight) 个 stored 被丢弃。
-        EXPECT_GE(midStats.droppedEvents, storedCount - capacity - 1);
+        EXPECT_GE(midStats.droppedStoredEvents, storedCount - capacity - 1);
+        EXPECT_EQ(midStats.droppedHighPriorityEvents, 0u);
 
         gate->Release();  // gate 仍由 publisher 持有，此时 publisher 存活，调用安全
     }  // 析构 drain 全部剩余
@@ -284,4 +342,47 @@ TEST(MmcKvEventPublisherTest, AsymmetricDropStoredButNeverRemoved)
     }
     // removed 一个都不能少（非对称丢弃的核心保证）。
     EXPECT_EQ(deliveredRemoved, removedCount);
+}
+
+TEST(MmcKvEventPublisherTest, ClearedMarksSnapshotRequired)
+{
+    auto rec = std::make_shared<Recorded>();
+    KvEventStats stats;
+    {
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        publisher.PublishCleared(7, "dram");
+        stats = publisher.GetStats();
+    }
+
+    EXPECT_TRUE(stats.snapshotRequired);
+    auto events = Snapshot(rec);
+    ASSERT_EQ(events.size(), 1u);
+    EXPECT_EQ(events[0].eventType, "cleared");
+    EXPECT_EQ(events[0].batchDpRank, 7u);
+}
+
+TEST(MmcKvEventPublisherTest, HighPriorityQueuePressureIsBounded)
+{
+    KvEventConfig config = MakeConfig();
+    config.queueCapacity = 4;
+    config.maxBatchSize = 1;
+
+    auto rec = std::make_shared<Recorded>();
+    auto transport = std::make_unique<GatedTransport>(rec);
+    GatedTransport *gate = transport.get();
+    KvEventStats midStats;
+    {
+        KvEventPublisher publisher(config, std::move(transport));
+        ASSERT_TRUE(publisher.Enabled());
+
+        for (uint32_t i = 0; i < 20; ++i) {
+            publisher.PublishRemoved(std::to_string(2000 + i), "hbm", 0);
+        }
+        midStats = publisher.GetStats();
+        EXPECT_TRUE(midStats.snapshotRequired);
+        EXPECT_GT(midStats.droppedHighPriorityEvents, 0u);
+        EXPECT_LE(midStats.queueSize, config.queueCapacity * 2);
+
+        gate->Release();
+    }
 }

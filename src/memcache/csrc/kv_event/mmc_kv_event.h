@@ -41,7 +41,19 @@ struct KvEvent {
     std::string tenantId{"default"};
     std::string medium;
 
+    // Canonical MemCache placement rank. It identifies the LocalService/storage
+    // rank that owns the readable replica, not a vLLM compute dp_rank.
+    std::optional<uint32_t> localServiceRank;
+    // Compatibility field for vLLM-style consumers. For MemCache-originated
+    // events it currently mirrors localServiceRank until upper-layer metadata is
+    // available.
     std::optional<uint32_t> dpRank;
+    // MemCache object-store keys for the readable/deleted object replica. Phase 1
+    // currently emits one key per event, but the wire schema stays array-shaped.
+    std::vector<std::string> objectKeys;
+    // Phase 1 fallback: parsed from the object key tail for compatibility with
+    // block-hash-based consumers. Long-term block hashes should come from
+    // explicit writer-provided metadata instead of key parsing.
     std::vector<std::string> blockHashes;
 };
 
@@ -84,6 +96,7 @@ void EmitEventMapFields(const KvEvent &event, bool emitLegacyCompat, bool emitHa
     sink.OptStr("lora_name", event.loraName);
     sink.Str("tenant_id", event.tenantId);
     sink.OptStr("medium", event.medium);
+    sink.OptU32("local_service_rank", event.localServiceRank);
     sink.OptU32("dp_rank", event.dpRank);
 
     if (event.type == KvEventType::CLEARED) {
@@ -106,6 +119,7 @@ void EmitEventMapFields(const KvEvent &event, bool emitLegacyCompat, bool emitHa
             sink.StrArray("block_hashes", event.blockHashes);
         }
     }
+    sink.StrArray("object_keys", event.objectKeys);
 
     if (event.type == KvEventType::STORED) {
         sink.NilField("base_block_idx");

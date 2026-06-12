@@ -55,12 +55,14 @@ void MmcKvEventRuntime::Start(const mmc_meta_service_config_t &options)
 #endif
 }
 
-void MmcKvEventRuntime::PublishCleared()
+void MmcKvEventRuntime::PublishCleared(uint32_t rank)
 {
 #ifdef MMC_ENABLE_KV_EVENTS
     if (impl_ != nullptr && impl_->publisher != nullptr) {
-        impl_->publisher->PublishCleared();
+        impl_->publisher->PublishCleared(rank);
     }
+#else
+    (void)rank;
 #endif
 }
 
@@ -125,8 +127,22 @@ MmcKvEventStats MmcKvEventRuntime::GetStats() const
         const kv_event::KvEventStats kvStats = impl_->publisher->GetStats();
         stats.publishedBatches = kvStats.publishedBatches;
         stats.publishedEvents = kvStats.publishedEvents;
+        stats.publishedStoredEvents = kvStats.publishedStoredEvents;
+        stats.publishedRemovedEvents = kvStats.publishedRemovedEvents;
+        stats.publishedClearedEvents = kvStats.publishedClearedEvents;
+        stats.publishedHbmEvents = kvStats.publishedHbmEvents;
+        stats.publishedDramEvents = kvStats.publishedDramEvents;
+        stats.publishedSsdEvents = kvStats.publishedSsdEvents;
+        stats.publishedUnknownMediumEvents = kvStats.publishedUnknownMediumEvents;
         stats.droppedEvents = kvStats.droppedEvents;
+        stats.droppedStoredEvents = kvStats.droppedStoredEvents;
+        stats.droppedHighPriorityEvents = kvStats.droppedHighPriorityEvents;
         stats.skippedUnparsedKeys = kvStats.skippedUnparsedKeys;
+        stats.queueSize = kvStats.queueSize;
+        stats.queueCapacity = kvStats.queueCapacity;
+        stats.lastSequence = kvStats.lastSequence;
+        stats.publisherActive = kvStats.publisherActive;
+        stats.snapshotRequired = kvStats.snapshotRequired;
     }
 #endif
     return stats;

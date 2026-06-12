@@ -13,15 +13,18 @@
 #define MEM_FABRIC_MMC_KV_EVENT_PUBLISHER_H
 
 #include <atomic>
+#include <cstddef>
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "kv_event/mmc_kv_event.h"
@@ -40,7 +43,6 @@ struct KvEventConfig {
     std::string additionalSalt;
     std::string loraName;
     std::optional<uint32_t> blockSize;
-    uint32_t dpRank{0};
     bool emitLegacyCompat{true};
     bool emitHashAsInt{true};
     uint32_t queueCapacity{65536};
@@ -50,8 +52,22 @@ struct KvEventConfig {
 struct KvEventStats {
     uint64_t publishedBatches{0};
     uint64_t publishedEvents{0};
+    uint64_t publishedStoredEvents{0};
+    uint64_t publishedRemovedEvents{0};
+    uint64_t publishedClearedEvents{0};
+    uint64_t publishedHbmEvents{0};
+    uint64_t publishedDramEvents{0};
+    uint64_t publishedSsdEvents{0};
+    uint64_t publishedUnknownMediumEvents{0};
     uint64_t droppedEvents{0};
+    uint64_t droppedStoredEvents{0};
+    uint64_t droppedHighPriorityEvents{0};
     uint64_t skippedUnparsedKeys{0};
+    uint64_t queueSize{0};
+    uint64_t queueCapacity{0};
+    uint64_t lastSequence{0};
+    bool publisherActive{false};
+    bool snapshotRequired{false};
 };
 
 class IKvEventTransport {
@@ -72,7 +88,7 @@ public:
 
     void PublishStored(const std::string &objectKey, const std::string &medium, uint32_t rank);
     void PublishRemoved(const std::string &objectKey, const std::string &medium, uint32_t rank);
-    void PublishCleared(const std::string &medium = std::string());
+    void PublishCleared(uint32_t rank, const std::string &medium = std::string());
 
     void SetActive(bool active);
     KvEventStats GetStats() const;
@@ -86,10 +102,14 @@ private:
     };
 
     bool IsAcceptingEvents() const;
+    bool DropOneStoredLocked();
+    bool IsHighPriority(KvEventType kind) const;
+    size_t HardQueueCapacity() const;
     void Enqueue(PendingEvent event);
     void WorkerLoop();
     void MoveBatchLocked(std::vector<PendingEvent> &batch);
     void PublishBatch(const std::vector<PendingEvent> &batch);
+    void PublishEvents(const std::vector<KvEvent> &events, uint32_t rank, uint64_t batchTimestampMs);
     KvEvent BuildEvent(const PendingEvent &pending);
     uint64_t NextEventId(const std::string &medium, uint32_t rank);
 
@@ -105,12 +125,22 @@ private:
     std::atomic<bool> active_{true};
 
     std::unordered_map<std::string, uint64_t> nextEventIdByStream_;
-    uint64_t nextZmqSequence_{1};
+    std::atomic<uint64_t> nextZmqSequence_{1};
 
     std::atomic<uint64_t> publishedBatches_{0};
     std::atomic<uint64_t> publishedEvents_{0};
+    std::atomic<uint64_t> publishedStoredEvents_{0};
+    std::atomic<uint64_t> publishedRemovedEvents_{0};
+    std::atomic<uint64_t> publishedClearedEvents_{0};
+    std::atomic<uint64_t> publishedHbmEvents_{0};
+    std::atomic<uint64_t> publishedDramEvents_{0};
+    std::atomic<uint64_t> publishedSsdEvents_{0};
+    std::atomic<uint64_t> publishedUnknownMediumEvents_{0};
     std::atomic<uint64_t> droppedEvents_{0};
+    std::atomic<uint64_t> droppedStoredEvents_{0};
+    std::atomic<uint64_t> droppedHighPriorityEvents_{0};
     std::atomic<uint64_t> skippedUnparsedKeys_{0};
+    std::atomic<bool> snapshotRequired_{false};
 };
 
 }  // namespace kv_event

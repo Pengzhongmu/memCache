@@ -11,6 +11,7 @@
 */
 #include "kv_event/mmc_kv_event_publisher.h"
 
+#include <algorithm>
 #include <chrono>
 #include <utility>
 
@@ -63,6 +64,30 @@ bool KvEventPublisher::IsAcceptingEvents() const
     return enabled_ && active_.load(std::memory_order_relaxed);
 }
 
+bool KvEventPublisher::IsHighPriority(KvEventType kind) const
+{
+    return kind == KvEventType::REMOVED || kind == KvEventType::CLEARED;
+}
+
+size_t KvEventPublisher::HardQueueCapacity() const
+{
+    const uint64_t softCapacity = std::max<uint32_t>(config_.queueCapacity, 1U);
+    return static_cast<size_t>(softCapacity * 2);
+}
+
+bool KvEventPublisher::DropOneStoredLocked()
+{
+    for (auto it = queue_.begin(); it != queue_.end(); ++it) {
+        if (it->kind == KvEventType::STORED) {
+            queue_.erase(it);
+            droppedEvents_.fetch_add(1, std::memory_order_relaxed);
+            droppedStoredEvents_.fetch_add(1, std::memory_order_relaxed);
+            return true;
+        }
+    }
+    return false;
+}
+
 void KvEventPublisher::SetActive(bool active)
 {
     active_.store(active, std::memory_order_relaxed);
@@ -84,12 +109,13 @@ void KvEventPublisher::PublishRemoved(const std::string &objectKey, const std::s
     Enqueue(PendingEvent{KvEventType::REMOVED, objectKey, medium, rank});
 }
 
-void KvEventPublisher::PublishCleared(const std::string &medium)
+void KvEventPublisher::PublishCleared(uint32_t rank, const std::string &medium)
 {
     if (!IsAcceptingEvents()) {
         return;
     }
-    Enqueue(PendingEvent{KvEventType::CLEARED, std::string(), medium, config_.dpRank});
+    snapshotRequired_.store(true, std::memory_order_relaxed);
+    Enqueue(PendingEvent{KvEventType::CLEARED, std::string(), medium, rank});
 }
 
 KvEventStats KvEventPublisher::GetStats() const
@@ -97,8 +123,25 @@ KvEventStats KvEventPublisher::GetStats() const
     KvEventStats stats;
     stats.publishedBatches = publishedBatches_.load(std::memory_order_relaxed);
     stats.publishedEvents = publishedEvents_.load(std::memory_order_relaxed);
+    stats.publishedStoredEvents = publishedStoredEvents_.load(std::memory_order_relaxed);
+    stats.publishedRemovedEvents = publishedRemovedEvents_.load(std::memory_order_relaxed);
+    stats.publishedClearedEvents = publishedClearedEvents_.load(std::memory_order_relaxed);
+    stats.publishedHbmEvents = publishedHbmEvents_.load(std::memory_order_relaxed);
+    stats.publishedDramEvents = publishedDramEvents_.load(std::memory_order_relaxed);
+    stats.publishedSsdEvents = publishedSsdEvents_.load(std::memory_order_relaxed);
+    stats.publishedUnknownMediumEvents = publishedUnknownMediumEvents_.load(std::memory_order_relaxed);
     stats.droppedEvents = droppedEvents_.load(std::memory_order_relaxed);
+    stats.droppedStoredEvents = droppedStoredEvents_.load(std::memory_order_relaxed);
+    stats.droppedHighPriorityEvents = droppedHighPriorityEvents_.load(std::memory_order_relaxed);
     stats.skippedUnparsedKeys = skippedUnparsedKeys_.load(std::memory_order_relaxed);
+    stats.queueCapacity = config_.queueCapacity;
+    stats.lastSequence = nextZmqSequence_.load(std::memory_order_relaxed) - 1;
+    stats.publisherActive = active_.load(std::memory_order_relaxed);
+    stats.snapshotRequired = snapshotRequired_.load(std::memory_order_relaxed);
+    {
+        std::lock_guard<std::mutex> lock(queueMutex_);
+        stats.queueSize = queue_.size();
+    }
     return stats;
 }
 
@@ -108,7 +151,18 @@ void KvEventPublisher::Enqueue(PendingEvent event)
         std::lock_guard<std::mutex> lock(queueMutex_);
         if (event.kind == KvEventType::STORED && queue_.size() >= config_.queueCapacity) {
             droppedEvents_.fetch_add(1, std::memory_order_relaxed);
+            droppedStoredEvents_.fetch_add(1, std::memory_order_relaxed);
             return;
+        }
+        if (IsHighPriority(event.kind)) {
+            while (queue_.size() >= HardQueueCapacity() && DropOneStoredLocked()) {
+            }
+            if (queue_.size() >= HardQueueCapacity()) {
+                droppedEvents_.fetch_add(1, std::memory_order_relaxed);
+                droppedHighPriorityEvents_.fetch_add(1, std::memory_order_relaxed);
+                snapshotRequired_.store(true, std::memory_order_relaxed);
+                return;
+            }
         }
         queue_.push_back(std::move(event));
     }
@@ -167,7 +221,11 @@ KvEvent KvEventPublisher::BuildEvent(const PendingEvent &pending)
     event.loraName = config_.loraName;
     event.tenantId = config_.tenantId;
     event.medium = pending.medium;
+    event.localServiceRank = pending.rank;
     event.dpRank = pending.rank;
+    if (pending.kind != KvEventType::CLEARED) {
+        event.objectKeys = {pending.objectKey};
+    }
     return event;
 }
 
@@ -177,32 +235,75 @@ void KvEventPublisher::PublishBatch(const std::vector<PendingEvent> &batch)
         return;
     }
 
-    std::vector<KvEvent> events;
-    events.reserve(batch.size());
+    std::vector<std::pair<uint32_t, std::vector<KvEvent>>> eventsByRank;
+    eventsByRank.reserve(batch.size());
+    const uint64_t batchTimestampMs = CurrentUnixTimeMs();
     for (const auto &pending : batch) {
         KvEvent event = BuildEvent(pending);
         if (pending.kind != KvEventType::CLEARED) {
             const auto blockHash = ExtractBlockHashFromObjectKey(pending.objectKey);
             if (!blockHash.has_value()) {
                 skippedUnparsedKeys_.fetch_add(1, std::memory_order_relaxed);
-                continue;
+            } else {
+                event.blockHashes = {blockHash.value()};
             }
-            event.blockHashes = {blockHash.value()};
         }
         event.eventId = NextEventId(event.medium, pending.rank);
-        events.push_back(std::move(event));
+        auto rankIt = eventsByRank.end();
+        for (auto it = eventsByRank.begin(); it != eventsByRank.end(); ++it) {
+            if (it->first == pending.rank) {
+                rankIt = it;
+                break;
+            }
+        }
+        if (rankIt == eventsByRank.end()) {
+            eventsByRank.emplace_back(pending.rank, std::vector<KvEvent>{});
+            rankIt = std::prev(eventsByRank.end());
+        }
+        rankIt->second.push_back(std::move(event));
     }
 
+    for (const auto &rankEvents : eventsByRank) {
+        PublishEvents(rankEvents.second, rankEvents.first, batchTimestampMs);
+    }
+}
+
+void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint32_t rank, uint64_t batchTimestampMs)
+{
     if (events.empty()) {
         return;
     }
 
-    const std::string payload = SerializeEventBatch(events, config_.emitLegacyCompat, CurrentUnixTimeMs(),
-                                                     config_.dpRank, config_.emitHashAsInt);
-    const uint64_t seq = nextZmqSequence_++;
+    const std::string payload =
+        SerializeEventBatch(events, config_.emitLegacyCompat, batchTimestampMs, rank, config_.emitHashAsInt);
+    const uint64_t seq = nextZmqSequence_.fetch_add(1, std::memory_order_relaxed);
     if (transport_->Send(seq, payload)) {
         publishedBatches_.fetch_add(1, std::memory_order_relaxed);
         publishedEvents_.fetch_add(events.size(), std::memory_order_relaxed);
+        for (const auto &event : events) {
+            switch (event.type) {
+                case KvEventType::STORED:
+                    publishedStoredEvents_.fetch_add(1, std::memory_order_relaxed);
+                    break;
+                case KvEventType::REMOVED:
+                    publishedRemovedEvents_.fetch_add(1, std::memory_order_relaxed);
+                    break;
+                case KvEventType::CLEARED:
+                    publishedClearedEvents_.fetch_add(1, std::memory_order_relaxed);
+                    break;
+                default:
+                    break;
+            }
+            if (event.medium == "hbm") {
+                publishedHbmEvents_.fetch_add(1, std::memory_order_relaxed);
+            } else if (event.medium == "dram") {
+                publishedDramEvents_.fetch_add(1, std::memory_order_relaxed);
+            } else if (event.medium == "ssd") {
+                publishedSsdEvents_.fetch_add(1, std::memory_order_relaxed);
+            } else {
+                publishedUnknownMediumEvents_.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
     }
 }
 

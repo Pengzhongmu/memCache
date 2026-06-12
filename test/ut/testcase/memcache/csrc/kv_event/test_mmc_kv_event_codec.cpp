@@ -49,7 +49,9 @@ KvEvent MakeStored()
     event.blockSize = 64;
     event.tenantId = "default";
     event.medium = "hbm";
+    event.localServiceRank = 0;
     event.dpRank = 0;
+    event.objectKeys = {"llama@tp_rank:0@group:0@499602d2"};
     event.blockHashes = {"499602d2"};  // 0x499602d2 = 1234567890
     return event;
 }
@@ -76,19 +78,24 @@ TEST(MmcKvEventCodecTest, StoredRemovedRoundtripNoLegacy)
     ASSERT_EQ(events.via.array.size, 2u);
 
     auto storedMap = AsMap(events.via.array.ptr[0]);
-    EXPECT_EQ(storedMap.size(), 14u);
+    EXPECT_EQ(storedMap.size(), 16u);
     EXPECT_EQ(storedMap["event_type"].as<std::string>(), "stored");
     EXPECT_EQ(storedMap.count("backend_id"), 0u);
     // 默认 hex 透传：seq_hashes 为字符串数组（完整 block_hash hex）。
     EXPECT_EQ(storedMap["seq_hashes"].via.array.ptr[0].as<std::string>(), "499602d2");
+    EXPECT_EQ(storedMap["object_keys"].via.array.ptr[0].as<std::string>(), "llama@tp_rank:0@group:0@499602d2");
+    EXPECT_EQ(storedMap["local_service_rank"].as<uint32_t>(), 0u);
+    EXPECT_EQ(storedMap["dp_rank"].as<uint32_t>(), 0u);
     EXPECT_TRUE(storedMap["lora_name"].is_nil());
     EXPECT_TRUE(storedMap["token_ids"].is_nil());
     EXPECT_EQ(storedMap.count("type"), 0u);
 
     auto removedMap = AsMap(events.via.array.ptr[1]);
-    EXPECT_EQ(removedMap.size(), 12u);
+    EXPECT_EQ(removedMap.size(), 14u);
     EXPECT_EQ(removedMap["event_type"].as<std::string>(), "removed");
     EXPECT_EQ(removedMap["medium"].as<std::string>(), "dram");
+    EXPECT_EQ(removedMap["object_keys"].via.array.ptr[0].as<std::string>(), "llama@tp_rank:0@group:0@499602d2");
+    EXPECT_EQ(removedMap["local_service_rank"].as<uint32_t>(), 0u);
 }
 
 TEST(MmcKvEventCodecTest, StoredRoundtripWithLegacy)
@@ -99,9 +106,10 @@ TEST(MmcKvEventCodecTest, StoredRoundtripWithLegacy)
 
     EXPECT_EQ(root.via.array.ptr[2].as<uint32_t>(), 7u);
     auto map = AsMap(root.via.array.ptr[1].via.array.ptr[0]);
-    EXPECT_EQ(map.size(), 17u);
+    EXPECT_EQ(map.size(), 19u);
     EXPECT_EQ(map["type"].as<std::string>(), "BlockStored");
     EXPECT_EQ(map["block_hashes"].via.array.ptr[0].as<std::string>(), "499602d2");
+    EXPECT_EQ(map["object_keys"].via.array.ptr[0].as<std::string>(), "llama@tp_rank:0@group:0@499602d2");
     EXPECT_TRUE(map["parent_block_hash"].is_nil());
 }
 
@@ -114,6 +122,20 @@ TEST(MmcKvEventCodecTest, HashAsIntEmitsUint64)
     auto map = AsMap(oh.get().via.array.ptr[1].via.array.ptr[0]);
     EXPECT_EQ(map["seq_hashes"].via.array.ptr[0].as<uint64_t>(), 1234567890ULL);
     EXPECT_EQ(map["block_hashes"].via.array.ptr[0].as<uint64_t>(), 1234567890ULL);
+}
+
+TEST(MmcKvEventCodecTest, ObjectOnlyEventKeepsNativeFieldsWhenHashMissing)
+{
+    KvEvent event = MakeStored();
+    event.objectKeys = {"tenant@model@opaque-key"};
+    event.blockHashes.clear();
+
+    const std::string buf = SerializeEventBatch({event}, /*emitLegacyCompat=*/false, 444ULL, 9);
+    msgpack::object_handle oh = msgpack::unpack(buf.data(), buf.size());
+    auto map = AsMap(oh.get().via.array.ptr[1].via.array.ptr[0]);
+    EXPECT_EQ(map["object_keys"].via.array.ptr[0].as<std::string>(), "tenant@model@opaque-key");
+    EXPECT_EQ(map["local_service_rank"].as<uint32_t>(), 0u);
+    EXPECT_EQ(map["seq_hashes"].via.array.size, 0u);
 }
 
 TEST(MmcKvEventCodecTest, BigEndianFrame)
