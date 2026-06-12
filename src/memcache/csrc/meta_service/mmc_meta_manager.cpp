@@ -115,7 +115,9 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
                 return ret;
             }
             MmcMemBlobPtr dstBlob = nullptr;
+            TP_TRACE_BEGIN(TP_MMC_META_REWARM);
             auto rewarmRet = RewarmBlob(key, memObj, guard, lowerBlob->GetDesc(), dstMedia, dstBlob);
+            TP_TRACE_END(TP_MMC_META_REWARM, rewarmRet);
             MMC_LOG_DEBUG("Get: rewarm try for key " << key << ", src=" << srcMedia
                           << ", dst=" << dstMedia << ", ret=" << rewarmRet);
             if (rewarmRet != MMC_OK || dstBlob == nullptr) {
@@ -494,7 +496,7 @@ Result MmcMetaManager::BlobDeleteRpc(const std::string &key, const MmcMemBlobDes
                                                         << ", resp: " << resp.ret_);
         return MMC_ERROR;
     }
-    MMC_LOG_INFO("BlobDeleteRpc success, key=" << key << ", rank=" << blob.rank_);
+    MMC_LOG_INFO("Deleted blob via RPC successfully, key=" << key << ", rank=" << blob.rank_);
     return MMC_OK;
 }
 
@@ -512,9 +514,11 @@ void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjM
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         // 二次检查：异步任务执行时，可能已有其他路径完成了回温
         for (auto &blob : objMeta->GetBlobs()) {
-            if (blob == nullptr) continue;
+            if (blob == nullptr) {
+                continue;
+            }
             MediaType type = static_cast<MediaType>(blob->Type());
-            if (type == MEDIA_HBM || type == MEDIA_DRAM) {
+            if (type == dstMedia || type == MoveUp(dstMedia)) {
                 BlobState state = static_cast<BlobState>(blob->State());
                 if (state == READABLE || state == ALLOCATED) {
                     MMC_LOG_DEBUG("Async rewarm skipped for key " << key
@@ -558,7 +562,7 @@ Result MmcMetaManager::RemoveAll()
 
     MMC_RETURN_ERROR(metaContainer_->EraseAll(removeFunc), "RemoveAll: Fail to erase all from container!");
 
-    MMC_LOG_INFO("All keys removed");
+    MMC_LOG_INFO("Removed all keys");
     return MMC_OK;
 }
 
@@ -801,10 +805,6 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
         for (auto &blob : blobs) {
             globalAllocator_->Free(blob);
         }
-    }
-    if (ret == MMC_OK) {
-        MMC_LOG_DEBUG("CopyBlob success, key=" << key << ", dstRank=" << dstLoc.rank_
-                      << ", dstMedia=" << dstLoc.mediaType_);
     }
     return ret;
 }

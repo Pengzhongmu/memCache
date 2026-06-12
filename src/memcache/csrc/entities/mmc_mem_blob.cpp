@@ -18,7 +18,7 @@ SsdPreFreeHandler MmcMemBlob::ssdPreFreeHandler_ = nullptr;
 
 void MmcMemBlob::SsdPreFree(const std::string& key, const MmcMemBlobDesc& desc)
 {
-    if (ssdPreFreeHandler_ && desc.mediaType_ == MEDIA_SSD) {
+    if (ssdPreFreeHandler_ != nullptr && desc.mediaType_ == MEDIA_SSD) {
         ssdPreFreeHandler_(key, desc);
     }
 }

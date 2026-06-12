@@ -140,10 +140,7 @@ Result MmcLocalServiceDefault::InitBm()
 
 Result MmcLocalServiceDefault::DestroyBm()
 {
-    if (bmProxyPtr_ == nullptr) {
-        MMC_LOG_WARN("bm proxy has not been initialized, skip destroy");
-        return MMC_OK;
-    }
+    MMC_RETURN_ERROR(bmProxyPtr_ == nullptr, "bm proxy has not been initialized.");
 
     BmUnregisterRequest req;
     req.mediaType_.clear();
@@ -338,7 +335,7 @@ Result MmcLocalServiceDefault::BlobDelete(const std::string& key, const MmcMemBl
         MMC_LOG_ERROR("ubsIo delete failed:" << ret << ", key=" << key << ", rank=" << blob.rank_);
         return ret;
     }
-    MMC_LOG_DEBUG("BlobDelete success, key=" << key);
+    MMC_LOG_DEBUG("Deleted blob successfully, key=" << key);
     return MMC_OK;
 }
 } // namespace mmc

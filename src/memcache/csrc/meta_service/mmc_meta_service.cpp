@@ -61,8 +61,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     }
 
     metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
-    MMC_RETURN_ERROR(metaMgrProxy_->Start(MMC_DATA_TTL_MS, options.evictThresholdHigh,
-        options.evictThresholdLow),
+    MMC_RETURN_ERROR(metaMgrProxy_->Start(MMC_DATA_TTL_MS, options.evictThresholdHigh, options.evictThresholdLow),
         "Failed to start meta mgr proxy of meta service " << name_);
 
     NetEngineOptions configStoreOpt{};
@@ -259,13 +258,7 @@ Result MmcMetaService::GetMetadata(const std::string &key, std::string &value, i
 
 Result MmcMetaService::PutMetadata(const std::string &key, const std::string &value)
 {
-    constexpr size_t MAX_METADATA_SIZE = 10000;
     std::lock_guard<std::mutex> guard(mutex_);
-    if (metadata_.size() >= MAX_METADATA_SIZE && metadata_.find(key) == metadata_.end()) {
-        MMC_LOG_ERROR("metadata_ size " << metadata_.size() << " exceeds limit " << MAX_METADATA_SIZE
-                      << ", reject key=" << key);
-        return MMC_ERROR;
-    }
     metadata_[key] = value;
     return ock::smem::StoreErrorCode::SUCCESS;
 }
