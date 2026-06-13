@@ -882,6 +882,9 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         }
     }
     metaContainer_->InsertLru(key, dst.mediaType_);
+    if (dst.mediaType_ == MEDIA_SSD) {
+        MmcMetaMetricManager::GetInstance().IncrementEvictToSsdCounter();
+    }
     return MMC_OK;
 }
 
@@ -962,9 +965,6 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
             MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
         }
         return EvictResult::REMOVE; // 向下淘汰失败，直接删除
-    }
-    if (srcMediaType == MEDIA_DRAM) {
-        MmcMetaMetricManager::GetInstance().IncrementEvictToSsdCounter();
     }
     return EvictResult::MOVE_DOWN;
 }
