@@ -183,15 +183,10 @@ public:
         AddStrConf(OCK_MMC_META_SERVICE_CONFIG_STORE_URL, VNoCheck::Create(), 0);
         AddStrConf(OCK_MMC_META_SERVICE_HTTP_URL, VNoCheck::Create(), 0);
         AddUInt64Conf(OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS,
-<<<<<<< HEAD
                       VUInt64Range::Create(OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS.first, MIN_INTERVAL_SECONDS,
                                            MAX_INTERVAL_SECONDS),
                       0);
-=======
-                      VUInt64Range::Create(OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS.first,
-                                           MIN_INTERVAL_SECONDS, MAX_INTERVAL_SECONDS), 0);
         AddStrConf(OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0);
->>>>>>> 78486aca (feat: P1.6 mass-replace ubsIoEnable -> localSsdSize across all source/test files)
         AddBoolConf(OCK_MMC_META_HA_ENABLE, VStrEnum::Create(OCK_MMC_META_HA_ENABLE.first, BOOL_ENUM_STR), 0);
         AddStrConf(OCK_MMC_LOG_LEVEL, VStrEnum::Create(OCK_MMC_LOG_LEVEL.first, LOG_LEVEL_ENUM_STR), 0);
         AddStrConf(OCK_MMC_LOG_PATH, VStrLength::Create(OCK_MMC_LOG_PATH.first, PATH_MAX_LEN), 0);

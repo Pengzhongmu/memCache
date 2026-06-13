@@ -156,11 +156,7 @@ private:
 
             for (const auto &entry : dueTasks) {
                 try {
-                    auto taskStart = std::chrono::steady_clock::now();
                     entry.task();
-                    auto taskElapsed = std::chrono::steady_clock::now() - taskStart;
-                    TP_TRACE_RECORD(TP_MMC_PERIODIC_TASK_DURATION,
-                                    std::chrono::duration_cast<std::chrono::microseconds>(taskElapsed).count(), 0);
                 } catch (const std::exception &e) {
                     MMC_LOG_ERROR("Periodic task " << entry.name << " failed: " << e.what());
                 } catch (...) {
