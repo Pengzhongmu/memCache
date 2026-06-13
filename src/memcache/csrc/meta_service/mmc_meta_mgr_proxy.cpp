@@ -32,6 +32,19 @@ std::string BuildSegmentId(uint32_t rank, const std::string &medium)
 
 namespace ock {
 namespace mmc {
+
+static bool HasSsdBlob(const MmcMemMetaDesc &objMeta, const std::string &key, const char *caller)
+{
+    for (const auto &blob : objMeta.blobs_) {
+        if (static_cast<MediaType>(blob.mediaType_) == MEDIA_SSD) {
+            MMC_LOG_ERROR(caller << " returned SSD blob for key " << key
+                                << ", rank=" << blob.rank_ << ", gva=" << blob.gva_);
+            return true;
+        }
+    }
+    return false;
+}
+
 Result MmcMetaMgrProxy::Alloc(const AllocRequest &req, AllocResponse &resp)
 {
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
@@ -186,6 +199,11 @@ Result MmcMetaMgrProxy::Get(const GetRequest &req, AllocResponse &resp)
         return MMC_ERROR;
     }
 
+    if (HasSsdBlob(objMeta, req.key_, "Get")) {
+        IncrementResultCounter(metricManager, RestMetricType::GET, MMC_ERROR);
+        return MMC_ERROR;
+    }
+
     metricManager.IncrementSuccessCounter(RestMetricType::GET);
     resp.blobs_ = objMeta.blobs_;
     resp.numBlobs_ = objMeta.blobs_.size();
@@ -261,7 +279,8 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
         metricManager.IncrementRequestCounter(RestMetricType::GET);
         auto ret = metaMangerPtr_->Get(req.keys_[i], req.operateId_, filterPtr, objMeta);
         TP_TRACE_END(TP_MMC_META_MGR_GET, ret);
-        if (ret != MMC_OK || objMeta.blobs_.empty() || objMeta.numBlobs_ != objMeta.blobs_.size()) {
+        if (ret != MMC_OK || objMeta.blobs_.empty() || objMeta.numBlobs_ != objMeta.blobs_.size() ||
+            HasSsdBlob(objMeta, req.keys_[i], "BatchGet")) {
             resp.numBlobs_[i] = 0;
             resp.blobs_[i] = {};
             resp.prots_[i] = 0;

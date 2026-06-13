@@ -121,11 +121,10 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             MMC_LOG_DEBUG("Get: rewarm try for key " << key << ", src=" << srcMedia
                           << ", dst=" << dstMedia << ", ret=" << rewarmRet);
             if (rewarmRet != MMC_OK || dstBlob == nullptr) {
-                MMC_LOG_WARN("FillObjMetaWithRewarm: rewarm failed for key " << key << ", ret=" << rewarmRet
-                             << ", fallback to lower tier blob");
+                MMC_LOG_ERROR("FillObjMetaWithRewarm: rewarm failed for key " << key << ", ret=" << rewarmRet);
                 MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter();
                 lowerBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
-                selectedBlob = lowerBlob;
+                return MMC_ERROR;
             } else {
                 lowerBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
                 selectedBlob = dstBlob;
