@@ -749,12 +749,10 @@ TEST_F(TestMmcMetaManager, Get_SsdHit_ReturnsSsdBlob)
     ASSERT_EQ(metaMng->Alloc(key, allocReq, 1, objMeta), MMC_OK);
     ASSERT_EQ(metaMng->UpdateState(key, ssdLoc, MMC_WRITE_OK, 1), MMC_OK);
 
-    // Get 命中 SSD blob: 应返回 blob desc，无 crash（回温尝试即使失败也不影响 Get 返回）
+    // Get 命中 SSD blob: rewarm 失败（metaNetServer 为空），应返回错误
     MmcMemMetaDesc resultMeta;
     Result ret = metaMng->Get(key, 1, nullptr, resultMeta);
-    EXPECT_EQ(ret, MMC_OK);
-    EXPECT_EQ(resultMeta.NumBlobs(), 1u);
-    EXPECT_EQ(resultMeta.Size(), SIZE_32K);
+    EXPECT_EQ(ret, MMC_ERROR);
 
     // key 仍然存在
     EXPECT_EQ(metaMng->ExistKey(key), MMC_OK);
