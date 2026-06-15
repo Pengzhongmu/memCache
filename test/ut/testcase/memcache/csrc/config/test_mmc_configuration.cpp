@@ -12,6 +12,7 @@
 #include "gtest/gtest.h"
 
 #define private public
+#include "mmc_smem_bm_helper.h"
 #include "mmc_configuration.h"
 #include "mmc_def.h"
 #undef private
@@ -147,6 +148,21 @@ TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigTest)
     ASSERT_EQ(deviceConfig.localHBMSize, 2ULL * 1024 * 1024 * 1024);     // 2GB
     ASSERT_EQ(deviceConfig.localMaxHBMSize, 4ULL * 1024 * 1024 * 1024);  // 4GB
 
+    // 测试device_urma协议，1GB向上对齐
+    SafeCopy("device_urma", deviceConfig.dataOpType, PROTOCOL_SIZE);
+    deviceConfig.localDRAMSize = 768ULL * 1024ULL * 1024ULL;     // 768MB，应该对齐到1GB
+    deviceConfig.localMaxDRAMSize = 1024ULL * 1024ULL * 1024ULL; // 1GB，已经对齐
+    deviceConfig.localHBMSize = 256ULL * 1024ULL * 1024ULL;      // 256MB，应该对齐到1GB
+    deviceConfig.localMaxHBMSize = 2ULL * 1024ULL * 1024ULL * 1024ULL;
+
+    ret = ClientConfig::ValidateLocalServiceConfig(deviceConfig);
+    ASSERT_EQ(ret, MMC_OK);
+    ASSERT_EQ(deviceConfig.localDRAMSize, 1ULL * 1024ULL * 1024ULL * 1024ULL);
+    ASSERT_EQ(deviceConfig.localMaxDRAMSize, 1ULL * 1024ULL * 1024ULL * 1024ULL);
+    ASSERT_EQ(deviceConfig.localHBMSize, 1ULL * 1024ULL * 1024ULL * 1024ULL);
+    ASSERT_EQ(deviceConfig.localMaxHBMSize, 2ULL * 1024ULL * 1024ULL * 1024ULL);
+    ASSERT_EQ(MmcSmemBmHelper::TransSmemBmDataOpType("device_urma"), SMEMB_DATA_OP_DEVICE_URMA);
+
     // 测试device_sdma协议，1GB向上对齐
     SafeCopy("device_sdma", deviceConfig.dataOpType, PROTOCOL_SIZE);
     deviceConfig.localDRAMSize = 512ULL * 1024 * 1024;     // 512MB，应该对齐到1GB
@@ -209,7 +225,7 @@ TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigTest)
     zeroConfig.localMaxHBMSize = 0;
 
     ret = ClientConfig::ValidateLocalServiceConfig(zeroConfig);
-    ASSERT_EQ(ret, MMC_INVALID_PARAM); // 两者都为0应该返回错误
+    ASSERT_EQ(ret, MMC_OK); // 两者都为0是允许的（分离部署场景）
 
     // 测试一个为0，一个不为0的情况
     zeroConfig.localDRAMSize = 2ULL * 1024 * 1024;    // 2MB
