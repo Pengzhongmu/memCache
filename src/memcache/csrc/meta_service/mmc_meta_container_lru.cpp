@@ -179,6 +179,19 @@ public:
         return MMC_OK;
     }
 
+    bool GetLruTail(MediaType mediaType, Key &key) override
+    {
+        if (mediaType >= MEDIA_NONE) {
+            return false;
+        }
+        ock::mf::ReadGuard lockGuard(lruLock_);
+        if (lruLists_[mediaType].empty()) {
+            return false;
+        }
+        key = lruLists_[mediaType].back();
+        return true;
+    }
+
     Result InsertLru(const Key &key, MediaType type)
     {
         ock::mf::ReadGuard lockGuard(metaLock_);

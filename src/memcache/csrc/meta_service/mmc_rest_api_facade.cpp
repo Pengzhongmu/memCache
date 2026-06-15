@@ -459,6 +459,7 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
         << " evict_to_ssd=" << metricSnapshot.evictToSsdCount
         << " ssd_evict_delete=" << metricSnapshot.ssdEvictDeleteCount
         << " rewarm=" << metricSnapshot.rewarmCount << " rewarm_fail=" << metricSnapshot.rewarmFailCount
+        << " rewarm_alloc_fail_lru_tail_has_ssd=" << metricSnapshot.rewarmAllocFailLruTailHasSsdCount
         << " hbm_used=" << BuildUsedText(hbmUsage)
         << " dram_used=" << BuildUsedText(dramUsage) << " ssd_used=" << BuildUsedText(ssdUsage)
         << " alloc_req=" << metricSnapshot.allocRequestCount
@@ -603,6 +604,10 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     AppendMetricValue(oss, "memcache_rewarm_total", metricSnapshot.rewarmCount);
     AppendMetricHeader(oss, "memcache_rewarm_failed_total", "Total number of failed rewarm operations", "counter");
     AppendMetricValue(oss, "memcache_rewarm_failed_total", metricSnapshot.rewarmFailCount);
+    AppendMetricHeader(oss, "memcache_rewarm_alloc_fail_lru_tail_has_ssd_total",
+                       "Total number of rewarm alloc failures where LRU tail key has SSD blob", "counter");
+    AppendMetricValue(oss, "memcache_rewarm_alloc_fail_lru_tail_has_ssd_total",
+                      metricSnapshot.rewarmAllocFailLruTailHasSsdCount);
     AppendMetricHeader(oss, "memcache_stored_keys", "Total number of stored keys", "gauge");
     AppendMetricValue(oss, "memcache_stored_keys", keys.size());
 

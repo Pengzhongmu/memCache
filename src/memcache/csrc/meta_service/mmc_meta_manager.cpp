@@ -974,6 +974,19 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     if (ret != MMC_OK || newBlobs.empty()) {
         MMC_LOG_ERROR("RewarmBlob: alloc failed, dstMedia=" << dstMediaType
                       << ", key=" << key << ", ret=" << ret);
+        std::string lruTailKey;
+        if (metaContainer_->GetLruTail(dstMediaType, lruTailKey) && lruTailKey != key) {
+            MmcMemObjMetaPtr tailObjMeta;
+            if (metaContainer_->Get(lruTailKey, tailObjMeta) == MMC_OK && tailObjMeta != nullptr) {
+                std::lock_guard<std::mutex> tailGuard(tailObjMeta->Mutex());
+                MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_SSD, NONE);
+                std::vector<MmcMemBlobDesc> ssdBlobs;
+                tailObjMeta->GetBlobsDesc(ssdBlobs, ssdFilter);
+                if (!ssdBlobs.empty()) {
+                    MmcMetaMetricManager::GetInstance().IncrementRewarmAllocFailLruTailHasSsdCounter();
+                }
+            }
+        }
         return MMC_MALLOC_FAILED;
     }
 
