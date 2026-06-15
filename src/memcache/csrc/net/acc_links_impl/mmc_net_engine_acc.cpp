@@ -80,7 +80,8 @@ void NetEngineAcc::Stop()
     if (threadPool_ != nullptr) {
         threadPool_->Destroy();
     }
-    MMC_ASSERT(StopInner() == MMC_OK);
+    Result result = StopInner();
+    MMC_ASSERT(result == MMC_OK, "StopInner = " << result);
 
     UnInitialize();
 

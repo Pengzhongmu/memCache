@@ -216,10 +216,10 @@ private:
         }                                        \
     } while (0)
 
-#define MMC_ASSERT(ARGS)                         \
+#define MMC_ASSERT(ARGS, MSG)                         \
     do {                                         \
         if (__builtin_expect(!(ARGS), 0) != 0) { \
-            MMC_LOG_ERROR("Assert " << #ARGS);   \
+            MMC_LOG_ERROR("Assert " << #ARGS << ", " << MSG);   \
         }                                        \
     } while (0)
 
