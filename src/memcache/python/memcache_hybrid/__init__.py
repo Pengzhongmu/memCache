@@ -10,6 +10,12 @@
 # MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 # See the Mulan PSL v2 for more details.
 
+L2G = 0
+G2L = 1
+G2H = 2
+H2G = 3
+AUTO = 9
+
 __all__ = [
     "DistributedObjectStore",
     "KeyInfo",
@@ -17,6 +23,11 @@ __all__ = [
     "MetaConfig",
     "MetaService",
     "ReplicateConfig",
+    "L2G",
+    "G2L",
+    "G2H",
+    "H2G",
+    "AUTO",
 ]
 
 import ctypes
