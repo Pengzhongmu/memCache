@@ -10,11 +10,17 @@
 # MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
 # See the Mulan PSL v2 for more details.
 
-L2G = 0
-G2L = 1
-G2H = 2
-H2G = 3
-AUTO = 9
+import ctypes
+import os
+import sys
+
+from memfabric_hybrid import bm
+
+L2G = bm.BmCopyType.L2G  # 拷贝方向：本地 HBM → 全局空间
+G2L = bm.BmCopyType.G2L  # 拷贝方向：全局空间 → 本地 HBM
+G2H = bm.BmCopyType.G2H  # 拷贝方向：全局空间 → 本地 Host DRAM
+H2G = bm.BmCopyType.H2G  # 拷贝方向：本地 Host DRAM → 全局空间
+AUTO = bm.BmCopyType.AUTO  # 拷贝方向：自动推断方向
 
 __all__ = [
     "DistributedObjectStore",
@@ -29,10 +35,6 @@ __all__ = [
     "H2G",
     "AUTO",
 ]
-
-import ctypes
-import os
-import sys
 
 import memfabric_hybrid
 
