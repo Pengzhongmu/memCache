@@ -21,6 +21,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <functional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -37,13 +38,11 @@ struct KvEventConfig {
     bool enabled{false};
     std::string bindEndpoint;
     std::string topic;
-    std::string sourceId;
     std::string modelName;
     std::string tenantId{"default"};
     std::string additionalSalt;
     std::string loraName;
     std::optional<uint32_t> blockSize;
-    bool emitLegacyCompat{true};
     bool emitHashAsInt{true};
     uint32_t queueCapacity{65536};
     uint32_t maxBatchSize{64};
@@ -78,7 +77,8 @@ public:
 
 class KvEventPublisher {
 public:
-    KvEventPublisher(KvEventConfig config, std::unique_ptr<IKvEventTransport> transport);
+    KvEventPublisher(KvEventConfig config, std::unique_ptr<IKvEventTransport> transport,
+                     std::function<std::string(uint32_t)> backendIdResolver = {});
     ~KvEventPublisher();
 
     KvEventPublisher(const KvEventPublisher &) = delete;
@@ -111,10 +111,12 @@ private:
     void PublishBatch(const std::vector<PendingEvent> &batch);
     void PublishEvents(const std::vector<KvEvent> &events, uint32_t rank, uint64_t batchTimestampMs);
     KvEvent BuildEvent(const PendingEvent &pending);
-    uint64_t NextEventId(const std::string &medium, uint32_t rank);
+    uint64_t NextEventId(const std::string &medium, uint32_t rank, const std::string &backendId);
+    std::string ResolveBackendId(uint32_t rank) const;
 
     KvEventConfig config_;
     std::unique_ptr<IKvEventTransport> transport_;
+    std::function<std::string(uint32_t)> backendIdResolver_;
     bool enabled_{false};
 
     mutable std::mutex queueMutex_;

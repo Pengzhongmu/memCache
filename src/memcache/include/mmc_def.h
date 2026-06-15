@@ -48,7 +48,6 @@ typedef struct {
     bool enable;
     char endpoint[DISCOVERY_URL_SIZE];   /* ZMQ PUB bind, e.g. tcp://0.0.0.0:5557 */
     char modelName[KV_EVENT_FIELD_SIZE];
-    char backendId[KV_EVENT_FIELD_SIZE]; /* deprecated name; optional topic source id */
     char tenantId[KV_EVENT_FIELD_SIZE];
     uint32_t blockSize;
     uint32_t queueCapacity;
@@ -81,6 +80,7 @@ typedef struct {
     uint32_t worldSize;
     char bmIpPort[DISCOVERY_URL_SIZE];
     char bmHcomUrl[DISCOVERY_URL_SIZE];
+    char backendId[DISCOVERY_URL_SIZE];
     uint32_t createId;
     char dataOpType[PROTOCOL_SIZE];
     uint64_t localDRAMSize;

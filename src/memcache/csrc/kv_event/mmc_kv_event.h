@@ -40,6 +40,7 @@ struct KvEvent {
     std::string loraName;
     std::string tenantId{"default"};
     std::string medium;
+    std::string backendId;
 
     // Canonical MemCache placement rank. It identifies the LocalService/storage
     // rank that owns the readable replica, not a vLLM compute dp_rank.
@@ -63,39 +64,19 @@ std::optional<uint64_t> BlockHashHexToU64(const std::string &hashHex);
 
 std::optional<uint64_t> ParseSeqHashFromObjectKey(const std::string &objectKey);
 
-namespace detail {
-
-inline const char *LegacyTypeName(KvEventType type)
-{
-    switch (type) {
-        case KvEventType::STORED:
-            return "BlockStored";
-        case KvEventType::REMOVED:
-            return "BlockRemoved";
-        case KvEventType::CLEARED:
-            return "AllBlocksCleared";
-        default:
-            return "Unknown";
-    }
-}
-
-}  // namespace detail
-
 template <typename Sink>
-void EmitEventMapFields(const KvEvent &event, bool emitLegacyCompat, bool emitHashAsInt, Sink &sink)
+void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
 {
     sink.U64("event_id", event.eventId);
     sink.U64("timestamp", event.timestampMs);
     sink.Str("event_type", KvEventTypeName(event.type));
-    if (emitLegacyCompat) {
-        sink.Str("type", detail::LegacyTypeName(event.type));
-    }
     sink.OptStr("model_name", event.modelName);
     sink.OptU32("block_size", event.blockSize);
     sink.OptStr("additional_salt", event.additionalSalt);
     sink.OptStr("lora_name", event.loraName);
     sink.Str("tenant_id", event.tenantId);
     sink.OptStr("medium", event.medium);
+    sink.Str("backend_id", event.backendId);
     sink.OptU32("local_service_rank", event.localServiceRank);
     sink.OptU32("dp_rank", event.dpRank);
 
@@ -110,14 +91,8 @@ void EmitEventMapFields(const KvEvent &event, bool emitLegacyCompat, bool emitHa
             ints.push_back(BlockHashHexToU64(hex).value_or(0));
         }
         sink.U64Array("seq_hashes", ints);
-        if (emitLegacyCompat) {
-            sink.U64Array("block_hashes", ints);
-        }
     } else {
         sink.StrArray("seq_hashes", event.blockHashes);
-        if (emitLegacyCompat) {
-            sink.StrArray("block_hashes", event.blockHashes);
-        }
     }
     sink.StrArray("object_keys", event.objectKeys);
 
@@ -125,9 +100,6 @@ void EmitEventMapFields(const KvEvent &event, bool emitLegacyCompat, bool emitHa
         sink.NilField("base_block_idx");
         sink.NilField("parent_hash");
         sink.NilField("token_ids");
-        if (emitLegacyCompat) {
-            sink.NilField("parent_block_hash");
-        }
     } else {
         sink.NilField("base_block_idx");
     }
@@ -149,10 +121,10 @@ private:
     uint32_t count_{0};
 };
 
-inline uint32_t CountEventMapFields(const KvEvent &event, bool emitLegacyCompat, bool emitHashAsInt = false)
+inline uint32_t CountEventMapFields(const KvEvent &event, bool emitHashAsInt = false)
 {
     CountingSink sink;
-    EmitEventMapFields(event, emitLegacyCompat, emitHashAsInt, sink);
+    EmitEventMapFields(event, emitHashAsInt, sink);
     return sink.Count();
 }
 

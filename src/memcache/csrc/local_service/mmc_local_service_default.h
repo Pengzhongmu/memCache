@@ -32,7 +32,7 @@ public:
 
     void Stop() override;
 
-    Result RegisterBm();
+    Result RegisterBm(const std::string &backendId);
 
     Result BuildMeta();
 
@@ -69,6 +69,7 @@ private:
     bool started_ = false;
     std::string name_;
     mmc_local_service_config_t options_;
+    std::string backendId_;
     std::map<std::string, MmcMemBlobDesc> blobMap_;
     const int32_t blobRebuildSendMaxCount = 10240;
 };

@@ -33,9 +33,9 @@ struct Recorded {
     std::vector<std::string> eventTypes;
     std::vector<std::string> media;
     std::vector<std::string> objectKeys;
+    std::vector<std::string> backendIds;
     std::vector<uint32_t> localServiceRanks;
     std::vector<uint32_t> dpRanks;
-    bool sawBackendId{false};
 };
 
 class RecordingTransport : public IKvEventTransport {
@@ -58,12 +58,12 @@ public:
                     rec_->media.push_back(kv.val.as<std::string>());
                 } else if (key == "object_keys" && kv.val.via.array.size > 0) {
                     rec_->objectKeys.push_back(kv.val.via.array.ptr[0].as<std::string>());
+                } else if (key == "backend_id") {
+                    rec_->backendIds.push_back(kv.val.as<std::string>());
                 } else if (key == "local_service_rank") {
                     rec_->localServiceRanks.push_back(kv.val.as<uint32_t>());
                 } else if (key == "dp_rank") {
                     rec_->dpRanks.push_back(kv.val.as<uint32_t>());
-                } else if (key == "backend_id") {
-                    rec_->sawBackendId = true;
                 }
             }
         }
@@ -82,7 +82,6 @@ KvEventConfig MakeConfig()
     config.topic = "kv@worker-0@llama";
     config.modelName = "llama";
     config.tenantId = "default";
-    config.emitLegacyCompat = false;
     config.emitHashAsInt = true;
     return config;
 }
@@ -93,7 +92,8 @@ TEST(MmcKvEventMetaAdapterTest, ConvertsMetaObserverEvents)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
+                                   [](uint32_t) { return std::string("10.0.0.1"); });
         KvEventMetaAdapter adapter(&publisher);
 
         adapter.Stored("0x2a", 3, static_cast<uint16_t>(MEDIA_HBM));
@@ -110,11 +110,13 @@ TEST(MmcKvEventMetaAdapterTest, ConvertsMetaObserverEvents)
     ASSERT_EQ(rec->objectKeys.size(), 2u);
     EXPECT_EQ(rec->objectKeys[0], "0x2a");
     EXPECT_EQ(rec->objectKeys[1], "0x2a");
+    ASSERT_EQ(rec->backendIds.size(), 2u);
+    EXPECT_EQ(rec->backendIds[0], "10.0.0.1");
+    EXPECT_EQ(rec->backendIds[1], "10.0.0.1");
     ASSERT_EQ(rec->localServiceRanks.size(), 2u);
     EXPECT_EQ(rec->localServiceRanks[0], 3u);
     EXPECT_EQ(rec->localServiceRanks[1], 3u);
     ASSERT_EQ(rec->dpRanks.size(), 2u);
     EXPECT_EQ(rec->dpRanks[0], 3u);
     EXPECT_EQ(rec->dpRanks[1], 3u);
-    EXPECT_FALSE(rec->sawBackendId);
 }

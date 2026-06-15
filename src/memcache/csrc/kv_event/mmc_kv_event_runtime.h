@@ -13,6 +13,7 @@
 #define MEM_FABRIC_MMC_KV_EVENT_RUNTIME_H
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -51,7 +52,8 @@ public:
     MmcKvEventRuntime(const MmcKvEventRuntime &) = delete;
     MmcKvEventRuntime &operator=(const MmcKvEventRuntime &) = delete;
 
-    void Start(const mmc_meta_service_config_t &options);
+    void Start(const mmc_meta_service_config_t &options,
+               std::function<std::string(uint32_t)> backendIdResolver = {});
     void PublishCleared(uint32_t rank);
     void Shutdown();
     void SetPublishActive(bool active);

@@ -38,6 +38,7 @@ struct DecodedEvent {
     std::string eventType;
     std::string medium;
     std::string objectKey;
+    std::string backendId;
     uint64_t eventId{0};
     uint32_t batchDpRank{0};
     uint32_t localServiceRank{0};
@@ -75,6 +76,8 @@ void DecodeBatch(const std::string &payload, Recorded &rec)
                 de.eventId = kv.val.as<uint64_t>();
             } else if (key == "object_keys" && kv.val.via.array.size > 0) {
                 de.objectKey = kv.val.via.array.ptr[0].as<std::string>();
+            } else if (key == "backend_id") {
+                de.backendId = kv.val.as<std::string>();
             } else if (key == "local_service_rank" && kv.val.type != msgpack::type::NIL) {
                 de.localServiceRank = kv.val.as<uint32_t>();
             } else if (key == "dp_rank" && kv.val.type != msgpack::type::NIL) {
@@ -138,14 +141,17 @@ KvEventConfig MakeConfig()
     KvEventConfig config;
     config.enabled = true;
     config.bindEndpoint = "inproc://test";  // fake transport 不实际使用
-    config.topic = "kv@npu-0@llama-3.1-8b";
-    config.sourceId = "npu-0";
+    config.topic = "kv@llama-3.1-8b";
     config.modelName = "llama-3.1-8b";
     config.blockSize = 64;
     config.tenantId = "default";
-    config.emitLegacyCompat = false;
     config.emitHashAsInt = true;  // 本套用例按整数解码 seq_hashes 校验
     return config;
+}
+
+auto MakeBackendIdResolver()
+{
+    return [](uint32_t) { return std::string("10.0.0.1"); };
 }
 
 std::vector<DecodedEvent> Snapshot(const std::shared_ptr<Recorded> &rec)
@@ -158,7 +164,7 @@ std::vector<DecodedEvent> Snapshot(const std::shared_ptr<Recorded> &rec)
 
 TEST(MmcKvEventPublisherTest, DisabledWhenTransportNull)
 {
-    KvEventPublisher publisher(MakeConfig(), nullptr);
+    KvEventPublisher publisher(MakeConfig(), nullptr, MakeBackendIdResolver());
     EXPECT_FALSE(publisher.Enabled());
     publisher.PublishStored("42", "hbm", 0);
     const auto stats = publisher.GetStats();
@@ -171,7 +177,8 @@ TEST(MmcKvEventPublisherTest, InactiveDropsAllEvents)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
+                                   MakeBackendIdResolver());
         ASSERT_TRUE(publisher.Enabled());
         publisher.SetActive(false);  // 模拟非 leader
         publisher.PublishStored("0x2a", "hbm", 0);
@@ -185,7 +192,8 @@ TEST(MmcKvEventPublisherTest, ReactivatePublishesAgain)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
+                                   MakeBackendIdResolver());
         publisher.SetActive(false);
         publisher.PublishStored("1", "hbm", 0);  // 丢弃
         publisher.SetActive(true);
@@ -203,7 +211,8 @@ TEST(MmcKvEventPublisherTest, BasicStoredRemovedDeliveredOnDrain)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
+                                   MakeBackendIdResolver());
         ASSERT_TRUE(publisher.Enabled());
         publisher.PublishStored("0x2a", "hbm", 0);
         publisher.PublishRemoved("0x2a", "hbm", 0);
@@ -215,11 +224,14 @@ TEST(MmcKvEventPublisherTest, BasicStoredRemovedDeliveredOnDrain)
     EXPECT_EQ(events[0].eventType, "stored");
     EXPECT_EQ(events[0].seqHash, 42u);
     EXPECT_EQ(events[0].objectKey, "0x2a");
+    EXPECT_EQ(events[0].backendId, "10.0.0.1");
     EXPECT_EQ(events[0].localServiceRank, 0u);
     EXPECT_EQ(events[1].eventType, "removed");
     EXPECT_EQ(events[1].objectKey, "0x2a");
+    EXPECT_EQ(events[1].backendId, "10.0.0.1");
     EXPECT_EQ(events[1].localServiceRank, 0u);
     EXPECT_EQ(events[2].eventType, "cleared");
+    EXPECT_EQ(events[2].backendId, "10.0.0.1");
     EXPECT_FALSE(events[2].hasSeqHash);
 }
 
@@ -227,7 +239,8 @@ TEST(MmcKvEventPublisherTest, BatchIsSplitByRank)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
+                                   MakeBackendIdResolver());
         publisher.PublishStored("0x2a", "hbm", 1);
         publisher.PublishRemoved("0x2b", "hbm", 3);
     }
@@ -250,7 +263,8 @@ TEST(MmcKvEventPublisherTest, UnparsableKeyPublishesObjectOnlyEvent)
     auto rec = std::make_shared<Recorded>();
     KvEventStats stats;
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
+                                   MakeBackendIdResolver());
         publisher.PublishStored("not-a-hash", "hbm", 0);  // 末段非 hex -> 仅 native fields
         publisher.PublishStored("100", "hbm", 0);         // hex 0x100 = 256
         for (int i = 0; i < 50; ++i) {
@@ -273,7 +287,8 @@ TEST(MmcKvEventPublisherTest, EventIdMonotonicPerMedium)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
+                                   MakeBackendIdResolver());
         publisher.PublishStored("1", "hbm", 0);
         publisher.PublishStored("2", "dram", 0);
         publisher.PublishStored("3", "hbm", 0);
@@ -313,7 +328,7 @@ TEST(MmcKvEventPublisherTest, AsymmetricDropStoredButNeverRemoved)
     auto transport = std::make_unique<GatedTransport>(rec);
     GatedTransport *gate = transport.get();
     {
-        KvEventPublisher publisher(config, std::move(transport));
+        KvEventPublisher publisher(config, std::move(transport), MakeBackendIdResolver());
         ASSERT_TRUE(publisher.Enabled());
 
         // transport 阻塞期间 worker 至多取走 1 个 in-flight，队列最多容纳 capacity 个 stored，
@@ -349,7 +364,8 @@ TEST(MmcKvEventPublisherTest, ClearedMarksSnapshotRequired)
     auto rec = std::make_shared<Recorded>();
     KvEventStats stats;
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
+                                   MakeBackendIdResolver());
         publisher.PublishCleared(7, "dram");
         stats = publisher.GetStats();
     }
@@ -359,6 +375,7 @@ TEST(MmcKvEventPublisherTest, ClearedMarksSnapshotRequired)
     ASSERT_EQ(events.size(), 1u);
     EXPECT_EQ(events[0].eventType, "cleared");
     EXPECT_EQ(events[0].batchDpRank, 7u);
+    EXPECT_EQ(events[0].backendId, "10.0.0.1");
 }
 
 TEST(MmcKvEventPublisherTest, HighPriorityQueuePressureIsBounded)
@@ -372,7 +389,7 @@ TEST(MmcKvEventPublisherTest, HighPriorityQueuePressureIsBounded)
     GatedTransport *gate = transport.get();
     KvEventStats midStats;
     {
-        KvEventPublisher publisher(config, std::move(transport));
+        KvEventPublisher publisher(config, std::move(transport), MakeBackendIdResolver());
         ASSERT_TRUE(publisher.Enabled());
 
         for (uint32_t i = 0; i < 20; ++i) {

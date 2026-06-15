@@ -14,7 +14,7 @@ Key fields:
 - `local_service_rank`: canonical MemCache placement rank. It identifies the LocalService / storage rank that owns the replica.
 - `dp_rank`: compatibility field for vLLM-style consumers. For MemCache-originated events it currently mirrors `local_service_rank`.
 - `medium`: storage medium for the replica, such as `hbm`, `dram`, or `ssd`.
-- `block_hashes`: Phase 1 compatibility field for block-hash-based consumers.
+- `seq_hashes`: hash array carried on the wire for the readable object replica.
 
 `local_service_rank` is not the same as vLLM compute `dp_rank`, `tp_rank`, HCCL rank, NPU device id, or P/D instance id.
 
@@ -25,7 +25,6 @@ Per-event fields currently include:
 - `event_id`
 - `timestamp`
 - `event_type`
-- legacy `type`
 - `model_name`
 - `tenant_id`
 - `block_size`
@@ -36,7 +35,6 @@ Per-event fields currently include:
 - `dp_rank`
 - `object_keys`
 - `seq_hashes`
-- legacy `block_hashes`
 
 `stored` and `removed` include `object_keys`. `cleared` is rank-scoped and does not carry per-object keys.
 
@@ -48,13 +46,13 @@ The batch envelope stays compatible with vLLM-style consumers:
 
 MMC groups batches by rank before publish, so the batch-level `dp_rank` is no longer pinned to `0`. For MemCache-originated events it still means storage rank compatibility, not compute rank.
 
-## Block Hash Fallback
+## Seq Hash Fallback
 
-Phase 1 still derives `block_hashes` from the object key by taking the segment after the last `@` and parsing it as hex. This is a compatibility fallback, not the long-term protocol.
+Phase 1 derives `seq_hashes` from the object key by taking the segment after the last `@` and parsing it as hex. This keeps the wire contract compatible with block-hash-based consumers without adding a separate alias field.
 
-If `ock.mmc.kv_events.hash_as_int=true`, hashes are serialized as `uint64`. When the source hash is wider than 64 bits, MMC keeps only the low 64 bits. That is acceptable only for compatibility with consumers that already expect a truncated integer hash; it is not recommended as the long-term default identifier.
+If `ock.mmc.kv_events.hash_as_int=true`, hashes are serialized as `uint64`. When the source hash is wider than 64 bits, MMC keeps only the low 64 bits. That is acceptable only for consumers that already expect a truncated integer hash; it is not recommended as the long-term default identifier.
 
-If a key cannot be parsed into a block hash, MMC still emits the native event with `object_keys` and `local_service_rank`, increments the `skipped_unparsed_keys` counter, and leaves `seq_hashes` / `block_hashes` empty.
+If a key cannot be parsed into a hash, MMC still emits the native event with `object_keys` and `local_service_rank`, increments the `skipped_unparsed_keys` counter, and leaves `seq_hashes` empty.
 
 ## Queueing And Rebuild Semantics
 
@@ -71,7 +69,6 @@ MemCache metadata does not currently know vLLM request/token semantics such as:
 
 - `token_ids`
 - `parent_hash`
-- `parent_block_hash`
 - `group_idx`
 - LoRA namespace details
 - extra multimodal/cache-salt keys
@@ -94,7 +91,7 @@ The intended long-term direction is that vLLM-Ascend `AscendStoreConnector` / `K
 That metadata should eventually include:
 
 - `block_hash`
-- `parent_block_hash`
+- `parent_hash`
 - `token_ids`
 - `block_size`
 - `group_idx`
@@ -115,15 +112,59 @@ MemCache would then merge that writer metadata with its own authoritative storag
 
 and publish a complete event once the object is actually readable in the KV Pool.
 
-## Event Identity
+## Architecture View
 
-MMC does not emit a payload `backend_id`. The ZMQ topic is the publishing identity:
+```mermaid
+flowchart LR
+    LS[LocalService / BM] --> MM[MmcMetaManager]
+    MM -->|stored / removed callbacks| MS[MmcMetaService]
+    MS --> RT[MmcKvEventRuntime]
+    RT --> AD[KvEventMetaAdapter]
+    AD --> PUB[KvEventPublisher]
+    PUB --> ZMQ[ZMQ PUB topic + seq + payload]
+    ZMQ --> VLLM[vLLM-Ascend consumer]
 
-```text
-kv[@<topic_source>][@<model_name>]
+    MM --- META[(authoritative storage metadata)]
+    PUB --- EVT[(kv_event payload)]
+    VLLM --- IDX[(locality index / routing cache)]
 ```
 
-`topic_source` currently comes from the compatibility config field `ock.mmc.kv_events.backend_id`. Despite the old name, it is used only to shape the topic string.
+The current implementation is a storage-locality event stream. It is not a writer-side semantic event stream, and it is not a complete prefix-cache protocol.
+
+## Event Identity
+
+The ZMQ topic is the publishing identity:
+
+```text
+kv[@<model_name>]
+```
+
+The topic is intentionally minimal: it only keeps the model tag when present.
+
+## Actual Gaps
+
+- The event stream does not carry writer-side metadata such as `token_ids`, `parent_hash`, `group_idx`, or producer-side DP/TP identity.
+- `dp_rank` is currently only a compatibility mirror of `local_service_rank`; consumers must not treat it as compute rank.
+- `object_keys` identifies the object, but it does not tell a consumer how the writer constructed that object.
+- `seq_hashes` is a key-derived compatibility hash array. It is not a full writer-side lineage chain.
+- `CLEARED` is rank-scoped. It is useful for rebuilding a locality index, but it is not enough to reconstruct full cache semantics.
+- A single topic tag `kv@<model_name>` is enough for the current single-source MemCache event path, but it is intentionally weak as a multi-producer namespace.
+
+## Practical Interpretation
+
+For the current MemCache + vLLM-Ascend style integration, the consumer can reliably do:
+
+- receive `object_keys`
+- route by `local_service_rank`
+- inspect `medium`
+- rebuild or invalidate locality state on `removed` / `cleared`
+
+It cannot yet do:
+
+- infer writer-side block semantics from the event alone
+- infer exact placement offset inside a shard
+- infer prefix-cache lineage from a single event stream
+- rely on `dp_rank` as a real compute rank
 
 ## Session Handoff
 

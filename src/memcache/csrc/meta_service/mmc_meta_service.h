@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include <utility>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -39,7 +40,8 @@ public:
     void Stop();
 
     Result BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
-                      std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap);
+                      std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap,
+                      const std::string &backendId);
 
     Result BmUnregister(uint32_t rank, uint16_t mediaType);
 
@@ -77,6 +79,7 @@ private:
     std::string name_;
     mmc_meta_service_config_t options_;
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
+    std::unordered_map<uint32_t, std::string> rankBackendIdMap_;
     std::unordered_map<std::string, std::string> metadata_;
     ock::smem::StorePtr confStore_ = nullptr;
     MmcKvEventRuntime kvEvents_;
@@ -85,6 +88,7 @@ private:
     bool StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void StopPeriodicTask();
     void StartMetricsReportTask();
+    std::string GetBackendIdForRank(uint32_t rank);
 };
 inline const std::string &MmcMetaService::Name() const
 {

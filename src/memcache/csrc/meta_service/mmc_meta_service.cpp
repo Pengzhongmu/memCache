@@ -29,8 +29,7 @@ namespace mmc {
 
 namespace {
 
-std::vector<uint32_t> CollectRanks(
-    const std::unordered_map<uint32_t, std::unordered_set<uint16_t>> &rankMediaTypeMap)
+std::vector<uint32_t> CollectRanks(const std::unordered_map<uint32_t, std::unordered_set<uint16_t>> &rankMediaTypeMap)
 {
     std::vector<uint32_t> ranks;
     ranks.reserve(rankMediaTypeMap.size());
@@ -99,7 +98,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     if (metaMgrProxy_ != nullptr && metaMgrProxy_->GetMetaManager() != nullptr) {
         metaManager = metaMgrProxy_->GetMetaManager().Get();
     }
-    kvEvents_.Start(options_);
+    kvEvents_.Start(options_, [this](uint32_t rank) { return GetBackendIdForRank(rank); });
     if (metaManager != nullptr) {
         MmcMetaChangeCallbacks callbacks;
         callbacks.stored = [this](const std::string &key, uint32_t rank, uint16_t mediaType) {
@@ -121,7 +120,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 }
 
 Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
-                                  std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap)
+                                  std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap,
+                                  const std::string &backendId)
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
@@ -152,6 +152,9 @@ Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType
     if (rankMediaTypeMap_.find(rank) == rankMediaTypeMap_.end()) {
         rankMediaTypeMap_.insert({rank, {}});
     }
+    if (!backendId.empty()) {
+        rankBackendIdMap_[rank] = backendId;
+    }
 
     for (size_t i = 0; i < typeNum; i++) {
         rankMediaTypeMap_[rank].insert(mediaType[i]);
@@ -176,6 +179,9 @@ Result MmcMetaService::BmUnregister(uint32_t rank, uint16_t mediaType)
     }
     if (rankMediaTypeMap_.find(rank) != rankMediaTypeMap_.end() && rankMediaTypeMap_[rank].empty()) {
         rankMediaTypeMap_.erase(rank);
+    }
+    if (rankMediaTypeMap_.find(rank) == rankMediaTypeMap_.end()) {
+        rankBackendIdMap_.erase(rank);
     }
     return MMC_OK;
 }
@@ -262,9 +268,16 @@ void MmcMetaService::Stop()
 
 void MmcMetaService::PublishClearedForRanks(const std::vector<uint32_t> &ranks)
 {
-    for (uint32_t rank : ranks) {
+    for (const auto &rank : ranks) {
         kvEvents_.PublishCleared(rank);
     }
+}
+
+std::string MmcMetaService::GetBackendIdForRank(uint32_t rank)
+{
+    std::lock_guard<std::mutex> guard(mutex_);
+    const auto it = rankBackendIdMap_.find(rank);
+    return (it != rankBackendIdMap_.end()) ? it->second : std::string();
 }
 
 bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds,

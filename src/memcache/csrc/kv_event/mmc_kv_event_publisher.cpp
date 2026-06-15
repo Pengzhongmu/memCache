@@ -32,8 +32,9 @@ uint64_t CurrentUnixTimeMs()
 
 }  // namespace
 
-KvEventPublisher::KvEventPublisher(KvEventConfig config, std::unique_ptr<IKvEventTransport> transport)
-    : config_(std::move(config)), transport_(std::move(transport))
+KvEventPublisher::KvEventPublisher(KvEventConfig config, std::unique_ptr<IKvEventTransport> transport,
+                                   std::function<std::string(uint32_t)> backendIdResolver)
+    : config_(std::move(config)), transport_(std::move(transport)), backendIdResolver_(std::move(backendIdResolver))
 {
     enabled_ = config_.enabled && transport_ != nullptr;
     if (config_.maxBatchSize == 0) {
@@ -203,11 +204,19 @@ void KvEventPublisher::WorkerLoop()
     }
 }
 
-uint64_t KvEventPublisher::NextEventId(const std::string &medium, uint32_t rank)
+uint64_t KvEventPublisher::NextEventId(const std::string &medium, uint32_t rank, const std::string &backendId)
 {
-    const std::string streamKey = std::to_string(rank) + '\x1f' + medium;
+    const std::string streamKey = std::to_string(rank) + '\x1f' + medium + '\x1f' + backendId;
     uint64_t &counter = nextEventIdByStream_[streamKey];
     return counter++;
+}
+
+std::string KvEventPublisher::ResolveBackendId(uint32_t rank) const
+{
+    if (backendIdResolver_) {
+        return backendIdResolver_(rank);
+    }
+    return std::string();
 }
 
 KvEvent KvEventPublisher::BuildEvent(const PendingEvent &pending)
@@ -221,6 +230,7 @@ KvEvent KvEventPublisher::BuildEvent(const PendingEvent &pending)
     event.loraName = config_.loraName;
     event.tenantId = config_.tenantId;
     event.medium = pending.medium;
+    event.backendId = ResolveBackendId(pending.rank);
     event.localServiceRank = pending.rank;
     event.dpRank = pending.rank;
     if (pending.kind != KvEventType::CLEARED) {
@@ -248,7 +258,7 @@ void KvEventPublisher::PublishBatch(const std::vector<PendingEvent> &batch)
                 event.blockHashes = {blockHash.value()};
             }
         }
-        event.eventId = NextEventId(event.medium, pending.rank);
+        event.eventId = NextEventId(event.medium, pending.rank, event.backendId);
         auto rankIt = eventsByRank.end();
         for (auto it = eventsByRank.begin(); it != eventsByRank.end(); ++it) {
             if (it->first == pending.rank) {
@@ -275,7 +285,7 @@ void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint32_
     }
 
     const std::string payload =
-        SerializeEventBatch(events, config_.emitLegacyCompat, batchTimestampMs, rank, config_.emitHashAsInt);
+        SerializeEventBatch(events, batchTimestampMs, rank, config_.emitHashAsInt);
     const uint64_t seq = nextZmqSequence_.fetch_add(1, std::memory_order_relaxed);
     if (transport_->Send(seq, payload)) {
         publishedBatches_.fetch_add(1, std::memory_order_relaxed);

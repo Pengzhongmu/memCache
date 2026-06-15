@@ -13,11 +13,28 @@
 #include "mmc_meta_net_client.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_ptracer.h"
+#include "common/mmc_functions.h"
 
 namespace ock {
 namespace mmc {
 constexpr int TIMEOUT_THIRTY = 30;
 constexpr int CLIENT_THREAD_COUNT = 2;
+
+namespace {
+std::string ResolveBackendId(const mmc_local_service_config_t &config)
+{
+    if (config.backendId[0] != '\0') {
+        return std::string(config.backendId);
+    }
+
+    std::string envBackendId = SafeGetEnv("MMC_LOCAL_SERVICE_BACKEND_ID");
+    if (envBackendId.empty()) {
+        MMC_LOG_WARN("backend_id is not set in config and MMC_LOCAL_SERVICE_BACKEND_ID is empty; backend_id will be emitted as empty string");
+    }
+    return envBackendId;
+}
+} // namespace
+
 MmcLocalServiceDefault::~MmcLocalServiceDefault() {}
 Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
 {
@@ -45,6 +62,8 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         }
     }
 
+    backendId_ = ResolveBackendId(options_);
+
     metaNetClient_ = MetaNetClientFactory::GetInstance(this->options_.discoveryURL, "MetaClientCommon").Get();
     MMC_ASSERT_RETURN(metaNetClient_.Get() != nullptr, MMC_NEW_OBJECT_FAILED);
     if (!metaNetClient_->Status()) {
@@ -65,14 +84,14 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
     }
     pid_ = getpid();
 
-    if (RegisterBm() != MMC_OK) {
+    if (RegisterBm(backendId_) != MMC_OK) {
         MMC_LOG_ERROR("Failed to register bm, name=" << name_ << ", bmRankId=" << options_.rankId);
         DestroyBm();
         metaNetClient_->Stop();
         return MMC_ERROR;
     }
     metaNetClient_->RegisterRetryHandler(
-        std::bind(&MmcLocalServiceDefault::RegisterBm, this),
+        [this]() { return RegisterBm(backendId_); },
         std::bind(&MmcLocalServiceDefault::UpdateMetaBackup, this, std::placeholders::_1, std::placeholders::_2,
                   std::placeholders::_3),
         std::bind(&MmcLocalServiceDefault::CopyBlob, this, std::placeholders::_1, std::placeholders::_2,
@@ -158,12 +177,13 @@ Result MmcLocalServiceDefault::DestroyBm()
     return MMC_OK;
 }
 
-Result MmcLocalServiceDefault::RegisterBm()
+Result MmcLocalServiceDefault::RegisterBm(const std::string &backendId)
 {
     MMC_RETURN_ERROR(bmProxyPtr_ == nullptr, "bm proxy has not been initialized.");
 
     BmRegisterRequest req;
     req.rank_ = options_.rankId;
+    req.backendId_ = backendId;
     for (MediaType type = MEDIA_HBM; type != MEDIA_NONE;) {
         uint64_t gva = bmProxyPtr_->GetGva(type);
         uint64_t capacity = bmProxyPtr_->GetCapacity(type);

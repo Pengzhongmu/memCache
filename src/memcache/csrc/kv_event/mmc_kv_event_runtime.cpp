@@ -36,7 +36,8 @@ MmcKvEventRuntime::~MmcKvEventRuntime() = default;
 MmcKvEventRuntime::MmcKvEventRuntime(MmcKvEventRuntime &&) noexcept = default;
 MmcKvEventRuntime &MmcKvEventRuntime::operator=(MmcKvEventRuntime &&) noexcept = default;
 
-void MmcKvEventRuntime::Start(const mmc_meta_service_config_t &options)
+void MmcKvEventRuntime::Start(const mmc_meta_service_config_t &options,
+                              std::function<std::string(uint32_t)> backendIdResolver)
 {
 #ifdef MMC_ENABLE_KV_EVENTS
     kv_event::KvEventConfig kvConfig = kv_event::BuildKvEventConfig(options);
@@ -45,7 +46,8 @@ void MmcKvEventRuntime::Start(const mmc_meta_service_config_t &options)
     }
     impl_ = std::make_unique<Impl>();
     auto transport = kv_event::MakeZmqPubTransport(kvConfig);
-    impl_->publisher = std::make_unique<kv_event::KvEventPublisher>(kvConfig, std::move(transport));
+    impl_->publisher = std::make_unique<kv_event::KvEventPublisher>(kvConfig, std::move(transport),
+                                                                    std::move(backendIdResolver));
     impl_->publisher->SetActive(!options.haEnable);
     impl_->adapter = std::make_unique<kv_event::KvEventMetaAdapter>(impl_->publisher.get());
     MMC_LOG_INFO("kv_events publisher created, enabled=" << impl_->publisher->Enabled()

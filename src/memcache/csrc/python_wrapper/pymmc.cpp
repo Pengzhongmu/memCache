@@ -76,6 +76,14 @@ void DefineMmcStructModule(py::module_ &m)
              Config store url.
          )pbdoc")
             .def_property(
+                "backend_id", [](const local_config &cfg) { return std::string(cfg.backend_id); },
+                [](local_config &cfg, const std::string &value) {
+                    SafeCopy(value, cfg.backend_id, sizeof(cfg.backend_id));
+                },
+                R"pbdoc(
+             Backend identity for kv_event, e.g. pod IP.
+         )pbdoc")
+            .def_property(
                 "log_level", [](const local_config &cfg) { return std::string(cfg.log_level); },
                 [](local_config &cfg, const std::string &value) {
                     SafeCopy(value, cfg.log_level, sizeof(cfg.log_level));
@@ -459,16 +467,6 @@ void DefineMmcStructModule(py::module_ &m)
                 },
                 R"pbdoc(
                     Model name tag for published KV events.
-                )pbdoc")
-            .def_property(
-                "kv_events_backend_id",
-                [](const mmc_meta_service_config_t &config) { return std::string(config.kvEvents.backendId); },
-                [](mmc_meta_service_config_t &config, const std::string &value) {
-                    SafeCopy(value, config.kvEvents.backendId, sizeof(config.kvEvents.backendId));
-                },
-                R"pbdoc(
-                    Deprecated name kept for compatibility. Optional topic source id for
-                    KV events; it is not emitted as backend_id in the event payload.
                 )pbdoc")
             .def_property(
                 "kv_events_tenant_id",

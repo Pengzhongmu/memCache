@@ -88,8 +88,8 @@ private:
 
 }  // namespace
 
-std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitLegacyCompat,
-                                uint64_t batchTimestampMs, uint32_t dpRank, bool emitHashAsInt)
+std::string SerializeEventBatch(const std::vector<KvEvent> &events, uint64_t batchTimestampMs, uint32_t dpRank,
+                                bool emitHashAsInt)
 {
     msgpack::sbuffer buffer;
     msgpack::packer<msgpack::sbuffer> packer(&buffer);
@@ -100,10 +100,10 @@ std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitLeg
 
     packer.pack_array(static_cast<uint32_t>(events.size()));
     for (const auto &event : events) {
-        const uint32_t fieldCount = CountEventMapFields(event, emitLegacyCompat, emitHashAsInt);
+        const uint32_t fieldCount = CountEventMapFields(event, emitHashAsInt);
         packer.pack_map(fieldCount);
         MsgpackSink sink(packer);
-        EmitEventMapFields(event, emitLegacyCompat, emitHashAsInt, sink);
+        EmitEventMapFields(event, emitHashAsInt, sink);
     }
 
     packer.pack(dpRank);

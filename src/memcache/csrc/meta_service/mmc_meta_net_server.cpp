@@ -43,7 +43,7 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
         return MMC_OK;
     }
 
-    MMC_ASSERT_RETURN(metaService_.Get() != nullptr, MMC_INVALID_PARAM);
+    MMC_ASSERT_RETURN(metaService_ != nullptr, MMC_INVALID_PARAM);
 
     NetEnginePtr server = NetEngine::Create();
     MMC_ASSERT_RETURN(server != nullptr, MMC_MALLOC_FAILED);
@@ -103,7 +103,8 @@ Result MetaNetServer::HandleBmRegister(const NetContextPtr &context)
     BmRegisterRequest req;
     context->GetRequest<BmRegisterRequest>(req);
     TP_TRACE_BEGIN(TP_MMC_META_BM_REGISTER);
-    auto result = metaService_->BmRegister(req.rank_, req.mediaType_, req.addr_, req.capacity_, req.blobMap_);
+    auto result = metaService_->BmRegister(req.rank_, req.mediaType_, req.addr_, req.capacity_, req.blobMap_,
+                                           req.backendId_);
     TP_TRACE_END(TP_MMC_META_BM_REGISTER, result);
     MMC_LOG_INFO("HandleBmRegister rank: " << req.rank_ << ", rebuild blob size: " << req.blobMap_.size()
                                            << ", ret: " << result);

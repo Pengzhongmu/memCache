@@ -55,7 +55,6 @@ TEST_F(TestMetaConfigUtils, CreateDefaultMetaConfigReturnsExpectedDefaults)
 
     EXPECT_FALSE(config.kvEvents.enable);
     EXPECT_STREQ(config.kvEvents.endpoint, "");
-    EXPECT_STREQ(config.kvEvents.backendId, "");
     EXPECT_TRUE(config.kvEvents.hashAsInt);
 
     EXPECT_FALSE(config.accTlsConfig.tlsEnable);
@@ -128,7 +127,6 @@ TEST_F(TestMetaConfigUtils, MetaConfigToStringReturnsExpectedFormat)
     // kv_events 字段：零初始化 config 对应 false / 空 / false
     ExpectConfigStringContains(actual, "kv_events_enable: false");
     ExpectConfigStringContains(actual, "kv_events_endpoint: \n");
-    ExpectConfigStringContains(actual, "kv_events_topic_source: \n");
     ExpectConfigStringContains(actual, "kv_events_hash_as_int: false");
     ExpectConfigStringContains(actual, "tls_enable: true");
     ExpectConfigStringContains(actual, "tls_ca_path: /tls/ca.pem");

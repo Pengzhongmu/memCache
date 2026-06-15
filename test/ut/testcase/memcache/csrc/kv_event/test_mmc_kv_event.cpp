@@ -57,6 +57,7 @@ KvEvent MakeStoredEvent()
     event.blockSize = 64;
     event.tenantId = "default";
     event.medium = "hbm";
+    event.backendId = "10.0.0.1";
     event.localServiceRank = 0;
     event.dpRank = 0;
     event.objectKeys = {"llama@tp_rank:0@group:0@499602d2"};
@@ -109,57 +110,46 @@ TEST(MmcKvEventParseTest, ParseSeqHashFromCompositeKey)
 
 // ---- 字段数（pack_map size 的来源）----
 
-TEST(MmcKvEventFieldTest, StoredFieldCountWithLegacy)
+TEST(MmcKvEventFieldTest, StoredFieldCount)
 {
-    EXPECT_EQ(CountEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/true), 19u);
-}
-
-TEST(MmcKvEventFieldTest, StoredFieldCountWithoutLegacy)
-{
-    EXPECT_EQ(CountEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/false), 16u);
+    EXPECT_EQ(CountEventMapFields(MakeStoredEvent()), 17u);
 }
 
 TEST(MmcKvEventFieldTest, RemovedFieldCount)
 {
     KvEvent event = MakeStoredEvent();
     event.type = KvEventType::REMOVED;
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/true), 16u);
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 14u);
+    EXPECT_EQ(CountEventMapFields(event), 15u);
 }
 
 TEST(MmcKvEventFieldTest, ClearedHasEnvelopeOnly)
 {
     KvEvent event = MakeStoredEvent();
     event.type = KvEventType::CLEARED;
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/true), 12u);
-    EXPECT_EQ(CountEventMapFields(event, /*emitLegacyCompat=*/false), 11u);
+    EXPECT_EQ(CountEventMapFields(event), 12u);
 }
 
 // 字段数必须严格等于发射的键数（核心不变量：杜绝 pack_map 与字段数不一致）。
 TEST(MmcKvEventFieldTest, CountMatchesEmittedKeys)
 {
-    for (bool legacy : {false, true}) {
-        for (KvEventType type : {KvEventType::STORED, KvEventType::REMOVED, KvEventType::CLEARED}) {
-            KvEvent event = MakeStoredEvent();
-            event.type = type;
-            RecordingSink sink;
-            EmitEventMapFields(event, legacy, /*emitHashAsInt=*/false, sink);
-            EXPECT_EQ(sink.Keys().size(), CountEventMapFields(event, legacy))
-                << "legacy=" << legacy << " type=" << static_cast<int>(type);
-        }
+    for (KvEventType type : {KvEventType::STORED, KvEventType::REMOVED, KvEventType::CLEARED}) {
+        KvEvent event = MakeStoredEvent();
+        event.type = type;
+        RecordingSink sink;
+        EmitEventMapFields(event, /*emitHashAsInt=*/false, sink);
+        EXPECT_EQ(sink.Keys().size(), CountEventMapFields(event)) << "type=" << static_cast<int>(type);
     }
 }
 
-// 校验 stored 事件的键名与顺序严格对齐 RFC #1527（含 legacy 别名）。
+// 校验 stored 事件的键名与顺序严格对齐 RFC #1527。
 TEST(MmcKvEventFieldTest, StoredKeyOrderMatchesRfc)
 {
     RecordingSink sink;
-    EmitEventMapFields(MakeStoredEvent(), /*emitLegacyCompat=*/true, /*emitHashAsInt=*/false, sink);
+    EmitEventMapFields(MakeStoredEvent(), /*emitHashAsInt=*/false, sink);
     const std::vector<std::string> expected = {
-        "event_id", "timestamp", "event_type", "type", "model_name", "block_size",
-        "additional_salt", "lora_name", "tenant_id", "medium", "local_service_rank", "dp_rank",
-        "seq_hashes", "block_hashes", "object_keys", "base_block_idx", "parent_hash", "token_ids",
-        "parent_block_hash"};
+        "event_id", "timestamp", "event_type", "model_name", "block_size", "additional_salt", "lora_name",
+        "tenant_id", "medium", "backend_id", "local_service_rank", "dp_rank", "seq_hashes", "object_keys",
+        "base_block_idx", "parent_hash", "token_ids"};
     EXPECT_EQ(sink.Keys(), expected);
 }
 
@@ -178,7 +168,6 @@ TEST(MmcKvEventConfigTest, MapsFieldsFromMetaConfig)
     meta.kvEvents.enable = true;
     SafeCopyForTest(meta.kvEvents.endpoint, "tcp://0.0.0.0:5557");
     SafeCopyForTest(meta.kvEvents.modelName, "llama-3.1-8b");
-    SafeCopyForTest(meta.kvEvents.backendId, "npu-0");
     SafeCopyForTest(meta.kvEvents.tenantId, "tenantA");
     meta.kvEvents.blockSize = 64;
     meta.kvEvents.queueCapacity = 1024;
@@ -187,8 +176,7 @@ TEST(MmcKvEventConfigTest, MapsFieldsFromMetaConfig)
     EXPECT_TRUE(config.enabled);
     EXPECT_EQ(config.bindEndpoint, "tcp://0.0.0.0:5557");
     EXPECT_EQ(config.modelName, "llama-3.1-8b");
-    EXPECT_EQ(config.sourceId, "npu-0");
-    EXPECT_EQ(config.topic, "kv@npu-0@llama-3.1-8b");
+    EXPECT_EQ(config.topic, "kv@llama-3.1-8b");
     EXPECT_EQ(config.tenantId, "tenantA");
     ASSERT_TRUE(config.blockSize.has_value());
     EXPECT_EQ(config.blockSize.value(), 64u);
@@ -203,16 +191,5 @@ TEST(MmcKvEventConfigTest, DefaultsWhenUnset)
     EXPECT_EQ(config.tenantId, "default");          // 空 tenant 回退默认
     EXPECT_FALSE(config.blockSize.has_value());      // block_size=0 -> 省略
     EXPECT_EQ(config.queueCapacity, 65536u);         // capacity=0 -> 保留结构默认
-    EXPECT_TRUE(config.sourceId.empty());
-    EXPECT_EQ(config.topic, "kv");
-}
-
-TEST(MmcKvEventConfigTest, DoesNotAutoResolveBackendWhenEnabledAndUnset)
-{
-    mmc_meta_service_config_t meta{};
-    meta.kvEvents.enable = true;
-    SafeCopyForTest(meta.kvEvents.endpoint, "tcp://0.0.0.0:5557");
-    const KvEventConfig config = BuildKvEventConfig(meta);
-    EXPECT_TRUE(config.sourceId.empty());
     EXPECT_EQ(config.topic, "kv");
 }

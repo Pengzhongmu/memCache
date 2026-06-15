@@ -24,8 +24,8 @@ namespace mmc {
 namespace kv_event {
 
 // Wire format: [timestamp_ms, [event_map, ...], dp_rank].
-std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitLegacyCompat,
-                                uint64_t batchTimestampMs, uint32_t dpRank, bool emitHashAsInt = false);
+std::string SerializeEventBatch(const std::vector<KvEvent> &events, uint64_t batchTimestampMs, uint32_t dpRank,
+                                bool emitHashAsInt = false);
 
 std::array<uint8_t, sizeof(uint64_t)> EncodeBigEndianU64(uint64_t value);
 

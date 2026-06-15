@@ -18,13 +18,9 @@ namespace mmc {
 namespace kv_event {
 namespace {
 
-std::string BuildTopic(const std::string &sourceId, const std::string &modelName)
+std::string BuildTopic(const std::string &modelName)
 {
     std::string topic = "kv";
-    if (!sourceId.empty()) {
-        topic += "@";
-        topic += sourceId;
-    }
     if (!modelName.empty()) {
         topic += "@";
         topic += modelName;
@@ -40,8 +36,7 @@ KvEventConfig BuildKvEventConfig(const mmc_meta_service_config_t &meta)
     config.enabled = meta.kvEvents.enable;
     config.bindEndpoint = meta.kvEvents.endpoint;
     config.modelName = meta.kvEvents.modelName;
-    config.sourceId = (meta.kvEvents.backendId[0] != '\0') ? std::string(meta.kvEvents.backendId) : std::string();
-    config.topic = BuildTopic(config.sourceId, config.modelName);
+    config.topic = BuildTopic(config.modelName);
     config.tenantId = (meta.kvEvents.tenantId[0] != '\0') ? std::string(meta.kvEvents.tenantId) : std::string("default");
     if (meta.kvEvents.blockSize > 0) {
         config.blockSize = meta.kvEvents.blockSize;
