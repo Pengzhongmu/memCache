@@ -100,8 +100,8 @@ TEST_F(TestMmcServiceInterface, MultiLevelEvict)
     metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
     metaServiceConfig.logRotationFileCount = 20;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
-    metaServiceConfig.evictThresholdHigh = 80;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdHigh = 80U;
+    metaServiceConfig.evictThresholdLow = 60U;
     metaServiceConfig.haEnable = false;
     // localSsdSize removed from mmc_meta_service_config_t
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
@@ -109,7 +109,7 @@ TEST_F(TestMmcServiceInterface, MultiLevelEvict)
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
     ASSERT_TRUE(meta_service != nullptr);
 
-    uint64_t totalSize = SIZE_32K * 10;
+    uint64_t totalSize = SIZE_32K * 10U;
 
     mmc_local_service_config_t localServiceConfig = {
         "", 0, 0,  1, "",      "", 0,  "device_sdma", totalSize, totalSize, totalSize, totalSize,
@@ -192,7 +192,7 @@ TEST_F(TestMmcServiceInterface, metaServiceStart)
     metaServiceConfig.logRotationFileCount = 20;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
     metaServiceConfig.evictThresholdHigh = 70;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdLow = 60U;
     metaServiceConfig.haEnable = true;
     // localSsdSize removed from mmc_meta_service_config_t
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);

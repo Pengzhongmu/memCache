@@ -84,7 +84,7 @@ TEST_F(TestLocalConfigUtils, SetWithTypeAutoConvertSsdSize)
     Configuration configuration;
     configuration.AddStrConf({ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, "0"}, VNoCheck::Create(), 0);
     ASSERT_TRUE(configuration.SetWithTypeAutoConvert(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first,
-                std::string("1GB")));
+                                                     std::string("1GB")));
     ASSERT_EQ(configuration.GetString(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE), "1GB");
 }
 

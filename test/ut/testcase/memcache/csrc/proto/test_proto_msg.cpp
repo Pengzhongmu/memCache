@@ -27,7 +27,7 @@ TEST_F(TestProtoMsg, BlobDeleteRequest_SerializeDeserialize)
 {
     BlobDeleteRequest req;
     req.key_ = "test_key";
-    req.rank_ = 42;
+    req.rank_ = 42U;
     req.msgId = LM_BLOB_DELETE_REQ;
 
     NetMsgPacker packer;

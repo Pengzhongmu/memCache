@@ -62,7 +62,7 @@ TEST_F(TestBmInit, Init)
     metaServiceConfig.logRotationFileSize = 2 * 1024 * 1024;
     metaServiceConfig.logRotationFileCount = 20;
     metaServiceConfig.evictThresholdHigh = 70;
-    metaServiceConfig.evictThresholdLow = 60;
+    metaServiceConfig.evictThresholdLow = 60U;
     metaServiceConfig.haEnable = true;
     metaServiceConfig.accTlsConfig.tlsEnable = false;
     // mmc_meta_service_config_t no longer has localSsdSize

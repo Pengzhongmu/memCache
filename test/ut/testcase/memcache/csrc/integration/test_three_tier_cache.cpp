@@ -181,7 +181,7 @@ TEST_F(TestThreeTierCache, MassivePut_MultiLevelEviction)
 
     // Allocate many keys on DRAM
     std::vector<std::string> keys;
-    for (int i = 0; i < 10U; i++) {
+    for (uint i = 0; i < 10U; i++) {
         std::string k = std::string("mass") + std::to_string(i);
         keys.push_back(k);
         AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
@@ -351,7 +351,7 @@ TEST_F(TestThreeTierCache, RepeatedPut_OverwritesOldData)
     AllocOptions req2{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc meta2;
     ASSERT_EQ(mgr->Alloc(key, req2, 2UL, meta2), MMC_OK);
-    ASSERT_EQ(mgr->UpdateState(key, dramLoc, MMC_WRITE_OK, 2), MMC_OK);
+    ASSERT_EQ(mgr->UpdateState(key, dramLoc, MMC_WRITE_OK, 2U), MMC_OK);
 
     // Get returns latest version
     MmcMemMetaDesc result;
@@ -536,7 +536,7 @@ TEST_F(TestThreeTierCache, SsdFull_DramEviction_HandlesGracefully)
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
     std::vector<std::string> keys;
-    for (int i = 0; i < 8; i++) {
+    for (uint i = 0; i < 8U; i++) {
         std::string k = std::string("sfk") + std::to_string(i);
         keys.push_back(k);
         AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
@@ -551,7 +551,7 @@ TEST_F(TestThreeTierCache, SsdFull_DramEviction_HandlesGracefully)
     }
 
     // Trigger multiple evictions
-    for (int i = 0; i < 2; i++) {
+    for (uint i = 0; i < 2U; i++) {
         mgr->CheckAndEvict(MEDIA_DRAM, SIZE_32K);
         usleep(500000UL);
     }
@@ -646,13 +646,13 @@ TEST_F(TestThreeTierCache, ConcurrentGet_DuringWrite)
     // Concurrent reader with nullptr filter (fetches ALLOCATED blob)
     std::thread reader([&]() {
         MmcMemMetaDesc result;
-        getResult.store(static_cast<int>(mgr->Get(key, 2, nullptr, result)));
+        getResult.store(static_cast<int>(mgr->Get(key, 2U, nullptr, result)));
         getDone.store(true);
     });
 
     // Complete write → notify readers
-    usleep(100000);
-    EXPECT_EQ(mgr->UpdateState(key, dramLoc, MMC_WRITE_OK, 2), MMC_OK);
+    usleep(100000U);
+    EXPECT_EQ(mgr->UpdateState(key, dramLoc, MMC_WRITE_OK, 2U), MMC_OK);
 
     reader.join();
     EXPECT_TRUE(getDone.load());
@@ -738,7 +738,7 @@ TEST_F(TestThreeTierCache, GetLatency_Benchmark)
         chrono::steady_clock::now() - start).count();
 
     EXPECT_EQ(ret, MMC_OK);
-    EXPECT_LT(elapsed, 10000) << "Get latency " << elapsed << "us exceeds 10ms target";
+    EXPECT_LT(elapsed, 10000U) << "Get latency " << elapsed << "us exceeds 10ms target";
 
     mgr->Remove(key);
     mgr->Stop();

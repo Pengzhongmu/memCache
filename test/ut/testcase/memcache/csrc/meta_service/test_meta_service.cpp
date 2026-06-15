@@ -9,8 +9,8 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include "mmc_meta_service.h"
 #include "gtest/gtest.h"
+#include "mmc_meta_service.h"
 
 using namespace testing;
 using namespace ock::mmc;
@@ -67,8 +67,8 @@ TEST_F(TestMmcMetaService, Start_ConfigWithoutSsdSize)
     ASSERT_NE(svc, nullptr);
 
     mmc_meta_service_config_t cfg{};
-    cfg.evictThresholdHigh = 80;
-    cfg.evictThresholdLow = 60;
+    cfg.evictThresholdHigh = 80U;
+    cfg.evictThresholdLow = 60U;
     cfg.haEnable = false;
     // cfg has no localSsdSize — this field has been removed from meta config struct
 
@@ -85,8 +85,8 @@ TEST_F(TestMmcMetaService, StartStop_LifecycleNoUbsIo)
     ASSERT_NE(svc, nullptr);
 
     mmc_meta_service_config_t cfg{};
-    cfg.evictThresholdHigh = 80;
-    cfg.evictThresholdLow = 60;
+    cfg.evictThresholdHigh = 80U;
+    cfg.evictThresholdLow = 60U;
     cfg.haEnable = false;
 
     Result r = svc->Start(cfg);

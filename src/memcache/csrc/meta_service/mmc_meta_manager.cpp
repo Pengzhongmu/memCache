@@ -283,13 +283,6 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         }
     }
 
-    // TODO: 当前仅 GVA_MALLOC 场景支持重复 key 的覆盖写路径（重新获取已有 meta 对象复用其 blob）。
-    // 非 GVA_MALLOC 的覆盖写场景（如 BatchPut 直接写入 DRAM）尚未支持：
-    //   当 ret == MMC_DUPLICATED_OBJECT 且无 GVA_MALLOC 标志时，Alloc 直接返回 MMC_DUPLICATED_OBJECT，
-    //   客户端 PutData2Blobs 遇到该错误码会 continue 跳过，不会写入数据也不会 UpdateState。
-    // 后续优化：扩展此条件，使非 GVA_MALLOC 覆盖写也能进入复用路径，
-    //   并在下方 GetBlobsDesc 前对 ALLOCATED 状态的 blob 做 WaitUntilReadable 等待。
-    // 重复插入，且是GVA_MALLOC场景，需要重新获取meta对象
     if (ret == MMC_DUPLICATED_OBJECT && (allocOpt.flags_ & ALLOC_FLAGS_GVA_MALLOC_MASK)) {
         MMC_LOG_WARN("Alloc duplicate key=" << key << " with GVA_MALLOC flag, reusing existing meta. "
                      << "Non-GVA_MALLOC overwrite is not yet supported.");
@@ -306,13 +299,6 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         objMeta.prot_ = tempMetaObj->Prot();
         objMeta.priority_ = tempMetaObj->Priority();
         objMeta.size_ = tempMetaObj->Size();
-        // TODO: GetBlobsDesc 不传 filter，会返回所有状态的 blob（含 ALLOCATED）。
-        // 并发场景下存在竞态：若 RewarmBlob 正在回温此 key，其 DRAM blob 尚处于 ALLOCATED
-        // （锁在 RewarmBlob 的 RPC 阶段释放过），此时客户端拿到 ALLOCATED blob 直接做
-        // PutData2Blobs + UpdateState(WRITE_OK) 会与回温线程的 WRITE_OK 冲突，
-        // 导致状态机报错（READABLE 状态下无法再 WRITE_OK）。
-        // 后续优化：在此处对 ALLOCATED 状态的 blob 调用 WaitUntilReadable 等待回温完成，
-        //   超时后返回错误，避免客户端拿到不可用的 blob。
         tempMetaObj->GetBlobsDesc(objMeta.blobs_);
         objMeta.numBlobs_ = objMeta.blobs_.size();
         // GVA_MALLOC场景，需要将对象的GVA信息记录下来，用于后续更新GVA信息

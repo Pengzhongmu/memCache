@@ -44,7 +44,7 @@ void TestMmcGlobalAllocator::TearDown()
 TEST_F(TestMmcGlobalAllocator, AllocOne)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
     for (int i = 0; i < 10; i++) {
         MmcLocation loc;
         MmcLocalMemlInitInfo info;
@@ -90,7 +90,7 @@ TEST_F(TestMmcGlobalAllocator, AllocOne)
 TEST_F(TestMmcGlobalAllocator, AllocMulti)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
     for (int i = 0; i < 10; i++) {
         MmcLocation loc;
         MmcLocalMemlInitInfo info;
@@ -137,7 +137,7 @@ TEST_F(TestMmcGlobalAllocator, AllocMulti)
 TEST_F(TestMmcGlobalAllocator, AllocCrossRank)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
     for (int i = 0; i < 10; i++) {
         MmcLocation loc;
         MmcLocalMemlInitInfo info;
@@ -178,7 +178,7 @@ TEST_F(TestMmcGlobalAllocator, AllocCrossRank)
 TEST_F(TestMmcGlobalAllocator, FreeOne)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
     for (int i = 0; i < 10; i++) {
         MmcLocation loc;
         MmcLocalMemlInitInfo info;
@@ -236,7 +236,7 @@ TEST_F(TestMmcGlobalAllocator, FreeOne)
 TEST_F(TestMmcGlobalAllocator, FreeCrossRank)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
     for (int i = 0; i < 10; i++) {
         MmcLocation loc;
         MmcLocalMemlInitInfo info;
@@ -297,7 +297,7 @@ TEST_F(TestMmcGlobalAllocator, FreeCrossRank)
 TEST_F(TestMmcGlobalAllocator, MountUnmount)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
     for (int i = 0; i < 10; i++) {
         if (i == 6) {
             continue;
@@ -397,7 +397,7 @@ TEST_F(TestMmcGlobalAllocator, AllocWhenEmpty)
 TEST_F(TestMmcGlobalAllocator, MountDuplicateLocation)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
 
     MmcLocation loc;
     MmcLocalMemlInitInfo info;
@@ -416,7 +416,7 @@ TEST_F(TestMmcGlobalAllocator, MountDuplicateLocation)
 TEST_F(TestMmcGlobalAllocator, UnmountInUseLocation)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
 
     MmcLocation loc;
     loc.mediaType_ = MEDIA_DRAM;
@@ -457,7 +457,7 @@ TEST_F(TestMmcGlobalAllocator, StopInvalidLocation)
 TEST_F(TestMmcGlobalAllocator, ReBuild)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
 
     MmcLocation loc;
     MmcLocalMemlInitInfo info;
@@ -526,7 +526,7 @@ TEST_F(TestMmcGlobalAllocator, ReBuild)
 TEST_F(TestMmcGlobalAllocator, AllocForce)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
     for (int i = 0; i < 10; i++) {
         MmcLocation loc;
         MmcLocalMemlInitInfo info;
@@ -586,7 +586,7 @@ TEST_F(TestMmcGlobalAllocator, AllocForce)
 TEST_F(TestMmcGlobalAllocator, AllocRandom)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    uint64_t size = SIZE_32K * 10;
+    uint64_t size = SIZE_32K * 10U;
     for (int i = 0; i < 10; i++) {
         MmcLocation loc;
         MmcLocalMemlInitInfo info;
@@ -658,7 +658,7 @@ TEST_F(TestMmcGlobalAllocator, AllocRandom)
 
 TEST_F(TestMmcGlobalAllocator, SsdAllocOne)
 {
-    uint64_t capacity = SIZE_32K * 100;
+    uint64_t capacity = SIZE_32K * 100U;
     auto ssdAllocator = MmcMakeRef<MmcSsdBlobAllocator>(0, capacity);
     ssdAllocator->Start();
 
@@ -691,7 +691,7 @@ TEST_F(TestMmcGlobalAllocator, SsdAllocOverflow)
 
 TEST_F(TestMmcGlobalAllocator, SsdAllocWhenStopped)
 {
-    uint64_t capacity = SIZE_32K * 100;
+    uint64_t capacity = SIZE_32K * 100U;
     auto ssdAllocator = MmcMakeRef<MmcSsdBlobAllocator>(0, capacity);
     // 不调用 Start
 
@@ -703,7 +703,7 @@ TEST_F(TestMmcGlobalAllocator, SsdAllocWhenStopped)
 
 TEST_F(TestMmcGlobalAllocator, SsdRelease)
 {
-    uint64_t capacity = SIZE_32K * 100;
+    uint64_t capacity = SIZE_32K * 100U;
     auto ssdAllocator = MmcMakeRef<MmcSsdBlobAllocator>(0, capacity);
     ssdAllocator->Start();
 
@@ -733,13 +733,13 @@ TEST_F(TestMmcGlobalAllocator, SsdReleaseNull)
 
 TEST_F(TestMmcGlobalAllocator, SsdCanAlloc)
 {
-    uint64_t capacity = SIZE_32K * 10;
+    uint64_t capacity = SIZE_32K * 10U;
     auto ssdAllocator = MmcMakeRef<MmcSsdBlobAllocator>(0, capacity);
     ssdAllocator->Start();
 
     // 初始足够
     EXPECT_TRUE(ssdAllocator->CanAlloc(SIZE_32K));
-    EXPECT_TRUE(ssdAllocator->CanAlloc(SIZE_32K * 10));
+    EXPECT_TRUE(ssdAllocator->CanAlloc(SIZE_32K * 10U));
 
     // 大于容量
     EXPECT_FALSE(ssdAllocator->CanAlloc(capacity + SIZE_32K));
@@ -747,7 +747,7 @@ TEST_F(TestMmcGlobalAllocator, SsdCanAlloc)
 
 TEST_F(TestMmcGlobalAllocator, SsdBuildFromBlobs)
 {
-    uint64_t capacity = SIZE_32K * 100;
+    uint64_t capacity = SIZE_32K * 100U;
     auto ssdAllocator = MmcMakeRef<MmcSsdBlobAllocator>(0, capacity);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -765,7 +765,7 @@ TEST_F(TestMmcGlobalAllocator, SsdBuildFromBlobs)
 
 TEST_F(TestMmcGlobalAllocator, SsdBuildFromBlobsMismatchRank)
 {
-    uint64_t capacity = SIZE_32K * 100;
+    uint64_t capacity = SIZE_32K * 100U;
     auto ssdAllocator = MmcMakeRef<MmcSsdBlobAllocator>(0, capacity);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -778,7 +778,7 @@ TEST_F(TestMmcGlobalAllocator, SsdBuildFromBlobsMismatchRank)
 
 TEST_F(TestMmcGlobalAllocator, SsdBuildFromBlobsWhenStarted)
 {
-    uint64_t capacity = SIZE_32K * 100;
+    uint64_t capacity = SIZE_32K * 100U;
     auto ssdAllocator = MmcMakeRef<MmcSsdBlobAllocator>(0, capacity);
     ssdAllocator->Start();
 
