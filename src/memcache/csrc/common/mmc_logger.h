@@ -208,10 +208,10 @@ private:
         }                                                           \
     } while (0)
 
-#define MMC_ASSERT_RET_VOID(ARGS)                \
+#define MMC_ASSERT_RET_VOID(ARGS, MSG)                \
     do {                                         \
         if (__builtin_expect(!(ARGS), 0) != 0) { \
-            MMC_LOG_ERROR("Assert " << #ARGS);   \
+            MMC_LOG_ERROR("Assert " << #ARGS << ", " << MSG);   \
             return;                              \
         }                                        \
     } while (0)
