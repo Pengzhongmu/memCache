@@ -14,9 +14,24 @@
 #include "kv_event/mmc_kv_event_publisher.h"
 #include "mmc_types.h"
 
+#include <utility>
+
 namespace ock {
 namespace mmc {
 namespace kv_event {
+
+KvEventMetaAdapter::KvEventMetaAdapter(KvEventPublisher *publisher,
+                                       std::function<std::string(uint32_t)> backendIdResolver)
+    : publisher_(publisher), backendIdResolver_(std::move(backendIdResolver))
+{}
+
+std::string KvEventMetaAdapter::ResolveBackendId(uint32_t rank) const
+{
+    if (backendIdResolver_) {
+        return backendIdResolver_(rank);
+    }
+    return std::string();
+}
 
 std::string KvEventMediumName(uint16_t mediaType)
 {
@@ -37,9 +52,7 @@ void KvEventMetaAdapter::Stored(const std::string &key, uint32_t rank, uint16_t 
     if (publisher_ == nullptr) {
         return;
     }
-    // MemCache emits storage-locality events from meta state changes. rank is the
-    // owning LocalService/storage rank, not a vLLM compute dp rank.
-    publisher_->PublishStored(key, KvEventMediumName(mediaType), rank);
+    publisher_->PublishStored(key, KvEventMediumName(mediaType), ResolveBackendId(rank));
 }
 
 void KvEventMetaAdapter::Removed(const std::string &key, uint32_t rank, uint16_t mediaType)
@@ -47,7 +60,7 @@ void KvEventMetaAdapter::Removed(const std::string &key, uint32_t rank, uint16_t
     if (publisher_ == nullptr) {
         return;
     }
-    publisher_->PublishRemoved(key, KvEventMediumName(mediaType), rank);
+    publisher_->PublishRemoved(key, KvEventMediumName(mediaType), ResolveBackendId(rank));
 }
 
 } // namespace kv_event

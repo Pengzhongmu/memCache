@@ -42,9 +42,8 @@ struct KvEvent {
     std::string medium;
     std::string backendId;
 
-    // Compatibility field for vLLM-style consumers. For MemCache-originated
-    // events it currently mirrors the internal storage rank until upper-layer
-    // metadata is available.
+    // Compatibility field for vLLM-style consumers. Leave nil until upper-layer
+    // writer metadata can provide the real compute dp_rank.
     std::optional<uint32_t> dpRank;
     // MemCache object-store keys for the readable/deleted object replica. Phase 1
     // currently emits one key per event, but the wire schema stays array-shaped.

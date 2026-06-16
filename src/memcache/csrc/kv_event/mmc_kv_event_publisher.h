@@ -17,11 +17,9 @@
 #include <condition_variable>
 #include <cstdint>
 #include <deque>
-#include <iterator>
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <functional>
 #include <string>
 #include <thread>
 #include <unordered_map>
@@ -77,8 +75,7 @@ public:
 
 class KvEventPublisher {
 public:
-    KvEventPublisher(KvEventConfig config, std::unique_ptr<IKvEventTransport> transport,
-                     std::function<std::string(uint32_t)> backendIdResolver = {});
+    KvEventPublisher(KvEventConfig config, std::unique_ptr<IKvEventTransport> transport);
     ~KvEventPublisher();
 
     KvEventPublisher(const KvEventPublisher &) = delete;
@@ -86,9 +83,9 @@ public:
 
     bool Enabled() const { return enabled_; }
 
-    void PublishStored(const std::string &objectKey, const std::string &medium, uint32_t rank);
-    void PublishRemoved(const std::string &objectKey, const std::string &medium, uint32_t rank);
-    void PublishCleared(uint32_t rank, const std::string &medium = std::string());
+    void PublishStored(const std::string &objectKey, const std::string &medium, const std::string &backendId);
+    void PublishRemoved(const std::string &objectKey, const std::string &medium, const std::string &backendId);
+    void PublishCleared(const std::string &backendId);
 
     void SetActive(bool active);
     KvEventStats GetStats() const;
@@ -98,7 +95,7 @@ private:
         KvEventType kind;
         std::string objectKey;
         std::string medium;
-        uint32_t rank{0};
+        std::string backendId;
     };
 
     bool IsAcceptingEvents() const;
@@ -109,14 +106,12 @@ private:
     void WorkerLoop();
     void MoveBatchLocked(std::vector<PendingEvent> &batch);
     void PublishBatch(const std::vector<PendingEvent> &batch);
-    void PublishEvents(const std::vector<KvEvent> &events, uint32_t rank, uint64_t batchTimestampMs);
+    void PublishEvents(const std::vector<KvEvent> &events, uint64_t batchTimestampMs);
     KvEvent BuildEvent(const PendingEvent &pending);
-    uint64_t NextEventId(const std::string &medium, uint32_t rank, const std::string &backendId);
-    std::string ResolveBackendId(uint32_t rank) const;
+    uint64_t NextEventId(const std::string &medium, const std::string &backendId);
 
     KvEventConfig config_;
     std::unique_ptr<IKvEventTransport> transport_;
-    std::function<std::string(uint32_t)> backendIdResolver_;
     bool enabled_{false};
 
     mutable std::mutex queueMutex_;

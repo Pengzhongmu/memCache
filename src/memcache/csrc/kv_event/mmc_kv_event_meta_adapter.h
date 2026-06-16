@@ -13,6 +13,7 @@
 #define MEM_FABRIC_MMC_KV_EVENT_META_ADAPTER_H
 
 #include <cstdint>
+#include <functional>
 #include <string>
 
 namespace ock {
@@ -23,13 +24,16 @@ class KvEventPublisher;
 
 class KvEventMetaAdapter {
 public:
-    explicit KvEventMetaAdapter(KvEventPublisher *publisher) : publisher_(publisher) {}
+    KvEventMetaAdapter(KvEventPublisher *publisher, std::function<std::string(uint32_t)> backendIdResolver);
 
     void Stored(const std::string &key, uint32_t rank, uint16_t mediaType);
     void Removed(const std::string &key, uint32_t rank, uint16_t mediaType);
 
 private:
+    std::string ResolveBackendId(uint32_t rank) const;
+
     KvEventPublisher *publisher_{nullptr};
+    std::function<std::string(uint32_t)> backendIdResolver_;
 };
 
 std::string KvEventMediumName(uint16_t mediaType);

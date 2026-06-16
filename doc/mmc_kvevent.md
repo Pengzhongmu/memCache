@@ -12,7 +12,7 @@ Key fields:
 
 - `object_keys`: MemCache object-store keys. This is the canonical key a MemCache-native consumer needs to load the object.
 - `backend_id`: external backend identity for indexer-style consumers. It is resolved from the LocalService registered for the owning storage rank.
-- `dp_rank`: compatibility field for vLLM-style consumers. For MemCache-originated events it currently mirrors the internal storage rank.
+- `dp_rank`: compatibility field for vLLM-style consumers. It is currently `nil` at event level because MMC does not receive the real vLLM compute DP rank yet.
 - `medium`: storage medium for the replica, such as `hbm`, `dram`, or `ssd`.
 - `seq_hashes`: hash array carried on the wire for the readable object replica.
 
@@ -36,7 +36,7 @@ Per-event fields currently include:
 - `object_keys`
 - `seq_hashes`
 
-`stored` and `removed` include `object_keys`. `cleared` is rank-scoped and does not carry per-object keys.
+`stored` and `removed` include `object_keys` and `medium`. `cleared` is owner-scoped, does not carry per-object keys, and leaves `medium` nil.
 
 The batch envelope stays compatible with vLLM-style consumers:
 
@@ -44,7 +44,7 @@ The batch envelope stays compatible with vLLM-style consumers:
 [timestamp_ms, [event_map, ...], dp_rank]
 ```
 
-MMC groups batches by internal storage rank before publish, so the batch-level `dp_rank` is no longer pinned to `0`. For MemCache-originated events it is still a compatibility value, not compute rank. Consumers should prefer `backend_id`.
+The batch-level `dp_rank` compatibility slot is fixed to `0` until upper-layer writer metadata can provide a real vLLM compute DP rank. Consumers should prefer `backend_id`.
 
 ## Seq Hash Fallback
 
@@ -144,7 +144,7 @@ The topic is intentionally minimal: it only keeps the model tag when present.
 ## Actual Gaps
 
 - The event stream does not carry writer-side metadata such as `token_ids`, `parent_hash`, `group_idx`, or producer-side DP/TP identity.
-- `dp_rank` is currently only a compatibility mirror of MMC's internal storage rank; consumers must not treat it as compute rank.
+- `dp_rank` is currently unset at event level, and the batch-level compatibility value is `0`; consumers must not treat either as compute rank.
 - `object_keys` identifies the object, but it does not tell a consumer how the writer constructed that object.
 - `seq_hashes` is a key-derived compatibility hash array. It is not a full writer-side lineage chain.
 - `CLEARED` is rank-scoped. It is useful for rebuilding a locality index, but it is not enough to reconstruct full cache semantics.
@@ -174,9 +174,9 @@ This section is a short resume point for the current review thread.
 - Final event `rank` is not derived from `object_keys`; it is passed down from storage placement metadata.
 - `backend_id` is the external owner identity indexers should use.
 - The internal storage rank is not emitted as `local_service_rank`.
-- `dp_rank` currently mirrors the internal storage rank for compatibility.
+- `dp_rank` is not populated from MMC's internal storage rank.
 - `object_keys[0]` is still the actual lookup key for consumers.
-- `rank` routes to the correct shard or storage owner, but it does not encode the exact physical storage slot.
+- Internal `rank` is only used to resolve `backend_id` and fan out owner-scoped `CLEARED` events.
 
 If this thread is resumed later, inspect:
 

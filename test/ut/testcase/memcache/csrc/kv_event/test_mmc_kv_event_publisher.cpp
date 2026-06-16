@@ -42,6 +42,7 @@ struct DecodedEvent {
     uint64_t eventId{0};
     uint32_t batchDpRank{0};
     uint32_t eventDpRank{0};
+    bool hasEventDpRank{false};
     bool hasSeqHash{false};
     uint64_t seqHash{0};
 };
@@ -78,6 +79,7 @@ void DecodeBatch(const std::string &payload, Recorded &rec)
             } else if (key == "backend_id") {
                 de.backendId = kv.val.as<std::string>();
             } else if (key == "dp_rank" && kv.val.type != msgpack::type::NIL) {
+                de.hasEventDpRank = true;
                 de.eventDpRank = kv.val.as<uint32_t>();
             } else if (key == "seq_hashes" && kv.val.via.array.size > 0) {
                 de.hasSeqHash = true;
@@ -146,11 +148,6 @@ KvEventConfig MakeConfig()
     return config;
 }
 
-auto MakeBackendIdResolver()
-{
-    return [](uint32_t) { return std::string("10.0.0.1"); };
-}
-
 std::vector<DecodedEvent> Snapshot(const std::shared_ptr<Recorded> &rec)
 {
     std::lock_guard<std::mutex> lock(rec->mutex);
@@ -161,9 +158,9 @@ std::vector<DecodedEvent> Snapshot(const std::shared_ptr<Recorded> &rec)
 
 TEST(MmcKvEventPublisherTest, DisabledWhenTransportNull)
 {
-    KvEventPublisher publisher(MakeConfig(), nullptr, MakeBackendIdResolver());
+    KvEventPublisher publisher(MakeConfig(), nullptr);
     EXPECT_FALSE(publisher.Enabled());
-    publisher.PublishStored("42", "hbm", 0);
+    publisher.PublishStored("42", "hbm", "10.0.0.1");
     const auto stats = publisher.GetStats();
     EXPECT_EQ(stats.publishedEvents, 0u);
     EXPECT_EQ(stats.droppedEvents, 0u);
@@ -174,13 +171,12 @@ TEST(MmcKvEventPublisherTest, InactiveDropsAllEvents)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
-                                   MakeBackendIdResolver());
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
         ASSERT_TRUE(publisher.Enabled());
         publisher.SetActive(false);  // 模拟非 leader
-        publisher.PublishStored("0x2a", "hbm", 0);
-        publisher.PublishRemoved("0x2a", "hbm", 0);
-        publisher.PublishCleared(0, "hbm");
+        publisher.PublishStored("0x2a", "hbm", "10.0.0.1");
+        publisher.PublishRemoved("0x2a", "hbm", "10.0.0.1");
+        publisher.PublishCleared("10.0.0.1");
     }
     EXPECT_TRUE(Snapshot(rec).empty());
 }
@@ -189,31 +185,29 @@ TEST(MmcKvEventPublisherTest, ReactivatePublishesAgain)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
-                                   MakeBackendIdResolver());
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
         publisher.SetActive(false);
-        publisher.PublishStored("1", "hbm", 0);  // 丢弃
+        publisher.PublishStored("1", "hbm", "10.0.0.1");  // 丢弃
         publisher.SetActive(true);
-        publisher.PublishStored("2", "hbm", 0);  // 投递
+        publisher.PublishStored("2", "hbm", "10.0.0.1");  // 投递
     }
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 1u);
     EXPECT_EQ(events[0].seqHash, 2u);
     EXPECT_EQ(events[0].objectKey, "2");
     EXPECT_EQ(events[0].backendId, "10.0.0.1");
-    EXPECT_EQ(events[0].eventDpRank, 0u);
+    EXPECT_FALSE(events[0].hasEventDpRank);
 }
 
 TEST(MmcKvEventPublisherTest, BasicStoredRemovedDeliveredOnDrain)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
-                                   MakeBackendIdResolver());
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
         ASSERT_TRUE(publisher.Enabled());
-        publisher.PublishStored("0x2a", "hbm", 0);
-        publisher.PublishRemoved("0x2a", "hbm", 0);
-        publisher.PublishCleared(0, "hbm");
+        publisher.PublishStored("0x2a", "hbm", "10.0.0.1");
+        publisher.PublishRemoved("0x2a", "hbm", "10.0.0.1");
+        publisher.PublishCleared("10.0.0.1");
     }  // 析构触发 drain + join
 
     auto events = Snapshot(rec);
@@ -230,27 +224,25 @@ TEST(MmcKvEventPublisherTest, BasicStoredRemovedDeliveredOnDrain)
     EXPECT_FALSE(events[2].hasSeqHash);
 }
 
-TEST(MmcKvEventPublisherTest, BatchIsSplitByRank)
+TEST(MmcKvEventPublisherTest, BatchKeepsInternalRankOutOfPayload)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
-                                   MakeBackendIdResolver());
-        publisher.PublishStored("0x2a", "hbm", 1);
-        publisher.PublishRemoved("0x2b", "hbm", 3);
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        publisher.PublishStored("0x2a", "hbm", "10.0.0.1");
+        publisher.PublishRemoved("0x2b", "hbm", "10.0.0.3");
     }
 
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 2u);
-    EXPECT_EQ(events[0].batchDpRank, 1u);
-    EXPECT_EQ(events[1].batchDpRank, 3u);
-    EXPECT_EQ(events[0].eventDpRank, 1u);
-    EXPECT_EQ(events[1].eventDpRank, 3u);
+    EXPECT_EQ(events[0].batchDpRank, 0u);
+    EXPECT_EQ(events[1].batchDpRank, 0u);
+    EXPECT_FALSE(events[0].hasEventDpRank);
+    EXPECT_FALSE(events[1].hasEventDpRank);
 
     std::lock_guard<std::mutex> lock(rec->mutex);
-    ASSERT_EQ(rec->batchDpRanks.size(), 2u);
-    EXPECT_EQ(rec->batchDpRanks[0], 1u);
-    EXPECT_EQ(rec->batchDpRanks[1], 3u);
+    ASSERT_EQ(rec->batchDpRanks.size(), 1u);
+    EXPECT_EQ(rec->batchDpRanks[0], 0u);
 }
 
 TEST(MmcKvEventPublisherTest, UnparsableKeyPublishesObjectOnlyEvent)
@@ -258,10 +250,9 @@ TEST(MmcKvEventPublisherTest, UnparsableKeyPublishesObjectOnlyEvent)
     auto rec = std::make_shared<Recorded>();
     KvEventStats stats;
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
-                                   MakeBackendIdResolver());
-        publisher.PublishStored("not-a-hash", "hbm", 0);  // 末段非 hex -> 仅 native fields
-        publisher.PublishStored("100", "hbm", 0);         // hex 0x100 = 256
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        publisher.PublishStored("not-a-hash", "hbm", "10.0.0.1");  // 末段非 hex -> 仅 native fields
+        publisher.PublishStored("100", "hbm", "10.0.0.1");         // hex 0x100 = 256
         for (int i = 0; i < 50; ++i) {
             stats = publisher.GetStats();
             if (stats.skippedUnparsedKeys == 1) {
@@ -282,12 +273,11 @@ TEST(MmcKvEventPublisherTest, EventIdMonotonicPerMedium)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
-                                   MakeBackendIdResolver());
-        publisher.PublishStored("1", "hbm", 0);
-        publisher.PublishStored("2", "dram", 0);
-        publisher.PublishStored("3", "hbm", 0);
-        publisher.PublishStored("4", "dram", 0);
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        publisher.PublishStored("1", "hbm", "10.0.0.1");
+        publisher.PublishStored("2", "dram", "10.0.0.1");
+        publisher.PublishStored("3", "hbm", "10.0.0.1");
+        publisher.PublishStored("4", "dram", "10.0.0.1");
     }
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 4u);
@@ -323,16 +313,16 @@ TEST(MmcKvEventPublisherTest, AsymmetricDropStoredButNeverRemoved)
     auto transport = std::make_unique<GatedTransport>(rec);
     GatedTransport *gate = transport.get();
     {
-        KvEventPublisher publisher(config, std::move(transport), MakeBackendIdResolver());
+        KvEventPublisher publisher(config, std::move(transport));
         ASSERT_TRUE(publisher.Enabled());
 
         // transport 阻塞期间 worker 至多取走 1 个 in-flight，队列最多容纳 capacity 个 stored，
         // 其余 stored 必被丢弃；removed 绕过软上限不丢。
         for (uint32_t i = 0; i < storedCount; ++i) {
-            publisher.PublishStored(std::to_string(1000 + i), "hbm", 0);
+            publisher.PublishStored(std::to_string(1000 + i), "hbm", "10.0.0.1");
         }
         for (uint32_t i = 0; i < removedCount; ++i) {
-            publisher.PublishRemoved(std::to_string(1000 + i), "hbm", 0);
+            publisher.PublishRemoved(std::to_string(1000 + i), "hbm", "10.0.0.1");
         }
 
         const auto midStats = publisher.GetStats();
@@ -359,9 +349,8 @@ TEST(MmcKvEventPublisherTest, ClearedMarksSnapshotRequired)
     auto rec = std::make_shared<Recorded>();
     KvEventStats stats;
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
-                                   MakeBackendIdResolver());
-        publisher.PublishCleared(7, "dram");
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        publisher.PublishCleared("10.0.0.1");
         stats = publisher.GetStats();
     }
 
@@ -369,7 +358,9 @@ TEST(MmcKvEventPublisherTest, ClearedMarksSnapshotRequired)
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 1u);
     EXPECT_EQ(events[0].eventType, "cleared");
-    EXPECT_EQ(events[0].batchDpRank, 7u);
+    EXPECT_EQ(events[0].batchDpRank, 0u);
+    EXPECT_FALSE(events[0].hasEventDpRank);
+    EXPECT_TRUE(events[0].medium.empty());
     EXPECT_EQ(events[0].backendId, "10.0.0.1");
 }
 
@@ -384,11 +375,11 @@ TEST(MmcKvEventPublisherTest, HighPriorityQueuePressureIsBounded)
     GatedTransport *gate = transport.get();
     KvEventStats midStats;
     {
-        KvEventPublisher publisher(config, std::move(transport), MakeBackendIdResolver());
+        KvEventPublisher publisher(config, std::move(transport));
         ASSERT_TRUE(publisher.Enabled());
 
         for (uint32_t i = 0; i < 20; ++i) {
-            publisher.PublishRemoved(std::to_string(2000 + i), "hbm", 0);
+            publisher.PublishRemoved(std::to_string(2000 + i), "hbm", "10.0.0.1");
         }
         midStats = publisher.GetStats();
         EXPECT_TRUE(midStats.snapshotRequired);

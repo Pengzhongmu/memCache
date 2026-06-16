@@ -32,9 +32,8 @@ uint64_t CurrentUnixTimeMs()
 
 }  // namespace
 
-KvEventPublisher::KvEventPublisher(KvEventConfig config, std::unique_ptr<IKvEventTransport> transport,
-                                   std::function<std::string(uint32_t)> backendIdResolver)
-    : config_(std::move(config)), transport_(std::move(transport)), backendIdResolver_(std::move(backendIdResolver))
+KvEventPublisher::KvEventPublisher(KvEventConfig config, std::unique_ptr<IKvEventTransport> transport)
+    : config_(std::move(config)), transport_(std::move(transport))
 {
     enabled_ = config_.enabled && transport_ != nullptr;
     if (config_.maxBatchSize == 0) {
@@ -94,29 +93,31 @@ void KvEventPublisher::SetActive(bool active)
     active_.store(active, std::memory_order_relaxed);
 }
 
-void KvEventPublisher::PublishStored(const std::string &objectKey, const std::string &medium, uint32_t rank)
+void KvEventPublisher::PublishStored(const std::string &objectKey, const std::string &medium,
+                                     const std::string &backendId)
 {
     if (!IsAcceptingEvents()) {
         return;
     }
-    Enqueue(PendingEvent{KvEventType::STORED, objectKey, medium, rank});
+    Enqueue(PendingEvent{KvEventType::STORED, objectKey, medium, backendId});
 }
 
-void KvEventPublisher::PublishRemoved(const std::string &objectKey, const std::string &medium, uint32_t rank)
+void KvEventPublisher::PublishRemoved(const std::string &objectKey, const std::string &medium,
+                                      const std::string &backendId)
 {
     if (!IsAcceptingEvents()) {
         return;
     }
-    Enqueue(PendingEvent{KvEventType::REMOVED, objectKey, medium, rank});
+    Enqueue(PendingEvent{KvEventType::REMOVED, objectKey, medium, backendId});
 }
 
-void KvEventPublisher::PublishCleared(uint32_t rank, const std::string &medium)
+void KvEventPublisher::PublishCleared(const std::string &backendId)
 {
     if (!IsAcceptingEvents()) {
         return;
     }
     snapshotRequired_.store(true, std::memory_order_relaxed);
-    Enqueue(PendingEvent{KvEventType::CLEARED, std::string(), medium, rank});
+    Enqueue(PendingEvent{KvEventType::CLEARED, std::string(), std::string(), backendId});
 }
 
 KvEventStats KvEventPublisher::GetStats() const
@@ -204,19 +205,11 @@ void KvEventPublisher::WorkerLoop()
     }
 }
 
-uint64_t KvEventPublisher::NextEventId(const std::string &medium, uint32_t rank, const std::string &backendId)
+uint64_t KvEventPublisher::NextEventId(const std::string &medium, const std::string &backendId)
 {
-    const std::string streamKey = std::to_string(rank) + '\x1f' + medium + '\x1f' + backendId;
+    const std::string streamKey = backendId + '\x1f' + medium;
     uint64_t &counter = nextEventIdByStream_[streamKey];
     return counter++;
-}
-
-std::string KvEventPublisher::ResolveBackendId(uint32_t rank) const
-{
-    if (backendIdResolver_) {
-        return backendIdResolver_(rank);
-    }
-    return std::string();
 }
 
 KvEvent KvEventPublisher::BuildEvent(const PendingEvent &pending)
@@ -230,8 +223,7 @@ KvEvent KvEventPublisher::BuildEvent(const PendingEvent &pending)
     event.loraName = config_.loraName;
     event.tenantId = config_.tenantId;
     event.medium = pending.medium;
-    event.backendId = ResolveBackendId(pending.rank);
-    event.dpRank = pending.rank;
+    event.backendId = pending.backendId;
     if (pending.kind != KvEventType::CLEARED) {
         event.objectKeys = {pending.objectKey};
     }
@@ -244,8 +236,8 @@ void KvEventPublisher::PublishBatch(const std::vector<PendingEvent> &batch)
         return;
     }
 
-    std::vector<std::pair<uint32_t, std::vector<KvEvent>>> eventsByRank;
-    eventsByRank.reserve(batch.size());
+    std::vector<KvEvent> events;
+    events.reserve(batch.size());
     const uint64_t batchTimestampMs = CurrentUnixTimeMs();
     for (const auto &pending : batch) {
         KvEvent event = BuildEvent(pending);
@@ -257,34 +249,22 @@ void KvEventPublisher::PublishBatch(const std::vector<PendingEvent> &batch)
                 event.blockHashes = {blockHash.value()};
             }
         }
-        event.eventId = NextEventId(event.medium, pending.rank, event.backendId);
-        auto rankIt = eventsByRank.end();
-        for (auto it = eventsByRank.begin(); it != eventsByRank.end(); ++it) {
-            if (it->first == pending.rank) {
-                rankIt = it;
-                break;
-            }
-        }
-        if (rankIt == eventsByRank.end()) {
-            eventsByRank.emplace_back(pending.rank, std::vector<KvEvent>{});
-            rankIt = std::prev(eventsByRank.end());
-        }
-        rankIt->second.push_back(std::move(event));
+        event.eventId = NextEventId(event.medium, event.backendId);
+        events.push_back(std::move(event));
     }
 
-    for (const auto &rankEvents : eventsByRank) {
-        PublishEvents(rankEvents.second, rankEvents.first, batchTimestampMs);
-    }
+    PublishEvents(events, batchTimestampMs);
 }
 
-void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint32_t rank, uint64_t batchTimestampMs)
+void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint64_t batchTimestampMs)
 {
     if (events.empty()) {
         return;
     }
 
+    constexpr uint32_t kUnknownDpRank = 0;
     const std::string payload =
-        SerializeEventBatch(events, batchTimestampMs, rank, config_.emitHashAsInt);
+        SerializeEventBatch(events, batchTimestampMs, kUnknownDpRank, config_.emitHashAsInt);
     const uint64_t seq = nextZmqSequence_.fetch_add(1, std::memory_order_relaxed);
     if (transport_->Send(seq, payload)) {
         publishedBatches_.fetch_add(1, std::memory_order_relaxed);
@@ -302,6 +282,9 @@ void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint32_
                     break;
                 default:
                     break;
+            }
+            if (event.medium.empty()) {
+                continue;
             }
             if (event.medium == "hbm") {
                 publishedHbmEvents_.fetch_add(1, std::memory_order_relaxed);

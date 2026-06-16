@@ -35,6 +35,7 @@ struct Recorded {
     std::vector<std::string> objectKeys;
     std::vector<std::string> backendIds;
     std::vector<uint32_t> dpRanks;
+    uint32_t nilDpRankCount{0};
 };
 
 class RecordingTransport : public IKvEventTransport {
@@ -59,6 +60,8 @@ public:
                     rec_->objectKeys.push_back(kv.val.via.array.ptr[0].as<std::string>());
                 } else if (key == "backend_id") {
                     rec_->backendIds.push_back(kv.val.as<std::string>());
+                } else if (key == "dp_rank" && kv.val.type == msgpack::type::NIL) {
+                    ++rec_->nilDpRankCount;
                 } else if (key == "dp_rank") {
                     rec_->dpRanks.push_back(kv.val.as<uint32_t>());
                 }
@@ -89,9 +92,8 @@ TEST(MmcKvEventMetaAdapterTest, ConvertsMetaObserverEvents)
 {
     auto rec = std::make_shared<Recorded>();
     {
-        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec),
-                                   [](uint32_t) { return std::string("10.0.0.1"); });
-        KvEventMetaAdapter adapter(&publisher);
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        KvEventMetaAdapter adapter(&publisher, [](uint32_t) { return std::string("10.0.0.1"); });
 
         adapter.Stored("0x2a", 3, static_cast<uint16_t>(MEDIA_HBM));
         adapter.Removed("0x2a", 3, static_cast<uint16_t>(MEDIA_DRAM));
@@ -110,7 +112,6 @@ TEST(MmcKvEventMetaAdapterTest, ConvertsMetaObserverEvents)
     ASSERT_EQ(rec->backendIds.size(), 2u);
     EXPECT_EQ(rec->backendIds[0], "10.0.0.1");
     EXPECT_EQ(rec->backendIds[1], "10.0.0.1");
-    ASSERT_EQ(rec->dpRanks.size(), 2u);
-    EXPECT_EQ(rec->dpRanks[0], 3u);
-    EXPECT_EQ(rec->dpRanks[1], 3u);
+    EXPECT_TRUE(rec->dpRanks.empty());
+    EXPECT_EQ(rec->nilDpRankCount, 2u);
 }

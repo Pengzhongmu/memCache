@@ -26,6 +26,7 @@ namespace mmc {
 struct MmcKvEventRuntime::Impl {
     std::unique_ptr<kv_event::KvEventPublisher> publisher;
     std::unique_ptr<kv_event::KvEventMetaAdapter> adapter;
+    std::function<std::string(uint32_t)> backendIdResolver;
 };
 #else
 struct MmcKvEventRuntime::Impl {};
@@ -45,11 +46,12 @@ void MmcKvEventRuntime::Start(const mmc_meta_service_config_t &options,
         return;
     }
     impl_ = std::make_unique<Impl>();
+    impl_->backendIdResolver = std::move(backendIdResolver);
     auto transport = kv_event::MakeZmqPubTransport(kvConfig);
-    impl_->publisher = std::make_unique<kv_event::KvEventPublisher>(kvConfig, std::move(transport),
-                                                                    std::move(backendIdResolver));
+    impl_->publisher = std::make_unique<kv_event::KvEventPublisher>(kvConfig, std::move(transport));
     impl_->publisher->SetActive(!options.haEnable);
-    impl_->adapter = std::make_unique<kv_event::KvEventMetaAdapter>(impl_->publisher.get());
+    impl_->adapter =
+        std::make_unique<kv_event::KvEventMetaAdapter>(impl_->publisher.get(), impl_->backendIdResolver);
     MMC_LOG_INFO("kv_events publisher created, enabled=" << impl_->publisher->Enabled()
                                                         << " ha=" << options.haEnable);
 #else
@@ -61,7 +63,8 @@ void MmcKvEventRuntime::PublishCleared(uint32_t rank)
 {
 #ifdef MMC_ENABLE_KV_EVENTS
     if (impl_ != nullptr && impl_->publisher != nullptr) {
-        impl_->publisher->PublishCleared(rank);
+        const std::string backendId = impl_->backendIdResolver ? impl_->backendIdResolver(rank) : std::string();
+        impl_->publisher->PublishCleared(backendId);
     }
 #else
     (void)rank;
