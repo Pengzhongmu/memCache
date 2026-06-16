@@ -8,6 +8,11 @@ import time
 import acl
 from memcache_hybrid import DistributedObjectStore, LocalConfig, MetaConfig, MetaService
 
+META_HOST = "127.0.0.1"
+META_SERVICE_PORT = 5000
+CONFIG_STORE_PORT = 6000
+METRICS_PORT = 8000
+
 DRAM_SIZE = "64MB"
 HBM_SIZE = "0MB"
 EVICTION_HIGH_PCT = 80
@@ -18,9 +23,9 @@ NUM_BLOCKS_BEFORE_EVICT = 100
 
 def start_meta_service():
     config = MetaConfig()
-    config.meta_service_url = "tcp://127.0.0.1:5000"
-    config.config_store_url = "tcp://127.0.0.1:6000"
-    config.metrics_url = "http://127.0.0.1:8000"
+    config.meta_service_url = f"tcp://{META_HOST}:{META_SERVICE_PORT}"
+    config.config_store_url = f"tcp://{META_HOST}:{CONFIG_STORE_PORT}"
+    config.metrics_url = f"http://{META_HOST}:{METRICS_PORT}"
     config.evict_threshold_high = EVICTION_HIGH_PCT
     config.evict_threshold_low = EVICTION_LOW_PCT
     try:
@@ -43,6 +48,8 @@ def main():
     print(f"set_device returned: {ret}")
 
     config = LocalConfig()
+    config.meta_service_url = f"tcp://{META_HOST}:{META_SERVICE_PORT}"
+    config.config_store_url = f"tcp://{META_HOST}:{CONFIG_STORE_PORT}"
     config.protocol = "host_tcp"
     config.dram_size = DRAM_SIZE
     config.hbm_size = HBM_SIZE
