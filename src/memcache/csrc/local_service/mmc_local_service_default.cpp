@@ -118,6 +118,10 @@ Result MmcLocalServiceDefault::InitBm()
                                        .hcomTlsConfig = options_.hcomTlsConfig,
                                        .storeTlsConfig = options_.configStoreTlsConfig};
 
+    uint32_t createFlags = options_.flags;
+    if (options_.localSsdSize > 0 && options_.localDRAMSize > 0) {
+        createFlags |= SMEM_BM_FLAG_DRAM_MAP_HOST_VA;
+    }
     mmc_bm_create_config_t createConfig = {.id = options_.createId,
                                            .memberSize = options_.worldSize,
                                            .dataOpType = options_.dataOpType,
@@ -125,7 +129,7 @@ Result MmcLocalServiceDefault::InitBm()
                                            .localMaxDRAMSize = options_.localMaxDRAMSize,
                                            .localHBMSize = options_.localHBMSize,
                                            .localMaxHBMSize = options_.localMaxHBMSize,
-                                           .flags = options_.flags};
+                                           .flags = createFlags};
 
     MmcBmProxyPtr bmProxy = MmcBmProxyFactory::GetInstance("bmProxyDefault");
     MMC_ASSERT_RETURN(bmProxy != nullptr, MMC_ERROR);
