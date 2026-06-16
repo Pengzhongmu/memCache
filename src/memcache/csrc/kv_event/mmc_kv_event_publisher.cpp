@@ -231,7 +231,6 @@ KvEvent KvEventPublisher::BuildEvent(const PendingEvent &pending)
     event.tenantId = config_.tenantId;
     event.medium = pending.medium;
     event.backendId = ResolveBackendId(pending.rank);
-    event.localServiceRank = pending.rank;
     event.dpRank = pending.rank;
     if (pending.kind != KvEventType::CLEARED) {
         event.objectKeys = {pending.objectKey};

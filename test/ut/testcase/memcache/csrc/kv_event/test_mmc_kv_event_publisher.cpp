@@ -41,7 +41,6 @@ struct DecodedEvent {
     std::string backendId;
     uint64_t eventId{0};
     uint32_t batchDpRank{0};
-    uint32_t localServiceRank{0};
     uint32_t eventDpRank{0};
     bool hasSeqHash{false};
     uint64_t seqHash{0};
@@ -78,8 +77,6 @@ void DecodeBatch(const std::string &payload, Recorded &rec)
                 de.objectKey = kv.val.via.array.ptr[0].as<std::string>();
             } else if (key == "backend_id") {
                 de.backendId = kv.val.as<std::string>();
-            } else if (key == "local_service_rank" && kv.val.type != msgpack::type::NIL) {
-                de.localServiceRank = kv.val.as<uint32_t>();
             } else if (key == "dp_rank" && kv.val.type != msgpack::type::NIL) {
                 de.eventDpRank = kv.val.as<uint32_t>();
             } else if (key == "seq_hashes" && kv.val.via.array.size > 0) {
@@ -203,7 +200,7 @@ TEST(MmcKvEventPublisherTest, ReactivatePublishesAgain)
     ASSERT_EQ(events.size(), 1u);
     EXPECT_EQ(events[0].seqHash, 2u);
     EXPECT_EQ(events[0].objectKey, "2");
-    EXPECT_EQ(events[0].localServiceRank, 0u);
+    EXPECT_EQ(events[0].backendId, "10.0.0.1");
     EXPECT_EQ(events[0].eventDpRank, 0u);
 }
 
@@ -225,11 +222,9 @@ TEST(MmcKvEventPublisherTest, BasicStoredRemovedDeliveredOnDrain)
     EXPECT_EQ(events[0].seqHash, 42u);
     EXPECT_EQ(events[0].objectKey, "0x2a");
     EXPECT_EQ(events[0].backendId, "10.0.0.1");
-    EXPECT_EQ(events[0].localServiceRank, 0u);
     EXPECT_EQ(events[1].eventType, "removed");
     EXPECT_EQ(events[1].objectKey, "0x2a");
     EXPECT_EQ(events[1].backendId, "10.0.0.1");
-    EXPECT_EQ(events[1].localServiceRank, 0u);
     EXPECT_EQ(events[2].eventType, "cleared");
     EXPECT_EQ(events[2].backendId, "10.0.0.1");
     EXPECT_FALSE(events[2].hasSeqHash);
@@ -249,8 +244,8 @@ TEST(MmcKvEventPublisherTest, BatchIsSplitByRank)
     ASSERT_EQ(events.size(), 2u);
     EXPECT_EQ(events[0].batchDpRank, 1u);
     EXPECT_EQ(events[1].batchDpRank, 3u);
-    EXPECT_EQ(events[0].localServiceRank, 1u);
-    EXPECT_EQ(events[1].localServiceRank, 3u);
+    EXPECT_EQ(events[0].eventDpRank, 1u);
+    EXPECT_EQ(events[1].eventDpRank, 3u);
 
     std::lock_guard<std::mutex> lock(rec->mutex);
     ASSERT_EQ(rec->batchDpRanks.size(), 2u);

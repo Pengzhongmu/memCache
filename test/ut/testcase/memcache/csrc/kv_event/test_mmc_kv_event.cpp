@@ -58,7 +58,6 @@ KvEvent MakeStoredEvent()
     event.tenantId = "default";
     event.medium = "hbm";
     event.backendId = "10.0.0.1";
-    event.localServiceRank = 0;
     event.dpRank = 0;
     event.objectKeys = {"llama@tp_rank:0@group:0@499602d2"};
     event.blockHashes = {"499602d2"};  // 0x499602d2 = 1234567890
@@ -112,21 +111,21 @@ TEST(MmcKvEventParseTest, ParseSeqHashFromCompositeKey)
 
 TEST(MmcKvEventFieldTest, StoredFieldCount)
 {
-    EXPECT_EQ(CountEventMapFields(MakeStoredEvent()), 17u);
+    EXPECT_EQ(CountEventMapFields(MakeStoredEvent()), 16u);
 }
 
 TEST(MmcKvEventFieldTest, RemovedFieldCount)
 {
     KvEvent event = MakeStoredEvent();
     event.type = KvEventType::REMOVED;
-    EXPECT_EQ(CountEventMapFields(event), 15u);
+    EXPECT_EQ(CountEventMapFields(event), 14u);
 }
 
 TEST(MmcKvEventFieldTest, ClearedHasEnvelopeOnly)
 {
     KvEvent event = MakeStoredEvent();
     event.type = KvEventType::CLEARED;
-    EXPECT_EQ(CountEventMapFields(event), 12u);
+    EXPECT_EQ(CountEventMapFields(event), 11u);
 }
 
 // 字段数必须严格等于发射的键数（核心不变量：杜绝 pack_map 与字段数不一致）。
@@ -148,8 +147,8 @@ TEST(MmcKvEventFieldTest, StoredKeyOrderMatchesRfc)
     EmitEventMapFields(MakeStoredEvent(), /*emitHashAsInt=*/false, sink);
     const std::vector<std::string> expected = {
         "event_id", "timestamp", "event_type", "model_name", "block_size", "additional_salt", "lora_name",
-        "tenant_id", "medium", "backend_id", "local_service_rank", "dp_rank", "seq_hashes", "object_keys",
-        "base_block_idx", "parent_hash", "token_ids"};
+        "tenant_id", "medium", "backend_id", "dp_rank", "seq_hashes", "object_keys", "base_block_idx",
+        "parent_hash", "token_ids"};
     EXPECT_EQ(sink.Keys(), expected);
 }
 

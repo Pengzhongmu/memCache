@@ -34,7 +34,6 @@ struct Recorded {
     std::vector<std::string> media;
     std::vector<std::string> objectKeys;
     std::vector<std::string> backendIds;
-    std::vector<uint32_t> localServiceRanks;
     std::vector<uint32_t> dpRanks;
 };
 
@@ -60,8 +59,6 @@ public:
                     rec_->objectKeys.push_back(kv.val.via.array.ptr[0].as<std::string>());
                 } else if (key == "backend_id") {
                     rec_->backendIds.push_back(kv.val.as<std::string>());
-                } else if (key == "local_service_rank") {
-                    rec_->localServiceRanks.push_back(kv.val.as<uint32_t>());
                 } else if (key == "dp_rank") {
                     rec_->dpRanks.push_back(kv.val.as<uint32_t>());
                 }
@@ -113,9 +110,6 @@ TEST(MmcKvEventMetaAdapterTest, ConvertsMetaObserverEvents)
     ASSERT_EQ(rec->backendIds.size(), 2u);
     EXPECT_EQ(rec->backendIds[0], "10.0.0.1");
     EXPECT_EQ(rec->backendIds[1], "10.0.0.1");
-    ASSERT_EQ(rec->localServiceRanks.size(), 2u);
-    EXPECT_EQ(rec->localServiceRanks[0], 3u);
-    EXPECT_EQ(rec->localServiceRanks[1], 3u);
     ASSERT_EQ(rec->dpRanks.size(), 2u);
     EXPECT_EQ(rec->dpRanks[0], 3u);
     EXPECT_EQ(rec->dpRanks[1], 3u);

@@ -42,12 +42,9 @@ struct KvEvent {
     std::string medium;
     std::string backendId;
 
-    // Canonical MemCache placement rank. It identifies the LocalService/storage
-    // rank that owns the readable replica, not a vLLM compute dp_rank.
-    std::optional<uint32_t> localServiceRank;
     // Compatibility field for vLLM-style consumers. For MemCache-originated
-    // events it currently mirrors localServiceRank until upper-layer metadata is
-    // available.
+    // events it currently mirrors the internal storage rank until upper-layer
+    // metadata is available.
     std::optional<uint32_t> dpRank;
     // MemCache object-store keys for the readable/deleted object replica. Phase 1
     // currently emits one key per event, but the wire schema stays array-shaped.
@@ -77,7 +74,6 @@ void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
     sink.Str("tenant_id", event.tenantId);
     sink.OptStr("medium", event.medium);
     sink.Str("backend_id", event.backendId);
-    sink.OptU32("local_service_rank", event.localServiceRank);
     sink.OptU32("dp_rank", event.dpRank);
 
     if (event.type == KvEventType::CLEARED) {
