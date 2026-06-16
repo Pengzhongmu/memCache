@@ -37,15 +37,6 @@ if (BUILD_UBSIO)
 
     message(STATUS "ubs-io source dir: ${ubs-io_SOURCE_DIR}")
 
-    # patch: ubsio-kv build.sh hardcodes aarch64 whl path, breaks x86_64 build
-    execute_process(
-        COMMAND sed -i "s|^\\(\\\\cp -rf.*pykvc-.*linux_aarch64\\.whl\\)|# \\1|" ${ubs-io_SOURCE_DIR}/ubsio-kv/build.sh
-        RESULT_VARIABLE UBSIO_PATCH_RESULT
-    )
-    if (NOT UBSIO_PATCH_RESULT EQUAL 0)
-        message(FATAL_ERROR "Failed to patch ubsio-kv build.sh")
-    endif ()
-
     message(STATUS "Building ubs-io boostio...")
     execute_process(
         COMMAND bash ${ubs-io_SOURCE_DIR}/ubsio-boostio/build.sh -t release
