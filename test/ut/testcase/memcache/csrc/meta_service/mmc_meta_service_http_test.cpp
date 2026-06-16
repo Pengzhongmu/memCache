@@ -33,6 +33,7 @@
 #include "mmc_http_server.h"
 #include "mmc_meta_metric_manager.h"
 #include "mmc_meta_service.h"
+#include "mmc_meta_service_process.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_ref.h"
 #include "mmc_rest_api_facade.h"
@@ -840,4 +841,14 @@ TEST_F(MmcMetaServiceHttpTest, ProxyBatchOpsTrackCounters)
     EXPECT_EQ(afterSnapshot.batchRemoveSuccessCount, beforeSnapshot.batchRemoveSuccessCount + successDelta);
     EXPECT_EQ(afterSnapshot.batchRemoveNotFoundCount, beforeSnapshot.batchRemoveNotFoundCount);
     EXPECT_EQ(afterSnapshot.batchRemoveFailureCount, beforeSnapshot.batchRemoveFailureCount);
+}
+
+TEST_F(MmcMetaServiceHttpTest, ExtractIpPortFromLocalhostUrlReturnsOk)
+{
+    std::string ip;
+    uint16_t port = 0;
+    int ret = MmcMetaServiceProcess::ExtractIpPortFromUrl("http://127.0.0.1:8080", ip, port);
+    EXPECT_EQ(ret, MMC_OK);
+    EXPECT_EQ(ip, "127.0.0.1");
+    EXPECT_EQ(port, 8080U);
 }
