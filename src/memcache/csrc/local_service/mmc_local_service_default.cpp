@@ -283,7 +283,13 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
             return MMC_ERROR;
         }
         TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_GET);
-        Result ret = ubsIoProxyPtr_->Get(key, reinterpret_cast<void*>(dst.gva_), src.size_);
+        uint64_t dstVa = 0;
+        Result gvaRet = bmProxyPtr_->GvaToVa(dst.gva_, static_cast<MediaType>(dst.mediaType_), dstVa);
+        if (gvaRet != MMC_OK) {
+            MMC_LOG_ERROR("gva_to_va failed for dst gva=" << dst.gva_ << ", ret=" << gvaRet);
+            return gvaRet;
+        }
+        Result ret = ubsIoProxyPtr_->Get(key, reinterpret_cast<void*>(dstVa), src.size_);
         TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_GET, ret);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("ubsIo get failed:" << ret << ", src=" << src << ", dst=" << dst);
@@ -300,7 +306,13 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
             return MMC_INVALID_PARAM;
         }
         TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_PUT);
-        Result ret = ubsIoProxyPtr_->Put(key, reinterpret_cast<void*>(src.gva_), src.size_);
+        uint64_t srcVa = 0;
+        Result gvaRet = bmProxyPtr_->GvaToVa(src.gva_, static_cast<MediaType>(src.mediaType_), srcVa);
+        if (gvaRet != MMC_OK) {
+            MMC_LOG_ERROR("gva_to_va failed for src gva=" << src.gva_ << ", ret=" << gvaRet);
+            return gvaRet;
+        }
+        Result ret = ubsIoProxyPtr_->Put(key, reinterpret_cast<void*>(srcVa), src.size_);
         TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_PUT, ret);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("ubsIo put failed:" << ret << ", src=" << src << ", dst=" << dst);
