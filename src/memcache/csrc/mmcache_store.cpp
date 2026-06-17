@@ -57,33 +57,19 @@ static bool CopyPutOptions(const ReplicateConfig &replicateConfig, mmc_put_optio
     return true;
 }
 
-namespace {
+SignalBlocker::SignalBlocker()
+{
+    sigemptyset(&set_);
+    sigaddset(&set_, SIGINT);
+    sigaddset(&set_, SIGTERM);
+    sigaddset(&set_, SIGHUP);
+    pthread_sigmask(SIG_BLOCK, &set_, &oldset_);
+}
 
-class SignalBlocker {
-public:
-    SignalBlocker()
-    {
-        sigemptyset(&set_);
-        sigaddset(&set_, SIGINT);
-        sigaddset(&set_, SIGTERM);
-        sigaddset(&set_, SIGHUP);
-        pthread_sigmask(SIG_BLOCK, &set_, &oldset_);
-    }
-
-    ~SignalBlocker()
-    {
-        pthread_sigmask(SIG_SETMASK, &oldset_, nullptr);
-    }
-
-    SignalBlocker(const SignalBlocker &) = delete;
-    SignalBlocker &operator=(const SignalBlocker &) = delete;
-
-private:
-    sigset_t set_{};
-    sigset_t oldset_{};
-};
-
-} // anonymous namespace
+SignalBlocker::~SignalBlocker()
+{
+    pthread_sigmask(SIG_SETMASK, &oldset_, nullptr);
+}
 
 // ResourceTracker implementation using singleton pattern
 ResourceTracker &ResourceTracker::getInstance()
@@ -146,7 +132,7 @@ void ResourceTracker::cleanupAllResources()
 void ResourceTracker::signalHandler(int signal)
 {
     const char msg[] = "Received signal, cleaning up resources\n";
-    write(STDERR_FILENO, msg, sizeof(msg) - 1);
+    if (write(STDERR_FILENO, msg, sizeof(msg) - 1) < 0) {}
 
     getInstance().cleanupAllResources();
 
