@@ -51,7 +51,6 @@ TEST_F(TestMetaConfigUtils, CreateDefaultMetaConfigReturnsExpectedDefaults)
     EXPECT_EQ(config.logRotationFileCount, 50);
     EXPECT_EQ(config.evictThresholdHigh, 90U);
     EXPECT_EQ(config.evictThresholdLow, 80U);
-    EXPECT_FALSE(config.ubsIoEnable);
 
     EXPECT_FALSE(config.kvEvents.enable);
     EXPECT_STREQ(config.kvEvents.endpoint, "");
@@ -89,7 +88,6 @@ TEST_F(TestMetaConfigUtils, MetaConfigToStringReturnsExpectedFormat)
     config.logRotationFileCount = 7L;
     config.evictThresholdHigh = 95U;
     config.evictThresholdLow = 70U;
-    config.ubsIoEnable = true;
 
     config.accTlsConfig.tlsEnable = true;
     SafeCopy("/tls/ca.pem", config.accTlsConfig.caPath, sizeof(config.accTlsConfig.caPath));
@@ -123,7 +121,6 @@ TEST_F(TestMetaConfigUtils, MetaConfigToStringReturnsExpectedFormat)
     ExpectConfigStringContains(actual, "log_rotation_file_count: 7");
     ExpectConfigStringContains(actual, "evict_threshold_high: 95");
     ExpectConfigStringContains(actual, "evict_threshold_low: 70");
-    ExpectConfigStringContains(actual, "ubs_io_enable: true");
     // kv_events 字段：零初始化 config 对应 false / 空 / false
     ExpectConfigStringContains(actual, "kv_events_enable: false");
     ExpectConfigStringContains(actual, "kv_events_endpoint: \n");

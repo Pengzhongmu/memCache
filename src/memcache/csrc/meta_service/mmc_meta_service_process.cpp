@@ -144,7 +144,7 @@ bool MmcMetaServiceProcess::CheckIsRunning()
 {
     const std::string filePath = "/tmp/mmc_meta_service";
     const std::string fileName = filePath + ".lock";
-    const int fd = open(fileName.c_str(), O_WRONLY | O_CREAT, 0600);
+    const int fd = open(fileName.c_str(), O_WRONLY | O_CREAT | O_NOFOLLOW, 0600);
     if (fd < 0) {
         std::cerr << "Open file " << fileName.c_str() << " failed, error message is " << strerror(errno) << "."
                   << std::endl;
@@ -335,6 +335,11 @@ int MmcMetaServiceProcess::StartHttpServer()
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("Extract ip and port from http URL: " << config_.httpURL << " failed");
         return ret;
+    }
+
+    if (host != "127.0.0.1") {
+        MMC_LOG_ERROR("HTTP server bind address must be 127.0.0.1, got: " << host);
+        return MMC_INVALID_PARAM;
     }
 
     MMC_LOG_INFO("Starting HTTP server on " << host << ":" << port);

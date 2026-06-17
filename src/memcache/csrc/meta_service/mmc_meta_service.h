@@ -25,7 +25,6 @@
 #include "mmc_meta_net_server.h"
 #include "mmc_meta_mgr_proxy.h"
 #include "mmc_periodic_task.h"
-#include "mmc_ubs_io_proxy.h"
 #include "smem_config_store.h"
 #include "kv_event/mmc_kv_event_runtime.h"
 
@@ -71,7 +70,6 @@ private:
     MetaNetServerPtr metaNetServer_;
     MmcMetaMgrProxyPtr metaMgrProxy_;
     MMCMetaBackUpMgrPtr metaBackUpMgrPtr_;
-    MmcUbsIoProxyPtr ubsIoProxyPtr_;
     std::unique_ptr<MmcPeriodicTask> periodicTask_;
 
     std::mutex mutex_;
