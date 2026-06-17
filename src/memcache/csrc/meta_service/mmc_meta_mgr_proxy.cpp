@@ -296,7 +296,11 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
             }
         }
         if (!ubsIoKeys.empty()) {
-            bool *ubsIoResults = new bool[ubsIoKeys.size()];
+            bool *ubsIoResults = new (std::nothrow) bool[ubsIoKeys.size()];
+            if (ubsIoResults == nullptr) {
+                MMC_LOG_ERROR("alloc ubsIoResults failed");
+                return MMC_ERROR;
+            }
             Result ret = ubsIoProxy_->BatchExist(ubsIoKeys, ubsIoResults);
             if (ret != 0) {
                 MMC_LOG_ERROR("ubsIo batch exist failed, ret: " << ret);
