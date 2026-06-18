@@ -200,7 +200,7 @@ private:
 #define MMC_AUDIT_LOG(MSG) MMC_OUT_AUDIT_LOG(MSG)
 
 // if ARGS is false, print error with variable values
-#define MMC_ASSERT_LOG_AND_RETURN(ARGS, MSG, RET)                   \
+#define MMC_ASSERT_LOG_AND_RETURN(ARGS, MSG, RET)                  \
     do {                                                            \
         if (__builtin_expect(!(ARGS), 0) != 0) {                    \
             MMC_LOG_ERROR("Assert " << #ARGS << ", " << MSG);       \
