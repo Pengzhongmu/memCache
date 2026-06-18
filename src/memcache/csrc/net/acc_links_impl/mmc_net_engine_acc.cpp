@@ -452,15 +452,9 @@ Result NetEngineAcc::HandleNeqRequest(const TcpReqContext &context)
     /* use result variable for real opcode */
     MMC_LOG_DEBUG("HandleNeqRequest Header " << context.Header().ToString());
     int16_t opCode = context.Header().result;
-<<<<<<< mmc-fix-macro2
-    MMC_ASSERT_LOG_AND_RETURN(opCode < gHandlerSize,
-        "opCode = " << opCode << ", gHandlerSize = " << gHandlerSize, MMC_NET_REQ_HANDLE_NO_FOUND);
-=======
-
     MMC_ASSERT_LOG_AND_RETURN(opCode >= gHandlerMin && opCode < gHandlerMax,
         "opCode = " << opCode << ", gHandlerMin = " << gHandlerMin << ", gHandlerMax = " << gHandlerMax,
         MMC_NET_REQ_HANDLE_NO_FOUND);
->>>>>>> develop
     if (reqReceivedHandlers_[opCode] == nullptr) {
         /*  client do reply response */
         auto res = HandleAllRequests4Response(context);
