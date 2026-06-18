@@ -16,7 +16,6 @@
 #include "mmc_bm_proxy.h"
 #include "mmc_montotonic.h"
 #include "mmc_ptracer.h"
-#include "dl_acl_api.h"
 
 #include <chrono>
 
@@ -85,26 +84,11 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
         return MMC_OK;
     }
     bmProxy_ = MmcBmProxyFactory::GetInstance("bmProxyDefault");
-    MMC_ASSERT_RETURN(bmProxy_ != nullptr, MMC_MALLOC_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(bmProxy_ != nullptr, "bmProxy_ is nullptr", MMC_MALLOC_FAILED);
     rankId_ = bmProxy_->RankId();
 
-    ubsIoEnable_ = config.ubsIoEnable;
-    if (ubsIoEnable_) {
-        ubsIoProxy_ = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
-        MMC_ASSERT_RETURN(ubsIoProxy_ != nullptr, MMC_MALLOC_FAILED);
-
-        char *path = std::getenv("ASCEND_HOME_PATH");
-        MMC_ASSERT_RETURN(path != nullptr, MMC_ERROR);
-
-        std::string libPath = std::string(path).append("/lib64");
-        auto result = DlAclApi::LoadLibrary(libPath);
-        if (result != MMC_OK) {
-            return result;
-        }
-    }
-
     threadPool_ = MmcMakeRef<MmcThreadPool>("client_pool", 1);
-    MMC_ASSERT_RETURN(threadPool_ != nullptr, MMC_MALLOC_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(threadPool_ != nullptr, "threadPool_ is nullptr", MMC_MALLOC_FAILED);
     MMC_RETURN_ERROR(threadPool_->Start(), "thread pool start failed");
 
     bool bindCpu = false;
@@ -115,16 +99,17 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
     readThreadPool_ = MmcMakeRef<MmcThreadPool>("read_pool", config.readThreadPoolNum);
     aggregateIO_ = config.aggregateIO;
     aggregateNum_ = static_cast<size_t>(config.aggregateNum);
-    MMC_ASSERT_RETURN(readThreadPool_ != nullptr, MMC_MALLOC_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(readThreadPool_ != nullptr, "readThreadPool_ is nullptr", MMC_MALLOC_FAILED);
     MMC_RETURN_ERROR(readThreadPool_->Start(bindCpu), "read thread pool start failed");
 
     writeThreadPool_ = MmcMakeRef<MmcThreadPool>("write_pool", config.writeThreadPoolNum);
-    MMC_ASSERT_RETURN(writeThreadPool_ != nullptr, MMC_MALLOC_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(writeThreadPool_ != nullptr, "writeThreadPool_ is nullptr", MMC_MALLOC_FAILED);
     MMC_RETURN_ERROR(writeThreadPool_->Start(bindCpu), "write thread pool start failed");
 
-    MMC_ASSERT_RETURN(memchr(config.discoveryURL, '\0', DISCOVERY_URL_SIZE) != nullptr, MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(memchr(config.discoveryURL, '\0', DISCOVERY_URL_SIZE) != nullptr,
+        "config.discoveryURL possibly unterminated", MMC_INVALID_PARAM);
     auto tmpNetClient = MetaNetClientFactory::GetInstance(config.discoveryURL, "MetaClientCommon").Get();
-    MMC_ASSERT_RETURN(tmpNetClient != nullptr, MMC_NEW_OBJECT_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(tmpNetClient != nullptr, "tmpNetClient is nullptr", MMC_NEW_OBJECT_FAILED);
     if (!tmpNetClient->Status()) {
         NetEngineOptions options;
         options.name = name_;
@@ -229,7 +214,7 @@ Result MmcClientDefault::Put(const std::string &key, const MmcBufferArray &bufAr
 {
     MMC_VALIDATE_RETURN(bmProxy_ != nullptr, "BmProxy is null", MMC_CLIENT_NOT_INIT);
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
-    MMC_ASSERT_RETURN(!bufArr.Buffers().empty(), MMC_ERROR);
+    MMC_ASSERT_LOG_AND_RETURN(!bufArr.Buffers().empty(), "bufArr.Buffers() is empty", MMC_ERROR);
     uint64_t operateId = GenerateOperateId(rankId_);
     AllocRequest request{key, {}, operateId};
     MMC_VALIDATE_RETURN(PrepareAllocOpt(bufArr.TotalSize(), options, flags, request.options_) == MMC_OK, "put error",
@@ -370,43 +355,9 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " get " << key << " failed");
     if (response.numBlobs_ == 0 || response.blobs_.empty()) {
-        if (!ubsIoEnable_) {
-            MMC_LOG_ERROR("client " << name_ << " get " << key << " failed, numblob is:"
-                        << static_cast<uint64_t>(response.numBlobs_));
-            return MMC_ERROR;
-        } else {
-            const auto dataPtr = new (std::nothrow) char[bufArr.TotalSize()];
-            if (dataPtr == nullptr) {
-                MMC_LOG_ERROR("client " << name_ << " get " << key << " failed, Failed to allocate dynamic memory "
-                                << "allocate size:" << bufArr.TotalSize());
-                return {};
-            }
-            mmc_buffer buffer = {
-                .addr = reinterpret_cast<uintptr_t>(dataPtr),
-                .type = MEDIA_DRAM,
-                .offset = 0,
-                .len = bufArr.TotalSize(),
-            };
-            Result ret = ubsIoProxy_->Get(key, dataPtr, bufArr.TotalSize());
-            if (ret != MMC_OK) {
-                delete[] dataPtr;
-                return MMC_ERROR;
-            }
-            mmc_put_options options{MEDIA_DRAM, NATIVE_AFFINITY, 1, {}};
-            std::fill_n(options.preferredLocalServiceIDs, MAX_BLOB_COPIES, -1);
-            ret = Put(key.c_str(), &buffer, options, 0);
-            delete[] dataPtr;
-            if (ret != MMC_OK) {
-                return ret;
-            }
-            operateId = GenerateOperateId(rankId_);
-            request.operateId_ = operateId;
-            MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
-                             "client " << name_ << " get " << key << " failed");
-            if (response.numBlobs_ == 0 || response.blobs_.empty()) {
-                return MMC_ERROR;
-            }
-        }
+        MMC_LOG_ERROR("client " << name_ << " get " << key << " failed, numblob is:"
+                    << static_cast<uint64_t>(response.numBlobs_));
+        return MMC_ERROR;
     }
     auto &blob = response.blobs_[0];
     uint64_t localLeaseDeadlineMs = ToLocalLeaseDeadlineMs(blob);
@@ -488,10 +439,8 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
         const auto &blobs = response.blobs_[i];
         uint8_t numBlobs = response.numBlobs_[i];
         if (numBlobs <= 0 || blobs.empty() || blobs.size() != numBlobs) {
-            if (!ubsIoEnable_) {
-                MMC_LOG_ERROR("client " << name_ << " batch get failed for key " << keys[i]
-                                        << ", blob:" << std::to_string(numBlobs) << ", size:" << blobs.size());
-            }
+            MMC_LOG_ERROR("client " << name_ << " batch get failed for key " << keys[i]
+                                    << ", blob:" << std::to_string(numBlobs) << ", size:" << blobs.size());
             continue;
         }
         if (bufArr.TotalSize() != blobs[0].size_) {
@@ -524,23 +473,6 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     if (!copyDesc.sizes.empty()) {
         auto future = SubmitGetTask(copyDesc, mediaType, !(startKeyIndex == 0));
         futures.push_back(std::make_tuple(startKeyIndex, (keys.size() - 1), std::move(future)));
-    }
-
-    std::vector<std::string> ubsIoKeys;
-    std::vector<void*> bufs;
-    std::vector<std::string> fallbackKeys;
-    std::vector<mmc_buffer> fallbackBuffers;
-    if (ubsIoEnable_) {
-        UbsIoBatchGetData batchGetData{
-            keys,
-            bufArrs,
-            batchResult,
-            ubsIoKeys,
-            bufs,
-            fallbackKeys,
-            fallbackBuffers
-        };
-        ProcessUbsIoBatchGetWithHBM(batchGetData);
     }
 
     TP_TRACE_BEGIN(TP_MMC_LOCAL_GET_WAIT_FUTURE);
@@ -840,8 +772,8 @@ void MmcClientDefault::SyncUpdateState(BatchUpdateRequest &updateRequest)
                                 << updateRequest.keys_.size() << ", ret size:" << updateResponse.results_.size());
     } else {
         for (size_t i = 0; i < updateRequest.keys_.size() && i < updateRequest.keys_.size(); ++i) {
-            if (updateResponse.results_[i] != MMC_OK && !ubsIoEnable_) {
-                MMC_LOG_ERROR("client " << name_ << " batch put update for key " << updateRequest.keys_[i]
+            if (updateResponse.results_[i] != MMC_OK) {
+                MMC_LOG_ERROR("client " << name_ << " batch update for key " << updateRequest.keys_[i]
                                         << " failed:" << updateResponse.results_[i]);
             }
         }

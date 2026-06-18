@@ -162,7 +162,7 @@ private:
                                             std::vector<BatchUpdateRequest> &requests);
     Result NotifyReadFinishClaims(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos);
 
-    // UBS IO相关数据结构
+    // UBS IO相关数据结构，保留供后续 SSD→DRAM 回暖使用
     struct UbsIoBatchGetData {
         const std::vector<std::string> &keys;
         const std::vector<MmcBufferArray> &bufArrs;
@@ -180,7 +180,6 @@ private:
     static MmcClientDefault *gClientHandler;
     std::mutex mutex_;
     bool started_ = false;
-    bool ubsIoEnable_ = false;
     MetaNetClientPtr metaNetClient_;
     MmcBmProxyPtr bmProxy_;
     MmcUbsIoProxyPtr ubsIoProxy_;

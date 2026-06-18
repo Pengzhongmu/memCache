@@ -239,8 +239,10 @@ Result MmcBmProxy::AsyncPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
     size_t shift = 0;
     for (const auto &buffer : bufArr.Buffers()) {
         auto addr = blob.gva_ + shift;
-        MMC_ASSERT_RETURN(addr - shift == blob.gva_, MMC_ERROR);
-        MMC_ASSERT_RETURN(blob.size_ >= shift, MMC_ERROR);
+        MMC_ASSERT_LOG_AND_RETURN(addr - shift == blob.gva_,
+            "addr = " << addr << ", shift = " << shift << ", blob.gva_ = " << blob.gva_, MMC_ERROR);
+        MMC_ASSERT_LOG_AND_RETURN(blob.size_ >= shift,
+            "blob.size_ = " << blob.size_ << ", shift = " << shift, MMC_ERROR);
         MMC_RETURN_ERROR(Put(&buffer, addr, blob.size_ - shift), "failed put data to smem bm");
         shift += MmcBufSize(buffer);
     }
@@ -263,8 +265,10 @@ Result MmcBmProxy::AsyncGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
     size_t shift = 0;
     for (const auto &buffer : bufArr.Buffers()) {
         auto addr = blob.gva_ + shift;
-        MMC_ASSERT_RETURN(addr - shift == blob.gva_, MMC_ERROR);
-        MMC_ASSERT_RETURN(blob.size_ >= shift, MMC_ERROR);
+        MMC_ASSERT_LOG_AND_RETURN(addr - shift == blob.gva_,
+            "addr = " << addr << ", shift = " << shift << ", blob.gva_ = " << blob.gva_, MMC_ERROR);
+        MMC_ASSERT_LOG_AND_RETURN(blob.size_ >= shift,
+            "blob.size_ = " << blob.size_ << ", shift = " << shift, MMC_ERROR);
         MMC_RETURN_ERROR(Get(&buffer, addr, blob.size_ - shift), "Failed to get data from smem bm");
         shift += MmcBufSize(buffer);
     }
@@ -434,6 +438,24 @@ Result MmcBmProxy::CopyWait()
         MMC_LOG_ERROR("Failed to wait copy task ret:" << ret);
     }
     return ret;
+}
+
+Result MmcBmProxy::GvaToVa(uint64_t gva, MediaType mediaType, uint64_t &va)
+{
+    if (handle_ == nullptr) {
+        MMC_LOG_ERROR("GvaToVa failed, bm handle is null");
+        return MMC_ERROR;
+    }
+    smem_bm_mem_type_t memType =
+        mediaType == MEDIA_HBM ? SMEM_MEM_TYPE_LOCAL_DEVICE : SMEM_MEM_TYPE_LOCAL_HOST;
+    void *vaPtr = nullptr;
+    int32_t ret = MFSmemApi::SmemBmGvaToVa(handle_, reinterpret_cast<void *>(gva), memType, &vaPtr);
+    if (ret != MMC_OK || vaPtr == nullptr) {
+        MMC_LOG_ERROR("GvaToVa failed, gva=" << gva << ", mediaType=" << mediaType << ", ret=" << ret);
+        return MMC_ERROR;
+    }
+    va = reinterpret_cast<uint64_t>(vaPtr);
+    return MMC_OK;
 }
 
 } // namespace mmc

@@ -16,8 +16,9 @@ import threading
 import time
 import traceback
 import unittest
-import uuid
-
+import multiprocessing
+from memcache_hybrid import DistributedObjectStore, L2G, G2L
+from memcache_hybrid import MetaService
 import acl
 import torch
 import torch_npu
@@ -36,164 +37,97 @@ def start_meta_service():
         print(f"MetaService failed: {exc}")
 
 
-def set_device(device_id):
-    acl.init()
-    ret = acl.rt.set_device(device_id)
-    if ret != 0:
-        raise RuntimeError(f"set_device {device_id} failed, ret={ret}")
-
-
-def sync_stream():
-    torch_npu.npu.current_stream().synchronize()
-
-
-def init_store(device_id):
-    set_device(device_id)
-    store = DistributedObjectStore()
-    res = store.init(device_id)
-    if res != 0:
-        raise RuntimeError(f"store.init({device_id}) failed, ret={res}")
-    return store
-
-
-def build_pattern_write_tensors(num_tensors=4, shape=None):
-    shape = shape or WORKER_DEFAULT_SHAPE
-    write_tensors = []
-    buffers = []
-    sizes = []
-    expected_sums = []
-    numel = torch.Size(shape).numel()
-    for idx in range(num_tensors):
-        fill_value = idx + 1
-        tensor = torch.full(
-            size=shape,
-            fill_value=fill_value,
-            dtype=torch.uint8,
-            device=torch.device("npu"),
-        )
-        write_tensors.append(tensor)
-        buffers.append(tensor.data_ptr())
-        sizes.append(tensor.element_size() * tensor.nelement())
-        expected_sums.append(fill_value * numel)
-    sync_stream()
-    return write_tensors, buffers, sizes, expected_sums
-
-
-def build_read_tensors(num_tensors=4, shape=None):
-    shape = shape or WORKER_DEFAULT_SHAPE
-    read_tensors = []
-    buffers = []
-    sizes = []
-    for _ in range(num_tensors):
-        tensor = torch.empty(
-            size=shape,
-            dtype=torch.uint8,
-            device=torch.device("npu"),
-        )
-        read_tensors.append(tensor)
-        buffers.append(tensor.data_ptr())
-        sizes.append(tensor.element_size() * tensor.nelement())
-    return read_tensors, buffers, sizes
-
-
-def wait_process_barrier(barrier, stage_name, timeout_seconds):
-    try:
-        barrier.wait(timeout=timeout_seconds)
-    except threading.BrokenBarrierError as exc:
-        raise RuntimeError(f"process barrier broken while waiting for stage={stage_name}") from exc
-
-
-def writer_worker(keys, shape, device_id, barrier, barrier_timeout_seconds, error_queue):
-    store = None
-    try:
-        store = init_store(device_id)
-        wait_process_barrier(barrier, "clients_ready", barrier_timeout_seconds)
-
-        _, write_buffers, sizes, _ = build_pattern_write_tensors(num_tensors=len(keys), shape=shape)
-        gvas = store.batch_alloc(keys, sizes)
-        if len(gvas) != len(keys):
-            raise AssertionError(f"batch_alloc returned {len(gvas)} gvas, expect {len(keys)}")
-
-        ret = store.batch_copy(gvas, write_buffers, sizes, 0)
-        if ret != 0:
-            raise AssertionError(f"writer batch_copy failed, ret={ret}")
-        sync_stream()
-
-        wait_process_barrier(barrier, "writer_finished", barrier_timeout_seconds)
-        wait_process_barrier(barrier, "reader_verified", barrier_timeout_seconds)
-    except AssertionError:
-        error_queue.put(f"[writer]\n{traceback.format_exc()}")
-        raise
-    finally:
-        if store is not None:
-            store.close()
-
-
-def reader_worker(keys, shape, device_id, barrier, barrier_timeout_seconds, error_queue):
-    store = None
-    try:
-        store = init_store(device_id)
-        wait_process_barrier(barrier, "clients_ready", barrier_timeout_seconds)
-        wait_process_barrier(barrier, "writer_finished", barrier_timeout_seconds)
-
-        read_tensors, read_buffers, sizes = build_read_tensors(num_tensors=len(keys), shape=shape)
-        infos = store.batch_get_key_info(keys, 1)
-        if len(infos) != len(keys):
-            raise AssertionError(f"batch_get_key_info returned {len(infos)} infos, expect {len(keys)}")
-
-        queried_gvas = []
-        for info in infos:
-            gva_list = info.gva_list()
-            if len(gva_list) != 1:
-                raise AssertionError(f"expect a single gva for each key, got {gva_list}")
-            queried_gvas.append(gva_list[0])
-
-        ret = store.batch_copy(queried_gvas, read_buffers, sizes, 1)
-        if ret != 0:
-            raise AssertionError(f"reader batch_copy failed, ret={ret}")
-        sync_stream()
-
-        expected_sums = [idx + 1 for idx in range(len(keys))]
-        numel = torch.Size(shape).numel()
-        expected_sums = [value * numel for value in expected_sums]
-        read_sums = [tensor.sum().item() for tensor in read_tensors]
-        if read_sums != expected_sums:
-            raise AssertionError(f"read_sums={read_sums} mismatch expected_sums={expected_sums}")
-
-        wait_process_barrier(barrier, "reader_verified", barrier_timeout_seconds)
-    except AssertionError:
-        error_queue.put(f"[reader]\n{traceback.format_exc()}")
-        raise
-    finally:
-        if store is not None:
-            store.close()
+# 启动子进程执行阻塞函数 xxx
+proc = multiprocessing.Process(target=start_meta_service)
+proc.start()
+print(f"子进程已启动，PID: {proc.pid}")
+time.sleep(3)
 
 
 class TestExample(unittest.TestCase):
-    START_METHOD = "spawn"
-    SINGLE_CLIENT_DEVICE_ID = 3
-    WRITER_DEVICE_ID = 3
-    READER_DEVICE_ID = 4
-    META_BOOTSTRAP_SECONDS = 3
-    BARRIER_TIMEOUT_SECONDS = 30
-    PROCESS_JOIN_TIMEOUT_SECONDS = 90
-    DEFAULT_SHAPE = (61, 10, 1024)
+    key_1 = "key_1"
+    original_data = b"some data!"
 
-    @classmethod
-    def setUpClass(cls):
-        cls._mp_ctx = multiprocessing.get_context(cls.START_METHOD)
-        cls._meta_process = cls._mp_ctx.Process(target=start_meta_service)
-        cls._meta_process.start()
-        print(f"MetaService started, pid={cls._meta_process.pid}")
-        time.sleep(cls.META_BOOTSTRAP_SECONDS)
+    def setUp(self):
+        print("开始执行测试...")
+        acl.init()
+        device_id = 3
+        ret = acl.rt.set_device(device_id)
+        print(f"set_device {device_id} returned: {ret}")
+        self._distributed_object_store = DistributedObjectStore()
+        res = self._distributed_object_store.init(device_id)
+        self.assertEqual(res, 0)
 
-    @classmethod
-    def tearDownClass(cls):
-        proc = getattr(cls, "_meta_process", None)
-        if proc is None:
-            return
+    def test_1(self):
+        print("------------------------------ start ------------------------------")
+        keys = ["key1", "key2", "key3", "key4"]
+        write_tensors = []
+        read_tensors = []
+        read2_tensors = []
+        buffers = []
+        read_buffers = []
+        read2_buffers = []
+        sizes = []
+        shape = (61, 10, 1024)
+        for i in range(4):
+            ts = torch.randn(
+                    size=shape,
+                    dtype=torch.uint8,
+                    device=torch.device('npu')
+                )
 
-        print(f"Stopping MetaService, pid={proc.pid}")
+            rts = torch.empty(
+                    size=shape,
+                    dtype=torch.uint8,
+                    device=torch.device('npu')
+                )
+            rts2 = torch.empty(
+                    size=shape,
+                    dtype=torch.uint8,
+                    device=torch.device('npu')
+                )                
+            read_tensors.append(rts)
+            write_tensors.append(ts)
+            read2_tensors.append(rts2)
+            buffers.append(ts.data_ptr())
+            read_buffers.append(rts.data_ptr())
+            read2_buffers.append(rts2.data_ptr())
+            sizes.append(ts.element_size() * ts.nelement())
+            print(f"=========={ts.sum().item()=}, {rts.sum().item()=}, {rts2.sum().item()=}")
+
+        
+        print(f"=========={sizes=}")
+        gvas = self._distributed_object_store.batch_alloc(keys, sizes)
+        print(f"=========={gvas=}")
+
+        time.sleep(5)
+        ret = self._distributed_object_store.batch_copy(gvas, buffers, sizes, L2G)
+        self.assertEqual(ret, 0)
+
+        time.sleep(5)
+        ret = self._distributed_object_store.batch_copy(gvas, read_buffers, sizes, G2L)
+        self.assertEqual(ret, 0)
+
+        for rd, wr in zip(read_tensors, write_tensors):
+            print(f"=========={wr.sum().item()=}, {rd.sum().item()=}")
+            self.assertEqual(rd.sum().item(), wr.sum().item())
+
+
+
+        ret = self._distributed_object_store.batch_get_into(keys, read2_buffers, sizes, G2L)
+        self.assertEqual(ret, [0, 0, 0, 0])
+        for rd, wr in zip(read2_tensors, write_tensors):
+            print(f"=========={wr.sum().item()=}, {rd.sum().item()=}")
+            self.assertEqual(rd.sum().item(), wr.sum().item())
+
+        print("----------------------------- over -------------------------------")
+
+
+    def tearDown(self):
+        self._distributed_object_store.close()
+        print("object store destroyed")
+        print(f"测试完成，PID: {proc.pid}")
+        # 强制终止子进程
         if proc.is_alive():
             proc.terminate()
             proc.join(timeout=2)

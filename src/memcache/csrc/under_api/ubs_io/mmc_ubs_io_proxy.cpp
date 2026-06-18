@@ -24,7 +24,7 @@ namespace mmc {
 std::map<std::string, MmcRef<MmcUbsIoProxy>> MmcUbsIoProxyFactory::instances_;
 std::mutex MmcUbsIoProxyFactory::instanceMutex_;
 
-Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId)
+Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId, uint64_t ssdSize)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (started_) {
@@ -34,17 +34,20 @@ Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId)
 
     Result result = DlUbsioApi::LoadLibrary();
     if (result != MMC_OK) {
-        MMC_LOG_ERROR("Failed to load ubsio library, error: " << result);
+        MMC_LOG_ERROR("Failed to load ubsio library, deviceId=" << deviceId << ", ssdSize=" << ssdSize
+                       << ", error: " << result);
         return result;
     }
-    result = DlUbsioApi::UbsioClientInit(deviceId);
+    result = DlUbsioApi::UbsioClientInit(deviceId, ssdSize);
     if (result != MMC_OK) {
-        MMC_LOG_ERROR("Failed to init ubsio, error: " << result);
+        MMC_LOG_ERROR("Failed to init ubsio, deviceId=" << deviceId << ", ssdSize=" << ssdSize
+                       << ", error: " << result);
         DlUbsioApi::CleanupLibrary();
         return result;
     }
 
     started_ = true;
+    MMC_LOG_INFO("InitUbsIo success, deviceId=" << deviceId << ", ssdSize=" << ssdSize);
     return MMC_OK;
 }
 
@@ -53,39 +56,46 @@ void MmcUbsIoProxy::DestroyUbsIo()
     if (started_) {
         DlUbsioApi::CleanupLibrary();
         started_ = false;
+        MMC_LOG_INFO("DestroyUbsIo completed");
     }
 }
 
 Result MmcUbsIoProxy::Put(const std::string &key, void *buf, size_t length)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
-    MMC_ASSERT_RETURN(buf != nullptr, MMC_INVALID_PARAM);
-    MMC_ASSERT_RETURN(!key.empty(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(buf != nullptr, "buf is nullptr", MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(!key.empty(), "key is empty", MMC_INVALID_PARAM);
 
     uint32_t flags = 0;
     TP_TRACE_BEGIN(TP_MMC_UBS_IO_PUT);
     int32_t ret = DlUbsioApi::UbsioPut(key.c_str(), buf, length, flags);
     TP_TRACE_END(TP_MMC_UBS_IO_PUT, ret);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("ubsIo Put failed, key=" << key << ", ret=" << ret);
+    }
     return ret;
 }
 
 Result MmcUbsIoProxy::Get(const std::string &key, void *buf, size_t length)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
-    MMC_ASSERT_RETURN(buf != nullptr, MMC_INVALID_PARAM);
-    MMC_ASSERT_RETURN(!key.empty(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(buf != nullptr, "buf is nullptr", MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(!key.empty(), "key is empty", MMC_INVALID_PARAM);
 
     uint32_t flags = 0;
     TP_TRACE_BEGIN(TP_MMC_UBS_IO_GET);
     int32_t ret = DlUbsioApi::UbsioGet(key.c_str(), buf, length, flags);
     TP_TRACE_END(TP_MMC_UBS_IO_GET, ret);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("ubsIo Get failed, key=" << key << ", ret=" << ret);
+    }
     return ret;
 }
 
 Result MmcUbsIoProxy::Exist(const std::string &key)
 {
-    MMC_ASSERT_RETURN(started_, false);
-    MMC_ASSERT_RETURN(!key.empty(), false);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, false);
+    MMC_ASSERT_LOG_AND_RETURN(!key.empty(), "key is empty", false);
 
     uint32_t flags = 0;
     TP_TRACE_BEGIN(TP_MMC_UBS_IO_EXIST);
@@ -96,20 +106,23 @@ Result MmcUbsIoProxy::Exist(const std::string &key)
 
 Result MmcUbsIoProxy::Delete(const std::string &key)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
-    MMC_ASSERT_RETURN(!key.empty(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(!key.empty(), "key is empty", MMC_INVALID_PARAM);
 
     uint32_t flags = 0;
     TP_TRACE_BEGIN(TP_MMC_UBS_IO_DELETE);
     int32_t ret = DlUbsioApi::UbsioDelete(key.c_str(), flags);
     TP_TRACE_END(TP_MMC_UBS_IO_DELETE, ret);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("ubsIo Delete failed, key=" << key << ", ret=" << ret);
+    }
     return ret;
 }
 
 Result MmcUbsIoProxy::GetLength(const std::string &key, size_t &length)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
-    MMC_ASSERT_RETURN(!key.empty(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(!key.empty(), "key is empty", MMC_INVALID_PARAM);
 
     uint32_t flags = 0;
     size_t tempLength = 0;
@@ -126,10 +139,12 @@ Result MmcUbsIoProxy::GetLength(const std::string &key, size_t &length)
 Result MmcUbsIoProxy::BatchPut(const std::vector<std::string> &keys, const std::vector<void *> &bufs,
     const std::vector<size_t> &lengths, std::vector<int> &results)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
-    MMC_ASSERT_RETURN(!keys.empty(), MMC_INVALID_PARAM);
-    MMC_ASSERT_RETURN(keys.size() == bufs.size(), MMC_INVALID_PARAM);
-    MMC_ASSERT_RETURN(keys.size() == lengths.size(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(!keys.empty(), "keys are empty", MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(keys.size() == bufs.size(),
+        "keys.size() = " << keys.size() << ", bufs.size() = " << bufs.size(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(keys.size() == lengths.size(),
+        "keys.size() = " << keys.size() << ", lengths.size() = " << lengths.size(), MMC_INVALID_PARAM);
 
     const uint32_t keysCount = static_cast<uint32_t>(keys.size());
     std::vector<const char *> keyPtrs;
@@ -152,9 +167,10 @@ Result MmcUbsIoProxy::BatchPut(const std::vector<std::string> &keys, const std::
 Result MmcUbsIoProxy::BatchGet(const std::vector<std::string> &keys, void **bufs,
     std::vector<size_t> &lengths, std::vector<int> &results)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
-    MMC_ASSERT_RETURN(!keys.empty(), MMC_INVALID_PARAM);
-    MMC_ASSERT_RETURN(keys.size() == lengths.size(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(!keys.empty(), "keys are empty", MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(keys.size() == lengths.size(),
+        "keys.size() = " << keys.size() << ", lengths.size() = " << lengths.size(), MMC_INVALID_PARAM);
 
     const uint32_t keysCount = static_cast<uint32_t>(keys.size());
     std::vector<const char *> keyPtrs;
@@ -176,13 +192,17 @@ Result MmcUbsIoProxy::BatchGetWithHBM(const std::vector<std::string> &keys,
                                       std::vector<std::vector<size_t>>& npuBufLengths,
                                       std::vector<int> &results)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
-    MMC_ASSERT_RETURN(!keys.empty(), MMC_INVALID_PARAM);
-    MMC_ASSERT_RETURN(keys.size() == npuBufAddrs.size() && keys.size() == npuBufLengths.size(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(!keys.empty(), "keys are empty", MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(keys.size() == npuBufAddrs.size() && keys.size() == npuBufLengths.size(),
+        "keys.size() = " << keys.size() << ", npuBufAddrs.size() = " << npuBufAddrs.size()
+        << ", npuBufLengths.size() = " << npuBufLengths.size(), MMC_INVALID_PARAM);
     uint32_t lengthsRows = keys.size();
     uint32_t lengthsCols = npuBufAddrs[0].size();
     for (uint32_t i = 1; i < lengthsRows; i++) {
-        MMC_ASSERT_RETURN(lengthsCols == npuBufAddrs[i].size(), MMC_INVALID_PARAM);
+        MMC_ASSERT_LOG_AND_RETURN(lengthsCols == npuBufAddrs[i].size(),
+            "lengthsCols = " << lengthsCols << ", npuBufAddrs[" << i << "].size() = " << npuBufAddrs[i].size(),
+            MMC_INVALID_PARAM);
     }
     const uint32_t keysCount = static_cast<uint32_t>(keys.size());
     std::vector<const char *> keyPtrs;
@@ -190,12 +210,12 @@ Result MmcUbsIoProxy::BatchGetWithHBM(const std::vector<std::string> &keys,
     for (const auto &key : keys) {
         keyPtrs.emplace_back(key.c_str());
     }
-    void*** bufs = new void** [lengthsRows];
+    void*** bufs = new (std::nothrow) void** [lengthsRows];
     if (bufs == nullptr) {
         MMC_LOG_ERROR("alloc buf failed");
         return MMC_ERROR;
     }
-    size_t** lengths = new size_t* [lengthsRows];
+    size_t** lengths = new (std::nothrow) size_t* [lengthsRows];
     if (lengths == nullptr) {
         MMC_LOG_ERROR("alloc length failed");
         delete[] bufs;
@@ -218,7 +238,7 @@ Result MmcUbsIoProxy::BatchGetWithHBM(const std::vector<std::string> &keys,
 
 Result MmcUbsIoProxy::BatchGetFree(void **bufs, int keysCount)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
 
     TP_TRACE_BEGIN(TP_MMC_UBS_IO_BATCH_FREE);
     int32_t ret = DlUbsioApi::UbsioBatchFreeAddress(bufs, keysCount);
@@ -228,8 +248,8 @@ Result MmcUbsIoProxy::BatchGetFree(void **bufs, int keysCount)
 
 Result MmcUbsIoProxy::BatchExist(const std::vector<std::string> &keys, bool *results)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
-    MMC_ASSERT_RETURN(!keys.empty(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(!keys.empty(), "keys are empty", MMC_INVALID_PARAM);
 
     const uint32_t keysCount = static_cast<uint32_t>(keys.size());
     std::vector<const char *> keyPtrs;
@@ -248,8 +268,8 @@ Result MmcUbsIoProxy::BatchExist(const std::vector<std::string> &keys, bool *res
 
 Result MmcUbsIoProxy::BatchDelete(const std::vector<std::string> &keys, std::vector<int32_t> &results)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
-    MMC_ASSERT_RETURN(!keys.empty(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(!keys.empty(), "keys are empty", MMC_INVALID_PARAM);
 
     const uint32_t keysCount = static_cast<uint32_t>(keys.size());
     std::vector<const char *> keyPtrs;
@@ -269,8 +289,8 @@ Result MmcUbsIoProxy::BatchDelete(const std::vector<std::string> &keys, std::vec
 Result MmcUbsIoProxy::BatchGetLength(const std::vector<std::string> &keys, std::vector<size_t> &lengths,
     std::vector<int32_t> &results)
 {
-    MMC_ASSERT_RETURN(started_, MMC_NOT_INITIALIZED);
-    MMC_ASSERT_RETURN(!keys.empty(), MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, MMC_NOT_INITIALIZED);
+    MMC_ASSERT_LOG_AND_RETURN(!keys.empty(), "keys are empty", MMC_INVALID_PARAM);
 
     const uint32_t keysCount = static_cast<uint32_t>(keys.size());
     std::vector<const char *> keyPtrs;
