@@ -89,9 +89,9 @@ class MmcMetaManager : public MmcReferable {
     friend class TestMmcMetaManager;
 public:
     explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
-                            uint16_t evictThresholdLow)
+                            uint16_t evictThresholdLow, uint16_t rewarmDramWatermark)
         : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh),
-          evictThresholdLow_(evictThresholdLow)
+          evictThresholdLow_(evictThresholdLow), rewarmDramWatermark_(rewarmDramWatermark)
     {}
 
     ~MmcMetaManager() override
@@ -238,6 +238,17 @@ public:
         return defaultTtlMs_;
     }
 
+    uint16_t GetRewarmWatermark(MediaType media) const
+    {
+        if (rewarmDramWatermark_ != 95) {
+            return rewarmDramWatermark_;
+        }
+        uint16_t watermark = evictThresholdHigh_ + 5;
+        if (watermark < 10) watermark = 10;
+        if (watermark > 95) watermark = 95;
+        return watermark;
+    }
+
     /**
      * @brief copy blob to loc
      */
@@ -283,6 +294,7 @@ private:
     uint64_t defaultTtlMs_; /* default ttl in milliseconds */
     uint16_t evictThresholdHigh_;
     uint16_t evictThresholdLow_;
+    uint16_t rewarmDramWatermark_;
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
 

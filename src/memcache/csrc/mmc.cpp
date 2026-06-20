@@ -42,6 +42,7 @@ mmc_meta_service_config_t create_default_meta_config()
     config.logRotationFileCount = 50;
     config.evictThresholdHigh = 90U;
     config.evictThresholdLow = 80U;
+    config.rewarmDramWatermark = 95U;
     config.accTlsConfig.tlsEnable = false;
     config.configStoreTlsConfig.tlsEnable = false;
     config.metricsReportIntervalSeconds = 0U;

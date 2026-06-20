@@ -26,19 +26,26 @@ Result MmcMetaManager::Get(const std::string &key, uint64_t operateId, MmcBlobFi
                            MmcMemMetaDesc &objMeta)
 {
     MmcMemObjMetaPtr memObj;
+    TP_TRACE_BEGIN(TP_MMC_META_GET_LOOKUP_MAP);
     auto ret = metaContainer_->Get(key, memObj);
+    TP_TRACE_END(TP_MMC_META_GET_LOOKUP_MAP, ret);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("Get key: " << key << " failed. ErrCode: " << ret);
         return ret;
     }
 
+    TP_TRACE_BEGIN(TP_MMC_META_GET_PROMOTE_LRU);
     ret = metaContainer_->Promote(key);
+    TP_TRACE_END(TP_MMC_META_GET_PROMOTE_LRU, ret);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("Get key: " << key << " Promote failed. ErrCode: " << ret);
         return ret;
     }
 
-    return FillObjMetaWithRewarm(key, operateId, filterPtr, memObj, objMeta);
+    TP_TRACE_BEGIN(TP_MMC_META_GET_FILL_METAOBJ);
+    ret = FillObjMetaWithRewarm(key, operateId, filterPtr, memObj, objMeta);
+    TP_TRACE_END(TP_MMC_META_GET_FILL_METAOBJ, ret);
+    return ret;
 }
 
 Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t operateId,
@@ -80,7 +87,10 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
     // 回温进行中（有 ALLOCATED 且有低层伴生）→ 等待其变为 READABLE
     if (selectedBlob == nullptr && pendingBlob != nullptr && lowerBlob != nullptr) {
         MMC_LOG_DEBUG("Get: rewarm in progress for key " << key << ", waiting " << rewarmWaitMs << "ms");
-        if (!pendingBlob->WaitUntilReadable(guard, std::chrono::milliseconds(rewarmWaitMs))) {
+        TP_TRACE_BEGIN(TP_MMC_META_GET_WAIT_REWARM);
+        bool waitOk = pendingBlob->WaitUntilReadable(guard, std::chrono::milliseconds(rewarmWaitMs));
+        TP_TRACE_END(TP_MMC_META_GET_WAIT_REWARM, waitOk ? MMC_OK : MMC_TIMEOUT);
+        if (!waitOk) {
             MMC_LOG_ERROR("Get: rewarm wait timeout for key " << key);
             return MMC_TIMEOUT;
         }
@@ -970,12 +980,22 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     }
 
     std::vector<MmcMemBlobPtr> newBlobs;
+    if (globalAllocator_->IsAboveUsageRatio(srcDesc.rank_, dstMediaType,
+                                            GetRewarmWatermark(dstMediaType))) {
+        MMC_LOG_WARN("rewarm alloc rejected due to watermark, key=" << key
+                      << ", rank=" << srcDesc.rank_ << ", dstMedia=" << dstMediaType);
+        return MMC_MALLOC_FAILED;
+    }
+    TP_TRACE_BEGIN(TP_MMC_META_REWARM_ALLOC_BLOB);
     Result ret = globalAllocator_->Alloc(allocOpt, newBlobs);
+    TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, ret);
     if (ret != MMC_OK || newBlobs.empty()) {
         MMC_LOG_ERROR("RewarmBlob: alloc failed, dstMedia=" << dstMediaType
                       << ", key=" << key << ", ret=" << ret);
+        TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, ret);
         return MMC_MALLOC_FAILED;
     }
+    TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, MMC_OK);
 
     // AddBlob before CopyBlob，确保并发 Get 可感知 ALLOCATED 状态
     ret = newBlobs[0]->UpdateState(key, srcDesc.rank_, 0, MMC_ALLOCATED_OK);
@@ -1010,7 +1030,9 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
 
     BlobCopyRequest request{key, srcDesc, dstDesc};
     Response response;
+    TP_TRACE_BEGIN(TP_MMC_META_REWARM_COPY_BLOB);
     ret = metaNetServer_->SyncCall(dstDesc.rank_, request, response, TIMEOUT_SECOND);
+    TP_TRACE_END(TP_MMC_META_REWARM_COPY_BLOB, ret);
     if (ret != MMC_OK || response.ret_ != MMC_OK) {
         MMC_LOG_ERROR("RewarmBlob: CopyBlob RPC failed, key=" << key << ", ret=" << ret
                                                                   << ", resp=" << response.ret_);
