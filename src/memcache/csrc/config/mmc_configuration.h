@@ -203,6 +203,8 @@ public:
         AddIntConf(OKC_MMC_EVICT_THRESHOLD_LOW,
                    VIntRange::Create(OKC_MMC_EVICT_THRESHOLD_LOW.first, MIN_EVICT_THRESHOLD, MAX_EVICT_THRESHOLD - 1),
                    0);
+        AddIntConf(OCK_MMC_REWARM_DRAM_WATERMARK,
+                   VIntRange::Create(OCK_MMC_REWARM_DRAM_WATERMARK.first, 0, 100), 0);
 
         AddBoolConf(OCK_MMC_TLS_ENABLE, VStrEnum::Create(OCK_MMC_TLS_ENABLE.first, BOOL_ENUM_STR), 0);
         AddStrConf(OCK_MMC_TLS_CA_PATH, VStrLength::Create(OCK_MMC_TLS_CA_PATH.first, TLS_PATH_MAX_LEN), 0);
