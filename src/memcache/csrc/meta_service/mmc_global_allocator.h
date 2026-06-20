@@ -283,6 +283,25 @@ public:
         return totalSize[type] - usedSize[type];
     }
 
+    bool IsAboveUsageRatio(uint32_t rank, MediaType type, uint16_t watermark)
+    {
+        if (type == MEDIA_NONE || watermark == 0) {
+            return false;
+        }
+        globalAllocLock_.LockRead();
+        auto iter = allocators_.find(MmcLocation{rank, type});
+        if (iter == allocators_.end()) {
+            globalAllocLock_.UnlockRead();
+            return false;
+        }
+        auto [total, used] = iter->second->GetUsageInfo();
+        globalAllocLock_.UnlockRead();
+        if (total == 0) {
+            return false;
+        }
+        return (used * LEVEL_BASE / total) >= watermark;
+    }
+
     std::vector<MediaType> GetNeedEvictList(const uint64_t level, std::vector<uint16_t> &nowMemoryThresholds,
                                             MediaType media, uint64_t wantAllocSize)
     {
