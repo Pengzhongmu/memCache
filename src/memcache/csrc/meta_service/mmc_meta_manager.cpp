@@ -879,17 +879,27 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
             MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
         }
         return EvictResult::REMOVE;
-    } else {
-        uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
-        if (freeSize < objMeta->Size()) {
-            MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_space, freeSize="
-                           << freeSize << ", need=" << objMeta->Size());
-            PushRemoveList(key, objMeta);
-            if (srcMediaType == MEDIA_SSD) {
-                MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
-            }
-            return EvictResult::REMOVE;
+    }
+
+    // 超过内存容量水位线，淘汰直接原地删除，不 RPC 写 SSD
+    if (dstMedium == MEDIA_SSD) {
+        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=watermark_exceeded");
+        PushRemoveList(key, objMeta, srcFilter);
+        if (srcMediaType == MEDIA_SSD) {
+            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
         }
+        return EvictResult::REMOVE;
+    }
+
+    uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
+    if (freeSize < objMeta->Size()) {
+        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_space, freeSize="
+                       << freeSize << ", need=" << objMeta->Size());
+        PushRemoveList(key, objMeta);
+        if (srcMediaType == MEDIA_SSD) {
+            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+        }
+        return EvictResult::REMOVE;
     }
 
     auto future = threadPool_->Enqueue(
@@ -929,22 +939,14 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     }
 
     std::vector<MmcMemBlobPtr> newBlobs;
-    if (globalAllocator_->IsAboveUsageRatio(srcDesc.rank_, dstMediaType,
-                                            GetRewarmWatermark(dstMediaType))) {
-        MMC_LOG_WARN("rewarm alloc rejected due to watermark, key=" << key
-                      << ", rank=" << srcDesc.rank_ << ", dstMedia=" << dstMediaType);
-        return MMC_MALLOC_FAILED;
-    }
     TP_TRACE_BEGIN(TP_MMC_META_REWARM_ALLOC_BLOB);
     Result ret = globalAllocator_->Alloc(allocOpt, newBlobs);
     TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, ret);
     if (ret != MMC_OK || newBlobs.empty()) {
         MMC_LOG_ERROR("RewarmBlob: alloc failed, dstMedia=" << dstMediaType
                       << ", key=" << key << ", ret=" << ret);
-        TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, ret);
         return MMC_MALLOC_FAILED;
     }
-    TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, MMC_OK);
 
     // AddBlob before CopyBlob，确保并发 Get 可感知 ALLOCATED 状态
     ret = newBlobs[0]->UpdateState(key, srcDesc.rank_, 0, MMC_ALLOCATED_OK);
@@ -1003,6 +1005,14 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     metaContainer_->InsertLru(key, dstMediaType);
     MmcMetaMetricManager::GetInstance().IncrementRewarmCounter();
     MMC_LOG_INFO("RewarmBlob: key=" << key << " rewarmed to " << dstMediaType << ", size=" << srcDesc.size_);
+
+    // 异步删除 SSD 源数据
+    if (static_cast<MediaType>(srcDesc.mediaType_) == MEDIA_SSD) {
+        MmcMemBlobDesc ssdDesc = srcDesc;
+        threadPool_->Enqueue([this, key, ssdDesc]() {
+            BlobDeleteRpc(key, ssdDesc);
+        });
+    }
 
     guard.lock();
     return MMC_OK;
