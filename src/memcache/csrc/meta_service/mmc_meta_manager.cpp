@@ -176,57 +176,6 @@ Result MmcMetaManager::ExistKey(const std::string &key)
         MMC_LOG_ERROR("ExistKey key: " << key << " Promote failed. ErrCode: " << ret);
         return ret;
     }
-
-    MmcMemBlobDesc ssdDesc;
-    bool hasOnlyReadableSsd = false;
-    {
-        std::unique_lock<std::mutex> guard(memObj->Mutex());
-        MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, READABLE);
-        if (filterPtr == nullptr) {
-            MMC_LOG_ERROR("Failed to alloc filter");
-            return MMC_MALLOC_FAILED;
-        }
-        std::vector<MmcMemBlobPtr> blobs = memObj->GetBlobs(filterPtr);
-        if (blobs.empty()) {
-            MMC_LOG_ERROR("Key is exist but do not have readable blob key:" << key);
-            return MMC_OBJECT_NOT_EXISTS;
-        }
-
-        bool hasReadableHigher = false;
-        for (auto &blob : blobs) {
-            if (blob == nullptr) {
-                continue;
-            }
-            MediaType type = static_cast<MediaType>(blob->Type());
-            if (type == MEDIA_HBM || type == MEDIA_DRAM) {
-                hasReadableHigher = true;
-                break;
-            }
-            if (type == MEDIA_SSD) {
-                ssdDesc = blob->GetDesc();
-            }
-        }
-
-        bool hasPendingDram = false;
-        if (!hasReadableHigher) {
-            MmcBlobFilterPtr pendingFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, ALLOCATED);
-            if (pendingFilter != nullptr) {
-                std::vector<MmcMemBlobPtr> pendingBlobs = memObj->GetBlobs(pendingFilter);
-                for (auto &blob : pendingBlobs) {
-                    if (blob != nullptr && (blob->Type() == MEDIA_HBM || blob->Type() == MEDIA_DRAM)) {
-                        hasPendingDram = true;
-                        break;
-                    }
-                }
-            }
-        }
-        hasOnlyReadableSsd = (!hasReadableHigher && !hasPendingDram && ssdDesc.size_ > 0);
-        guard.unlock();
-    }
-
-    if (hasOnlyReadableSsd) {
-        TriggerAsyncRewarm(key, memObj, ssdDesc);
-    }
     return MMC_OK;
 }
 
