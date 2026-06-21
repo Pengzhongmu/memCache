@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <future>
 
 namespace {
 
@@ -267,34 +268,44 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
 {
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
     metricManager.IncrementRequestCounter(RestMetricType::BATCH_GET);
-    resp.numBlobs_.resize(req.keys_.size(), 0);
-    resp.prots_.resize(req.keys_.size(), 0);
-    resp.priorities_.resize(req.keys_.size(), 0);
-    resp.leases_.resize(req.keys_.size(), 0);
-    resp.blobs_.resize(req.keys_.size());
+    const size_t keyCount = req.keys_.size();
+    resp.numBlobs_.resize(keyCount, 0);
+    resp.prots_.resize(keyCount, 0);
+    resp.priorities_.resize(keyCount, 0);
+    resp.leases_.resize(keyCount, 0);
+    resp.blobs_.resize(keyCount);
+    resp.results_.resize(keyCount);
 
-    MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, NONE);
-    for (size_t i = 0; i < req.keys_.size(); ++i) {
-        MmcMemMetaDesc objMeta{};
-        TP_TRACE_BEGIN(TP_MMC_META_MGR_GET);
-        metricManager.IncrementRequestCounter(RestMetricType::GET);
-        auto ret = metaMangerPtr_->Get(req.keys_[i], req.operateId_, filterPtr, objMeta);
-        TP_TRACE_END(TP_MMC_META_MGR_GET, ret);
-        if (ret != MMC_OK || objMeta.blobs_.empty() || objMeta.numBlobs_ != objMeta.blobs_.size() ||
-            HasSsdBlob(objMeta, req.keys_[i], "BatchGet")) {
-            resp.numBlobs_[i] = 0;
-            resp.blobs_[i] = {};
-            resp.prots_[i] = 0;
-            resp.priorities_[i] = 0;
-            MMC_LOG_ERROR("Key " << req.keys_[i] << " not found");
-        } else {
-            resp.numBlobs_[i] = objMeta.numBlobs_;
-            resp.blobs_[i] = objMeta.blobs_;
-            resp.prots_[i] = objMeta.prot_;
-            resp.priorities_[i] = objMeta.priority_;
-        }
-        IncrementResultCounter(metricManager, RestMetricType::GET, ret);
-        resp.results_.push_back(ret);
+    std::vector<std::future<void>> futures;
+    futures.reserve(keyCount);
+    auto rewarmPool = metaMangerPtr_->GetRewarmThreadPool();
+    for (size_t i = 0; i < keyCount; ++i) {
+        futures.push_back(rewarmPool->Enqueue([this, i, &req, &resp, &metricManager]() {
+            MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, NONE);
+            MmcMemMetaDesc objMeta{};
+            TP_TRACE_BEGIN(TP_MMC_META_MGR_GET);
+            metricManager.IncrementRequestCounter(RestMetricType::GET);
+            auto ret = metaMangerPtr_->Get(req.keys_[i], req.operateId_, filterPtr, objMeta);
+            TP_TRACE_END(TP_MMC_META_MGR_GET, ret);
+            if (ret != MMC_OK || objMeta.blobs_.empty() || objMeta.numBlobs_ != objMeta.blobs_.size() ||
+                HasSsdBlob(objMeta, req.keys_[i], "BatchGet")) {
+                resp.numBlobs_[i] = 0;
+                resp.blobs_[i] = {};
+                resp.prots_[i] = 0;
+                resp.priorities_[i] = 0;
+                MMC_LOG_ERROR("Key " << req.keys_[i] << " not found");
+            } else {
+                resp.numBlobs_[i] = objMeta.numBlobs_;
+                resp.blobs_[i] = std::move(objMeta.blobs_);
+                resp.prots_[i] = objMeta.prot_;
+                resp.priorities_[i] = objMeta.priority_;
+            }
+            IncrementResultCounter(metricManager, RestMetricType::GET, ret);
+            resp.results_[i] = ret;
+        }));
+    }
+    for (auto &f : futures) {
+        f.get();
     }
     IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_GET, resp.results_);
     return MMC_OK;

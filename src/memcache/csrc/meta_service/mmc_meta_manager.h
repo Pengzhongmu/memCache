@@ -30,6 +30,7 @@ namespace ock {
 namespace mmc {
 
 constexpr int METAMGR_POOL_BASE = 16;
+constexpr int REWARM_POOL_BASE = 32;
 
 struct MmcMemMetaDesc {
     uint16_t prot_{0};
@@ -114,6 +115,9 @@ public:
         threadPool_ = MmcMakeRef<MmcThreadPool>("metamgr_pool", METAMGR_POOL_BASE);
         MMC_ASSERT_RETURN(threadPool_ != nullptr, MMC_MALLOC_FAILED);
         MMC_RETURN_ERROR(threadPool_->Start(), "thread pool start failed");
+        rewarmThreadPool_ = MmcMakeRef<MmcThreadPool>("rewarm_pool", REWARM_POOL_BASE);
+        MMC_ASSERT_RETURN(rewarmThreadPool_ != nullptr, MMC_MALLOC_FAILED);
+        MMC_RETURN_ERROR(rewarmThreadPool_->Start(), "rewarm thread pool start failed");
         // P4: 注册 FreeBlobs 的 SSD 预释放回调，在释放 SSD blob 前通过 RPC 删除远端数据
         MmcMemBlob::ssdPreFreeHandler_ = [this](const std::string &key, const MmcMemBlobDesc &desc) {
             threadPool_->Enqueue([this, key, desc]() {
@@ -135,6 +139,7 @@ public:
             return;
         }
         threadPool_->Destroy();
+        rewarmThreadPool_->Destroy();
         MmcMemBlob::ssdPreFreeHandler_ = nullptr;
         started_ = false;
         MMC_LOG_INFO("Stop MmcMetaManager");
@@ -259,6 +264,11 @@ public:
      */
     Result MoveBlob(const std::string &key, const MmcLocation &src, const MmcLocation &dst);
 
+    MmcThreadPoolPtr GetRewarmThreadPool() const
+    {
+        return rewarmThreadPool_;
+    }
+
     // 临时方案
     void SetMetaNetServer(MetaNetServerPtr metaNetServer)
     {
@@ -297,6 +307,7 @@ private:
     uint16_t rewarmDramWatermark_;
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
+    MmcThreadPoolPtr rewarmThreadPool_;
 
     struct GvaMapInfo {
         std::string key_;
