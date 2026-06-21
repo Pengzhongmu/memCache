@@ -124,6 +124,8 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
                               << key << ", ret=" << ret);
                 return ret;
             }
+            // 先释放读 lease，再 FreeBlobs 删除源 blob，LeaseWait 立即返回不阻塞
+            lowerBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
             MmcMemBlobPtr dstBlob = nullptr;
             TP_TRACE_BEGIN(TP_MMC_META_REWARM);
             auto rewarmRet = RewarmBlob(key, memObj, guard, lowerBlob->GetDesc(), dstMedia, dstBlob);
@@ -133,12 +135,12 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             if (rewarmRet != MMC_OK || dstBlob == nullptr) {
                 MMC_LOG_ERROR("FillObjMetaWithRewarm: rewarm failed for key " << key << ", ret=" << rewarmRet);
                 MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter();
-                lowerBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
                 return MMC_ERROR;
-            } else {
-                lowerBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
-                selectedBlob = dstBlob;
             }
+            // 回温完成，删除源 blob（防止 Get 命中旧数据），ssdPreFreeHandler_ 会按介质类型处理
+            MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(lowerBlob->GetDesc().rank_, srcMedia, NONE);
+            memObj->FreeBlobs(key, globalAllocator_, srcFilter);
+            selectedBlob = dstBlob;
         }
     }
 
@@ -1018,17 +1020,7 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     MmcMetaMetricManager::GetInstance().IncrementRewarmCounter();
     MMC_LOG_INFO("RewarmBlob: key=" << key << " rewarmed to " << dstMediaType << ", size=" << srcDesc.size_);
 
-    // 回温完成后，摘除 SSD 源 blob（防止 Get 命中），释放空间，ssdPreFreeHandler_ 触发异步 RPC 删除
-    if (static_cast<MediaType>(srcDesc.mediaType_) == MEDIA_SSD) {
-        MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(srcDesc.rank_, MEDIA_SSD, NONE);
-        if (ssdFilter != nullptr) {
-            guard.lock();
-            objMeta->FreeBlobs(key, globalAllocator_, ssdFilter);
-            guard.unlock();
-        }
-    } else {
-        guard.lock();
-    }
+    guard.lock();
     return MMC_OK;
 }
 
