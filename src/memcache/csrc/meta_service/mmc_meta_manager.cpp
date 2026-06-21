@@ -881,14 +881,18 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         return EvictResult::REMOVE;
     }
 
-    // 超过内存容量水位线，淘汰直接原地删除，不 RPC 写 SSD
-    if (dstMedium == MEDIA_SSD) {
-        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=watermark_exceeded");
-        PushRemoveList(key, objMeta, srcFilter);
-        if (srcMediaType == MEDIA_SSD) {
-            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+    // 目标介质水位超过淘汰高水位 → 直接原地删除，不 RPC 向下写
+    {
+        auto srcBlobs = objMeta->GetBlobs(srcFilter);
+        if (!srcBlobs.empty() && srcBlobs[0] != nullptr &&
+            globalAllocator_->IsAboveUsageRatio(srcBlobs[0]->Rank(), dstMedium, evictThresholdHigh_)) {
+            MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dst_watermark_exceeded");
+            PushRemoveList(key, objMeta, srcFilter);
+            if (srcMediaType == MEDIA_SSD) {
+                MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+            }
+            return EvictResult::REMOVE;
         }
-        return EvictResult::REMOVE;
     }
 
     uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
