@@ -1006,15 +1006,17 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     MmcMetaMetricManager::GetInstance().IncrementRewarmCounter();
     MMC_LOG_INFO("RewarmBlob: key=" << key << " rewarmed to " << dstMediaType << ", size=" << srcDesc.size_);
 
-    // 异步删除 SSD 源数据
+    // 回温完成后，摘除 SSD 源 blob（防止 Get 命中），释放空间，ssdPreFreeHandler_ 触发异步 RPC 删除
     if (static_cast<MediaType>(srcDesc.mediaType_) == MEDIA_SSD) {
-        MmcMemBlobDesc ssdDesc = srcDesc;
-        threadPool_->Enqueue([this, key, ssdDesc]() {
-            BlobDeleteRpc(key, ssdDesc);
-        });
+        MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(srcDesc.rank_, MEDIA_SSD, NONE);
+        if (ssdFilter != nullptr) {
+            guard.lock();
+            objMeta->FreeBlobs(key, globalAllocator_, ssdFilter);
+            guard.unlock();
+        }
+    } else {
+        guard.lock();
     }
-
-    guard.lock();
     return MMC_OK;
 }
 
