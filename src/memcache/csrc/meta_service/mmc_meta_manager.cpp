@@ -883,9 +883,15 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     // 目标介质水位超过淘汰高水位 → 直接原地删除，不 RPC 向下写
     {
-        auto srcBlobs = objMeta->GetBlobs(srcFilter);
-        if (!srcBlobs.empty() && srcBlobs[0] != nullptr &&
-            globalAllocator_->IsAboveUsageRatio(srcBlobs[0]->Rank(), dstMedium, evictThresholdHigh_)) {
+        uint32_t srcRank = UINT32_MAX;
+        for (auto &blob : objMeta->GetBlobs(srcFilter)) {
+            if (blob != nullptr) {
+                srcRank = blob->Rank();
+                break;
+            }
+        }
+        if (srcRank != UINT32_MAX &&
+            globalAllocator_->IsAboveUsageRatio(srcRank, dstMedium, evictThresholdHigh_)) {
             MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dst_watermark_exceeded");
             PushRemoveList(key, objMeta, srcFilter);
             if (srcMediaType == MEDIA_SSD) {
