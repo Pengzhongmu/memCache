@@ -304,8 +304,16 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
             resp.results_[i] = ret;
         }));
     }
-    for (auto &f : futures) {
-        f.get();
+    for (size_t i = 0; i < futures.size(); ++i) {
+        try {
+            futures[i].get();
+        } catch (const std::exception &e) {
+            MMC_LOG_ERROR("BatchGet future[" << i << "] key=" << req.keys_[i] << " exception: " << e.what());
+            resp.results_[i] = MMC_ERROR;
+        } catch (...) {
+            MMC_LOG_ERROR("BatchGet future[" << i << "] key=" << req.keys_[i] << " unknown exception");
+            resp.results_[i] = MMC_ERROR;
+        }
     }
     IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_GET, resp.results_);
     return MMC_OK;
