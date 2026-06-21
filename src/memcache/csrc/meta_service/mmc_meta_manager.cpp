@@ -793,8 +793,8 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
                 // dst 已有 blob，仅释放 src blob，不重复 CopyBlob
                 filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
                 auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter);
-                MMC_LOG_INFO("move " << key << " from " << src << " skipped, dst already exists on " << dstSameRank);
-                MMC_LOG_DEBUG("dedup: freed " << blobs.size() << " src blobs for key=" << key << ", skip CopyBlob");
+                MMC_LOG_WARN("move " << key << " from " << src << " skipped, dst already exists on " << dstSameRank
+                             << ", freed " << blobs.size() << " src blobs");
                 if (dst.mediaType_ == MEDIA_SSD) {
                     MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
                 }
@@ -865,7 +865,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         return EvictResult::FAIL;
     }
 
-    MMC_LOG_DEBUG("Evict key=" << key << " from " << srcMediaType);
+    MMC_LOG_INFO("Evict key=" << key << " from " << srcMediaType);
 
     MmcMetaMetricManager::GetInstance().IncrementEvictCounter();
 
