@@ -223,7 +223,7 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         return MMC_MALLOC_FAILED;
     }
     std::vector<MmcMemBlobPtr> blobs;
-
+    MMC_LOG_INFO("Blob allocating key=" << key << ", " << allocOpt);
     Result ret = globalAllocator_->Alloc(allocOpt, blobs);
     if (ret != MMC_OK) {
         globalAllocator_->Free(blobs);
