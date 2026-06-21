@@ -412,6 +412,7 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
             MmcBlobFilterPtr filterL) {
             std::unique_lock<std::mutex> guard(metaL->Mutex());
             auto blobs = metaL->FreeBlobs(keyL, allocator, filterL);
+            TP_TRACE_RECORD(TP_MMC_META_EVICT_DELETE, 0, 0);
             std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
             for (auto &blob : blobs) {
                 gva2updateMap_.RemoveAt(blob->Gva());
@@ -424,6 +425,7 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
     if (!future.valid()) {
         // already locked when call, no need lock again
         blobs = meta->FreeBlobs(key, globalAllocator_, filter);
+        TP_TRACE_RECORD(TP_MMC_META_EVICT_DELETE, 0, 0);
         std::unique_lock<std::mutex> tmpGuard1(gvaMutex_); // 这里这一步在meta锁内操作，是否会有ABA问题？
         for (auto &blob : blobs) {
             gva2updateMap_.RemoveAt(blob->Gva());
@@ -705,7 +707,9 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
     std::vector<MmcMemBlobPtr> blobs;
     Result ret = MMC_OK;
     do {
+        TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_ALLOC);
         ret = globalAllocator_->Alloc(allocOpt, blobs);
+        TP_TRACE_END(TP_MMC_META_MOVEBLOB_ALLOC, ret);
         if (ret != MMC_OK || blobs.empty()) {
             MMC_LOG_ERROR("alloc failed, ret " << ret);
             ret = MMC_MALLOC_FAILED;
@@ -728,7 +732,9 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
         }
         BlobCopyRequest request{key, srcBlob, blobDesc};
         Response response;
+        TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_RPC);
         ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
+        TP_TRACE_END(TP_MMC_META_MOVEBLOB_RPC, ret);
         if (ret != MMC_OK || response.ret_ != MMC_OK) {
             MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
                                                 << " failed:" << ret << "," << response.ret_);
@@ -765,18 +771,22 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         MMC_LOG_ERROR("Cannot find MmcMemObjMeta with key : " << key);
         return MMC_UNMATCHED_KEY;
     }
+
+    TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB);
     {
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         std::vector<MmcMemBlobDesc> blobsDesc;
         MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, READABLE);
         if (filter == nullptr) {
             MMC_LOG_ERROR("Fail to malloc filter");
+            TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_MALLOC_FAILED);
             return MMC_MALLOC_FAILED;
         }
 
         objMeta->GetBlobsDesc(blobsDesc, filter);
         if (blobsDesc.empty()) {
             MMC_LOG_ERROR("blob for " << src << " to " << dst << " is empty with key : " << key << "," << objMeta);
+            TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_UNMATCHED_KEY);
             return MMC_UNMATCHED_KEY;
         }
 
@@ -805,19 +815,24 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
                     gva2updateMap_.RemoveAt(blob->Gva());
                 }
                 metaContainer_->InsertLru(key, dst.mediaType_);
+                TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_OK);
                 return MMC_OK;
             }
         }
 
+        TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_COPY);
         auto ret = CopyBlob(key, objMeta, blobsDesc[0], dstSameRank);
+        TP_TRACE_END(TP_MMC_META_MOVEBLOB_COPY, ret);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("key: " << key << " copy blob failed, ret " << ret);
+            TP_TRACE_END(TP_MMC_META_MOVEBLOB, ret);
             return ret;
         }
 
         filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
         if (filter == nullptr) {
             MMC_LOG_ERROR("Fail to malloc filter");
+            TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_MALLOC_FAILED);
             return MMC_MALLOC_FAILED;
         }
 
@@ -835,6 +850,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
     if (dst.mediaType_ == MEDIA_SSD) {
         MmcMetaMetricManager::GetInstance().IncrementEvictToSsdCounter();
     }
+    TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_OK);
     return MMC_OK;
 }
 
@@ -867,6 +883,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     MMC_LOG_INFO("Evict key=" << key << " from " << srcMediaType);
 
+    TP_TRACE_BEGIN(TP_MMC_META_EVICT);
     MmcMetaMetricManager::GetInstance().IncrementEvictCounter();
 
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
@@ -881,6 +898,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
         PushRemoveList(key, objMeta, srcFilter);
         MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
+        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictResult::REMOVE;
     }
 
@@ -891,6 +909,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
             MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dram_full_skip_ssd");
             PushRemoveList(key, objMeta, srcFilter);
             MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+            TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
             return EvictResult::REMOVE;
         }
         // DRAM 仍有空间，继续走 MoveBlob 往下写
@@ -906,6 +925,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         } else {
             MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
         }
+        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictResult::REMOVE;
     }
 
@@ -921,6 +941,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
                 }
                 MMC_LOG_WARN("key: " << keyL << " move blob from " << srcL << " to " << dstL << " failed: " << ret
                                      << ", remove it");
+            } else if (dstL.mediaType_ == MEDIA_SSD) {
+                TP_TRACE_RECORD(TP_MMC_META_EVICT_SSD_WRITE, 0, 0);
             }
             return ret;
         },
@@ -933,8 +955,10 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         } else {
             MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
         }
+        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictResult::REMOVE; // 向下淘汰失败，直接删除
     }
+    TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
     return EvictResult::MOVE_DOWN;
 }
 
