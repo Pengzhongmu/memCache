@@ -878,16 +878,20 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     if (dstMedium == MEDIA_NONE) {
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
         PushRemoveList(key, objMeta, srcFilter);
-        MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+        MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
         return EvictResult::REMOVE;
     }
 
-    // 淘汰到 SSD 不 RPC 向下写，直接原地删除释放空间给 Put 使用
+    // DRAM 使用量超过配置水位线时，淘汰到 SSD 直接原地删除释放空间
     if (dstMedium == MEDIA_SSD) {
-        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=skip_ssd_write");
-        PushRemoveList(key, objMeta, srcFilter);
-        MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
-        return EvictResult::REMOVE;
+        uint16_t dramWatermark = GetRewarmWatermark(MEDIA_DRAM);
+        if (globalAllocator_->IsAboveUsageRatio(MEDIA_DRAM, dramWatermark)) {
+            MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dram_full_skip_ssd");
+            PushRemoveList(key, objMeta, srcFilter);
+            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+            return EvictResult::REMOVE;
+        }
+        // DRAM 仍有空间，继续走 MoveBlob 往下写
     }
 
     uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
@@ -895,7 +899,11 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_space, freeSize="
                        << freeSize << ", need=" << objMeta->Size());
         PushRemoveList(key, objMeta);
-        MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+        if (dstMedium == MEDIA_SSD) {
+            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+        } else {
+            MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
+        }
         return EvictResult::REMOVE;
     }
 
@@ -906,6 +914,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
                 Remove(keyL);
                 if (dstL.mediaType_ == MEDIA_SSD) {
                     MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+                } else {
+                    MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
                 }
                 MMC_LOG_WARN("key: " << keyL << " move blob from " << srcL << " to " << dstL << " failed: " << ret
                                      << ", remove it");
@@ -916,7 +926,11 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     if (!future.valid()) {
         MMC_LOG_WARN("key: " << key << " move blob from " << src << " to " << dst << " failed");
         PushRemoveList(key, objMeta, srcFilter);
-        MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+        if (dstMedium == MEDIA_SSD) {
+            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+        } else {
+            MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
+        }
         return EvictResult::REMOVE; // 向下淘汰失败，直接删除
     }
     return EvictResult::MOVE_DOWN;

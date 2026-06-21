@@ -93,6 +93,7 @@ MmcMetaMetricManager::MmcMetaMetricManager()
       evictCounter_("memcache_evict_operations_total", "Total number of eviction operations"),
       evictToSsdCounter_("memcache_evict_to_ssd_total", "Total number of eviction to SSD operations"),
       ssdEvictDeleteCounter_("memcache_ssd_evict_delete_total", "Total number of SSD eviction delete operations"),
+      memEvictDeleteCounter_("memcache_mem_evict_delete_total", "Total number of memory tier eviction delete operations"),
       rewarmCounter_("memcache_rewarm_total", "Total number of SSD->DRAM rewarm operations"),
       rewarmFailCounter_("memcache_rewarm_failed_total", "Total number of failed SSD->DRAM rewarm operations"),
       keyCountGauge_("memcache_stored_keys", "Current number of stored keys")
@@ -162,6 +163,7 @@ MmcMetaMetricSnapshot MmcMetaMetricManager::GetSnapshot() const
     snapshot.evictCount = static_cast<uint64_t>(evictCounter_.value());
     snapshot.evictToSsdCount = static_cast<uint64_t>(evictToSsdCounter_.value());
     snapshot.ssdEvictDeleteCount = static_cast<uint64_t>(ssdEvictDeleteCounter_.value());
+    snapshot.memEvictDeleteCount = static_cast<uint64_t>(memEvictDeleteCounter_.value());
     snapshot.rewarmCount = static_cast<uint64_t>(rewarmCounter_.value());
     snapshot.rewarmFailCount = static_cast<uint64_t>(rewarmFailCounter_.value());
     snapshot.keyCount = static_cast<uint64_t>(keyCountGauge_.value());

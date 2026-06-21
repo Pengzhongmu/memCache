@@ -283,18 +283,22 @@ public:
         return totalSize[type] - usedSize[type];
     }
 
-    bool IsAboveUsageRatio(uint32_t rank, MediaType type, uint16_t watermark)
+    bool IsAboveUsageRatio(MediaType type, uint16_t watermark)
     {
         if (type == MEDIA_NONE || watermark == 0) {
             return false;
         }
         globalAllocLock_.LockRead();
-        auto iter = allocators_.find(MmcLocation{rank, type});
-        if (iter == allocators_.end()) {
-            globalAllocLock_.UnlockRead();
-            return false;
+        uint64_t total = 0;
+        uint64_t used = 0;
+        for (const auto &[loc, allocator] : allocators_) {
+            if (loc.mediaType_ != type || allocator == nullptr) {
+                continue;
+            }
+            auto [t, u] = allocator->GetUsageInfo();
+            total += t;
+            used += u;
         }
-        auto [total, used] = iter->second->GetUsageInfo();
         globalAllocLock_.UnlockRead();
         if (total == 0) {
             return false;
