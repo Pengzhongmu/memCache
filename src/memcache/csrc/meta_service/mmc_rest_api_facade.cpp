@@ -458,6 +458,7 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
     oss << "keys=" << keys.size() << " evict=" << metricSnapshot.evictCount
         << " evict_to_ssd=" << metricSnapshot.evictToSsdCount
         << " ssd_evict_delete=" << metricSnapshot.ssdEvictDeleteCount
+        << " mem_evict_delete=" << metricSnapshot.memEvictDeleteCount
         << " rewarm=" << metricSnapshot.rewarmCount << " rewarm_fail=" << metricSnapshot.rewarmFailCount
         << " hbm_used=" << BuildUsedText(hbmUsage)
         << " dram_used=" << BuildUsedText(dramUsage) << " ssd_used=" << BuildUsedText(ssdUsage)
@@ -599,6 +600,8 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     AppendMetricValue(oss, "memcache_evict_to_ssd_total", metricSnapshot.evictToSsdCount);
     AppendMetricHeader(oss, "memcache_ssd_evict_delete_total", "Total number of SSD eviction deletes", "counter");
     AppendMetricValue(oss, "memcache_ssd_evict_delete_total", metricSnapshot.ssdEvictDeleteCount);
+    AppendMetricHeader(oss, "memcache_mem_evict_delete_total", "Total number of memory tier eviction deletes", "counter");
+    AppendMetricValue(oss, "memcache_mem_evict_delete_total", metricSnapshot.memEvictDeleteCount);
     AppendMetricHeader(oss, "memcache_rewarm_total", "Total number of rewarm operations", "counter");
     AppendMetricValue(oss, "memcache_rewarm_total", metricSnapshot.rewarmCount);
     AppendMetricHeader(oss, "memcache_rewarm_failed_total", "Total number of failed rewarm operations", "counter");
