@@ -1,6 +1,14 @@
 #!/usr/bin/env python3
 # coding=utf-8
 
+
+"""
+README:
+1. If you did not start meta server, this script can start meta server itself, by turning on START_META flag.
+2. This script uses default port: META_SERVICE_PORT, CONFIG_STORE_PORT, METRICS_PORT. If you 
+    use alternative ports, please make change accordingly.
+"""
+
 import multiprocessing
 import sys
 import time
@@ -8,11 +16,15 @@ import time
 import acl
 from memcache_hybrid import DistributedObjectStore, LocalConfig, MetaConfig, MetaService
 
-META_HOST = "127.0.0.1"
-META_SERVICE_PORT = 5010
-CONFIG_STORE_PORT = 6010
-METRICS_PORT = 8010
+START_META = True
 
+META_HOST = "127.0.0.1"
+META_SERVICE_PORT = 5000
+CONFIG_STORE_PORT = 6000
+METRICS_PORT = 8000
+
+# The following specs should make 6 evictions.
+# Please do not make change to following parameters, or eviction may not happen.
 DRAM_SIZE = "64MB"
 HBM_SIZE = "0MB"
 EVICTION_HIGH_PCT = 80
@@ -36,10 +48,11 @@ def start_meta_service():
 
 
 def main():
-    proc = multiprocessing.Process(target=start_meta_service)
-    # proc.start()
-    # print(f"MetaService started, PID: {proc.pid}")
-    # time.sleep(3)
+    if START_META:
+        proc = multiprocessing.Process(target=start_meta_service)
+        proc.start()
+        print(f"MetaService started, PID: {proc.pid}")
+        time.sleep(3)
 
     acl.init()
     count, ret = acl.rt.get_device_count()
@@ -116,7 +129,8 @@ def main():
     finally:
         store.close()
         print("LocalService closed")
-        _cleanup(proc)
+        if START_META:
+            _cleanup(proc)
 
 
 def _check_eviction(store, keys):

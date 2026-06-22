@@ -13,6 +13,7 @@
 #include "mmc_meta_manager.h"
 
 #include "mmc_logger.h"
+#include "mmc_meta_metric_manager.h"
 #include "mmc_types.h"
 #include "mmc_ptracer.h"
 
@@ -554,6 +555,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         MMC_LOG_ERROR("objMeta is null");
         return EvictResult::FAIL;
     }
+
+    MmcMetaMetricManager::GetInstance().IncrementEvictCounter();
 
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
 
