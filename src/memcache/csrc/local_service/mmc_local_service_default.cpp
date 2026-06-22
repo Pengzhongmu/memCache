@@ -466,7 +466,8 @@ std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std:
                 results[validIdx[j]] = MMC_OK;
                 MMC_LOG_DEBUG("BatchCopyBlob ok, key=" << batchKeys[j] << ", size=" << sizes[j]);
             } else {
-                MMC_LOG_ERROR("BatchCopyBlob failed, key=" << batchKeys[j]);
+                MMC_LOG_ERROR("BatchCopyBlob failed, key=" << batchKeys[j] << " batchRet: " << batchRet
+                    << " indexRet: " << batchResults[j]);
             }
         }
     }
