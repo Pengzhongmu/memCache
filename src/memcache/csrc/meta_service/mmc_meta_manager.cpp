@@ -962,6 +962,24 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     return EvictResult::MOVE_DOWN;
 }
 
+Result MmcMetaManager::AllocWithRetry(const AllocOptions &allocOpt, std::vector<MmcMemBlobPtr> &newBlobs)
+{
+    constexpr int kMaxRetry = 10;
+    constexpr int kRetryIntervalUs = 500;
+
+    Result ret = MMC_MALLOC_FAILED;
+    for (int attempt = 0; attempt < kMaxRetry; ++attempt) {
+        ret = globalAllocator_->Alloc(allocOpt, newBlobs);
+        if (ret == MMC_OK && !newBlobs.empty()) {
+            break;
+        }
+        if (attempt < kMaxRetry - 1) {
+            std::this_thread::sleep_for(std::chrono::microseconds(kRetryIntervalUs));
+        }
+    }
+    return ret;
+}
+
 Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                   std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
                                   MediaType dstMediaType, MmcMemBlobPtr &dstBlob)
@@ -978,22 +996,10 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
 
     std::vector<MmcMemBlobPtr> newBlobs;
     TP_TRACE_BEGIN(TP_MMC_META_REWARM_ALLOC_BLOB);
-    constexpr int kAllocMaxRetry = 10;
-    constexpr int kAllocRetryIntervalUs = 500;
-    Result ret = MMC_MALLOC_FAILED;
-    for (int attempt = 0; attempt < kAllocMaxRetry; ++attempt) {
-        ret = globalAllocator_->Alloc(allocOpt, newBlobs);
-        if (ret == MMC_OK && !newBlobs.empty()) {
-            break;
-        }
-        if (attempt < kAllocMaxRetry - 1) {
-            std::this_thread::sleep_for(std::chrono::microseconds(kAllocRetryIntervalUs));
-        }
-    }
+    auto ret = AllocWithRetry(allocOpt, newBlobs);
     TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, ret);
     if (ret != MMC_OK || newBlobs.empty()) {
-        MMC_LOG_ERROR("RewarmBlob: alloc failed after " << kAllocMaxRetry
-                      << " retries, dstMedia=" << dstMediaType
+        MMC_LOG_ERROR("RewarmBlob: alloc failed, dstMedia=" << dstMediaType
                       << ", key=" << key << ", ret=" << ret);
         return MMC_MALLOC_FAILED;
     }

@@ -279,6 +279,8 @@ private:
     Result FillObjMetaWithRewarm(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
                                  const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
 
+    Result AllocWithRetry(const AllocOptions &allocOpt, std::vector<MmcMemBlobPtr> &newBlobs);
+
     Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
                     const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
 
