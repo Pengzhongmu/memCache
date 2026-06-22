@@ -1,12 +1,25 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python
 # coding=utf-8
-
+# Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+# MemCache_Hybrid is licensed under Mulan PSL v2.
+# You can use this software according to the terms and conditions of the Mulan PSL v2.
+# You may obtain a copy of Mulan PSL v2 at:
+#          http://license.coscl.org.cn/MulanPSL2
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+# EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+# MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+# See the Mulan PSL v2 for more details.
 
 """
-README:
-1. If you did not start meta server, this script can start meta server itself, by turning on START_META flag.
-2. This script uses default port: META_SERVICE_PORT, CONFIG_STORE_PORT, METRICS_PORT. If you 
-    use alternative ports, please make change accordingly.
+Usage: python test_mmc_eviction.py
+
+This script quickly create small local DRAM pool, insert keys until eviction happens. There will be exactly
+6 keys get evicted.
+
+If you did not start meta server, this script can start meta server itself, by turning on START_META flag.
+
+This script uses default port: META_SERVICE_PORT, CONFIG_STORE_PORT, METRICS_PORT. If you 
+use alternative ports, please make change accordingly.
 """
 
 import logging
