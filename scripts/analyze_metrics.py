@@ -92,18 +92,27 @@ def print_summary(rows):
         ("Put       ", "put_req", "put_ok", "put_fail"),
         ("PutBatch  ", "put_batch_req", "put_batch_ok", "put_batch_fail"),
         ("Get       ", "get_req", "get_ok", "get_fail"),
+        ("  DRAM hit", "get_dram", None, None),
+        ("  SSD hit ", "get_ssd", None, None),
         ("GetBatch  ", "get_batch_req", "get_batch_ok", "get_batch_fail"),
     ]
     all_zero = True
     for name, req_col, ok_col, fail_col in ops:
-        req = delta(req_col)
-        ok  = delta(ok_col)
-        fail = delta(fail_col)
-        qps = req / duration_s if duration_s > 0 else 0
-        rate = ok / req * 100 if req > 0 else 0
-        print(f"  {name}: req={req:>8,d}  ok={ok:>8,d}  fail={fail:>6,d}  QPS={qps:.1f}  success_rate={rate:.1f}%")
-        if req > 0:
-            all_zero = False
+        if ok_col is None and fail_col is None:
+            # sub-row: just show the count
+            val = delta(req_col)
+            print(f"  {name}: {val:>12,d}")
+            if val > 0:
+                all_zero = False
+        else:
+            req = delta(req_col)
+            ok  = delta(ok_col)
+            fail = delta(fail_col)
+            qps = req / duration_s if duration_s > 0 else 0
+            rate = ok / req * 100 if req > 0 else 0
+            print(f"  {name}: req={req:>8,d}  ok={ok:>8,d}  fail={fail:>6,d}  QPS={qps:.1f}  success_rate={rate:.1f}%")
+            if req > 0:
+                all_zero = False
 
     if all_zero:
         print("  WARNING: all request counters are 0, make sure a workload is running")
@@ -173,6 +182,7 @@ def generate_window_csv(rows, window_s, out_prefix):
             "get_req", "get_ok", "get_fail",
             "evict_to_ssd", "ssd_evict_del", "mem_evict_del",
             "rewarm_total", "rewarm_fail",
+            "get_dram", "get_ssd",
             "dram_used_delta", "hbm_used_delta", "ssd_used_delta"
         ])
         for j in range(len(buckets)):
@@ -190,6 +200,8 @@ def generate_window_csv(rows, window_s, out_prefix):
                 max(0, win_delta('mem_evict_del', j)),
                 max(0, win_delta('rewarm_total', j)),
                 max(0, win_delta('rewarm_fail', j)),
+                max(0, win_delta('get_dram', j)),
+                max(0, win_delta('get_ssd', j)),
                 win_delta('dram_used', j),
                 win_delta('hbm_used', j),
                 win_delta('ssd_used', j),
@@ -212,6 +224,7 @@ def generate_cumulative_csv(rows, out_prefix):
             "ssd_used", "ssd_total",
             "put_req_total", "put_ok_total", "put_fail_total",
             "get_req_total", "get_ok_total", "get_fail_total",
+            "get_dram_total", "get_ssd_total",
             "evict_to_ssd_total", "ssd_evict_del_total", "mem_evict_del_total",
             "rewarm_total", "rewarm_failed_total",
             "key_count"
@@ -230,6 +243,7 @@ def generate_cumulative_csv(rows, out_prefix):
                 (r.get('get_req', 0) or 0) + (r.get('get_batch_req', 0) or 0),
                 (r.get('get_ok', 0) or 0) + (r.get('get_batch_ok', 0) or 0),
                 (r.get('get_fail', 0) or 0) + (r.get('get_batch_fail', 0) or 0),
+                r.get('get_dram', 0) or 0, r.get('get_ssd', 0) or 0,
                 r.get('evict_to_ssd', 0) or 0, r.get('ssd_evict_del', 0) or 0, r.get('mem_evict_del', 0) or 0,
                 r.get('rewarm_total', 0) or 0, r.get('rewarm_fail', 0) or 0,
                 r.get('key_count', 0) or 0,
@@ -286,6 +300,8 @@ METRIC_GROUPS = {
             ('get_req', 'get_req', 'tab:purple', 'line'),
             ('get_ok', 'get_ok', 'tab:green', 'line'),
             ('get_fail', 'get_fail', 'tab:red', 'line'),
+            ('get_dram', 'get_dram', 'steelblue', 'line'),
+            ('get_ssd', 'get_ssd', 'orange', 'line'),
             ('get_batch_req', 'get_batch_req', 'mediumpurple', 'line'),
             ('get_batch_ok', 'get_batch_ok', 'limegreen', 'line'),
             ('get_batch_fail', 'get_batch_fail', 'lightcoral', 'line'),

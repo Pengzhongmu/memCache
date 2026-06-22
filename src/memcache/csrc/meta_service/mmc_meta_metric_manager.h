@@ -105,6 +105,8 @@ struct MmcMetaMetricSnapshot {
     uint64_t memEvictDeleteCount{0};
     uint64_t rewarmCount{0};
     uint64_t rewarmFailCount{0};
+    uint64_t getDramCount{0};
+    uint64_t getSsdCount{0};
     uint64_t keyCount{0};
 };
 
@@ -146,6 +148,14 @@ public:
     void IncrementMemEvictDeleteCounter()
     {
         memEvictDeleteCounter_++;
+    }
+    void IncrementGetDramCounter()
+    {
+        getDramCounter_++;
+    }
+    void IncrementGetSsdCounter()
+    {
+        getSsdCounter_++;
     }
     void IncrementRewarmCounter()
     {
@@ -228,6 +238,8 @@ private:
     prometheus::simpleapi::counter_metric_t memEvictDeleteCounter_;
     prometheus::simpleapi::counter_metric_t rewarmCounter_;
     prometheus::simpleapi::counter_metric_t rewarmFailCounter_;
+    prometheus::simpleapi::counter_metric_t getDramCounter_;
+    prometheus::simpleapi::counter_metric_t getSsdCounter_;
     prometheus::simpleapi::gauge_metric_t keyCountGauge_;
 };
 

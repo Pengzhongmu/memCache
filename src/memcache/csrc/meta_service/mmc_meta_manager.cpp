@@ -87,6 +87,10 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
         }
     }
 
+    if (selectedBlob != nullptr) {
+        MmcMetaMetricManager::GetInstance().IncrementGetDramCounter();
+    }
+
     // 回温进行中（有 ALLOCATED 且有低层伴生）→ 等待其变为 READABLE
     if (selectedBlob == nullptr && pendingBlob != nullptr && lowerBlob != nullptr) {
         MMC_LOG_DEBUG("Get: rewarm in progress for key " << key << ", waiting " << rewarmWaitMs << "ms");
@@ -98,6 +102,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             return MMC_TIMEOUT;
         }
         selectedBlob = pendingBlob;
+        MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter();
     }
 
     // ALLOCATED blob 无低层伴生 → 写入进行中，对读路径不可见
@@ -118,6 +123,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             // 暂不支持回温到 HBM，或无上层介质，直接读取低层 blob
             MMC_LOG_DEBUG("Get: skip rewarm, src=" << srcMedia << ", dst=" << dstMedia << ", key=" << key);
             selectedBlob = lowerBlob;
+            MmcMetaMetricManager::GetInstance().IncrementGetDramCounter();
         } else {
             uint32_t opRankId = GetRankIdByOperateId(operateId);
             uint32_t opSeq = GetSequenceByOperateId(operateId);
@@ -144,6 +150,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(lowerBlob->GetDesc().rank_, srcMedia, NONE);
             memObj->FreeBlobs(key, globalAllocator_, srcFilter);
             selectedBlob = dstBlob;
+            MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter();
         }
     }
 
@@ -244,6 +251,7 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
         }
 
         if (selectedBlob != nullptr) {
+            MmcMetaMetricManager::GetInstance().IncrementGetDramCounter();
             objMetas[i].prot_ = memObj->Prot();
             objMetas[i].priority_ = memObj->Priority();
             objMetas[i].size_ = memObj->Size();
@@ -259,6 +267,7 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
             MediaType srcMedia = static_cast<MediaType>(lowerBlob->Type());
             MediaType dstMedia = MoveUp(srcMedia);
             if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
+                MmcMetaMetricManager::GetInstance().IncrementGetDramCounter();
                 objMetas[i].prot_ = memObj->Prot();
                 objMetas[i].priority_ = memObj->Priority();
                 objMetas[i].size_ = memObj->Size();
@@ -411,6 +420,7 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         MediaType dstMedia = MoveUp(static_cast<MediaType>(entry.ssdDesc.mediaType_));
         metaContainer_->InsertLru(keys[entry.index], dstMedia);
         MmcMetaMetricManager::GetInstance().IncrementRewarmCounter();
+        MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter();
     }
 }
 

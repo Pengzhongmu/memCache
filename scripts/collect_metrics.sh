@@ -132,6 +132,8 @@ fetch_data() {
     GET_BATCH_REQ=$(parse_metric "memcache_batch_get_requests_total")
     GET_BATCH_OK=$(parse_metric "memcache_batch_get_successes_total")
     GET_BATCH_FAIL=$(parse_metric "memcache_batch_get_failures_total")
+    GET_DRAM=$(parse_metric "memcache_get_dram_total")
+    GET_SSD=$(parse_metric "memcache_get_ssd_total")
 
     EVICT_TOTAL=$(parse_metric "memcache_evict_operations_total")
     EVICT_TO_SSD=$(parse_metric "memcache_evict_to_ssd_total")
@@ -162,6 +164,8 @@ print_snapshot() {
     printf "  %-10s %10s %10s %10s\n" "Put"       "$PUT_REQ"       "$PUT_OK"       "$PUT_FAIL"
     printf "  %-10s %10s %10s %10s\n" "PutBatch"   "$PUT_BATCH_REQ" "$PUT_BATCH_OK" "$PUT_BATCH_FAIL"
     printf "  %-10s %10s %10s %10s\n" "Get"       "$GET_REQ"       "$GET_OK"       "$GET_FAIL"
+    printf "  %-10s %10s\n"           "  DRAM"    "$GET_DRAM"
+    printf "  %-10s %10s\n"           "  SSD"     "$GET_SSD"
     printf "  %-10s %10s %10s %10s\n" "GetBatch"   "$GET_BATCH_REQ" "$GET_BATCH_OK" "$GET_BATCH_FAIL"
     echo ""
     echo "  -------- Eviction --------"
@@ -179,7 +183,7 @@ print_snapshot() {
 # --- CSV line ---
 csv_line() {
     local TS=$(date +%s%3N 2>/dev/null || echo $(($(date +%s) * 1000)))
-    echo "$TS,$HBM_TOTAL,$HBM_USED,$HBM_PCT,$DRAM_TOTAL,$DRAM_USED,$DRAM_PCT,$SSD_TOTAL,$SSD_USED,$SSD_PCT,$PUT_REQ,$PUT_OK,$PUT_FAIL,$PUT_BATCH_REQ,$PUT_BATCH_OK,$PUT_BATCH_FAIL,$GET_REQ,$GET_OK,$GET_FAIL,$GET_BATCH_REQ,$GET_BATCH_OK,$GET_BATCH_FAIL,$EVICT_TOTAL,$EVICT_TO_SSD,$SSD_EVICT_DEL,$MEM_EVICT_DEL,$REWARM_TOTAL,$REWARM_FAIL,$KEY_COUNT"
+    echo "$TS,$HBM_TOTAL,$HBM_USED,$HBM_PCT,$DRAM_TOTAL,$DRAM_USED,$DRAM_PCT,$SSD_TOTAL,$SSD_USED,$SSD_PCT,$PUT_REQ,$PUT_OK,$PUT_FAIL,$PUT_BATCH_REQ,$PUT_BATCH_OK,$PUT_BATCH_FAIL,$GET_REQ,$GET_OK,$GET_FAIL,$GET_DRAM,$GET_SSD,$GET_BATCH_REQ,$GET_BATCH_OK,$GET_BATCH_FAIL,$EVICT_TOTAL,$EVICT_TO_SSD,$SSD_EVICT_DEL,$MEM_EVICT_DEL,$REWARM_TOTAL,$REWARM_FAIL,$KEY_COUNT"
 }
 
 die_with_hint() {
@@ -239,7 +243,7 @@ collect)
         exit 1
     fi
 
-    HEADER="timestamp,hbm_total,hbm_used,hbm_pct,dram_total,dram_used,dram_pct,ssd_total,ssd_used,ssd_pct,put_req,put_ok,put_fail,put_batch_req,put_batch_ok,put_batch_fail,get_req,get_ok,get_fail,get_batch_req,get_batch_ok,get_batch_fail,evict_total,evict_to_ssd,ssd_evict_del,mem_evict_del,rewarm_total,rewarm_fail,key_count"
+    HEADER="timestamp,hbm_total,hbm_used,hbm_pct,dram_total,dram_used,dram_pct,ssd_total,ssd_used,ssd_pct,put_req,put_ok,put_fail,put_batch_req,put_batch_ok,put_batch_fail,get_req,get_ok,get_fail,get_dram,get_ssd,get_batch_req,get_batch_ok,get_batch_fail,evict_total,evict_to_ssd,ssd_evict_del,mem_evict_del,rewarm_total,rewarm_fail,key_count"
     echo "$HEADER" > "$OUTPUT"
 
     echo "Collecting: $METRICS_URL  interval=${INTERVAL}s -> $OUTPUT"
