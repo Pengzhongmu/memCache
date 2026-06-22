@@ -243,6 +243,75 @@ def generate_cumulative_csv(rows, out_prefix):
 # matplotlib charts
 # ============================================================
 
+# Metric group definitions: name -> {title, series: [(csv_col, label, color, style), ...]}
+# Special style: 'stacked' means fill_between in line mode, stacked bar in bar mode
+
+METRIC_GROUPS = {
+    'capacity_pct': {
+        'title': 'Capacity Usage %',
+        'ylabel': '%',
+        'watermarks': [(90, 'r', 'evict_high'), (80, 'orange', 'evict_low')],
+        'series': [
+            ('dram_pct', 'DRAM', 'tab:blue', 'line'),
+            ('hbm_pct', 'HBM', 'tab:orange', 'line'),
+            ('ssd_pct', 'SSD', 'tab:green', 'line'),
+        ],
+    },
+    'capacity_bytes': {
+        'title': 'Capacity Bytes',
+        'ylabel': 'bytes',
+        'series': [
+            ('dram_used', 'DRAM used', 'tab:blue', 'area'),
+            ('dram_total', 'DRAM total', 'black', 'dashed'),
+            ('hbm_used', 'HBM used', 'tab:orange', 'line'),
+            ('ssd_used', 'SSD used', 'tab:green', 'line'),
+        ],
+    },
+    'put': {
+        'title': 'Put (Alloc)',
+        'ylabel': 'count',
+        'series': [
+            ('put_req', 'put_req', 'tab:blue', 'line'),
+            ('put_ok', 'put_ok', 'tab:green', 'line'),
+            ('put_fail', 'put_fail', 'tab:red', 'line'),
+            ('put_batch_req', 'put_batch_req', 'tab:cyan', 'line'),
+            ('put_batch_ok', 'put_batch_ok', 'limegreen', 'line'),
+            ('put_batch_fail', 'put_batch_fail', 'lightcoral', 'line'),
+        ],
+    },
+    'get': {
+        'title': 'Get',
+        'ylabel': 'count',
+        'series': [
+            ('get_req', 'get_req', 'tab:purple', 'line'),
+            ('get_ok', 'get_ok', 'tab:green', 'line'),
+            ('get_fail', 'get_fail', 'tab:red', 'line'),
+            ('get_batch_req', 'get_batch_req', 'mediumpurple', 'line'),
+            ('get_batch_ok', 'get_batch_ok', 'limegreen', 'line'),
+            ('get_batch_fail', 'get_batch_fail', 'lightcoral', 'line'),
+        ],
+    },
+    'eviction': {
+        'title': 'Eviction',
+        'ylabel': 'count',
+        'stacked': True,
+        'series': [
+            ('evict_to_ssd', 'To SSD', 'steelblue', 'stacked'),
+            ('ssd_evict_del', 'SSD delete', 'orange', 'stacked'),
+            ('mem_evict_del', 'Mem delete', 'red', 'stacked'),
+        ],
+    },
+    'rewarm': {
+        'title': 'Rewarm',
+        'ylabel': 'count',
+        'series': [
+            ('rewarm_total', 'rewarm_ok', 'tab:blue', 'line'),
+            ('rewarm_fail', 'rewarm_fail', 'tab:red', 'line'),
+        ],
+    },
+}
+
+
 def _check_matplotlib():
     try:
         import matplotlib
@@ -250,114 +319,25 @@ def _check_matplotlib():
         import matplotlib.pyplot as plt
         return plt
     except ImportError:
-        print("ERROR: matplotlib is required for --plot / --bar. Install: pip install matplotlib")
+        print("ERROR: matplotlib is required. Install: pip install matplotlib")
         sys.exit(1)
 
 
 def _rel_seconds(rows):
-    """Return x-axis: seconds since first sample, skips flat idle regions automatically"""
     t0 = int(rows[0]['timestamp'])
     return [(int(r['timestamp']) - t0) / 1000.0 for r in rows]
 
 
-def plot_line_charts(rows, out_path=None):
-    """Cumulative line charts: capacity%, DRAM bytes, Put, Get, Eviction, Rewarm"""
-    plt = _check_matplotlib()
-
-    t = _rel_seconds(rows)
-
-    def col(name):
-        return [r.get(name, 0) or 0 for r in rows]
-
-    fig, axes = plt.subplots(2, 3, figsize=(18, 10))
-    fig.suptitle("MemCache Metrics (Cumulative)", fontsize=14)
-
-    # 1. Capacity usage %
-    ax = axes[0][0]
-    ax.plot(t, col('dram_pct'), label='DRAM', linewidth=1.5)
-    ax.plot(t, col('hbm_pct'), label='HBM', linewidth=1.5)
-    ssd_pct = col('ssd_pct')
-    if any(v > 0 for v in ssd_pct):
-        ax.plot(t, ssd_pct, label='SSD', linewidth=1.5)
-    ax.axhline(y=90, color='r', linestyle='--', alpha=0.5, label='evict_high(90%)')
-    ax.axhline(y=80, color='orange', linestyle='--', alpha=0.5, label='evict_low(80%)')
-    ax.set_title('Capacity Usage %')
-    ax.set_xlabel('Time (s)')
-    ax.set_ylabel('%')
-    ax.legend(fontsize=7)
-    ax.grid(True, alpha=0.3)
-
-    # 2. DRAM bytes
-    ax = axes[0][1]
-    ax.fill_between(t, col('dram_used'), alpha=0.4, label='DRAM used')
-    ax.plot(t, col('dram_total'), 'k--', linewidth=1, label='DRAM total')
-    ax.set_title('DRAM Bytes')
-    ax.set_xlabel('Time (s)')
-    ax.legend(fontsize=7)
-    ax.grid(True, alpha=0.3)
-
-    # 3. Put cumulative
-    ax = axes[0][2]
-    put_req = [col('put_req')[i] + col('put_batch_req')[i] for i in range(len(t))]
-    put_ok  = [col('put_ok')[i] + col('put_batch_ok')[i] for i in range(len(t))]
-    put_fail = [col('put_fail')[i] + col('put_batch_fail')[i] for i in range(len(t))]
-    ax.plot(t, put_req, label='put_req', linewidth=1.5, color='blue')
-    ax.plot(t, put_ok, label='put_ok', linewidth=1.5, color='green')
-    ax.plot(t, put_fail, label='put_fail', linewidth=1.0, color='red', alpha=0.6)
-    ax.set_title('Put (Alloc) Cumulative')
-    ax.set_xlabel('Time (s)')
-    ax.legend(fontsize=7)
-    ax.grid(True, alpha=0.3)
-
-    # 4. Get cumulative
-    ax = axes[1][0]
-    get_req = [col('get_req')[i] + col('get_batch_req')[i] for i in range(len(t))]
-    get_ok  = [col('get_ok')[i] + col('get_batch_ok')[i] for i in range(len(t))]
-    get_fail = [col('get_fail')[i] + col('get_batch_fail')[i] for i in range(len(t))]
-    ax.plot(t, get_req, label='get_req', linewidth=1.5, color='purple')
-    ax.plot(t, get_ok, label='get_ok', linewidth=1.5, color='green')
-    ax.plot(t, get_fail, label='get_fail', linewidth=1.0, color='red', alpha=0.6)
-    ax.set_title('Get Cumulative')
-    ax.set_xlabel('Time (s)')
-    ax.legend(fontsize=7)
-    ax.grid(True, alpha=0.3)
-
-    # 5. Eviction stacked area
-    ax = axes[1][1]
-    e_ssd = col('evict_to_ssd')
-    s_del = col('ssd_evict_del')
-    m_del = col('mem_evict_del')
-    ax.fill_between(t, e_ssd, alpha=0.5, label='To SSD')
-    ax.fill_between(t, [e_ssd[i] + s_del[i] for i in range(len(t))], e_ssd, alpha=0.5, label='SSD delete')
-    bottom2 = [e_ssd[i] + s_del[i] for i in range(len(t))]
-    ax.fill_between(t, [bottom2[i] + m_del[i] for i in range(len(t))], bottom2, alpha=0.5, label='Mem delete')
-    ax.set_title('Eviction Breakdown')
-    ax.set_xlabel('Time (s)')
-    ax.legend(fontsize=7)
-    ax.grid(True, alpha=0.3)
-
-    # 6. Rewarm cumulative
-    ax = axes[1][2]
-    ax.plot(t, col('rewarm_total'), label='rewarm_ok', linewidth=1.5, color='blue')
-    ax.plot(t, col('rewarm_fail'), label='rewarm_fail', linewidth=1.5, color='red')
-    ax.set_title('Rewarm Cumulative')
-    ax.set_xlabel('Time (s)')
-    ax.legend(fontsize=7)
-    ax.grid(True, alpha=0.3)
-
-    plt.tight_layout()
-    if out_path:
-        plt.savefig(out_path, dpi=150)
-        print(f"Chart saved: {out_path}")
-    else:
-        plt.show()
+def _ensure_col(rows, col_name):
+    """Return list of values for col_name, combining single+batch variants if needed"""
+    vals = [r.get(col_name, 0) or 0 for r in rows]
+    # if series ends with _req/_ok/_fail but the single variant doesn't exist, batch may
+    # the dict key is exact match, so this is already handled by the series definition
+    return vals
 
 
-def plot_bar_charts(rows, window_s, out_path=None):
-    """Per-window bar charts: Put, Get, Eviction, Rewarm deltas"""
-    plt = _check_matplotlib()
-    import numpy as np
-
+def _build_window_data(rows, window_s):
+    """Slice rows into time windows, return (buckets, window_offsets_sec)"""
     ts_ms = [int(r['timestamp']) for r in rows]
     t0 = ts_ms[0]
     window_ms = window_s * 1000
@@ -376,72 +356,108 @@ def plot_bar_charts(rows, window_s, out_path=None):
                 window_offsets.append((next_start - t0) / 1000.0)
                 next_start += window_ms
 
-    if not buckets:
-        print("WARNING: not enough data for bar charts")
-        return
+    return buckets, window_offsets
 
-    x = np.arange(len(window_offsets))
-    labels = [f"{off:.0f}s" for off in window_offsets]
-    width = 0.35
 
-    def wdelta(col, j):
-        if j == 0:
-            return (buckets[0].get(col, 0) or 0) - (rows[0].get(col, 0) or 0)
-        return (buckets[j].get(col, 0) or 0) - (buckets[j-1].get(col, 0) or 0)
+def _wdelta(col, j, rows, buckets):
+    if j == 0:
+        return (buckets[0].get(col, 0) or 0) - (rows[0].get(col, 0) or 0)
+    return (buckets[j].get(col, 0) or 0) - (buckets[j-1].get(col, 0) or 0)
 
-    fig, axes = plt.subplots(2, 2, figsize=(18, 10))
-    fig.suptitle(f'MemCache Per-{window_s}s Window Stats', fontsize=14)
 
-    # 1. Put
-    ax = axes[0][0]
-    put_d = [max(0, wdelta('put_req', j) + wdelta('put_batch_req', j)) for j in range(len(labels))]
-    put_f = [max(0, wdelta('put_fail', j) + wdelta('put_batch_fail', j)) for j in range(len(labels))]
-    ax.bar(x - width/2, put_d, width, label='put_req', color='blue', alpha=0.7)
-    ax.bar(x + width/2, put_f, width, label='put_fail', color='red', alpha=0.7)
-    ax.set_title(f'Put / {window_s}s window')
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, rotation=45, fontsize=6)
-    ax.legend(fontsize=7)
-    ax.grid(True, alpha=0.3, axis='y')
+def plot_chart(rows, groups, chart_type, window_s, out_path):
+    """Draw one or more metric groups, each in its own subplot."""
+    plt = _check_matplotlib()
+    import numpy as np
+    import math
 
-    # 2. Get
-    ax = axes[0][1]
-    get_d = [max(0, wdelta('get_req', j) + wdelta('get_batch_req', j)) for j in range(len(labels))]
-    get_f = [max(0, wdelta('get_fail', j) + wdelta('get_batch_fail', j)) for j in range(len(labels))]
-    ax.bar(x - width/2, get_d, width, label='get_req', color='purple', alpha=0.7)
-    ax.bar(x + width/2, get_f, width, label='get_fail', color='red', alpha=0.7)
-    ax.set_title(f'Get / {window_s}s window')
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, rotation=45, fontsize=6)
-    ax.legend(fontsize=7)
-    ax.grid(True, alpha=0.3, axis='y')
+    n = len(groups)
+    cols = min(n, 3)
+    rows_n = math.ceil(n / cols)
+    figsize = (6 * cols, 4.5 * rows_n)
 
-    # 3. Eviction stacked bars
-    ax = axes[1][0]
-    e_ssd = [max(0, wdelta('evict_to_ssd', j)) for j in range(len(labels))]
-    s_del = [max(0, wdelta('ssd_evict_del', j)) for j in range(len(labels))]
-    m_del = [max(0, wdelta('mem_evict_del', j)) for j in range(len(labels))]
-    ax.bar(x, e_ssd, width * 1.5, label='To SSD', color='steelblue', alpha=0.8)
-    ax.bar(x, s_del, width * 1.5, bottom=e_ssd, label='SSD delete', color='orange', alpha=0.8)
-    b2 = [e_ssd[i] + s_del[i] for i in range(len(labels))]
-    ax.bar(x, m_del, width * 1.5, bottom=b2, label='Mem delete', color='red', alpha=0.8)
-    ax.set_title(f'Eviction / {window_s}s window')
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, rotation=45, fontsize=6)
-    ax.legend(fontsize=7)
-    ax.grid(True, alpha=0.3, axis='y')
+    fig, axes = plt.subplots(rows_n, cols, figsize=figsize, squeeze=False)
+    fig.suptitle("MemCache Metrics", fontsize=14)
 
-    # 4. Rewarm
-    ax = axes[1][1]
-    rw_d = [max(0, wdelta('rewarm_total', j)) for j in range(len(labels))]
-    rw_f = [max(0, wdelta('rewarm_fail', j)) for j in range(len(labels))]
-    ax.bar(x - width/2, rw_d, width, label='rewarm_ok', color='blue', alpha=0.7)
-    ax.bar(x + width/2, rw_f, width, label='rewarm_fail', color='red', alpha=0.7)
-    ax.set_title(f'Rewarm / {window_s}s window')
-    ax.set_xticks(x)
-    ax.set_xticklabels(labels, rotation=45, fontsize=6)
-    ax.legend(fontsize=7)
-    ax.grid(True, alpha=0.3, axis='y')
+    t = _rel_seconds(rows)
+
+    # pre-compute window data if bar mode
+    buckets = None
+    w_offsets = None
+    if chart_type in ('bar', 'stacked_bar'):
+        buckets, w_offsets = _build_window_data(rows, window_s)
+
+    for idx, group_name in enumerate(groups):
+        ax = axes[idx // cols][idx % cols]
+        gdef = METRIC_GROUPS.get(group_name)
+        if gdef is None:
+            ax.set_title(f"Unknown: {group_name}")
+            continue
+
+        is_stacked = gdef.get('stacked', False)
+
+        if chart_type in ('bar', 'stacked_bar'):
+            # Bar mode — windowed deltas
+            if buckets is None:
+                ax.set_title(f"{gdef['title']} — no data")
+                continue
+            n_win = len(buckets)
+            x = np.arange(n_win)
+            labels = [f"{off:.0f}s" for off in w_offsets]
+
+            if is_stacked and chart_type == 'stacked_bar':
+                bottom = np.zeros(n_win)
+                for col_name, label, color, _ in gdef['series']:
+                    vals = [max(0, _wdelta(col_name, j, rows, buckets)) for j in range(n_win)]
+                    ax.bar(x, vals, 0.8, bottom=bottom, label=label, color=color, alpha=0.8)
+                    bottom = bottom + np.array(vals)
+            else:
+                width = 0.8 / len(gdef['series'])
+                for si, (col_name, label, color, _) in enumerate(gdef['series']):
+                    vals = [max(0, _wdelta(col_name, j, rows, buckets)) for j in range(n_win)]
+                    offset = (si - (len(gdef['series']) - 1) / 2.0) * width
+                    ax.bar(x + offset, vals, width, label=label, color=color, alpha=0.7)
+
+            ax.set_xticks(x)
+            ax.set_xticklabels(labels, rotation=45, fontsize=6)
+        else:
+            # Line mode — cumulative
+            if is_stacked:
+                cumulative = None
+                for col_name, label, color, _ in gdef['series']:
+                    vals = _ensure_col(rows, col_name)
+                    if cumulative is None:
+                        ax.fill_between(t, vals, alpha=0.5, label=label, color=color)
+                        cumulative = vals
+                    else:
+                        upper = [cumulative[i] + vals[i] for i in range(len(t))]
+                        ax.fill_between(t, upper, cumulative, alpha=0.5, label=label, color=color)
+                        cumulative = upper
+            else:
+                for col_name, label, color, style in gdef['series']:
+                    vals = _ensure_col(rows, col_name)
+                    if any(v == 0 for v in vals) and label in ('HBM', 'SSD', 'hbm_pct'):
+                        continue  # skip zero series
+                    if style == 'area':
+                        ax.fill_between(t, vals, alpha=0.3, label=label, color=color)
+                    elif style == 'dashed':
+                        ax.plot(t, vals, '--', linewidth=1, label=label, color=color)
+                    else:
+                        ax.plot(t, vals, label=label, linewidth=1.5, color=color)
+
+        # watermark lines for capacity_pct
+        for level, color, label in gdef.get('watermarks', []):
+            ax.axhline(y=level, color=color, linestyle='--', alpha=0.4, label=f'{label}({level}%)')
+
+        ax.set_title(gdef['title'])
+        ax.set_xlabel('Time (s)')
+        ax.set_ylabel(gdef.get('ylabel', ''))
+        ax.legend(fontsize=7)
+        ax.grid(True, alpha=0.3)
+
+    # hide unused subplots
+    for idx in range(n, rows_n * cols):
+        axes[idx // cols][idx % cols].set_visible(False)
 
     plt.tight_layout()
     if out_path:
@@ -461,6 +477,8 @@ if __name__ == '__main__':
     window_s = 10
     out_prefix = "analysis"
     out_path = None
+    chart_groups = []
+    chart_type = 'line'
 
     i = 1
     while i < len(sys.argv):
@@ -479,7 +497,32 @@ if __name__ == '__main__':
             out_path = sys.argv[i + 1]
             out_prefix = out_path.rsplit('.', 1)[0] if '.' in out_path else out_path
             i += 2
-        elif a in ('--plot', '--bar'):
+        elif a == '--chart' and i + 1 < len(sys.argv):
+            chart_groups = [g.strip() for g in sys.argv[i + 1].split(',')]
+            i += 2
+        elif a == '--type' and i + 1 < len(sys.argv):
+            chart_type = sys.argv[i + 1]
+            if chart_type not in ('line', 'bar', 'stacked_bar', 'stacked'):
+                print(f"ERROR: --type must be line, bar, or stacked_bar, got: {chart_type}")
+                sys.exit(1)
+            if chart_type == 'stacked':
+                chart_type = 'stacked_bar'
+            i += 2
+        elif a == '--list':
+            print("Available chart groups:")
+            for name, gdef in METRIC_GROUPS.items():
+                series = ', '.join(s[0] for s in gdef['series'])
+                print(f"  {name:20s}  {gdef['title']}  [{series}]")
+            sys.exit(0)
+        elif a == '--plot':
+            # shortcut: all groups as line charts
+            chart_groups = list(METRIC_GROUPS.keys())
+            chart_type = 'line'
+            i += 1
+        elif a == '--bar':
+            # shortcut: request/eviction/rewarm groups as bar charts
+            chart_groups = ['put', 'get', 'eviction', 'rewarm']
+            chart_type = 'bar'
             i += 1
         else:
             i += 1
@@ -487,15 +530,16 @@ if __name__ == '__main__':
     rows = load_csv(csv_path)
     print_summary(rows)
 
-    do_plot = '--plot' in sys.argv
-    do_bar = '--bar' in sys.argv
-
-    if do_bar:
+    if chart_groups:
+        # validate group names
+        for g in chart_groups:
+            if g not in METRIC_GROUPS:
+                print(f"ERROR: unknown chart group: {g}")
+                print(f"Available groups: {', '.join(METRIC_GROUPS.keys())}")
+                print("Use --list to see details")
+                sys.exit(1)
         print()
-        plot_bar_charts(rows, window_s, out_path)
-    elif do_plot:
-        print()
-        plot_line_charts(rows, out_path)
+        plot_chart(rows, chart_groups, chart_type, window_s, out_path)
     else:
         print()
         generate_window_csv(rows, window_s, out_prefix)
