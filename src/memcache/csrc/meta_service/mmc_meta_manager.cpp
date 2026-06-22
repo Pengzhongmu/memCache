@@ -252,7 +252,7 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
                 objMetas[i].blobs_.push_back(selectedBlob->GetDesc());
                 objMetas[i].numBlobs_ = 1;
             }
-        } else if (pendingBlob != nullptr && lowerBlob != nullptr) {
+        } else if (pendingBlob != nullptr ) {
             // rewarm already in progress by another thread, skip — caller will retry
             continue;
         } else if (lowerBlob != nullptr && pendingBlob == nullptr) {
@@ -357,7 +357,6 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
             for (size_t gj : batchToGroup) {
                 allocOk[gj] = false;
             }
-            return;
         }
         if (batchResp.results_.size() == batchToGroup.size()) {
             for (size_t bi = 0; bi < batchToGroup.size(); ++bi) {
@@ -374,7 +373,17 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         for (size_t gj : batchToGroup) {
             allocOk[gj] = false;
         }
-        return;
+    }
+
+    // Rollback failed entries: free allocated DRAM blobs that were marked as failed
+    for (size_t j = 0; j < groupSize; ++j) {
+        if (dstBlobs[j] != nullptr && !allocOk[j]) {
+            MMC_LOG_DEBUG("GetByRank: rollback failed rewarm for key=" << keys[group[j].index] << ", rank=" << rank);
+            std::unique_lock<std::mutex> guard(group[j].memObj->Mutex());
+            MediaType dstMedia = MoveUp(static_cast<MediaType>(group[j].ssdDesc.mediaType_));
+            MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(dstDescs[j].rank_, dstMedia, NONE);
+            group[j].memObj->FreeBlobs(keys[group[j].index], globalAllocator_, rbFilter, false);
+        }
     }
 
     // Step 4: Finalize each successfully rewarmed key

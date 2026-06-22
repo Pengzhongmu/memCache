@@ -361,20 +361,116 @@ Result MmcLocalServiceDefault::BlobDelete(const std::string& key, const MmcMemBl
 }
 
 std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std::string>& keys,
-                                                          const std::vector<MmcMemBlobDesc>& srcBlobs,
-                                                          const std::vector<MmcMemBlobDesc>& dstBlobs)
+    const std::vector<MmcMemBlobDesc>& srcBlobs, const std::vector<MmcMemBlobDesc>& dstBlobs)
 {
-    size_t count = keys.size();
-    if (count != srcBlobs.size() || count != dstBlobs.size()) {
-        MMC_LOG_ERROR("BatchCopyBlob: size mismatch, keys=" << count << ", srcBlobs=" << srcBlobs.size()
-                                                            << ", dstBlobs=" << dstBlobs.size());
-        return std::vector<Result>(count, MMC_INVALID_PARAM);
+    if (count == 0) {
+        return {};
     }
 
     std::vector<Result> results(count, MMC_ERROR);
-    for (size_t i = 0; i < count; ++i) {
-        results[i] = CopyBlob(keys[i], srcBlobs[i], dstBlobs[i]);
+    size_t count = keys.size();
+    if (count != srcBlobs.size() || count != dstBlobs.size()) {
+        MMC_LOG_ERROR("BatchCopyBlob: size mismatch, keys=" << count << ", srcBlobs=" << srcBlobs.size()
+                                                             << ", dstBlobs=" << dstBlobs.size());
+        return std::vector<Result>(count, MMC_INVALID_PARAM);
     }
+
+    if (bmProxyPtr_ == nullptr) {
+        MMC_LOG_ERROR("BatchCopyBlob: bm proxy is null");
+        return results;
+    }
+
+    bool srcIsSsd = (srcBlobs[0].mediaType_ == MEDIA_SSD);
+    bool dstIsSsd = (dstBlobs[0].mediaType_ == MEDIA_SSD);
+
+    if (!srcIsSsd && !dstIsSsd) {
+        for (size_t i = 0; i < count; ++i) {
+            results[i] = CopyBlob(keys[i], srcBlobs[i], dstBlobs[i]);
+        }
+        return results;
+    }
+
+    if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
+        MMC_LOG_ERROR("BatchCopyBlob: ubsIo proxy unavailable");
+        return results;
+    }
+
+    std::vector<std::string> batchKeys;
+    std::vector<void*> vas;
+    std::vector<size_t> sizes;
+    std::vector<size_t> validIdx;
+
+    if (srcIsSsd) {
+        for (size_t i = 0; i < count; ++i) {
+            if (srcBlobs[i].size_ > dstBlobs[i].size_) {
+                MMC_LOG_ERROR("BatchCopyBlob: src size " << srcBlobs[i].size_
+                              << " exceeds dst size " << dstBlobs[i].size_
+                              << ", key=" << keys[i]);
+                continue;
+            }
+            uint64_t dstVa = 0;
+            Result gvaRet = bmProxyPtr_->GvaToVa(dstBlobs[i].gva_,
+                static_cast<MediaType>(dstBlobs[i].mediaType_), dstVa);
+            if (gvaRet != MMC_OK) {
+                MMC_LOG_ERROR("BatchCopyBlob: gva_to_va failed for dst gva="
+                              << dstBlobs[i].gva_ << ", key=" << keys[i]
+                              << ", ret=" << gvaRet);
+                results[i] = gvaRet;
+                continue;
+            }
+            batchKeys.push_back(keys[i]);
+            vas.push_back(reinterpret_cast<void*>(dstVa));
+            sizes.push_back(srcBlobs[i].size_);
+            validIdx.push_back(i);
+        }
+    } else {
+        for (size_t i = 0; i < count; ++i) {
+            if (srcBlobs[i].gva_ == 0 || srcBlobs[i].size_ == 0) {
+                MMC_LOG_ERROR("BatchCopyBlob: invalid src gva=" << srcBlobs[i].gva_
+                              << " or size=" << srcBlobs[i].size_
+                              << ", key=" << keys[i]);
+                results[i] = MMC_INVALID_PARAM;
+                continue;
+            }
+            uint64_t srcVa = 0;
+            Result gvaRet = bmProxyPtr_->GvaToVa(srcBlobs[i].gva_,
+                static_cast<MediaType>(srcBlobs[i].mediaType_), srcVa);
+            if (gvaRet != MMC_OK) {
+                MMC_LOG_ERROR("BatchCopyBlob: gva_to_va failed for src gva="
+                              << srcBlobs[i].gva_ << ", key=" << keys[i]
+                              << ", ret=" << gvaRet);
+                results[i] = gvaRet;
+                continue;
+            }
+            batchKeys.push_back(keys[i]);
+            vas.push_back(reinterpret_cast<void*>(srcVa));
+            sizes.push_back(srcBlobs[i].size_);
+            validIdx.push_back(i);
+        }
+    }
+
+    if (!batchKeys.empty()) {
+        std::vector<int> batchResults(batchKeys.size(), -1);
+        Result batchRet = MMC_ERROR;
+        if (srcIsSsd) {
+            TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_BATCH_GET);
+            batchRet = ubsIoProxyPtr_->BatchGet(batchKeys, vas.data(), sizes, batchResults);
+            TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_BATCH_GET, batchRet);
+        } else {
+            TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_BATCH_PUT);
+            batchRet = ubsIoProxyPtr_->BatchPut(batchKeys, vas, sizes, batchResults);
+            TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_BATCH_PUT, batchRet);
+        }
+        for (size_t j = 0; j < batchKeys.size(); ++j) {
+            if (batchRet == MMC_OK && batchResults[j] == 0) {
+                results[validIdx[j]] = MMC_OK;
+                MMC_LOG_DEBUG("BatchCopyBlob ok, key=" << batchKeys[j] << ", size=" << sizes[j]);
+            } else {
+                MMC_LOG_ERROR("BatchCopyBlob failed, key=" << batchKeys[j]);
+            }
+        }
+    }
+
     return results;
 }
 } // namespace mmc
