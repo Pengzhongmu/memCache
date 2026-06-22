@@ -26,8 +26,8 @@ if (BUILD_UBSIO)
 
     FetchContent_Declare(
         ubs-io
-        GIT_REPOSITORY https://gitcode.com/openeuler/ubs-io.git
-        GIT_TAG develop
+        GIT_REPOSITORY https://gitcode.com/zhangjialee/ubs-io.git
+        GIT_TAG adaptor-batchget
     )
 
     FetchContent_GetProperties(ubs-io)
