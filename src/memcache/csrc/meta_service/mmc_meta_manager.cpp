@@ -12,8 +12,11 @@
 
 #include "mmc_meta_manager.h"
 
+#include <algorithm>
+
 #include "mmc_logger.h"
 #include "mmc_meta_metric_manager.h"
+#include "mmc_msg_client_meta.h"
 #include "mmc_types.h"
 #include "mmc_ptracer.h"
 
@@ -158,6 +161,248 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
     }
     objMeta.numBlobs_ = objMeta.blobs_.size();
     return MMC_OK;
+}
+
+Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t operateId,
+                                 std::vector<MmcMemMetaDesc> &objMetas)
+{
+    size_t keyCount = keys.size();
+    objMetas.resize(keyCount);
+
+    if (keyCount == 0) {
+        return MMC_OK;
+    }
+
+    uint32_t opRankId = GetRankIdByOperateId(operateId);
+    uint32_t opSeq = GetSequenceByOperateId(operateId);
+
+    std::map<uint32_t, std::vector<RewarmEntry>> rankGroups;
+    ClassifyAndGroupKeys(keys, opRankId, opSeq, objMetas, rankGroups);
+
+    if (rankGroups.empty()) {
+        return MMC_OK;
+    }
+
+    std::vector<std::future<void>> futures;
+    for (auto &[rank, group] : rankGroups) {
+        futures.push_back(rewarmThreadPool_->Enqueue(
+            [this, rank, &group, &keys, opRankId, opSeq, &objMetas]() {
+                RewarmRankGroup(rank, group, keys, opRankId, opSeq, objMetas);
+            }));
+    }
+
+    for (auto &f : futures) {
+        f.get();
+    }
+
+    return MMC_OK;
+}
+
+void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
+                                          std::vector<MmcMemMetaDesc> &objMetas,
+                                          std::map<uint32_t, std::vector<RewarmEntry>> &rankGroups)
+{
+    size_t keyCount = keys.size();
+
+    for (size_t i = 0; i < keyCount; ++i) {
+        MmcMemObjMetaPtr memObj;
+        auto ret = metaContainer_->Get(keys[i], memObj);
+        if (ret != MMC_OK) {
+            continue;
+        }
+
+        metaContainer_->Promote(keys[i]);
+
+        std::unique_lock<std::mutex> guard(memObj->Mutex());
+        MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, NONE);
+        auto blobs = memObj->GetBlobs(filterPtr);
+
+        MmcMemBlobPtr selectedBlob = nullptr;
+        MmcMemBlobPtr pendingBlob = nullptr;
+        MmcMemBlobPtr lowerBlob = nullptr;
+
+        for (auto &blob : blobs) {
+            if (blob == nullptr) {
+                continue;
+            }
+            MediaType type = static_cast<MediaType>(blob->Type());
+            bool isLowestTier = (MoveDown(type) == MEDIA_NONE);
+            if (isLowestTier) {
+                if (blob->State() == READABLE && lowerBlob == nullptr) {
+                    lowerBlob = blob;
+                }
+            } else if (type != MEDIA_NONE) {
+                auto state = blob->State();
+                if (state == READABLE) {
+                    selectedBlob = blob;
+                    break;
+                }
+                if (state == ALLOCATED && pendingBlob == nullptr) {
+                    pendingBlob = blob;
+                }
+            }
+        }
+
+        if (selectedBlob != nullptr) {
+            objMetas[i].prot_ = memObj->Prot();
+            objMetas[i].priority_ = memObj->Priority();
+            objMetas[i].size_ = memObj->Size();
+            auto updateRet = selectedBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
+            if (updateRet == MMC_OK) {
+                objMetas[i].blobs_.push_back(selectedBlob->GetDesc());
+                objMetas[i].numBlobs_ = 1;
+            }
+        } else if (pendingBlob != nullptr && lowerBlob != nullptr) {
+            // rewarm already in progress by another thread, skip — caller will retry
+            continue;
+        } else if (lowerBlob != nullptr && pendingBlob == nullptr) {
+            MediaType srcMedia = static_cast<MediaType>(lowerBlob->Type());
+            MediaType dstMedia = MoveUp(srcMedia);
+            if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
+                objMetas[i].prot_ = memObj->Prot();
+                objMetas[i].priority_ = memObj->Priority();
+                objMetas[i].size_ = memObj->Size();
+                auto updateRet = lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
+                if (updateRet == MMC_OK) {
+                    objMetas[i].blobs_.push_back(lowerBlob->GetDesc());
+                    objMetas[i].numBlobs_ = 1;
+                }
+            } else {
+                auto readRet = lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
+                if (readRet != MMC_OK) {
+                    continue;
+                }
+                lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_FINISH);
+                RewarmEntry entry;
+                entry.index = i;
+                entry.memObj = memObj;
+                entry.ssdDesc = lowerBlob->GetDesc();
+                rankGroups[entry.ssdDesc.rank_].push_back(std::move(entry));
+            }
+        }
+    }
+}
+
+void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &group,
+                                     const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
+                                     std::vector<MmcMemMetaDesc> &objMetas)
+{
+    size_t groupSize = group.size();
+    std::vector<MmcMemBlobPtr> dstBlobs(groupSize);
+    std::vector<MmcMemBlobDesc> dstDescs(groupSize);
+    std::vector<bool> allocOk(groupSize, false);
+
+    // Step 1: Allocate DRAM for each key
+    for (size_t j = 0; j < groupSize; ++j) {
+        auto &entry = group[j];
+        std::unique_lock<std::mutex> guard(entry.memObj->Mutex());
+
+        MediaType dstMedia = MoveUp(static_cast<MediaType>(entry.ssdDesc.mediaType_));
+        AllocOptions allocOpt{};
+        allocOpt.blobSize_ = entry.ssdDesc.size_;
+        allocOpt.numBlobs_ = 1;
+        allocOpt.mediaType_ = dstMedia;
+        allocOpt.flags_ = ALLOC_FORCE_BY_RANK;
+        allocOpt.preferredRank_.push_back(entry.ssdDesc.rank_);
+
+        std::vector<MmcMemBlobPtr> newBlobs;
+        auto ret = AllocWithRetry(allocOpt, newBlobs);
+        if (ret != MMC_OK || newBlobs.empty()) {
+            MMC_LOG_ERROR("GetByRank: alloc failed for key=" << keys[entry.index] << ", ret=" << ret);
+            continue;
+        }
+
+        ret = newBlobs[0]->UpdateState(keys[entry.index], entry.ssdDesc.rank_, 0, MMC_ALLOCATED_OK);
+        if (ret != MMC_OK) {
+            globalAllocator_->Free(newBlobs);
+            continue;
+        }
+
+        ret = entry.memObj->AddBlob(newBlobs[0]);
+        if (ret != MMC_OK) {
+            globalAllocator_->Free(newBlobs);
+            continue;
+        }
+
+        dstBlobs[j] = newBlobs[0];
+        dstDescs[j] = newBlobs[0]->GetDesc();
+        allocOk[j] = true;
+    }
+
+    // Step 2: Build batch RPC request
+    std::vector<std::string> batchKeys;
+    std::vector<MmcMemBlobDesc> batchSrcs;
+    std::vector<MmcMemBlobDesc> batchDsts;
+    std::vector<size_t> batchToGroup;
+    for (size_t j = 0; j < groupSize; ++j) {
+        if (allocOk[j]) {
+            batchKeys.push_back(keys[group[j].index]);
+            batchSrcs.push_back(group[j].ssdDesc);
+            batchDsts.push_back(dstDescs[j]);
+            batchToGroup.push_back(j);
+        }
+    }
+
+    // Step 3: Send batch RPC and handle results (partial failures propagated to caller)
+    if (!batchKeys.empty() && metaNetServer_.Get() != nullptr) {
+        BatchBlobCopyRequest request;
+        request.keys_ = std::move(batchKeys);
+        request.srcBlobs_ = std::move(batchSrcs);
+        request.dstBlobs_ = std::move(batchDsts);
+        BatchBlobCopyResponse batchResp;
+        auto ret = metaNetServer_->SyncCall(rank, request, batchResp, TIMEOUT_SECOND);
+        if (ret != MMC_OK) {
+            MMC_LOG_ERROR("GetByRank: batch RPC to rank " << rank << " failed, ret=" << ret
+                          << ", marking " << batchToGroup.size() << " keys as failed");
+            for (size_t gj : batchToGroup) {
+                allocOk[gj] = false;
+            }
+            return;
+        }
+        if (batchResp.results_.size() == batchToGroup.size()) {
+            for (size_t bi = 0; bi < batchToGroup.size(); ++bi) {
+                if (batchResp.results_[bi] != MMC_OK) {
+                    allocOk[batchToGroup[bi]] = false;
+                    MMC_LOG_ERROR("GetByRank: copy failed for key=" << keys[group[batchToGroup[bi]].index]
+                                  << ", ret=" << batchResp.results_[bi]);
+                }
+            }
+        }
+    } else if (metaNetServer_.Get() == nullptr) {
+        MMC_LOG_ERROR("GetByRank: metaNetServer_ is null, rank=" << rank
+                      << ", marking " << batchToGroup.size() << " keys as failed");
+        for (size_t gj : batchToGroup) {
+            allocOk[gj] = false;
+        }
+        return;
+    }
+
+    // Step 4: Finalize each successfully rewarmed key
+    for (size_t j = 0; j < groupSize; ++j) {
+        if (!allocOk[j]) continue;
+        auto &entry = group[j];
+        std::unique_lock<std::mutex> guard(entry.memObj->Mutex());
+
+        dstBlobs[j]->UpdateState(keys[entry.index], entry.ssdDesc.rank_, 0, MMC_WRITE_OK);
+
+        MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(
+            entry.ssdDesc.rank_, static_cast<MediaType>(entry.ssdDesc.mediaType_), NONE);
+        entry.memObj->FreeBlobs(keys[entry.index], globalAllocator_, srcFilter);
+
+        objMetas[entry.index].prot_ = entry.memObj->Prot();
+        objMetas[entry.index].priority_ = entry.memObj->Priority();
+        objMetas[entry.index].size_ = entry.memObj->Size();
+        auto readRet = dstBlobs[j]->UpdateState(keys[entry.index], opRankId, opSeq, MMC_READ_START);
+        if (readRet == MMC_OK) {
+            objMetas[entry.index].blobs_.push_back(dstBlobs[j]->GetDesc());
+            objMetas[entry.index].numBlobs_ = 1;
+        }
+        guard.unlock();
+
+        MediaType dstMedia = MoveUp(static_cast<MediaType>(entry.ssdDesc.mediaType_));
+        metaContainer_->InsertLru(keys[entry.index], dstMedia);
+        MmcMetaMetricManager::GetInstance().IncrementRewarmCounter();
+    }
 }
 
 Result MmcMetaManager::ExistKey(const std::string &key)

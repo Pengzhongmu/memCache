@@ -276,44 +276,28 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
     resp.blobs_.resize(keyCount);
     resp.results_.resize(keyCount);
 
-    std::vector<std::future<void>> futures;
-    futures.reserve(keyCount);
-    auto rewarmPool = metaMangerPtr_->GetRewarmThreadPool();
+    std::vector<MmcMemMetaDesc> objMetas;
+    TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET_BY_RANK);
+    metaMangerPtr_->GetByRank(req.keys_, req.operateId_, objMetas);
+    TP_TRACE_END(TP_MMC_META_BATCH_GET_BY_RANK, MMC_OK);
+
     for (size_t i = 0; i < keyCount; ++i) {
-        futures.push_back(rewarmPool->Enqueue([this, i, &req, &resp, &metricManager]() {
-            MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, NONE);
-            MmcMemMetaDesc objMeta{};
-            TP_TRACE_BEGIN(TP_MMC_META_MGR_GET);
-            metricManager.IncrementRequestCounter(RestMetricType::GET);
-            auto ret = metaMangerPtr_->Get(req.keys_[i], req.operateId_, filterPtr, objMeta);
-            TP_TRACE_END(TP_MMC_META_MGR_GET, ret);
-            if (ret != MMC_OK || objMeta.blobs_.empty() || objMeta.numBlobs_ != objMeta.blobs_.size() ||
-                HasSsdBlob(objMeta, req.keys_[i], "BatchGet")) {
-                resp.numBlobs_[i] = 0;
-                resp.blobs_[i] = {};
-                resp.prots_[i] = 0;
-                resp.priorities_[i] = 0;
-                MMC_LOG_ERROR("Key " << req.keys_[i] << " not found");
-            } else {
-                resp.numBlobs_[i] = objMeta.numBlobs_;
-                resp.blobs_[i] = std::move(objMeta.blobs_);
-                resp.prots_[i] = objMeta.prot_;
-                resp.priorities_[i] = objMeta.priority_;
-            }
-            IncrementResultCounter(metricManager, RestMetricType::GET, ret);
-            resp.results_[i] = ret;
-        }));
-    }
-    for (size_t i = 0; i < futures.size(); ++i) {
-        try {
-            futures[i].get();
-        } catch (const std::exception &e) {
-            MMC_LOG_ERROR("BatchGet future[" << i << "] key=" << req.keys_[i] << " exception: " << e.what());
+        auto &objMeta = objMetas[i];
+        if (objMeta.numBlobs_ == 0 || objMeta.blobs_.empty() ||
+            HasSsdBlob(objMeta, req.keys_[i], "BatchGet")) {
+            resp.numBlobs_[i] = 0;
+            resp.blobs_[i] = {};
+            resp.prots_[i] = 0;
+            resp.priorities_[i] = 0;
             resp.results_[i] = MMC_ERROR;
-        } catch (...) {
-            MMC_LOG_ERROR("BatchGet future[" << i << "] key=" << req.keys_[i] << " unknown exception");
-            resp.results_[i] = MMC_ERROR;
+        } else {
+            resp.numBlobs_[i] = objMeta.numBlobs_;
+            resp.blobs_[i] = std::move(objMeta.blobs_);
+            resp.prots_[i] = objMeta.prot_;
+            resp.priorities_[i] = objMeta.priority_;
+            resp.results_[i] = MMC_OK;
         }
+        IncrementResultCounter(metricManager, RestMetricType::GET, resp.results_[i]);
     }
     IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_GET, resp.results_);
     return MMC_OK;

@@ -80,7 +80,9 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
                   std::placeholders::_3),
         std::bind(&MmcLocalServiceDefault::CopyBlob, this, std::placeholders::_1, std::placeholders::_2,
                   std::placeholders::_3),
-        std::bind(&MmcLocalServiceDefault::BlobDelete, this, std::placeholders::_1, std::placeholders::_2));
+        std::bind(&MmcLocalServiceDefault::BlobDelete, this, std::placeholders::_1, std::placeholders::_2),
+        std::bind(&MmcLocalServiceDefault::BatchCopyBlob, this, std::placeholders::_1, std::placeholders::_2,
+                  std::placeholders::_3));
     started_ = true;
     MMC_LOG_INFO("Started LocalService (" << name_ << ") server " << options_.discoveryURL
                                           << ", rank: " << options_.rankId);
@@ -356,6 +358,24 @@ Result MmcLocalServiceDefault::BlobDelete(const std::string& key, const MmcMemBl
     }
     MMC_LOG_DEBUG("Deleted blob successfully, key=" << key);
     return MMC_OK;
+}
+
+std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std::string>& keys,
+                                                          const std::vector<MmcMemBlobDesc>& srcBlobs,
+                                                          const std::vector<MmcMemBlobDesc>& dstBlobs)
+{
+    size_t count = keys.size();
+    if (count != srcBlobs.size() || count != dstBlobs.size()) {
+        MMC_LOG_ERROR("BatchCopyBlob: size mismatch, keys=" << count << ", srcBlobs=" << srcBlobs.size()
+                                                            << ", dstBlobs=" << dstBlobs.size());
+        return std::vector<Result>(count, MMC_INVALID_PARAM);
+    }
+
+    std::vector<Result> results(count, MMC_ERROR);
+    for (size_t i = 0; i < count; ++i) {
+        results[i] = CopyBlob(keys[i], srcBlobs[i], dstBlobs[i]);
+    }
+    return results;
 }
 } // namespace mmc
 } // namespace ock

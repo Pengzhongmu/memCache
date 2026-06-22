@@ -160,6 +160,15 @@ public:
     Result Alloc(const std::string &key, const AllocOptions &allocOpt, uint64_t operateId, MmcMemMetaDesc &objMeta);
 
     /**
+     * @brief Batch get with rewarm grouped by SSD rank
+     * @param keys         [in] keys of the meta objects
+     * @param operateId    [in] operate id
+     * @param objMetas     [out] meta descriptors per key
+     */
+    Result GetByRank(const std::vector<std::string> &keys, uint64_t operateId,
+                     std::vector<MmcMemMetaDesc> &objMetas);
+
+    /**
      * @brief Update the state
      * @param req          [in] update state request
      */
@@ -292,6 +301,20 @@ private:
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType);
 
     Result BlobDeleteRpc(const std::string &key, const MmcMemBlobDesc &blob);
+
+    struct RewarmEntry {
+        size_t index;
+        MmcMemObjMetaPtr memObj;
+        MmcMemBlobDesc ssdDesc;
+    };
+
+    void ClassifyAndGroupKeys(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
+                              std::vector<MmcMemMetaDesc> &objMetas,
+                              std::map<uint32_t, std::vector<RewarmEntry>> &rankGroups);
+
+    void RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &group,
+                         const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
+                         std::vector<MmcMemMetaDesc> &objMetas);
 
 private:
     std::mutex mutex_;
