@@ -282,6 +282,7 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
     TP_TRACE_END(TP_MMC_META_BATCH_GET_BY_RANK, MMC_OK);
 
     for (size_t i = 0; i < keyCount; ++i) {
+        metricManager.IncrementRequestCounter(RestMetricType::GET);
         auto &objMeta = objMetas[i];
         if (objMeta.numBlobs_ == 0 || objMeta.blobs_.empty() ||
             HasSsdBlob(objMeta, req.keys_[i], "BatchGet")) {
