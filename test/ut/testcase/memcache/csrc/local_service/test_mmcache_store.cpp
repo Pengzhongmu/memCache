@@ -836,7 +836,6 @@ TEST_F(TestMmcacheStore, BatchMallocLeaseCleanUp)
     metaServiceConfig.evictThresholdLow = 60;
     metaServiceConfig.haEnable = false;
     metaServiceConfig.leaseTtlMs = 100;
-    metaServiceConfig.ubsIoEnable = false;
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
     mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);

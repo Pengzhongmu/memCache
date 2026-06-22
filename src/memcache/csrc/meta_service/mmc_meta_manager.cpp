@@ -880,9 +880,8 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
                 MMC_LOG_DEBUG("dedup: freed " << blobs.size() << " src blobs for key=" << key << ", skip CopyBlob");
                 guard.unlock();
 
-                std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
                 for (auto &blob : blobs) {
-                    gva2updateMap_.RemoveAt(blob->Gva());
+                    UnregisterGvaPendingWriteBlob(blob);
                 }
                 metaContainer_->InsertLru(key, dst.mediaType_);
                 return MMC_OK;

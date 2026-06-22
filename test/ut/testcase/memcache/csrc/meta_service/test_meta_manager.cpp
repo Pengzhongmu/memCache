@@ -14,6 +14,7 @@
 #include <thread>
 #include "gtest/gtest.h"
 #include "mmc_meta_manager.h"
+#include "mmc_def.h"
 #include "mmc_ref.h"
 
 using namespace testing;
@@ -1092,9 +1093,6 @@ TEST_F(TestMmcMetaManager, RewarmBlob_AlreadyHasDram_SkipsRewarm)
     metaMng->Stop();
 }
 
-} // namespace mmc
-} // namespace ock
-
 TEST_F(TestMmcMetaManager, GvaAlloc_PendingWriteCannotRead)
 {
     MmcLocation loc{0, MEDIA_DRAM};
@@ -1102,7 +1100,7 @@ TEST_F(TestMmcMetaManager, GvaAlloc_PendingWriteCannotRead)
     uint64_t defaultTtl = 2000;
     uint64_t opId1 = 1;
     uint64_t opId2 = 2;
-    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -1133,7 +1131,7 @@ TEST_F(TestMmcMetaManager, GvaWriteOk_BecomesReadable)
     uint64_t defaultTtl = 3210;
     uint64_t opId1 = 1;
     uint64_t opId2 = 2;
-    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -1179,7 +1177,7 @@ TEST_F(TestMmcMetaManager, QueryFlagReadStart_WorksForRegularReadableSingleBlob)
     uint64_t defaultTtl = 3210;
     uint64_t opId1 = 1;
     uint64_t opId2 = 2;
-    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -1214,7 +1212,7 @@ TEST_F(TestMmcMetaManager, GvaPartialWrite_StillNotReadable)
     uint64_t defaultTtl = 2000;
     uint64_t opId1 = 1;
     uint64_t opId2 = 2;
-    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -1250,7 +1248,7 @@ TEST_F(TestMmcMetaManager, GvaRemoveAfterReadable_CleansIndex)
     uint64_t defaultTtl = 2000;
     uint64_t opId1 = 1;
     uint64_t opId2 = 2;
-    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -1292,7 +1290,7 @@ TEST_F(TestMmcMetaManager, GvaWriteFail_RemovesKey)
     uint64_t defaultTtl = 2000;
     uint64_t opId1 = 1;
     uint64_t opId2 = 2;
-    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -1334,7 +1332,7 @@ TEST_F(TestMmcMetaManager, GvaUnmount_CleansSegmentIndex)
     uint64_t defaultTtl = 2000;
     uint64_t opId1 = 1;
     uint64_t opId2 = 2;
-    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70, 60);
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -1358,3 +1356,6 @@ TEST_F(TestMmcMetaManager, GvaUnmount_CleansSegmentIndex)
 
     metaMng->Stop();
 }
+
+} // namespace mmc
+} // namespace ock
