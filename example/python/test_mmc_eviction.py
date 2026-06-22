@@ -9,12 +9,19 @@ README:
     use alternative ports, please make change accordingly.
 """
 
+import logging
 import multiprocessing
 import sys
 import time
 
 import acl
 from memcache_hybrid import DistributedObjectStore, LocalConfig, MetaConfig, MetaService
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(message)s",
+)
+logger = logging.getLogger(__name__)
 
 START_META = True
 
@@ -44,21 +51,21 @@ def start_meta_service():
         assert MetaService.setup(config) == 0, "setup meta config failed"
         MetaService.main()
     except Exception as e:
-        print(f"MetaService error: {e}")
+        logger.error("MetaService error: %s", e)
 
 
 def main():
     if START_META:
         proc = multiprocessing.Process(target=start_meta_service)
         proc.start()
-        print(f"MetaService started, PID: {proc.pid}")
+        logger.info("MetaService started, PID: %s", proc.pid)
         time.sleep(3)
 
     acl.init()
     count, ret = acl.rt.get_device_count()
-    print(f"Device count: {count}")
+    logger.info("Device count: %s", count)
     ret = acl.rt.set_device(count - 1)
-    print(f"set_device returned: {ret}")
+    logger.info("set_device returned: %s", ret)
 
     config = LocalConfig()
     config.meta_service_url = f"tcp://{META_HOST}:{META_SERVICE_PORT}"
@@ -68,67 +75,67 @@ def main():
     config.hbm_size = HBM_SIZE
     config.max_dram_size = DRAM_SIZE
     config.max_hbm_size = HBM_SIZE
-    print(f"LocalConfig: dram={DRAM_SIZE}, hbm={HBM_SIZE}")
+    logger.info("LocalConfig: dram=%s, hbm=%s", DRAM_SIZE, HBM_SIZE)
 
     store = DistributedObjectStore()
     res = store.setup(config)
     if res != 0:
-        print(f"setup failed: {res}")
+        logger.error("setup failed: %s", res)
         _cleanup(proc)
         return
     res = store.init(count - 1)
     if res != 0:
-        print(f"init failed: {res}")
+        logger.error("init failed: %s", res)
         _cleanup(proc)
         return
-    print("LocalService initialized successfully")
+    logger.info("LocalService initialized successfully")
 
     data = bytes(BLOCK_SIZE)
     put_count = 0
     evicted_keys = set()
     existing_keys = set()
 
-    print(f"\nWriting {BLOCK_SIZE // (1024*1024)}MB blocks until eviction triggers...")
-    print(f"Eviction thresholds: high={EVICTION_HIGH_PCT}%, low={EVICTION_LOW_PCT}%\n")
+    logger.info("Writing %dMB blocks until eviction triggers...", BLOCK_SIZE // (1024 * 1024))
+    logger.info("Eviction thresholds: high=%d%%, low=%d%%", EVICTION_HIGH_PCT, EVICTION_LOW_PCT)
 
     try:
         for i in range(NUM_BLOCKS_BEFORE_EVICT):
             key = f"kv_block_{i:04d}"
             res = store.put(key, data)
             if res != 0:
-                print(f"  [{i}] put '{key}' FAILED (res={res})")
+                logger.error("[%d] put '%s' FAILED (res=%s)", i, key, res)
                 break
             put_count += 1
             existing_keys.add(key)
 
             if i % 5 == 0:
-                print(f"  [{i}] put '{key}' OK  (total put: {put_count})")
+                logger.info("[%d] put '%s' OK  (total put: %d)", i, key, put_count)
 
             if i > 0 and i % 10 == 0:
                 evicted = _check_eviction(store, existing_keys)
                 if evicted:
                     evicted_keys.update(evicted)
                     existing_keys -= evicted
-                    print(f"\n  *** EVICTION DETECTED at put #{i}! ***")
-                    print(f"  *** Evicted {len(evicted)} key(s): {sorted(evicted)[:5]}... ***")
-                    print(f"  *** Total evicted so far: {len(evicted_keys)} ***\n")
+                    logger.info("EVICTION DETECTED at put #%d!", i)
+                    logger.info("Evicted %d key(s): %s...", len(evicted), sorted(evicted)[:5])
+                    logger.info("Total evicted so far: %d", len(evicted_keys))
                     break
 
-        print(f"\n{'='*60}")
-        print(f"Summary:")
-        print(f"  Total put attempts:  {put_count}")
-        print(f"  Keys still existing: {len(existing_keys)}")
-        print(f"  Keys evicted:        {len(evicted_keys)}")
-        print(f"  DRAM pool size:      {DRAM_SIZE}")
-        print(f"  Block size:          {BLOCK_SIZE} bytes")
-        print(f"  Approx data written: {put_count * BLOCK_SIZE / (1024*1024):.1f} MB")
-        print(f"{'='*60}")
+        logger.info("=" * 60)
+        logger.info("Summary:")
+        logger.info("  Total put attempts:  %d", put_count)
+        logger.info("  Keys still existing: %d", len(existing_keys))
+        logger.info("  Keys evicted:        %d", len(evicted_keys))
+        logger.info("  DRAM pool size:      %s", DRAM_SIZE)
+        logger.info("  Block size:          %d bytes", BLOCK_SIZE)
+        logger.info("  Approx data written: %.1f MB", put_count * BLOCK_SIZE / (1024 * 1024))
+        logger.info("=" * 60)
 
     except KeyboardInterrupt:
-        print("\nInterrupted by user")
+        logger.info("Interrupted by user")
     finally:
         store.close()
-        print("LocalService closed")
+        logger.info("LocalService closed")
         if START_META:
             _cleanup(proc)
 
@@ -144,13 +151,13 @@ def _check_eviction(store, keys):
 
 def _cleanup(proc):
     if proc.is_alive():
-        print("Terminating MetaService...")
+        logger.info("Terminating MetaService...")
         proc.terminate()
         proc.join(timeout=3)
         if proc.is_alive():
             proc.kill()
             proc.join()
-        print("MetaService terminated")
+        logger.info("MetaService terminated")
 
 
 if __name__ == "__main__":
