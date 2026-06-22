@@ -343,16 +343,7 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         }
     }
 
-    auto rollbackAll = [&]() {
-        for (size_t j = 0; j < groupSize; ++j) {
-            if (!allocOk[j]) continue;
-            MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(
-                dstDescs[j].rank_, static_cast<MediaType>(dstDescs[j].mediaType_), NONE);
-            group[j].memObj->FreeBlobs(keys[group[j].index], globalAllocator_, rbFilter, false);
-        }
-    };
-
-    // Step 3: Send batch RPC and handle results
+    // Step 3: Send batch RPC and handle results (partial failures propagated to caller)
     if (!batchKeys.empty() && metaNetServer_.Get() != nullptr) {
         BatchBlobCopyRequest request;
         request.keys_ = std::move(batchKeys);
@@ -361,26 +352,28 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         BatchBlobCopyResponse batchResp;
         auto ret = metaNetServer_->SyncCall(rank, request, batchResp, TIMEOUT_SECOND);
         if (ret != MMC_OK) {
-            MMC_LOG_ERROR("GetByRank: batch RPC to rank " << rank << " failed, ret=" << ret);
-            rollbackAll();
+            MMC_LOG_ERROR("GetByRank: batch RPC to rank " << rank << " failed, ret=" << ret
+                          << ", marking " << batchToGroup.size() << " keys as failed");
+            for (size_t gj : batchToGroup) {
+                allocOk[gj] = false;
+            }
             return;
         }
         if (batchResp.results_.size() == batchToGroup.size()) {
             for (size_t bi = 0; bi < batchToGroup.size(); ++bi) {
                 if (batchResp.results_[bi] != MMC_OK) {
-                    size_t gj = batchToGroup[bi];
-                    allocOk[gj] = false;
-                    MMC_LOG_ERROR("GetByRank: copy failed for key=" << keys[group[gj].index]
+                    allocOk[batchToGroup[bi]] = false;
+                    MMC_LOG_ERROR("GetByRank: copy failed for key=" << keys[group[batchToGroup[bi]].index]
                                   << ", ret=" << batchResp.results_[bi]);
-                    MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(
-                        dstDescs[gj].rank_, static_cast<MediaType>(dstDescs[gj].mediaType_), NONE);
-                    group[gj].memObj->FreeBlobs(keys[group[gj].index], globalAllocator_, rbFilter, false);
                 }
             }
         }
     } else if (metaNetServer_.Get() == nullptr) {
-        MMC_LOG_ERROR("GetByRank: metaNetServer_ is null, rank=" << rank);
-        rollbackAll();
+        MMC_LOG_ERROR("GetByRank: metaNetServer_ is null, rank=" << rank
+                      << ", marking " << batchToGroup.size() << " keys as failed");
+        for (size_t gj : batchToGroup) {
+            allocOk[gj] = false;
+        }
         return;
     }
 
