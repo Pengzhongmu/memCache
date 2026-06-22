@@ -456,7 +456,6 @@ std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std:
             TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_BATCH_GET);
             batchRet = ubsIoProxyPtr_->BatchGet(batchKeys, vas.data(), sizes, batchResults);
             TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_BATCH_GET, batchRet);
-            ubsIoProxyPtr_->BatchGetFree(vas.data(), batchKeys.size());
         } else {
             TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_BATCH_PUT);
             batchRet = ubsIoProxyPtr_->BatchPut(batchKeys, vas, sizes, batchResults);
