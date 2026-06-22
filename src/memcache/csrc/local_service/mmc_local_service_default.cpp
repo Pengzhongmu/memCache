@@ -363,12 +363,12 @@ Result MmcLocalServiceDefault::BlobDelete(const std::string& key, const MmcMemBl
 std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std::string>& keys,
     const std::vector<MmcMemBlobDesc>& srcBlobs, const std::vector<MmcMemBlobDesc>& dstBlobs)
 {
+    size_t count = keys.size();
     if (count == 0) {
         return {};
     }
 
     std::vector<Result> results(count, MMC_ERROR);
-    size_t count = keys.size();
     if (count != srcBlobs.size() || count != dstBlobs.size()) {
         MMC_LOG_ERROR("BatchCopyBlob: size mismatch, keys=" << count << ", srcBlobs=" << srcBlobs.size()
                                                              << ", dstBlobs=" << dstBlobs.size());
