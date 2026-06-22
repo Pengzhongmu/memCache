@@ -47,6 +47,10 @@ public:
 
     Result CopyBlob(const std::string& key, const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst);
 
+    std::vector<Result> BatchCopyBlob(const std::vector<std::string>& keys,
+                                      const std::vector<MmcMemBlobDesc>& srcBlobs,
+                                      const std::vector<MmcMemBlobDesc>& dstBlobs);
+
     Result BlobDelete(const std::string& key, const MmcMemBlobDesc &blob);
 
     const std::string &Name() const override;

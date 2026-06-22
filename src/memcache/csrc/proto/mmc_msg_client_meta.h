@@ -714,6 +714,60 @@ struct BlobCopyRequest : public MsgBase {
     }
 };
 
+struct BatchBlobCopyRequest : public MsgBase {
+    std::vector<std::string> keys_;
+    std::vector<MmcMemBlobDesc> srcBlobs_;
+    std::vector<MmcMemBlobDesc> dstBlobs_;
+
+    BatchBlobCopyRequest() : MsgBase{0, LM_BATCH_BLOB_COPY_REQ, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(keys_);
+        packer.Serialize(srcBlobs_);
+        packer.Serialize(dstBlobs_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(keys_);
+        packer.Deserialize(srcBlobs_);
+        packer.Deserialize(dstBlobs_);
+        return MMC_OK;
+    }
+};
+
+struct BatchBlobCopyResponse : public MsgBase {
+    std::vector<Result> results_;
+
+    BatchBlobCopyResponse() : MsgBase{0, LM_BATCH_BLOB_COPY_RSP, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(results_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(results_);
+        return MMC_OK;
+    }
+};
+
 struct IsExistRequest : MsgBase {
     std::string key_;
 
