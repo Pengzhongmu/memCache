@@ -978,10 +978,22 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
 
     std::vector<MmcMemBlobPtr> newBlobs;
     TP_TRACE_BEGIN(TP_MMC_META_REWARM_ALLOC_BLOB);
-    Result ret = globalAllocator_->Alloc(allocOpt, newBlobs);
+    constexpr int kAllocMaxRetry = 10;
+    constexpr int kAllocRetryIntervalUs = 500;
+    Result ret = MMC_MALLOC_FAILED;
+    for (int attempt = 0; attempt < kAllocMaxRetry; ++attempt) {
+        ret = globalAllocator_->Alloc(allocOpt, newBlobs);
+        if (ret == MMC_OK && !newBlobs.empty()) {
+            break;
+        }
+        if (attempt < kAllocMaxRetry - 1) {
+            std::this_thread::sleep_for(std::chrono::microseconds(kAllocRetryIntervalUs));
+        }
+    }
     TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, ret);
     if (ret != MMC_OK || newBlobs.empty()) {
-        MMC_LOG_ERROR("RewarmBlob: alloc failed, dstMedia=" << dstMediaType
+        MMC_LOG_ERROR("RewarmBlob: alloc failed after " << kAllocMaxRetry
+                      << " retries, dstMedia=" << dstMediaType
                       << ", key=" << key << ", ret=" << ret);
         return MMC_MALLOC_FAILED;
     }
