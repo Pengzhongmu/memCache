@@ -254,13 +254,17 @@ def _check_matplotlib():
         sys.exit(1)
 
 
+def _rel_seconds(rows):
+    """Return x-axis: seconds since first sample, skips flat idle regions automatically"""
+    t0 = int(rows[0]['timestamp'])
+    return [(int(r['timestamp']) - t0) / 1000.0 for r in rows]
+
+
 def plot_line_charts(rows, out_path=None):
     """Cumulative line charts: capacity%, DRAM bytes, Put, Get, Eviction, Rewarm"""
     plt = _check_matplotlib()
-    from datetime import datetime
 
-    ts_ms = [int(r['timestamp']) for r in rows]
-    ts = [datetime.fromtimestamp(t / 1000) for t in ts_ms]
+    t = _rel_seconds(rows)
 
     def col(name):
         return [r.get(name, 0) or 0 for r in rows]
@@ -270,47 +274,51 @@ def plot_line_charts(rows, out_path=None):
 
     # 1. Capacity usage %
     ax = axes[0][0]
-    ax.plot(ts, col('dram_pct'), label='DRAM', linewidth=1.5)
-    ax.plot(ts, col('hbm_pct'), label='HBM', linewidth=1.5)
+    ax.plot(t, col('dram_pct'), label='DRAM', linewidth=1.5)
+    ax.plot(t, col('hbm_pct'), label='HBM', linewidth=1.5)
     ssd_pct = col('ssd_pct')
     if any(v > 0 for v in ssd_pct):
-        ax.plot(ts, ssd_pct, label='SSD', linewidth=1.5)
+        ax.plot(t, ssd_pct, label='SSD', linewidth=1.5)
     ax.axhline(y=90, color='r', linestyle='--', alpha=0.5, label='evict_high(90%)')
     ax.axhline(y=80, color='orange', linestyle='--', alpha=0.5, label='evict_low(80%)')
     ax.set_title('Capacity Usage %')
+    ax.set_xlabel('Time (s)')
     ax.set_ylabel('%')
     ax.legend(fontsize=7)
     ax.grid(True, alpha=0.3)
 
     # 2. DRAM bytes
     ax = axes[0][1]
-    ax.fill_between(ts, col('dram_used'), alpha=0.4, label='DRAM used')
-    ax.plot(ts, col('dram_total'), 'k--', linewidth=1, label='DRAM total')
+    ax.fill_between(t, col('dram_used'), alpha=0.4, label='DRAM used')
+    ax.plot(t, col('dram_total'), 'k--', linewidth=1, label='DRAM total')
     ax.set_title('DRAM Bytes')
+    ax.set_xlabel('Time (s)')
     ax.legend(fontsize=7)
     ax.grid(True, alpha=0.3)
 
     # 3. Put cumulative
     ax = axes[0][2]
-    put_req = [col('put_req')[i] + col('put_batch_req')[i] for i in range(len(ts))]
-    put_ok  = [col('put_ok')[i] + col('put_batch_ok')[i] for i in range(len(ts))]
-    put_fail = [col('put_fail')[i] + col('put_batch_fail')[i] for i in range(len(ts))]
-    ax.plot(ts, put_req, label='put_req', linewidth=1.5, color='blue')
-    ax.plot(ts, put_ok, label='put_ok', linewidth=1.5, color='green')
-    ax.plot(ts, put_fail, label='put_fail', linewidth=1.0, color='red', alpha=0.6)
+    put_req = [col('put_req')[i] + col('put_batch_req')[i] for i in range(len(t))]
+    put_ok  = [col('put_ok')[i] + col('put_batch_ok')[i] for i in range(len(t))]
+    put_fail = [col('put_fail')[i] + col('put_batch_fail')[i] for i in range(len(t))]
+    ax.plot(t, put_req, label='put_req', linewidth=1.5, color='blue')
+    ax.plot(t, put_ok, label='put_ok', linewidth=1.5, color='green')
+    ax.plot(t, put_fail, label='put_fail', linewidth=1.0, color='red', alpha=0.6)
     ax.set_title('Put (Alloc) Cumulative')
+    ax.set_xlabel('Time (s)')
     ax.legend(fontsize=7)
     ax.grid(True, alpha=0.3)
 
     # 4. Get cumulative
     ax = axes[1][0]
-    get_req = [col('get_req')[i] + col('get_batch_req')[i] for i in range(len(ts))]
-    get_ok  = [col('get_ok')[i] + col('get_batch_ok')[i] for i in range(len(ts))]
-    get_fail = [col('get_fail')[i] + col('get_batch_fail')[i] for i in range(len(ts))]
-    ax.plot(ts, get_req, label='get_req', linewidth=1.5, color='purple')
-    ax.plot(ts, get_ok, label='get_ok', linewidth=1.5, color='green')
-    ax.plot(ts, get_fail, label='get_fail', linewidth=1.0, color='red', alpha=0.6)
+    get_req = [col('get_req')[i] + col('get_batch_req')[i] for i in range(len(t))]
+    get_ok  = [col('get_ok')[i] + col('get_batch_ok')[i] for i in range(len(t))]
+    get_fail = [col('get_fail')[i] + col('get_batch_fail')[i] for i in range(len(t))]
+    ax.plot(t, get_req, label='get_req', linewidth=1.5, color='purple')
+    ax.plot(t, get_ok, label='get_ok', linewidth=1.5, color='green')
+    ax.plot(t, get_fail, label='get_fail', linewidth=1.0, color='red', alpha=0.6)
     ax.set_title('Get Cumulative')
+    ax.set_xlabel('Time (s)')
     ax.legend(fontsize=7)
     ax.grid(True, alpha=0.3)
 
@@ -319,29 +327,23 @@ def plot_line_charts(rows, out_path=None):
     e_ssd = col('evict_to_ssd')
     s_del = col('ssd_evict_del')
     m_del = col('mem_evict_del')
-    ax.fill_between(ts, e_ssd, alpha=0.5, label='To SSD')
-    ax.fill_between(ts, [e_ssd[i] + s_del[i] for i in range(len(ts))], e_ssd, alpha=0.5, label='SSD delete')
-    bottom2 = [e_ssd[i] + s_del[i] for i in range(len(ts))]
-    ax.fill_between(ts, [bottom2[i] + m_del[i] for i in range(len(ts))], bottom2, alpha=0.5, label='Mem delete')
+    ax.fill_between(t, e_ssd, alpha=0.5, label='To SSD')
+    ax.fill_between(t, [e_ssd[i] + s_del[i] for i in range(len(t))], e_ssd, alpha=0.5, label='SSD delete')
+    bottom2 = [e_ssd[i] + s_del[i] for i in range(len(t))]
+    ax.fill_between(t, [bottom2[i] + m_del[i] for i in range(len(t))], bottom2, alpha=0.5, label='Mem delete')
     ax.set_title('Eviction Breakdown')
+    ax.set_xlabel('Time (s)')
     ax.legend(fontsize=7)
     ax.grid(True, alpha=0.3)
 
     # 6. Rewarm cumulative
     ax = axes[1][2]
-    ax.plot(ts, col('rewarm_total'), label='rewarm_ok', linewidth=1.5, color='blue')
-    ax.plot(ts, col('rewarm_fail'), label='rewarm_fail', linewidth=1.5, color='red')
+    ax.plot(t, col('rewarm_total'), label='rewarm_ok', linewidth=1.5, color='blue')
+    ax.plot(t, col('rewarm_fail'), label='rewarm_fail', linewidth=1.5, color='red')
     ax.set_title('Rewarm Cumulative')
+    ax.set_xlabel('Time (s)')
     ax.legend(fontsize=7)
     ax.grid(True, alpha=0.3)
-
-    import matplotlib.dates as mdates
-    for ax_row in axes:
-        for a in ax_row:
-            a.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M:%S'))
-            for label in a.get_xticklabels():
-                label.set_rotation(30)
-                label.set_fontsize(7)
 
     plt.tight_layout()
     if out_path:
@@ -355,32 +357,31 @@ def plot_bar_charts(rows, window_s, out_path=None):
     """Per-window bar charts: Put, Get, Eviction, Rewarm deltas"""
     plt = _check_matplotlib()
     import numpy as np
-    from datetime import datetime
 
     ts_ms = [int(r['timestamp']) for r in rows]
     t0 = ts_ms[0]
     window_ms = window_s * 1000
 
     buckets = []
-    window_starts = []
+    window_offsets = []
     next_start = t0
 
     for i, t in enumerate(ts_ms):
         if t >= next_start:
             buckets.append(rows[i])
-            window_starts.append(next_start)
+            window_offsets.append((next_start - t0) / 1000.0)
             next_start += window_ms
             while t >= next_start:
                 buckets.append(rows[i])
-                window_starts.append(next_start)
+                window_offsets.append((next_start - t0) / 1000.0)
                 next_start += window_ms
 
     if not buckets:
         print("WARNING: not enough data for bar charts")
         return
 
-    labels = [datetime.fromtimestamp(ws / 1000).strftime('%H:%M:%S') for ws in window_starts]
-    x = np.arange(len(labels))
+    x = np.arange(len(window_offsets))
+    labels = [f"{off:.0f}s" for off in window_offsets]
     width = 0.35
 
     def wdelta(col, j):
