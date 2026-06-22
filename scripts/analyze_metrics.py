@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """
-MemCache metrics analyzer — generates Excel-compatible CSV tables
+MemCache metrics analyzer — text summary + CSV tables + matplotlib charts
 Usage:
   python analyze_metrics.py stats.csv                        # print summary + generate CSVs
-  python analyze_metrics.py stats.csv --window 5              # custom window size in seconds (default 10)
-  python analyze_metrics.py stats.csv --out my_report         # custom output filename prefix
+  python analyze_metrics.py stats.csv --plot                  # cumulative line charts
+  python analyze_metrics.py stats.csv --bar                   # per-window bar charts
+  python analyze_metrics.py stats.csv --bar --window 5        # bar charts with 5s windows
+  python analyze_metrics.py stats.csv --plot --out report.png # save chart to file
 """
 
 import sys
@@ -237,6 +239,217 @@ def generate_cumulative_csv(rows, out_prefix):
     print(f"  -> Open in Excel, select data -> Insert -> Line chart")
 
 
+# ============================================================
+# matplotlib charts
+# ============================================================
+
+def _check_matplotlib():
+    try:
+        import matplotlib
+        matplotlib.use('Agg')
+        import matplotlib.pyplot as plt
+        return plt
+    except ImportError:
+        print("ERROR: matplotlib is required for --plot / --bar. Install: pip install matplotlib")
+        sys.exit(1)
+
+
+def plot_line_charts(rows, out_path=None):
+    """Cumulative line charts: capacity%, DRAM bytes, Put, Get, Eviction, Rewarm"""
+    plt = _check_matplotlib()
+    from datetime import datetime
+
+    ts_ms = [int(r['timestamp']) for r in rows]
+    ts = [datetime.fromtimestamp(t / 1000) for t in ts_ms]
+
+    def col(name):
+        return [r.get(name, 0) or 0 for r in rows]
+
+    fig, axes = plt.subplots(2, 3, figsize=(18, 10))
+    fig.suptitle("MemCache Metrics (Cumulative)", fontsize=14)
+
+    # 1. Capacity usage %
+    ax = axes[0][0]
+    ax.plot(ts, col('dram_pct'), label='DRAM', linewidth=1.5)
+    ax.plot(ts, col('hbm_pct'), label='HBM', linewidth=1.5)
+    ssd_pct = col('ssd_pct')
+    if any(v > 0 for v in ssd_pct):
+        ax.plot(ts, ssd_pct, label='SSD', linewidth=1.5)
+    ax.axhline(y=90, color='r', linestyle='--', alpha=0.5, label='evict_high(90%)')
+    ax.axhline(y=80, color='orange', linestyle='--', alpha=0.5, label='evict_low(80%)')
+    ax.set_title('Capacity Usage %')
+    ax.set_ylabel('%')
+    ax.legend(fontsize=7)
+    ax.grid(True, alpha=0.3)
+
+    # 2. DRAM bytes
+    ax = axes[0][1]
+    ax.fill_between(ts, col('dram_used'), alpha=0.4, label='DRAM used')
+    ax.plot(ts, col('dram_total'), 'k--', linewidth=1, label='DRAM total')
+    ax.set_title('DRAM Bytes')
+    ax.legend(fontsize=7)
+    ax.grid(True, alpha=0.3)
+
+    # 3. Put cumulative
+    ax = axes[0][2]
+    put_req = [col('put_req')[i] + col('put_batch_req')[i] for i in range(len(ts))]
+    put_ok  = [col('put_ok')[i] + col('put_batch_ok')[i] for i in range(len(ts))]
+    put_fail = [col('put_fail')[i] + col('put_batch_fail')[i] for i in range(len(ts))]
+    ax.plot(ts, put_req, label='put_req', linewidth=1.5, color='blue')
+    ax.plot(ts, put_ok, label='put_ok', linewidth=1.5, color='green')
+    ax.plot(ts, put_fail, label='put_fail', linewidth=1.0, color='red', alpha=0.6)
+    ax.set_title('Put (Alloc) Cumulative')
+    ax.legend(fontsize=7)
+    ax.grid(True, alpha=0.3)
+
+    # 4. Get cumulative
+    ax = axes[1][0]
+    get_req = [col('get_req')[i] + col('get_batch_req')[i] for i in range(len(ts))]
+    get_ok  = [col('get_ok')[i] + col('get_batch_ok')[i] for i in range(len(ts))]
+    get_fail = [col('get_fail')[i] + col('get_batch_fail')[i] for i in range(len(ts))]
+    ax.plot(ts, get_req, label='get_req', linewidth=1.5, color='purple')
+    ax.plot(ts, get_ok, label='get_ok', linewidth=1.5, color='green')
+    ax.plot(ts, get_fail, label='get_fail', linewidth=1.0, color='red', alpha=0.6)
+    ax.set_title('Get Cumulative')
+    ax.legend(fontsize=7)
+    ax.grid(True, alpha=0.3)
+
+    # 5. Eviction stacked area
+    ax = axes[1][1]
+    e_ssd = col('evict_to_ssd')
+    s_del = col('ssd_evict_del')
+    m_del = col('mem_evict_del')
+    ax.fill_between(ts, e_ssd, alpha=0.5, label='To SSD')
+    ax.fill_between(ts, [e_ssd[i] + s_del[i] for i in range(len(ts))], e_ssd, alpha=0.5, label='SSD delete')
+    bottom2 = [e_ssd[i] + s_del[i] for i in range(len(ts))]
+    ax.fill_between(ts, [bottom2[i] + m_del[i] for i in range(len(ts))], bottom2, alpha=0.5, label='Mem delete')
+    ax.set_title('Eviction Breakdown')
+    ax.legend(fontsize=7)
+    ax.grid(True, alpha=0.3)
+
+    # 6. Rewarm cumulative
+    ax = axes[1][2]
+    ax.plot(ts, col('rewarm_total'), label='rewarm_ok', linewidth=1.5, color='blue')
+    ax.plot(ts, col('rewarm_fail'), label='rewarm_fail', linewidth=1.5, color='red')
+    ax.set_title('Rewarm Cumulative')
+    ax.legend(fontsize=7)
+    ax.grid(True, alpha=0.3)
+
+    import matplotlib.dates as mdates
+    for ax_row in axes:
+        for a in ax_row:
+            a.xaxis.set_major_formatter(mdates.DateFormatter('%H:%M:%S'))
+            for label in a.get_xticklabels():
+                label.set_rotation(30)
+                label.set_fontsize(7)
+
+    plt.tight_layout()
+    if out_path:
+        plt.savefig(out_path, dpi=150)
+        print(f"Chart saved: {out_path}")
+    else:
+        plt.show()
+
+
+def plot_bar_charts(rows, window_s, out_path=None):
+    """Per-window bar charts: Put, Get, Eviction, Rewarm deltas"""
+    plt = _check_matplotlib()
+    import numpy as np
+    from datetime import datetime
+
+    ts_ms = [int(r['timestamp']) for r in rows]
+    t0 = ts_ms[0]
+    window_ms = window_s * 1000
+
+    buckets = []
+    window_starts = []
+    next_start = t0
+
+    for i, t in enumerate(ts_ms):
+        if t >= next_start:
+            buckets.append(rows[i])
+            window_starts.append(next_start)
+            next_start += window_ms
+            while t >= next_start:
+                buckets.append(rows[i])
+                window_starts.append(next_start)
+                next_start += window_ms
+
+    if not buckets:
+        print("WARNING: not enough data for bar charts")
+        return
+
+    labels = [datetime.fromtimestamp(ws / 1000).strftime('%H:%M:%S') for ws in window_starts]
+    x = np.arange(len(labels))
+    width = 0.35
+
+    def wdelta(col, j):
+        if j == 0:
+            return (buckets[0].get(col, 0) or 0) - (rows[0].get(col, 0) or 0)
+        return (buckets[j].get(col, 0) or 0) - (buckets[j-1].get(col, 0) or 0)
+
+    fig, axes = plt.subplots(2, 2, figsize=(18, 10))
+    fig.suptitle(f'MemCache Per-{window_s}s Window Stats', fontsize=14)
+
+    # 1. Put
+    ax = axes[0][0]
+    put_d = [max(0, wdelta('put_req', j) + wdelta('put_batch_req', j)) for j in range(len(labels))]
+    put_f = [max(0, wdelta('put_fail', j) + wdelta('put_batch_fail', j)) for j in range(len(labels))]
+    ax.bar(x - width/2, put_d, width, label='put_req', color='blue', alpha=0.7)
+    ax.bar(x + width/2, put_f, width, label='put_fail', color='red', alpha=0.7)
+    ax.set_title(f'Put / {window_s}s window')
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, rotation=45, fontsize=6)
+    ax.legend(fontsize=7)
+    ax.grid(True, alpha=0.3, axis='y')
+
+    # 2. Get
+    ax = axes[0][1]
+    get_d = [max(0, wdelta('get_req', j) + wdelta('get_batch_req', j)) for j in range(len(labels))]
+    get_f = [max(0, wdelta('get_fail', j) + wdelta('get_batch_fail', j)) for j in range(len(labels))]
+    ax.bar(x - width/2, get_d, width, label='get_req', color='purple', alpha=0.7)
+    ax.bar(x + width/2, get_f, width, label='get_fail', color='red', alpha=0.7)
+    ax.set_title(f'Get / {window_s}s window')
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, rotation=45, fontsize=6)
+    ax.legend(fontsize=7)
+    ax.grid(True, alpha=0.3, axis='y')
+
+    # 3. Eviction stacked bars
+    ax = axes[1][0]
+    e_ssd = [max(0, wdelta('evict_to_ssd', j)) for j in range(len(labels))]
+    s_del = [max(0, wdelta('ssd_evict_del', j)) for j in range(len(labels))]
+    m_del = [max(0, wdelta('mem_evict_del', j)) for j in range(len(labels))]
+    ax.bar(x, e_ssd, width * 1.5, label='To SSD', color='steelblue', alpha=0.8)
+    ax.bar(x, s_del, width * 1.5, bottom=e_ssd, label='SSD delete', color='orange', alpha=0.8)
+    b2 = [e_ssd[i] + s_del[i] for i in range(len(labels))]
+    ax.bar(x, m_del, width * 1.5, bottom=b2, label='Mem delete', color='red', alpha=0.8)
+    ax.set_title(f'Eviction / {window_s}s window')
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, rotation=45, fontsize=6)
+    ax.legend(fontsize=7)
+    ax.grid(True, alpha=0.3, axis='y')
+
+    # 4. Rewarm
+    ax = axes[1][1]
+    rw_d = [max(0, wdelta('rewarm_total', j)) for j in range(len(labels))]
+    rw_f = [max(0, wdelta('rewarm_fail', j)) for j in range(len(labels))]
+    ax.bar(x - width/2, rw_d, width, label='rewarm_ok', color='blue', alpha=0.7)
+    ax.bar(x + width/2, rw_f, width, label='rewarm_fail', color='red', alpha=0.7)
+    ax.set_title(f'Rewarm / {window_s}s window')
+    ax.set_xticks(x)
+    ax.set_xticklabels(labels, rotation=45, fontsize=6)
+    ax.legend(fontsize=7)
+    ax.grid(True, alpha=0.3, axis='y')
+
+    plt.tight_layout()
+    if out_path:
+        plt.savefig(out_path, dpi=150)
+        print(f"Chart saved: {out_path}")
+    else:
+        plt.show()
+
+
 if __name__ == '__main__':
     if len(sys.argv) < 2:
         print(__doc__)
@@ -246,10 +459,12 @@ if __name__ == '__main__':
 
     window_s = 10
     out_prefix = "analysis"
+    out_path = None
 
     i = 1
     while i < len(sys.argv):
-        if sys.argv[i] == '--window' and i + 1 < len(sys.argv):
+        a = sys.argv[i]
+        if a == '--window' and i + 1 < len(sys.argv):
             try:
                 window_s = int(sys.argv[i + 1])
                 if window_s <= 0:
@@ -259,15 +474,28 @@ if __name__ == '__main__':
                 print(f"ERROR: --window must be an integer, got: {sys.argv[i + 1]}")
                 sys.exit(1)
             i += 2
-        elif sys.argv[i] == '--out' and i + 1 < len(sys.argv):
-            out_prefix = sys.argv[i + 1]
+        elif a == '--out' and i + 1 < len(sys.argv):
+            out_path = sys.argv[i + 1]
+            out_prefix = out_path.rsplit('.', 1)[0] if '.' in out_path else out_path
             i += 2
+        elif a in ('--plot', '--bar'):
+            i += 1
         else:
             i += 1
 
     rows = load_csv(csv_path)
     print_summary(rows)
 
-    print()
-    generate_window_csv(rows, window_s, out_prefix)
-    generate_cumulative_csv(rows, out_prefix)
+    do_plot = '--plot' in sys.argv
+    do_bar = '--bar' in sys.argv
+
+    if do_bar:
+        print()
+        plot_bar_charts(rows, window_s, out_path)
+    elif do_plot:
+        print()
+        plot_line_charts(rows, out_path)
+    else:
+        print()
+        generate_window_csv(rows, window_s, out_prefix)
+        generate_cumulative_csv(rows, out_prefix)
