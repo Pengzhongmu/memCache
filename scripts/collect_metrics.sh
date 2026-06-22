@@ -142,6 +142,7 @@ fetch_data() {
 
     REWARM_TOTAL=$(parse_metric "memcache_rewarm_total")
     REWARM_FAIL=$(parse_metric "memcache_rewarm_failed_total")
+    REWARM_BYTES=$(parse_metric "memcache_rewarm_bytes_total")
     KEY_COUNT=$(parse_metric "memcache_stored_keys")
 
     return 0
@@ -175,15 +176,16 @@ print_snapshot() {
     printf "  %-12s %10s\n" "Mem delete" "$MEM_EVICT_DEL"
     echo ""
     echo "  -------- Rewarm ----------"
-    printf "  %-12s %10s\n" "Total"  "$REWARM_TOTAL"
-    printf "  %-12s %10s\n" "Failed" "$REWARM_FAIL"
+    printf "  %-12s %10s\n" "Total"     "$REWARM_TOTAL"
+    printf "  %-12s %10s\n" "Failed"    "$REWARM_FAIL"
+    printf "  %-12s %10s\n" "Bytes"     "$(fmt_bytes $REWARM_BYTES)"
     echo ""
 }
 
 # --- CSV line ---
 csv_line() {
     local TS=$(date +%s%3N 2>/dev/null || echo $(($(date +%s) * 1000)))
-    echo "$TS,$HBM_TOTAL,$HBM_USED,$HBM_PCT,$DRAM_TOTAL,$DRAM_USED,$DRAM_PCT,$SSD_TOTAL,$SSD_USED,$SSD_PCT,$PUT_REQ,$PUT_OK,$PUT_FAIL,$PUT_BATCH_REQ,$PUT_BATCH_OK,$PUT_BATCH_FAIL,$GET_REQ,$GET_OK,$GET_FAIL,$GET_DRAM,$GET_SSD,$GET_BATCH_REQ,$GET_BATCH_OK,$GET_BATCH_FAIL,$EVICT_TOTAL,$EVICT_TO_SSD,$SSD_EVICT_DEL,$MEM_EVICT_DEL,$REWARM_TOTAL,$REWARM_FAIL,$KEY_COUNT"
+    echo "$TS,$HBM_TOTAL,$HBM_USED,$HBM_PCT,$DRAM_TOTAL,$DRAM_USED,$DRAM_PCT,$SSD_TOTAL,$SSD_USED,$SSD_PCT,$PUT_REQ,$PUT_OK,$PUT_FAIL,$PUT_BATCH_REQ,$PUT_BATCH_OK,$PUT_BATCH_FAIL,$GET_REQ,$GET_OK,$GET_FAIL,$GET_DRAM,$GET_SSD,$GET_BATCH_REQ,$GET_BATCH_OK,$GET_BATCH_FAIL,$EVICT_TOTAL,$EVICT_TO_SSD,$SSD_EVICT_DEL,$MEM_EVICT_DEL,$REWARM_TOTAL,$REWARM_FAIL,$REWARM_BYTES,$KEY_COUNT"
 }
 
 die_with_hint() {
@@ -243,7 +245,7 @@ collect)
         exit 1
     fi
 
-    HEADER="timestamp,hbm_total,hbm_used,hbm_pct,dram_total,dram_used,dram_pct,ssd_total,ssd_used,ssd_pct,put_req,put_ok,put_fail,put_batch_req,put_batch_ok,put_batch_fail,get_req,get_ok,get_fail,get_dram,get_ssd,get_batch_req,get_batch_ok,get_batch_fail,evict_total,evict_to_ssd,ssd_evict_del,mem_evict_del,rewarm_total,rewarm_fail,key_count"
+    HEADER="timestamp,hbm_total,hbm_used,hbm_pct,dram_total,dram_used,dram_pct,ssd_total,ssd_used,ssd_pct,put_req,put_ok,put_fail,put_batch_req,put_batch_ok,put_batch_fail,get_req,get_ok,get_fail,get_dram,get_ssd,get_batch_req,get_batch_ok,get_batch_fail,evict_total,evict_to_ssd,ssd_evict_del,mem_evict_del,rewarm_total,rewarm_fail,rewarm_bytes,key_count"
     echo "$HEADER" > "$OUTPUT"
 
     echo "Collecting: $METRICS_URL  interval=${INTERVAL}s -> $OUTPUT"

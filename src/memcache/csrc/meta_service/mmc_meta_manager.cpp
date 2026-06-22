@@ -103,6 +103,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
         }
         selectedBlob = pendingBlob;
         MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter();
+        MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(lowerBlob->Size());
     }
 
     // ALLOCATED blob 无低层伴生 → 写入进行中，对读路径不可见
@@ -151,6 +152,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             memObj->FreeBlobs(key, globalAllocator_, srcFilter);
             selectedBlob = dstBlob;
             MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter();
+            MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(lowerBlob->Size());
         }
     }
 
@@ -421,6 +423,7 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         metaContainer_->InsertLru(keys[entry.index], dstMedia);
         MmcMetaMetricManager::GetInstance().IncrementRewarmCounter();
         MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter();
+        MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(entry.ssdDesc.size_);
     }
 }
 

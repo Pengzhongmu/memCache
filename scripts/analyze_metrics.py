@@ -130,10 +130,13 @@ def print_summary(rows):
     print(f"\n--- Rewarm ---")
     rewarm_total = delta("rewarm_total")
     rewarm_fail  = delta("rewarm_fail")
+    rewarm_bytes = delta("rewarm_bytes")
     rewarm_rate  = rewarm_total / duration_s if duration_s > 0 else 0
     fail_rate    = rewarm_fail / rewarm_total * 100 if rewarm_total > 0 else 0
+    bw_mbps      = rewarm_bytes / duration_s / 1048576 if duration_s > 0 else 0
     print(f"  Total rewarms: {rewarm_total:>8,d}  (QPS: {rewarm_rate:.1f})")
     print(f"  Failures:      {rewarm_fail:>8,d}  (failure rate: {fail_rate:.1f}%)")
+    print(f"  Data rewarmed: {rewarm_bytes:>12,d} bytes  ({bw_mbps:.1f} MiB/s)")
 
     print(f"\n--- Capacity Delta ---")
     for m in ['hbm', 'dram', 'ssd']:
@@ -181,7 +184,7 @@ def generate_window_csv(rows, window_s, out_prefix):
             "put_req", "put_ok", "put_fail",
             "get_req", "get_ok", "get_fail",
             "evict_to_ssd", "ssd_evict_del", "mem_evict_del",
-            "rewarm_total", "rewarm_fail",
+            "rewarm_total", "rewarm_fail", "rewarm_bytes",
             "get_dram", "get_ssd",
             "dram_used_delta", "hbm_used_delta", "ssd_used_delta"
         ])
@@ -200,6 +203,7 @@ def generate_window_csv(rows, window_s, out_prefix):
                 max(0, win_delta('mem_evict_del', j)),
                 max(0, win_delta('rewarm_total', j)),
                 max(0, win_delta('rewarm_fail', j)),
+                max(0, win_delta('rewarm_bytes', j)),
                 max(0, win_delta('get_dram', j)),
                 max(0, win_delta('get_ssd', j)),
                 win_delta('dram_used', j),
@@ -226,7 +230,7 @@ def generate_cumulative_csv(rows, out_prefix):
             "get_req_total", "get_ok_total", "get_fail_total",
             "get_dram_total", "get_ssd_total",
             "evict_to_ssd_total", "ssd_evict_del_total", "mem_evict_del_total",
-            "rewarm_total", "rewarm_failed_total",
+            "rewarm_total", "rewarm_failed_total", "rewarm_bytes_total",
             "key_count"
         ])
         for r in rows:
@@ -246,6 +250,7 @@ def generate_cumulative_csv(rows, out_prefix):
                 r.get('get_dram', 0) or 0, r.get('get_ssd', 0) or 0,
                 r.get('evict_to_ssd', 0) or 0, r.get('ssd_evict_del', 0) or 0, r.get('mem_evict_del', 0) or 0,
                 r.get('rewarm_total', 0) or 0, r.get('rewarm_fail', 0) or 0,
+                r.get('rewarm_bytes', 0) or 0,
                 r.get('key_count', 0) or 0,
             ])
 
@@ -323,6 +328,13 @@ METRIC_GROUPS = {
         'series': [
             ('rewarm_total', 'rewarm_ok', 'tab:blue', 'line'),
             ('rewarm_fail', 'rewarm_fail', 'tab:red', 'line'),
+        ],
+    },
+    'rewarm_bytes': {
+        'title': 'Rewarm Bytes',
+        'ylabel': 'bytes',
+        'series': [
+            ('rewarm_bytes', 'rewarm_bytes', 'tab:blue', 'area'),
         ],
     },
 }
@@ -537,7 +549,7 @@ if __name__ == '__main__':
             i += 1
         elif a == '--bar':
             # shortcut: request/eviction/rewarm groups as bar charts
-            chart_groups = ['put', 'get', 'eviction', 'rewarm']
+            chart_groups = ['put', 'get', 'eviction', 'rewarm', 'rewarm_bytes']
             chart_type = 'bar'
             i += 1
         else:
