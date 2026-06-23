@@ -22,6 +22,8 @@ using namespace std;
 namespace ock {
 namespace mmc {
 
+constexpr uint16_t kRewarmDramWatermark = 95U;
+
 class TestMmcMetaManager : public testing::Test {
 public:
     TestMmcMetaManager();
@@ -47,7 +49,7 @@ TEST_F(TestMmcMetaManager, Init)
     MmcLocalMemlInitInfo locInfo{100, 1000};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -61,7 +63,7 @@ TEST_F(TestMmcMetaManager, AllocAndFree)
     MmcLocalMemlInitInfo locInfo{0, 1000000};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -86,7 +88,7 @@ TEST_F(TestMmcMetaManager, AllocAndFreeMulti)
     MmcLocalMemlInitInfo locInfo{0, 1000000};
 
     uint64_t defaultTtl = 200;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -120,7 +122,7 @@ TEST_F(TestMmcMetaManager, GetAndUpdate)
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     // poolInitInfo[loc] = locInfo;
     uint64_t defaultTtl = 200;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -158,7 +160,7 @@ TEST_F(TestMmcMetaManager, LRU)
     MmcLocalMemlInitInfo locInfo{0, 163840};
     uint64_t defaultTtl = 100;
 
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -203,7 +205,7 @@ TEST_F(TestMmcMetaManager, AllocAndExistKey)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -226,7 +228,7 @@ TEST_F(TestMmcMetaManager, AllocAndBatchExistKey)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -283,7 +285,7 @@ TEST_F(TestMmcMetaManager, Remove)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -313,7 +315,7 @@ TEST_F(TestMmcMetaManager, Get_NotAllBlobsReady)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -337,7 +339,7 @@ TEST_F(TestMmcMetaManager, Alloc_ThresholdEviction)
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 96 * 1024};
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -376,7 +378,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_NoSsd_GoesToRemove)
     uint64_t operateId = 1;
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(dramLoc, dramInfo, blobMap);
@@ -414,7 +416,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_MoveDownIndependentOfBlobOrder)
     MmcLocalMemlInitInfo ssdInfo{0, 16 * 1024}; // SSD 空间不足一个 32K blob
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     metaMng->Start();
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(dramLoc, dramInfo, blobMap);
@@ -444,7 +446,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_MoveDownIndependentOfBlobOrder)
 TEST_F(TestMmcMetaManager, RewarmBlob_StubCompiles)
 {
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     ASSERT_NE(metaMng, nullptr);
     metaMng->Start();
     // RewarmBlob is a reserved interface, current stub returns MMC_ERROR
@@ -462,7 +464,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_SsdEvictionDelegatesViaRpc)
     MmcLocalMemlInitInfo ssdInfo{0, 64 * 1024}; // SSD 足以容纳一个 32K blob
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -504,7 +506,7 @@ TEST_F(TestMmcMetaManager, MountSsdAndDram_NoUbsIoProxy)
     MmcLocalMemlInitInfo ssdInfo{0, 1024 * 1024 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, kRewarmDramWatermark);
     ASSERT_NE(metaMng, nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
@@ -534,7 +536,7 @@ TEST_F(TestMmcMetaManager, EvictThenRemove_FreesSsdCapacity)
     MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -597,7 +599,7 @@ TEST_F(TestMmcMetaManager, RemoveMixedMedia_FreesAllAllocators)
     MmcLocalMemlInitInfo ssdInfo{0, 256U * 1024U};
 
     uint64_t defaultTtl = 2000U;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -649,7 +651,7 @@ TEST_F(TestMmcMetaManager, DramOnlyRemove_SsdPreFreeNoop)
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -687,7 +689,7 @@ TEST_F(TestMmcMetaManager, MultipleSsdKeysRemove_AllFreed)
     MmcLocalMemlInitInfo ssdInfo{0, 256 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -736,7 +738,7 @@ TEST_F(TestMmcMetaManager, Get_SsdHit_ReturnsSsdBlob)
     MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -768,7 +770,7 @@ TEST_F(TestMmcMetaManager, Get_DramHit_NoSsdRewarm)
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -805,7 +807,7 @@ TEST_F(TestMmcMetaManager, RewarmBlob_CopyBlobFails_FreesDram)
     MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -867,7 +869,7 @@ TEST_F(TestMmcMetaManager, RewarmBlob_NoDramSpace_ReturnsMallocFailed)
     MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -909,7 +911,7 @@ TEST_F(TestMmcMetaManager, RewarmBlob_NoSsdBlob_ReturnsError)
     MmcLocalMemlInitInfo dramInfo{0, 128 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -943,7 +945,7 @@ TEST_F(TestMmcMetaManager, EvictDramAfterRewarm_NoDuplicateSsd)
     MmcLocalMemlInitInfo ssdInfo{0, 256 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
@@ -1042,7 +1044,7 @@ TEST_F(TestMmcMetaManager, RewarmBlob_AlreadyHasDram_SkipsRewarm)
     MmcLocalMemlInitInfo ssdInfo{0, 128 * 1024};
 
     uint64_t defaultTtl = 2000;
-    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U);
+    MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, kRewarmDramWatermark);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::map<std::string, MmcMemBlobDesc> blobMap;
