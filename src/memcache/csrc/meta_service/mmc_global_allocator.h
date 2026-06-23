@@ -303,6 +303,10 @@ public:
         if (total == 0) {
             return false;
         }
+        if (used > std::numeric_limits<uint64_t>::max() / LEVEL_BASE) {
+            MMC_LOG_ERROR("overflow in IsAboveUsageRatio: used=" << used << ", LEVEL_BASE=" << LEVEL_BASE);
+            return false;
+        }
         return (used * LEVEL_BASE / total) >= watermark;
     }
 
