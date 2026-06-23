@@ -31,6 +31,10 @@ namespace mmc {
 
 constexpr int METAMGR_POOL_BASE = 16;
 constexpr int REWARM_POOL_BASE = 32;
+constexpr uint16_t kDefaultRewarmWatermark = 95U;
+constexpr uint16_t kRewarmWatermarkDelta = 5U;
+constexpr uint16_t kRewarmWatermarkMin = 10U;
+constexpr uint16_t kRewarmWatermarkMax = 95U;
 
 struct MmcMemMetaDesc {
     uint16_t prot_{0};
@@ -254,12 +258,12 @@ public:
 
     uint16_t GetRewarmWatermark(MediaType media) const
     {
-        if (rewarmDramWatermark_ != 95) {
+        if (rewarmDramWatermark_ != kDefaultRewarmWatermark) {
             return rewarmDramWatermark_;
         }
-        uint16_t watermark = evictThresholdHigh_ + 5;
-        if (watermark < 10) watermark = 10;
-        if (watermark > 95) watermark = 95;
+        uint16_t watermark = evictThresholdHigh_ + kRewarmWatermarkDelta;
+        if (watermark < kRewarmWatermarkMin) watermark = kRewarmWatermarkMin;
+        if (watermark > kRewarmWatermarkMax) watermark = kRewarmWatermarkMax;
         return watermark;
     }
 
