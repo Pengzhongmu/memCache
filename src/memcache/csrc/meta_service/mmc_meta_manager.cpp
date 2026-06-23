@@ -317,7 +317,11 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         allocOpt.preferredRank_.push_back(entry.ssdDesc.rank_);
 
         std::vector<MmcMemBlobPtr> newBlobs;
-        auto ret = AllocWithRetry(allocOpt, newBlobs);
+        auto ret = globalAllocator_->Alloc(allocOpt, newBlobs);
+        if (ret != MMC_OK || newBlobs.empty()) {
+            CheckAndEvict(allocOpt.mediaType_, allocOpt.blobSize_);
+            ret = globalAllocator_->Alloc(allocOpt, newBlobs);
+        }
         if (ret != MMC_OK || newBlobs.empty()) {
             MMC_LOG_ERROR("GetByRank: alloc failed for key=" << keys[entry.index] << ", ret=" << ret);
             continue;
@@ -1229,16 +1233,6 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     return EvictResult::MOVE_DOWN;
 }
 
-Result MmcMetaManager::AllocWithRetry(const AllocOptions &allocOpt, std::vector<MmcMemBlobPtr> &newBlobs)
-{
-    Result ret = globalAllocator_->Alloc(allocOpt, newBlobs);
-    if (ret != MMC_OK || newBlobs.empty()) {
-        CheckAndEvict(allocOpt.mediaType_, allocOpt.blobSize_);
-        ret = globalAllocator_->Alloc(allocOpt, newBlobs);
-    }
-    return ret;
-}
-
 Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                   std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
                                   MediaType dstMediaType, MmcMemBlobPtr &dstBlob)
@@ -1255,7 +1249,11 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
 
     std::vector<MmcMemBlobPtr> newBlobs;
     TP_TRACE_BEGIN(TP_MMC_META_REWARM_ALLOC_BLOB);
-    auto ret = AllocWithRetry(allocOpt, newBlobs);
+    auto ret = globalAllocator_->Alloc(allocOpt, newBlobs);
+    if (ret != MMC_OK || newBlobs.empty()) {
+        CheckAndEvict(allocOpt.mediaType_, allocOpt.blobSize_);
+        ret = globalAllocator_->Alloc(allocOpt, newBlobs);
+    }
     TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, ret);
     if (ret != MMC_OK || newBlobs.empty()) {
         MMC_LOG_ERROR("RewarmBlob: alloc failed, dstMedia=" << dstMediaType
