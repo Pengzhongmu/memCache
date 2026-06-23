@@ -11,4 +11,5 @@ ADD_UNIT_TEST(test_local_service
 add_dependencies(test_local_service mock_mf_smem)
 set_tests_properties(test_local_service PROPERTIES
         ENVIRONMENT "MEMFABRIC_HYBRID_EXTEND_LIB_PATH=${PROJECT_OUTPUT_PATH}/test/mock_mf_smem/lib64"
+        ENVIRONMENT "LD_LIBRARY_PATH=${PROJECT_OUTPUT_PATH}/test/mock_mf_smem/lib64:$ENV{LD_LIBRARY_PATH}"
 )

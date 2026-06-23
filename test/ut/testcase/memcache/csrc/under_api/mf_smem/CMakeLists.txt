@@ -17,3 +17,7 @@ ADD_UNIT_TEST(test_mf_smem_api
         LINK_LIBRARIES ${TEST_DEPEND_LIBS}
         BUILD_FLAGS -fpermissive --coverage
 )
+add_dependencies(test_mf_smem_api mock_mf_smem)
+set_tests_properties(test_mf_smem_api PROPERTIES
+        ENVIRONMENT "LD_LIBRARY_PATH=${PROJECT_OUTPUT_PATH}/test/mock_mf_smem/lib64:$ENV{LD_LIBRARY_PATH}"
+)
