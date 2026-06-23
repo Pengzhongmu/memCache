@@ -303,8 +303,19 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
     std::vector<MmcMemBlobDesc> dstDescs(groupSize);
     std::vector<bool> allocOk(groupSize, false);
 
-    // Step 1: Allocate DRAM for each key
-    for (size_t j = 0; j < groupSize; ++j) {
+    AllocDramForRewarm(group, keys, dstBlobs, dstDescs, allocOk);
+    SendBatchCopyRpc(rank, group, keys, dstDescs, allocOk);
+    RollbackFailedRewarms(group, keys, dstBlobs, dstDescs, allocOk);
+    FinalizeRewarmKeys(group, keys, opRankId, opSeq, dstBlobs, allocOk, objMetas);
+}
+
+void MmcMetaManager::AllocDramForRewarm(std::vector<RewarmEntry> &group,
+                                        const std::vector<std::string> &keys,
+                                        std::vector<MmcMemBlobPtr> &dstBlobs,
+                                        std::vector<MmcMemBlobDesc> &dstDescs,
+                                        std::vector<bool> &allocOk)
+{
+    for (size_t j = 0; j < group.size(); ++j) {
         auto &entry = group[j];
         std::unique_lock<std::mutex> guard(entry.memObj->Mutex());
 
@@ -343,8 +354,14 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         dstDescs[j] = newBlobs[0]->GetDesc();
         allocOk[j] = true;
     }
+}
 
-    // Step 2: Build batch RPC request
+void MmcMetaManager::SendBatchCopyRpc(uint32_t rank, std::vector<RewarmEntry> &group,
+                                      const std::vector<std::string> &keys,
+                                      const std::vector<MmcMemBlobDesc> &dstDescs,
+                                      std::vector<bool> &allocOk)
+{
+    size_t groupSize = group.size();
     std::vector<std::string> batchKeys;
     std::vector<MmcMemBlobDesc> batchSrcs;
     std::vector<MmcMemBlobDesc> batchDsts;
@@ -358,51 +375,67 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         }
     }
 
-    // Step 3: Send batch RPC and handle results (partial failures propagated to caller)
-    if (!batchKeys.empty() && metaNetServer_.Get() != nullptr) {
-        BatchBlobCopyRequest request;
-        request.keys_ = std::move(batchKeys);
-        request.srcBlobs_ = std::move(batchSrcs);
-        request.dstBlobs_ = std::move(batchDsts);
-        BatchBlobCopyResponse batchResp;
-        auto ret = metaNetServer_->SyncCall(rank, request, batchResp, TIMEOUT_SECOND);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("GetByRank: batch RPC to rank " << rank << " failed, ret=" << ret
-                          << ", marking " << batchToGroup.size() << " keys as failed");
-            for (size_t gj : batchToGroup) {
-                allocOk[gj] = false;
-            }
-        }
-        if (batchResp.results_.size() == batchToGroup.size()) {
-            for (size_t bi = 0; bi < batchToGroup.size(); ++bi) {
-                if (batchResp.results_[bi] != MMC_OK) {
-                    allocOk[batchToGroup[bi]] = false;
-                    MMC_LOG_ERROR("GetByRank: copy failed for key=" << keys[group[batchToGroup[bi]].index]
-                                  << ", ret=" << batchResp.results_[bi]);
-                }
-            }
-        }
-    } else if (metaNetServer_.Get() == nullptr) {
+    if (batchKeys.empty()) return;
+
+    if (metaNetServer_.Get() == nullptr) {
         MMC_LOG_ERROR("GetByRank: metaNetServer_ is null, rank=" << rank
                       << ", marking " << batchToGroup.size() << " keys as failed");
         for (size_t gj : batchToGroup) {
             allocOk[gj] = false;
         }
+        return;
     }
 
-    // Rollback failed entries: free allocated DRAM blobs that were marked as failed
-    for (size_t j = 0; j < groupSize; ++j) {
-        if (dstBlobs[j] != nullptr && !allocOk[j]) {
-            MMC_LOG_DEBUG("GetByRank: rollback failed rewarm for key=" << keys[group[j].index] << ", rank=" << rank);
-            std::unique_lock<std::mutex> guard(group[j].memObj->Mutex());
-            MediaType dstMedia = MoveUp(static_cast<MediaType>(group[j].ssdDesc.mediaType_));
-            MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(dstDescs[j].rank_, dstMedia, NONE);
-            group[j].memObj->FreeBlobs(keys[group[j].index], globalAllocator_, rbFilter, false);
+    BatchBlobCopyRequest request;
+    request.keys_ = std::move(batchKeys);
+    request.srcBlobs_ = std::move(batchSrcs);
+    request.dstBlobs_ = std::move(batchDsts);
+    BatchBlobCopyResponse batchResp;
+    auto ret = metaNetServer_->SyncCall(rank, request, batchResp, TIMEOUT_SECOND);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("GetByRank: batch RPC to rank " << rank << " failed, ret=" << ret
+                      << ", marking " << batchToGroup.size() << " keys as failed");
+        for (size_t gj : batchToGroup) {
+            allocOk[gj] = false;
+        }
+        return;
+    }
+    if (batchResp.results_.size() == batchToGroup.size()) {
+        for (size_t bi = 0; bi < batchToGroup.size(); ++bi) {
+            if (batchResp.results_[bi] != MMC_OK) {
+                allocOk[batchToGroup[bi]] = false;
+                MMC_LOG_ERROR("GetByRank: copy failed for key=" << keys[group[batchToGroup[bi]].index]
+                              << ", ret=" << batchResp.results_[bi]);
+            }
         }
     }
+}
 
-    // Step 4: Finalize each successfully rewarmed key
-    for (size_t j = 0; j < groupSize; ++j) {
+void MmcMetaManager::RollbackFailedRewarms(std::vector<RewarmEntry> &group,
+                                           const std::vector<std::string> &keys,
+                                           std::vector<MmcMemBlobPtr> &dstBlobs,
+                                           std::vector<MmcMemBlobDesc> &dstDescs,
+                                           const std::vector<bool> &allocOk)
+{
+    for (size_t j = 0; j < group.size(); ++j) {
+        if (dstBlobs[j] == nullptr || allocOk[j]) continue;
+
+        MMC_LOG_DEBUG("GetByRank: rollback failed rewarm for key=" << keys[group[j].index]);
+        std::unique_lock<std::mutex> guard(group[j].memObj->Mutex());
+        MediaType dstMedia = MoveUp(static_cast<MediaType>(group[j].ssdDesc.mediaType_));
+        MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(dstDescs[j].rank_, dstMedia, NONE);
+        group[j].memObj->FreeBlobs(keys[group[j].index], globalAllocator_, rbFilter, false);
+    }
+}
+
+void MmcMetaManager::FinalizeRewarmKeys(std::vector<RewarmEntry> &group,
+                                        const std::vector<std::string> &keys,
+                                        uint32_t opRankId, uint32_t opSeq,
+                                        std::vector<MmcMemBlobPtr> &dstBlobs,
+                                        const std::vector<bool> &allocOk,
+                                        std::vector<MmcMemMetaDesc> &objMetas)
+{
+    for (size_t j = 0; j < group.size(); ++j) {
         if (!allocOk[j]) continue;
         auto &entry = group[j];
         std::unique_lock<std::mutex> guard(entry.memObj->Mutex());

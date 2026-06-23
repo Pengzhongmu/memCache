@@ -314,6 +314,30 @@ private:
                          const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                          std::vector<MmcMemMetaDesc> &objMetas);
 
+    void AllocDramForRewarm(std::vector<RewarmEntry> &group,
+                            const std::vector<std::string> &keys,
+                            std::vector<MmcMemBlobPtr> &dstBlobs,
+                            std::vector<MmcMemBlobDesc> &dstDescs,
+                            std::vector<bool> &allocOk);
+
+    void SendBatchCopyRpc(uint32_t rank, std::vector<RewarmEntry> &group,
+                          const std::vector<std::string> &keys,
+                          const std::vector<MmcMemBlobDesc> &dstDescs,
+                          std::vector<bool> &allocOk);
+
+    void RollbackFailedRewarms(std::vector<RewarmEntry> &group,
+                               const std::vector<std::string> &keys,
+                               std::vector<MmcMemBlobPtr> &dstBlobs,
+                               std::vector<MmcMemBlobDesc> &dstDescs,
+                               const std::vector<bool> &allocOk);
+
+    void FinalizeRewarmKeys(std::vector<RewarmEntry> &group,
+                            const std::vector<std::string> &keys,
+                            uint32_t opRankId, uint32_t opSeq,
+                            std::vector<MmcMemBlobPtr> &dstBlobs,
+                            const std::vector<bool> &allocOk,
+                            std::vector<MmcMemMetaDesc> &objMetas);
+
 private:
     std::mutex mutex_;
     bool started_ = false;
