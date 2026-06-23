@@ -306,6 +306,26 @@ private:
         MmcMemBlobDesc ssdDesc;
     };
 
+    struct AllocResults {
+        std::vector<MmcMemBlobPtr> dstBlobs;
+        std::vector<MmcMemBlobDesc> dstDescs;
+        std::vector<bool> allocOk;
+    };
+
+    struct BatchRpcData {
+        std::vector<std::string> keys;
+        std::vector<MmcMemBlobDesc> srcBlobs;
+        std::vector<MmcMemBlobDesc> dstBlobs;
+        std::vector<size_t> groupIndices;
+    };
+
+    struct RewarmCtx {
+        uint32_t opRankId = 0;
+        uint32_t opSeq = 0;
+        MediaType srcMedia = MEDIA_NONE;
+        MediaType dstMedia = MEDIA_NONE;
+    };
+
     void ClassifyAndGroupKeys(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                               std::vector<MmcMemMetaDesc> &objMetas,
                               std::map<uint32_t, std::vector<RewarmEntry>> &rankGroups);
@@ -313,6 +333,29 @@ private:
     void RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &group,
                          const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                          std::vector<MmcMemMetaDesc> &objMetas);
+
+    size_t BatchAllocForRewarm(const std::vector<std::string> &keys,
+                               const std::vector<RewarmEntry> &group,
+                               AllocResults &results);
+
+    size_t AttachAndCollectBatch(const std::vector<std::string> &keys,
+                                const std::vector<RewarmEntry> &group,
+                                AllocResults &results,
+                                BatchRpcData &batch);
+
+    Result SendBatchRpc(uint32_t rank,
+                        const std::vector<std::string> &keys,
+                        const std::vector<RewarmEntry> &group,
+                        BatchRpcData &batch,
+                        AllocResults &results);
+
+    void RollbackEntry(const std::string &key, const RewarmEntry &entry,
+                       MmcMemBlobPtr &dstBlob, const MmcMemBlobDesc &dstDesc,
+                       MediaType dstMedia);
+
+    Result ApplyRewarm(const std::string &key, RewarmEntry &entry,
+                         MmcMemBlobPtr &dstBlob, const RewarmCtx &ctx,
+                         MmcMemMetaDesc &objMeta);
 
 private:
     std::mutex mutex_;

@@ -721,6 +721,15 @@ struct BatchBlobCopyRequest : public MsgBase {
 
     BatchBlobCopyRequest() : MsgBase{0, LM_BATCH_BLOB_COPY_REQ, 0} {}
 
+    BatchBlobCopyRequest(std::vector<std::string> keys,
+                         std::vector<MmcMemBlobDesc> srcBlobs,
+                         std::vector<MmcMemBlobDesc> dstBlobs)
+        : MsgBase{0, LM_BATCH_BLOB_COPY_REQ, 0},
+          keys_(std::move(keys)),
+          srcBlobs_(std::move(srcBlobs)),
+          dstBlobs_(std::move(dstBlobs))
+    {}
+
     Result Serialize(NetMsgPacker &packer) const override
     {
         packer.Serialize(msgVer);
