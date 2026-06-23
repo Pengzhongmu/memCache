@@ -476,6 +476,9 @@ TEST_F(MmcMetaServiceHttpTest, MetricsContract)
         << " evict_to_ssd=" << snapshot.evictToSsdCount
         << " ssd_evict_delete=" << snapshot.ssdEvictDeleteCount
         << " rewarm=" << snapshot.rewarmCount << " rewarm_fail=" << snapshot.rewarmFailCount
+        << " rewarm_bytes_total=" << snapshot.rewarmBytesCount
+        << " rewarm_bytes_current=" << snapshot.rewarmBytesCurrent
+        << " get_dram=" << snapshot.getDramCount << " get_ssd=" << snapshot.getSsdCount
         << " hbm_used=" << SIZE_32K << "/" << kHttpSegmentCapacityBytes
         << " dram_used=" << kHttpZeroUsedBytes << "/" << kHttpSegmentCapacityBytes
         << " ssd_used=" << kHttpZeroUsedBytes << "/" << kHttpZeroUsedBytes
