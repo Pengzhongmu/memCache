@@ -26,6 +26,8 @@
 namespace ock {
 namespace mmc {
 
+enum class BlobOrigin : uint8_t { PUT = 0, REWARM = 1 };
+
 using SsdPreFreeHandler = std::function<void(const std::string& key, const MmcMemBlobDesc& desc)>;
 struct MemObjQueryInfo {
     uint64_t size_;
@@ -78,8 +80,8 @@ class MmcMemBlob final : public MmcReferable {
 public:
     MmcMemBlob() = delete;
     MmcMemBlob(const uint32_t &rank, const uint64_t &gva, const uint64_t &size, const MediaType &mediaType,
-               const BlobState &state)
-        : rank_(rank), gva_(gva), size_(size), mediaType_(mediaType), state_(state)
+               const BlobState &state, BlobOrigin origin = BlobOrigin::PUT)
+        : rank_(rank), gva_(gva), size_(size), mediaType_(mediaType), state_(state), origin_(origin)
     {}
     ~MmcMemBlob() override = default;
 
@@ -131,6 +133,18 @@ public:
     uint16_t Type() const;
 
     /**
+     * @brief Get the origin of the blob (PUT or REWARM)
+     * @return origin
+     */
+    BlobOrigin Origin() const;
+
+    /**
+     * @brief Set the origin of the blob
+     * @param origin
+     */
+    void SetOrigin(BlobOrigin origin);
+
+    /**
      * @brief Get the state of the blob
      * @return state
      */
@@ -154,6 +168,7 @@ public:
     {
         os << "Blob{rank=" << blob.rank_ << ",gva=" << blob.gva_ << ",size=" << blob.size_
            << ",media=" << static_cast<int>(blob.mediaType_) << ",state=" << static_cast<int>(blob.state_)
+           << ",origin=" << static_cast<int>(blob.origin_)
            << ",prot=" << blob.prot_ << "," << blob.metaLeaseManager_ << "}";
         return os;
     }
@@ -190,6 +205,7 @@ private:
     const uint64_t gva_;               /* global virtual address */
     const uint64_t size_;              /* data size of the blob */
     const enum MediaType mediaType_;   /* media type where blob located */
+    BlobOrigin origin_{BlobOrigin::PUT}; /* origin of the blob */
     BlobState state_{BlobState::NONE}; /* state of the blob */
     uint16_t prot_{0};                 /* prot, i.e. access */
     MmcMetaLeaseManager metaLeaseManager_;
@@ -214,6 +230,16 @@ inline uint64_t MmcMemBlob::Size() const
 inline uint16_t MmcMemBlob::Type() const
 {
     return mediaType_;
+}
+
+inline BlobOrigin MmcMemBlob::Origin() const
+{
+    return origin_;
+}
+
+inline void MmcMemBlob::SetOrigin(BlobOrigin origin)
+{
+    origin_ = origin;
 }
 
 inline BlobState MmcMemBlob::State()

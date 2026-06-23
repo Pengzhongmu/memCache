@@ -460,6 +460,9 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
         << " ssd_evict_delete=" << metricSnapshot.ssdEvictDeleteCount
         << " mem_evict_delete=" << metricSnapshot.memEvictDeleteCount
         << " rewarm=" << metricSnapshot.rewarmCount << " rewarm_fail=" << metricSnapshot.rewarmFailCount
+        << " rewarm_bytes_total=" << metricSnapshot.rewarmBytesCount
+        << " rewarm_bytes_current=" << metricSnapshot.rewarmBytesCurrent
+        << " get_dram=" << metricSnapshot.getDramCount << " get_ssd=" << metricSnapshot.getSsdCount
         << " hbm_used=" << BuildUsedText(hbmUsage)
         << " dram_used=" << BuildUsedText(dramUsage) << " ssd_used=" << BuildUsedText(ssdUsage)
         << " alloc_req=" << metricSnapshot.allocRequestCount
@@ -606,6 +609,14 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     AppendMetricValue(oss, "memcache_rewarm_total", metricSnapshot.rewarmCount);
     AppendMetricHeader(oss, "memcache_rewarm_failed_total", "Total number of failed rewarm operations", "counter");
     AppendMetricValue(oss, "memcache_rewarm_failed_total", metricSnapshot.rewarmFailCount);
+    AppendMetricHeader(oss, "memcache_rewarm_bytes_total", "Total bytes rewarmed from SSD to DRAM", "counter");
+    AppendMetricValue(oss, "memcache_rewarm_bytes_total", metricSnapshot.rewarmBytesCount);
+    AppendMetricHeader(oss, "memcache_rewarm_bytes_current", "Current bytes occupied by rewarmed data", "gauge");
+    AppendMetricValue(oss, "memcache_rewarm_bytes_current", metricSnapshot.rewarmBytesCurrent);
+    AppendMetricHeader(oss, "memcache_get_dram_total", "Total number of Get hits served from DRAM", "counter");
+    AppendMetricValue(oss, "memcache_get_dram_total", metricSnapshot.getDramCount);
+    AppendMetricHeader(oss, "memcache_get_ssd_total", "Total number of Get hits served from SSD (rewarm)", "counter");
+    AppendMetricValue(oss, "memcache_get_ssd_total", metricSnapshot.getSsdCount);
     AppendMetricHeader(oss, "memcache_stored_keys", "Total number of stored keys", "gauge");
     AppendMetricValue(oss, "memcache_stored_keys", keys.size());
 

@@ -99,6 +99,7 @@ MmcMetaMetricManager::MmcMetaMetricManager()
       getDramCounter_("memcache_get_dram_total", "Total number of Get hits served from DRAM"),
       getSsdCounter_("memcache_get_ssd_total", "Total number of Get hits served from SSD (rewarm)"),
       rewarmBytesCounter_("memcache_rewarm_bytes_total", "Total bytes rewarmed from SSD to DRAM"),
+      rewarmBytesCurrentGauge_("memcache_rewarm_bytes_current", "Current bytes occupied by rewarmed data"),
       keyCountGauge_("memcache_stored_keys", "Current number of stored keys")
 {}
 
@@ -172,6 +173,7 @@ MmcMetaMetricSnapshot MmcMetaMetricManager::GetSnapshot() const
     snapshot.getDramCount = static_cast<uint64_t>(getDramCounter_.value());
     snapshot.getSsdCount = static_cast<uint64_t>(getSsdCounter_.value());
     snapshot.rewarmBytesCount = static_cast<uint64_t>(rewarmBytesCounter_.value());
+    snapshot.rewarmBytesCurrent = static_cast<uint64_t>(rewarmBytesCurrentGauge_.value());
     snapshot.keyCount = static_cast<uint64_t>(keyCountGauge_.value());
     return snapshot;
 }

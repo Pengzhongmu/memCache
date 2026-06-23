@@ -321,6 +321,7 @@ size_t MmcMetaManager::BatchAllocForRewarm(const std::vector<std::string> &keys,
         dstBlobs[j] = newBlobs[0];
         dstDescs[j] = newBlobs[0]->GetDesc();
         allocOk[j] = true;
+        newBlobs[0]->SetOrigin(BlobOrigin::REWARM);
     }
     return std::count(allocOk.begin(), allocOk.end(), true);
 }
@@ -345,6 +346,7 @@ size_t MmcMetaManager::AttachAndCollectBatch(const std::vector<std::string> &key
             results.allocOk[j] = false;
             continue;
         }
+        MmcMetaMetricManager::GetInstance().IncrementRewarmBytesCurrent(entry.ssdDesc.size_);
         batch.keys.push_back(keys[entry.index]);
         batch.srcBlobs.push_back(entry.ssdDesc);
         batch.dstBlobs.push_back(results.dstDescs[j]);
@@ -1327,6 +1329,8 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
         globalAllocator_->Free(newBlobs);
         return MMC_ERROR;
     }
+    newBlobs[0]->SetOrigin(BlobOrigin::REWARM);
+    MmcMetaMetricManager::GetInstance().IncrementRewarmBytesCurrent(newBlobs[0]->Size());
     MmcMemBlobDesc dstDesc = newBlobs[0]->GetDesc();
     guard.unlock();
 
