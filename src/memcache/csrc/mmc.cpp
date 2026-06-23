@@ -22,7 +22,7 @@
 
 using namespace ock::mmc;
 namespace {
-constexpr uint16_t kDefaultRewarmDramWatermark = 95U;
+constexpr uint16_t DEFAULT_REWARM_DRAM_WATERMARK = 95U;
 }
 static mmc_local_service_t g_localService;
 
@@ -45,7 +45,7 @@ mmc_meta_service_config_t create_default_meta_config()
     config.logRotationFileCount = 50;
     config.evictThresholdHigh = 90U;
     config.evictThresholdLow = 80U;
-    config.rewarmDramWatermark = kDefaultRewarmDramWatermark;
+    config.rewarmDramWatermark = DEFAULT_REWARM_DRAM_WATERMARK;
     config.accTlsConfig.tlsEnable = false;
     config.configStoreTlsConfig.tlsEnable = false;
     config.metricsReportIntervalSeconds = 0U;
