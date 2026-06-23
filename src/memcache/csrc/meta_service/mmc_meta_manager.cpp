@@ -1231,18 +1231,10 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
 Result MmcMetaManager::AllocWithRetry(const AllocOptions &allocOpt, std::vector<MmcMemBlobPtr> &newBlobs)
 {
-    constexpr int kMaxRetry = 10;
-    constexpr int kRetryIntervalUs = 500;
-
-    Result ret = MMC_MALLOC_FAILED;
-    for (int attempt = 0; attempt < kMaxRetry; ++attempt) {
+    Result ret = globalAllocator_->Alloc(allocOpt, newBlobs);
+    if (ret != MMC_OK || newBlobs.empty()) {
+        CheckAndEvict(allocOpt.mediaType_, allocOpt.blobSize_);
         ret = globalAllocator_->Alloc(allocOpt, newBlobs);
-        if (ret == MMC_OK && !newBlobs.empty()) {
-            break;
-        }
-        if (attempt < kMaxRetry - 1) {
-            std::this_thread::sleep_for(std::chrono::microseconds(kRetryIntervalUs));
-        }
     }
     return ret;
 }
