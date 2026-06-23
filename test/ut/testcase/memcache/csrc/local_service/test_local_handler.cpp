@@ -70,7 +70,7 @@ using namespace testing;
 using namespace std;
 using namespace ock::mmc;
 
-constexpr uint16_t kRewarmDramWatermark = 95U;
+constexpr uint16_t kRewarmDramWatermark = 100U;
 
 class TestLocalHandler : public testing::Test {
 public:

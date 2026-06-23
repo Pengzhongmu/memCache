@@ -22,7 +22,7 @@ using namespace std;
 namespace ock {
 namespace mmc {
 
-constexpr uint16_t kRewarmDramWatermark = 95U;
+constexpr uint16_t kRewarmDramWatermark = 100U;
 
 class TestMmcMetaManager : public testing::Test {
 public:

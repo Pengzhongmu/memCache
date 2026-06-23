@@ -23,7 +23,7 @@ using namespace std;
 namespace ock {
 namespace mmc {
 
-constexpr uint16_t kRewarmDramWatermark = 95U;
+constexpr uint16_t kRewarmDramWatermark = 100U;
 
 // SIZE_32K is defined as macro in mmc_blob_allocator.h: #define SIZE_32K (uint64_t)(32 * 1024)
 
