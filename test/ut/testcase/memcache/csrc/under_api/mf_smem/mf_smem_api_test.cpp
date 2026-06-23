@@ -9,9 +9,6 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include <cstdlib>
-#include <cstring>
-#include <string>
 #include <gtest/gtest.h>
 
 #include "smem_bm_api.h"
@@ -20,15 +17,7 @@ using namespace ock::mmc;
 
 class MFSmemApiTest : public testing::Test {
 public:
-    static void SetUpTestCase()
-    {
-        const char *existing = getenv("LD_LIBRARY_PATH");
-        std::string newPath = MOCK_MF_SMEM_LIB_DIR;
-        if (existing != nullptr && strlen(existing) > 0) {
-            newPath += std::string(":") + existing;
-        }
-        setenv("LD_LIBRARY_PATH", newPath.c_str(), 1);
-    }
+    static void SetUpTestCase() {}
 
     static void TearDownTestCase()
     {
