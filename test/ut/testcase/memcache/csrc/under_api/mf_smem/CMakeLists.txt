@@ -15,5 +15,6 @@ ADD_UNIT_TEST(test_mf_smem_api
         FILES ${mf_smem_src} ${TEST_SRC_PATHS}/ut_main.cpp
         INCLUDE_PATHS ${TEST_INCLUDE_PATHS}
         LINK_LIBRARIES ${TEST_DEPEND_LIBS}
-        BUILD_FLAGS -fpermissive --coverage
+        BUILD_FLAGS -fpermissive --coverage -DMOCK_MF_SMEM_LIB_DIR="${PROJECT_OUTPUT_PATH}/test/mock_mf_smem/lib64"
 )
+add_dependencies(test_mf_smem_api mock_mf_smem)

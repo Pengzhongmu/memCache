@@ -6,7 +6,7 @@ ADD_UNIT_TEST(test_local_service
         FILES ${local_service_src} ${TEST_SRC_PATHS}/ut_main.cpp
         INCLUDE_PATHS ${TEST_INCLUDE_PATHS}
         LINK_LIBRARIES ${TEST_DEPEND_LIBS}
-        BUILD_FLAGS -fpermissive --coverage
+        BUILD_FLAGS -fpermissive --coverage -DMOCK_MF_SMEM_LIB_DIR="${PROJECT_OUTPUT_PATH}/test/mock_mf_smem/lib64"
 )
 add_dependencies(test_local_service mock_mf_smem)
 set_tests_properties(test_local_service PROPERTIES

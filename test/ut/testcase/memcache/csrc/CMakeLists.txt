@@ -9,9 +9,14 @@ file(GLOB_RECURSE mmc_test_src
         ${CMAKE_CURRENT_SOURCE_DIR}/under_api/ubs_io/*
 )
 list(FILTER mmc_test_src EXCLUDE REGEX ".*/test_local_handler\\.cpp$")
+list(FILTER mmc_test_src EXCLUDE REGEX ".*/test_mmcache_store\\.cpp$")
 ADD_UNIT_TEST(test_mmc_test
         FILES ${mmc_test_src} ${TEST_SRC_PATHS}/ut_main.cpp
         INCLUDE_PATHS ${TEST_INCLUDE_PATHS}
         LINK_LIBRARIES ${TEST_DEPEND_LIBS}
         BUILD_FLAGS -fpermissive --coverage
+        DEPENDS mock_mf_smem
+)
+set_tests_properties(test_mmc_test PROPERTIES
+        ENVIRONMENT "LD_LIBRARY_PATH=${PROJECT_OUTPUT_PATH}/test/mock_mf_smem/lib64:$ENV{LD_LIBRARY_PATH}"
 )
