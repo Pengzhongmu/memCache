@@ -9,6 +9,7 @@
 │   ├── benchmark        # memcache性能测试bench mark     
 │   ├── cpp              # c++样例
 │   ├── python           # python样例
+│   ├── metrics          # grafana metrics样例
 ```
 
 ## 开发样例
@@ -18,3 +19,4 @@
 | [benchmark](./benchmark/README.md)   | MemCache 性能测试benchmark    | python      |
 | [C++ example](./cpp/README.md)       | MemCache C++样例    | C++      |
 | [python example](./python/README.md) | MemCache Python样例 | Python   |
+| [metrics example](./metrics/README.md) |MemCache grafana metrics样例 | json    |
