@@ -147,9 +147,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
                 MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(lowerBlob->GetDesc().rank_);
                 return MMC_ERROR;
             }
-            // 回温完成，删除源 blob（防止 Get 命中旧数据），ssdPreFreeHandler_ 会按介质类型处理
-            MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(lowerBlob->GetDesc().rank_, srcMedia, NONE);
-            memObj->FreeBlobs(key, globalAllocator_, srcFilter);
+            // 回温完成，保留源 SSD blob 作为冗余副本，若 DRAM 被淘汰则无需重复 CopyBlob
             selectedBlob = dstBlob;
             MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter(lowerBlob->GetDesc().rank_);
             MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(lowerBlob->Size(), lowerBlob->GetDesc().rank_);
@@ -418,8 +416,7 @@ Result MmcMetaManager::ApplyRewarm(const std::string &key, RewarmEntry &entry,
         return ret;
     }
 
-    MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(entry.ssdDesc.rank_, ctx.srcMedia, NONE);
-    entry.memObj->FreeBlobs(key, globalAllocator_, srcFilter);
+    // 保留源 SSD blob 作为冗余副本，若 DRAM 被淘汰则无需重复 CopyBlob
 
     objMeta.prot_ = entry.memObj->Prot();
     objMeta.priority_ = entry.memObj->Priority();
@@ -531,15 +528,16 @@ void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
     };
 
     auto evictFuture = threadPool_->Enqueue(
-        [&](const std::vector<MediaType> &needEvictListL, const std::vector<uint16_t> &nowMemoryThresholds,
+        [&](const std::vector<std::pair<uint16_t, uint16_t>> &evictWatermarksL,
+            const std::vector<MediaType> &needEvictListL, const std::vector<uint16_t> &nowMemoryThresholds,
             const std::function<EvictResult(const std::string &key,
             const MmcMemObjMetaPtr &objMeta, MediaType)> &moveFuncL) {
-            metaContainer_->MultiLevelElimination(evictWatermarks,
+            metaContainer_->MultiLevelElimination(evictWatermarksL,
                                                   needEvictListL, nowMemoryThresholds, moveFuncL);
             bool expected = true;
             evictCheck_.compare_exchange_strong(expected, false);
         },
-        needEvictList, nowMemoryThresholds, moveFunc);
+        evictWatermarks, needEvictList, nowMemoryThresholds, moveFunc);
     if (!evictFuture.valid()) {
         MMC_LOG_ERROR("submit evict task failed");
     }
