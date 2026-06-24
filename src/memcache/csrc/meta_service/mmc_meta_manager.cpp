@@ -1228,7 +1228,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     if (dstMedium == MEDIA_NONE) {
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
         PushRemoveList(key, objMeta, srcFilter);
-        MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
+        MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictResult::REMOVE;
     }
