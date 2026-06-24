@@ -205,6 +205,10 @@ public:
                    0);
         AddIntConf(OCK_MMC_REWARM_DRAM_WATERMARK,
                    VIntRange::Create(OCK_MMC_REWARM_DRAM_WATERMARK.first, 0, 100), 0);
+        AddIntConf(OKC_MMC_EVICT_SSD_THRESHOLD_HIGH,
+                   VIntRange::Create(OKC_MMC_EVICT_SSD_THRESHOLD_HIGH.first, 0, 100), 0);
+        AddIntConf(OKC_MMC_EVICT_SSD_THRESHOLD_LOW,
+                   VIntRange::Create(OKC_MMC_EVICT_SSD_THRESHOLD_LOW.first, 0, 100), 0);
 
         AddBoolConf(OCK_MMC_TLS_ENABLE, VStrEnum::Create(OCK_MMC_TLS_ENABLE.first, BOOL_ENUM_STR), 0);
         AddStrConf(OCK_MMC_TLS_CA_PATH, VStrLength::Create(OCK_MMC_TLS_CA_PATH.first, TLS_PATH_MAX_LEN), 0);
@@ -247,6 +251,8 @@ public:
         config.evictThresholdHigh = GetInt(ConfConstant::OKC_MMC_EVICT_THRESHOLD_HIGH);
         config.evictThresholdLow = GetInt(ConfConstant::OKC_MMC_EVICT_THRESHOLD_LOW);
         config.rewarmDramWatermark = GetInt(ConfConstant::OCK_MMC_REWARM_DRAM_WATERMARK);
+        config.ssdEvictThresholdHigh = GetInt(ConfConstant::OKC_MMC_EVICT_SSD_THRESHOLD_HIGH);
+        config.ssdEvictThresholdLow = GetInt(ConfConstant::OKC_MMC_EVICT_SSD_THRESHOLD_LOW);
         config.logRotationFileSize = GetInt(ConfConstant::OCK_MMC_LOG_ROTATION_FILE_SIZE) * MB_NUM;
         config.logRotationFileCount = GetInt(ConfConstant::OCK_MMC_LOG_ROTATION_FILE_COUNT);
         config.metricsReportIntervalSeconds = GetUInt64(ConfConstant::OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS);

@@ -94,9 +94,11 @@ class MmcMetaManager : public MmcReferable {
     friend class TestMmcMetaManager;
 public:
     explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
-                            uint16_t evictThresholdLow, uint16_t rewarmDramWatermark)
+                            uint16_t evictThresholdLow, uint16_t rewarmDramWatermark,
+                            uint16_t ssdEvictThresholdHigh = 0, uint16_t ssdEvictThresholdLow = 0)
         : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh),
-          evictThresholdLow_(evictThresholdLow), rewarmDramWatermark_(rewarmDramWatermark)
+          evictThresholdLow_(evictThresholdLow), rewarmDramWatermark_(rewarmDramWatermark),
+          ssdEvictThresholdHigh_(ssdEvictThresholdHigh), ssdEvictThresholdLow_(ssdEvictThresholdLow)
     {}
 
     ~MmcMetaManager() override
@@ -267,6 +269,20 @@ public:
         return watermark;
     }
 
+    std::pair<uint16_t, uint16_t> GetEvictWatermark(MediaType media) const
+    {
+        switch (media) {
+            case MEDIA_SSD:
+                if (ssdEvictThresholdHigh_ != 0 || ssdEvictThresholdLow_ != 0) {
+                    return {ssdEvictThresholdHigh_, ssdEvictThresholdLow_};
+                }
+                break;
+            default:
+                break;
+        }
+        return {evictThresholdHigh_, evictThresholdLow_};
+    }
+
     /**
      * @brief copy blob to loc
      */
@@ -375,6 +391,8 @@ private:
     uint16_t evictThresholdHigh_;
     uint16_t evictThresholdLow_;
     uint16_t rewarmDramWatermark_;
+    uint16_t ssdEvictThresholdHigh_;
+    uint16_t ssdEvictThresholdLow_;
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
     MmcThreadPoolPtr rewarmThreadPool_;

@@ -58,6 +58,8 @@ typedef struct {
     mmc_tls_config configStoreTlsConfig;
     uint32_t metricsReportIntervalSeconds;
     uint16_t rewarmDramWatermark;
+    uint16_t ssdEvictThresholdHigh;
+    uint16_t ssdEvictThresholdLow;
 } mmc_meta_service_config_t;
 
 typedef struct {

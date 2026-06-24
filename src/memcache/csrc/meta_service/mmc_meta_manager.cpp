@@ -513,9 +513,10 @@ Result MmcMetaManager::ExistKey(const std::string &key)
 
 void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
 {
+    auto [evictHigh, evictLow] = GetEvictWatermark(media);
     std::vector<uint16_t> nowMemoryThresholds;
     const auto needEvictList =
-        globalAllocator_->GetNeedEvictList(evictThresholdHigh_, nowMemoryThresholds, media, wantAllocSize);
+        globalAllocator_->GetNeedEvictList(evictHigh, nowMemoryThresholds, media, wantAllocSize);
     if (needEvictList.empty()) {
         return;
     }
@@ -533,7 +534,7 @@ void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
         [&](const std::vector<MediaType> &needEvictListL, const std::vector<uint16_t> &nowMemoryThresholds,
             const std::function<EvictResult(const std::string &key,
             const MmcMemObjMetaPtr &objMeta, MediaType)> &moveFuncL) {
-            metaContainer_->MultiLevelElimination(evictThresholdHigh_, evictThresholdLow_,
+            metaContainer_->MultiLevelElimination(evictHigh, evictLow,
                                                   needEvictListL, nowMemoryThresholds, moveFuncL);
             bool expected = true;
             evictCheck_.compare_exchange_strong(expected, false);
@@ -1242,7 +1243,6 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
             TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
             return EvictResult::REMOVE;
         }
-        // DRAM 仍有空间，继续走 MoveBlob 往下写
     }
 
     uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
