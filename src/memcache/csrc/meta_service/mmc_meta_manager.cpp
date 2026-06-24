@@ -342,6 +342,7 @@ size_t MmcMetaManager::AttachAndCollectBatch(const std::vector<std::string> &key
             globalAllocator_->Free(results.dstBlobs[j]);
             results.dstBlobs[j] = nullptr;
             results.allocOk[j] = false;
+            MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(entry.ssdDesc.rank_);
             continue;
         }
         MmcMetaMetricManager::GetInstance().IncrementRewarmBytesCurrent(entry.ssdDesc.size_, entry.ssdDesc.rank_);
@@ -451,6 +452,9 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
     MMC_LOG_DEBUG("allocated " << allocCnt << "/" << groupSize << " blobs for rank=" << rank);
     if (allocCnt == 0) {
         MMC_LOG_WARN("allocation failed for all " << groupSize << " keys in rank=" << rank);
+        for (auto &entry : group) {
+            MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(entry.ssdDesc.rank_);
+        }
         return;
     }
 
@@ -472,6 +476,7 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
     for (size_t j = 0; j < groupSize; ++j) {
         if (results.dstBlobs[j] != nullptr && !results.allocOk[j]) {
             RollbackEntry(keys[group[j].index], group[j], results.dstBlobs[j], results.dstDescs[j], ctx.dstMedia);
+            MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
         }
     }
 
