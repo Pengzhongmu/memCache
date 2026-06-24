@@ -513,10 +513,10 @@ Result MmcMetaManager::ExistKey(const std::string &key)
 
 void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
 {
-    auto [evictHigh, evictLow] = GetEvictWatermark(media);
+    auto evictWatermarks = GetEvictWatermark();
     std::vector<uint16_t> nowMemoryThresholds;
     const auto needEvictList =
-        globalAllocator_->GetNeedEvictList(evictHigh, nowMemoryThresholds, media, wantAllocSize);
+        globalAllocator_->GetNeedEvictList(evictWatermarks, nowMemoryThresholds, media, wantAllocSize);
     if (needEvictList.empty()) {
         return;
     }
@@ -534,7 +534,7 @@ void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
         [&](const std::vector<MediaType> &needEvictListL, const std::vector<uint16_t> &nowMemoryThresholds,
             const std::function<EvictResult(const std::string &key,
             const MmcMemObjMetaPtr &objMeta, MediaType)> &moveFuncL) {
-            metaContainer_->MultiLevelElimination(evictHigh, evictLow,
+            metaContainer_->MultiLevelElimination(evictWatermarks,
                                                   needEvictListL, nowMemoryThresholds, moveFuncL);
             bool expected = true;
             evictCheck_.compare_exchange_strong(expected, false);

@@ -37,6 +37,9 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     options_ = options;
     MMC_VALIDATE_RETURN(options.evictThresholdHigh > options.evictThresholdLow,
                         "invalid param, evictThresholdHigh must large than evictThresholdLow", MMC_INVALID_PARAM);
+    MMC_VALIDATE_RETURN(options.ssdEvictThresholdHigh > options.ssdEvictThresholdLow,
+                        "invalid param, ssdEvictThresholdHigh must large than ssdEvictThresholdLow",
+                        MMC_INVALID_PARAM);
 
     metaNetServer_ = MmcMakeRef<MetaNetServer>(this, name_ + "_MetaServer").Get();
     MMC_ASSERT_RETURN(metaNetServer_.Get() != nullptr, MMC_NEW_OBJECT_FAILED);

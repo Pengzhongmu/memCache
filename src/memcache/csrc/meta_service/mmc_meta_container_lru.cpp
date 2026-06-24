@@ -246,7 +246,7 @@ public:
         return false;
     }
 
-    void MultiLevelElimination(const uint16_t evictThresholdHigh, const uint16_t evictThresholdLow,
+    void MultiLevelElimination(const std::vector<std::pair<uint16_t, uint16_t>> &evictWatermarks,
                                const std::vector<MediaType> &needEvictList,
                                const std::vector<uint16_t> &nowMemoryThresholds,
                                std::function<EvictResult(const Key &, const Value &, MediaType)> moveFunc)
@@ -254,8 +254,15 @@ public:
         for (size_t i = 0; i < needEvictList.size(); ++i) {
             auto mediaType = needEvictList[i];
             auto nowThreshold = nowMemoryThresholds[i];
-            if (mediaType == MEDIA_NONE) {
+            if (mediaType >= MEDIA_NONE) {
                 MMC_LOG_ERROR("Invalid mediaType: " << mediaType);
+                continue;
+            }
+
+            uint16_t high = evictWatermarks[mediaType].first;
+            uint16_t low = evictWatermarks[mediaType].second;
+            if (high == 0) {
+                MMC_LOG_WARN("Skip eviction for mediaType=" << mediaType << ", evictThresholdHigh is 0");
                 continue;
             }
 
@@ -264,10 +271,10 @@ public:
             lruLock_.UnLock();
 
             const size_t numEvictObjs =
-                std::max(std::min(oriNum * (nowThreshold - evictThresholdLow) / evictThresholdHigh, oriNum),
+                std::max(std::min(oriNum * (nowThreshold - low) / high, oriNum),
                          static_cast<size_t>(1));
 
-            for (size_t i = 0; i < numEvictObjs; ++i) {
+            for (size_t j = 0; j < numEvictObjs; ++j) {
                 EvictOneLeastRecentlyUsed(moveFunc, mediaType);
             }
 

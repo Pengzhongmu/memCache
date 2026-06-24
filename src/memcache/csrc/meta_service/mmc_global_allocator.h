@@ -310,15 +310,16 @@ public:
         return (used * LEVEL_BASE / total) >= watermark;
     }
 
-    std::vector<MediaType> GetNeedEvictList(const uint64_t level, std::vector<uint16_t> &nowMemoryThresholds,
+    std::vector<MediaType> GetNeedEvictList(const std::vector<std::pair<uint16_t, uint16_t>> &evictWatermarks,
+                                            std::vector<uint16_t> &nowMemoryThresholds,
                                             MediaType media, uint64_t wantAllocSize)
     {
         std::vector<MediaType> results;
         uint64_t totalSize[MEDIA_NONE] = {0};
         uint64_t usedSize[MEDIA_NONE] = {0};
         GetUsedInfo(totalSize, usedSize);
-        // 从下层向上层遍历，先淘汰下层，后淘汰上层
-        for (int i = MEDIA_NONE - 1; i >= 0; i--) {
+        for (int i = 0; i < MEDIA_NONE; i++) {
+            uint16_t level = evictWatermarks[i].first;
             if (usedSize[i] > std::numeric_limits<uint64_t>::max() / LEVEL_BASE ||
                 (level != 0 && (totalSize[i] > std::numeric_limits<uint64_t>::max() / level))) {
                 MMC_LOG_ERROR("overflow: usedSize: " << usedSize[i] << ", LEVEL_BASE: " << LEVEL_BASE

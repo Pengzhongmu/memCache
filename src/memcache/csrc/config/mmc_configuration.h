@@ -253,6 +253,7 @@ public:
         config.rewarmDramWatermark = GetInt(ConfConstant::OCK_MMC_REWARM_DRAM_WATERMARK);
         config.ssdEvictThresholdHigh = GetInt(ConfConstant::OKC_MMC_EVICT_SSD_THRESHOLD_HIGH);
         config.ssdEvictThresholdLow = GetInt(ConfConstant::OKC_MMC_EVICT_SSD_THRESHOLD_LOW);
+
         config.logRotationFileSize = GetInt(ConfConstant::OCK_MMC_LOG_ROTATION_FILE_SIZE) * MB_NUM;
         config.logRotationFileCount = GetInt(ConfConstant::OCK_MMC_LOG_ROTATION_FILE_COUNT);
         config.metricsReportIntervalSeconds = GetUInt64(ConfConstant::OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS);

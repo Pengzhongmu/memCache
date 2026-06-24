@@ -269,18 +269,17 @@ public:
         return watermark;
     }
 
-    std::pair<uint16_t, uint16_t> GetEvictWatermark(MediaType media) const
+    std::vector<std::pair<uint16_t, uint16_t>> GetEvictWatermark() const
     {
-        switch (media) {
-            case MEDIA_SSD:
-                if (ssdEvictThresholdHigh_ != 0 || ssdEvictThresholdLow_ != 0) {
-                    return {ssdEvictThresholdHigh_, ssdEvictThresholdLow_};
-                }
-                break;
-            default:
-                break;
+        std::vector<std::pair<uint16_t, uint16_t>> result(MEDIA_NONE);
+        for (int i = 0; i < MEDIA_NONE; i++) {
+            if (i == MEDIA_SSD && (ssdEvictThresholdHigh_ != 0 || ssdEvictThresholdLow_ != 0)) {
+                result[i] = {ssdEvictThresholdHigh_, ssdEvictThresholdLow_};
+            } else {
+                result[i] = {evictThresholdHigh_, evictThresholdLow_};
+            }
         }
-        return {evictThresholdHigh_, evictThresholdLow_};
+        return result;
     }
 
     /**
