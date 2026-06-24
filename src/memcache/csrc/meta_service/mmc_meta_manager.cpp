@@ -1044,7 +1044,7 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
     Result ret = globalAllocator_->Alloc(allocOpt, blobs);
     TP_TRACE_END(TP_MMC_META_MOVEBLOB_ALLOC, ret);
     if (ret != MMC_OK || blobs.empty()) {
-        MMC_LOG_ERROR("CopyBlob: alloc failed, ret=" << ret << ", key=" << key);
+        MMC_LOG_WARN("CopyBlob: alloc failed, ret=" << ret << ", key=" << key);
         return MMC_MALLOC_FAILED;
     }
 
@@ -1162,6 +1162,15 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         TP_TRACE_END(TP_MMC_META_MOVEBLOB_COPY, ret);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("key: " << key << " copy blob failed, ret " << ret);
+            filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
+            if (filter != nullptr) {
+                auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter);
+                guard.unlock();
+                std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
+                for (auto &blob : blobs) {
+                    gva2updateMap_.RemoveAt(blob->Gva());
+                }
+            }
             TP_TRACE_END(TP_MMC_META_MOVEBLOB, ret);
             return ret;
         }
