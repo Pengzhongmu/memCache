@@ -50,10 +50,10 @@ struct PerRankCounters {
 };
 
 struct RankedOpMetrics {
-    counter_family_t requestFamily;
-    counter_family_t successFamily;
-    counter_family_t failureFamily;
-    counter_family_t notFoundFamily;
+    prometheus::simpleapi::counter_family_t requestFamily;
+    prometheus::simpleapi::counter_family_t successFamily;
+    prometheus::simpleapi::counter_family_t failureFamily;
+    prometheus::simpleapi::counter_family_t notFoundFamily;
     mutable std::shared_mutex mutex;
     std::unordered_map<uint32_t, PerRankCounters> ranks;
 

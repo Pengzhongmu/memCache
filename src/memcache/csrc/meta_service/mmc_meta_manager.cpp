@@ -1104,6 +1104,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
     }
 
     TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB);
+    uint32_t srcRank = 0;
     {
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         std::vector<MmcMemBlobDesc> blobsDesc;
@@ -1122,7 +1123,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         }
 
         // 同 rank 淘汰：dst rank 应与 src blob 一致
-        uint32_t srcRank = blobsDesc[0].rank_;
+        srcRank = blobsDesc[0].rank_;
         MmcLocation dstSameRank{srcRank, dst.mediaType_};
 
         // 检查 dst 是否已有同 rank 同介质 blob（如回温后 DRAM 淘汰时 SSD 已存在）
