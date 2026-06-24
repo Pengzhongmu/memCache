@@ -9,9 +9,6 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include <cstdlib>
-#include <cstring>
-#include <string>
 #include <gtest/gtest.h>
 
 #include "smem_bm_api.h"
