@@ -12,13 +12,6 @@
 
 #include "mmc_meta_metric_manager.h"
 
-namespace prometheus {
-namespace simpleapi {
-auto registry_ptr = std::make_shared<Registry>();
-Registry &registry = *registry_ptr;
-} // namespace simpleapi
-} // namespace prometheus
-
 namespace ock {
 namespace mmc {
 
