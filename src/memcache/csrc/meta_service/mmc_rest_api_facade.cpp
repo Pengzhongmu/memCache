@@ -16,8 +16,9 @@
 #include <chrono>
 #include <cctype>
 #include <ctime>
-#include <fstream>
 #include <sstream>
+
+#include <prometheus/text_serializer.h>
 
 #include "ptracer.h"
 
@@ -616,11 +617,8 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
         AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumSsd, ssdUsage.usedBytes);
     }
 
-    // registry content (REST API global + per-rank, internal global, stored_keys)
-    std::ifstream regFile("./metrics.prom");
-    if (regFile.is_open()) {
-        oss << regFile.rdbuf();
-    }
+    // registry content (REST API global, internal global, stored_keys)
+    prometheus::TextSerializer::Serialize(oss, prometheus::simpleapi::registry.Collect());
 
     result = oss.str();
     return MMC_OK;
