@@ -1020,8 +1020,9 @@ Result MmcMetaManager::GetAllKeys(std::vector<std::string> &keys)
     return MMC_OK;
 }
 
-Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta, const MmcMemBlobDesc &srcBlob,
-                                const MmcLocation &dstLoc)
+Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
+                                std::unique_lock<std::mutex> &guard,
+                                const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc)
 {
     if (objMeta == nullptr) {
         MMC_LOG_ERROR("objMeta is null");
@@ -1036,63 +1037,64 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
     allocOpt.flags_ = dstLoc.rank_ == UINT32_MAX ? 0 : ALLOC_FORCE_BY_RANK;
 
     std::vector<MmcMemBlobPtr> blobs;
-    Result ret = MMC_OK;
-    do {
-        TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_ALLOC);
-        ret = globalAllocator_->Alloc(allocOpt, blobs);
-        TP_TRACE_END(TP_MMC_META_MOVEBLOB_ALLOC, ret);
-        if (ret != MMC_OK || blobs.empty()) {
-            MMC_LOG_ERROR("alloc failed, ret " << ret);
-            ret = MMC_MALLOC_FAILED;
-            break;
-        }
-        MmcMemBlobDesc blobDesc = blobs[0]->GetDesc();
-        MMC_LOG_DEBUG("CopyBlob alloc ok, key=" << key << ", dstRank=" << blobDesc.rank_
-                      << ", size=" << blobDesc.size_);
-
-        ret = blobs[0]->UpdateState(key, dstLoc.rank_, 0, MMC_ALLOCATED_OK);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("CopyBlob: UpdateState ALLOCATED_OK failed, key=" << key << ", ret=" << ret);
-            break;
-        }
-
-        if (metaNetServer_.Get() == nullptr) {
-            MMC_LOG_ERROR("metaNetServer_ is null, cannot perform RPC CopyBlob");
-            ret = MMC_ERROR;
-            break;
-        }
-        BlobCopyRequest request{key, srcBlob, blobDesc};
-        Response response;
-        TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_RPC);
-        ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
-        TP_TRACE_END(TP_MMC_META_MOVEBLOB_RPC, ret);
-        if (ret != MMC_OK || response.ret_ != MMC_OK) {
-            MMC_LOG_ERROR("copy blob from rank " << request.srcBlob_.rank_ << " to rank " << request.dstBlob_.rank_
-                                                << " failed:" << ret << "," << response.ret_);
-            ret = MMC_ERROR;
-            break;
-        }
-
-        ret = blobs[0]->UpdateState(key, dstLoc.rank_, 0, MMC_WRITE_OK);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("Failed to Update blob state, ret: " << ret);
-            break;
-        }
-        // 挂载
-        ret = objMeta->AddBlob(blobs[0]);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("AddBlob failed, ret " << ret);
-            break;
-        }
-    } while (0);
-
-    if (ret != MMC_OK && !blobs.empty()) {
-        MMC_LOG_WARN("CopyBlob cleanup: free " << blobs.size() << " blobs for key=" << key);
-        for (auto &blob : blobs) {
-            globalAllocator_->Free(blob);
-        }
+    TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_ALLOC);
+    Result ret = globalAllocator_->Alloc(allocOpt, blobs);
+    TP_TRACE_END(TP_MMC_META_MOVEBLOB_ALLOC, ret);
+    if (ret != MMC_OK || blobs.empty()) {
+        MMC_LOG_ERROR("CopyBlob: alloc failed, ret=" << ret << ", key=" << key);
+        return MMC_MALLOC_FAILED;
     }
-    return ret;
+
+    ret = blobs[0]->UpdateState(key, dstLoc.rank_, 0, MMC_ALLOCATED_OK);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("CopyBlob: UpdateState ALLOCATED_OK failed, key=" << key << ", ret=" << ret);
+        globalAllocator_->Free(blobs);
+        return ret;
+    }
+
+    // AddBlob before RPC (对齐 RewarmBlob): 以 ALLOCATED 状态提前挂载，SSD 最低层 Get 会忽略
+    ret = objMeta->AddBlob(blobs[0]);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("CopyBlob: AddBlob failed, key=" << key << ", ret=" << ret);
+        globalAllocator_->Free(blobs);
+        return ret;
+    }
+    MmcMemBlobDesc blobDesc = blobs[0]->GetDesc();
+    MMC_LOG_DEBUG("CopyBlob alloc ok, key=" << key << ", dstRank=" << blobDesc.rank_
+                  << ", size=" << blobDesc.size_);
+
+    if (metaNetServer_.Get() == nullptr) {
+        MMC_LOG_ERROR("CopyBlob: metaNetServer_ is null, key=" << key);
+        MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(blobDesc.rank_, dstLoc.mediaType_, NONE);
+        objMeta->FreeBlobs(key, globalAllocator_, rbFilter, false);
+        return MMC_ERROR;
+    }
+
+    BlobCopyRequest request{key, srcBlob, blobDesc};
+    Response response;
+    guard.unlock();
+
+    TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_RPC);
+    ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
+    TP_TRACE_END(TP_MMC_META_MOVEBLOB_RPC, ret);
+
+    guard.lock();
+
+    if (ret != MMC_OK || response.ret_ != MMC_OK) {
+        MMC_LOG_ERROR("CopyBlob: RPC failed, key=" << key
+                      << ", srcRank=" << request.srcBlob_.rank_
+                      << ", dstRank=" << request.dstBlob_.rank_
+                      << ", ret=" << ret << ", resp=" << response.ret_);
+        MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(blobDesc.rank_, dstLoc.mediaType_, NONE);
+        objMeta->FreeBlobs(key, globalAllocator_, rbFilter, false);
+        return MMC_ERROR;
+    }
+
+    ret = blobs[0]->UpdateState(key, dstLoc.rank_, 0, MMC_WRITE_OK);
+    if (ret != MMC_OK) {
+        MMC_LOG_WARN("CopyBlob: UpdateState WRITE_OK failed, key=" << key << ", ret=" << ret);
+    }
+    return MMC_OK;
 }
 
 Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, const MmcLocation &dst)
@@ -1152,7 +1154,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         }
 
         TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_COPY);
-        auto ret = CopyBlob(key, objMeta, blobsDesc[0], dstSameRank);
+        auto ret = CopyBlob(key, objMeta, guard, blobsDesc[0], dstSameRank);
         TP_TRACE_END(TP_MMC_META_MOVEBLOB_COPY, ret);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("key: " << key << " copy blob failed, ret " << ret);
@@ -1201,7 +1203,7 @@ Result MmcMetaManager::ReplicateBlob(const std::string &key, const MmcLocation &
         return MMC_UNMATCHED_KEY;
     }
 
-    return CopyBlob(key, objMeta, blobsDesc[0], loc);
+    return CopyBlob(key, objMeta, guard, blobsDesc[0], loc);
 }
 
 EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta,

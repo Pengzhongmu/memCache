@@ -308,6 +308,7 @@ private:
                                  const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
 
     Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
+                    std::unique_lock<std::mutex> &guard,
                     const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
 
     Result RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMap);
