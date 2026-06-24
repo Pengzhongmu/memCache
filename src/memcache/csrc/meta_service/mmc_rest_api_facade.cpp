@@ -593,6 +593,9 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_total", metricSnapshot.rewarmBytesPerRank);
     AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_current", metricSnapshot.rewarmBytesCurrentPerRank);
 
+    // per-rank REST API counters (RankedOpMetrics, not in registry)
+    MmcMetaMetricManager::GetInstance().AppendRestApiPerRankMetrics(oss);
+
     // segment + medium capacity (not in registry)
     AppendMetricHeader(oss, "memcache_segment_capacity_bytes", "Segment total capacity in bytes", "gauge");
     for (size_t i = 0; i < segments.size(); ++i) {

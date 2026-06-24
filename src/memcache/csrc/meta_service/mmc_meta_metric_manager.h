@@ -15,6 +15,7 @@
 
 #include <atomic>
 #include <cstdint>
+#include <sstream>
 #include <shared_mutex>
 #include <unordered_map>
 
@@ -87,6 +88,25 @@ struct RankedOpMetrics {
     {
         auto &c = GetOrCreate(rank);
         c.notFound.fetch_add(1, std::memory_order_relaxed);
+    }
+
+    void AppendPerRankToStream(std::ostringstream &oss,
+                               const std::string &reqName, const std::string &succName,
+                               const std::string &failName, const std::string &nfName) const
+    {
+        std::shared_lock lock(mutex);
+        for (const auto &[rank, c] : ranks) {
+            auto rv = c.request.load(std::memory_order_relaxed);
+            if (rv > 0) oss << reqName << "{rank=\"" << rank << "\"} " << rv << '\n';
+            auto sv = c.success.load(std::memory_order_relaxed);
+            if (sv > 0) oss << succName << "{rank=\"" << rank << "\"} " << sv << '\n';
+            auto fv = c.failure.load(std::memory_order_relaxed);
+            if (fv > 0) oss << failName << "{rank=\"" << rank << "\"} " << fv << '\n';
+            if (!nfName.empty()) {
+                auto nv = c.notFound.load(std::memory_order_relaxed);
+                if (nv > 0) oss << nfName << "{rank=\"" << rank << "\"} " << nv << '\n';
+            }
+        }
     }
 
 private:
@@ -246,6 +266,7 @@ public:
     MmcMetaMetricManager &operator=(MmcMetaMetricManager &&) = delete;
 
     MmcMetaMetricSnapshot GetSnapshot() const;
+    void AppendRestApiPerRankMetrics(std::ostringstream &oss) const;
 
     void IncrementRequestCounter(RestMetricType type);
     void IncrementSuccessCounter(RestMetricType type);
