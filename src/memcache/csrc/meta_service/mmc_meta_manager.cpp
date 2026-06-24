@@ -88,7 +88,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
     }
 
     if (selectedBlob != nullptr) {
-        MmcMetaMetricManager::GetInstance().IncrementGetDramCounter();
+        MmcMetaMetricManager::GetInstance().IncrementGetDramCounter(selectedBlob->GetDesc().rank_);
     }
 
     // 回温进行中（有 ALLOCATED 且有低层伴生）→ 等待其变为 READABLE
@@ -102,8 +102,8 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             return MMC_TIMEOUT;
         }
         selectedBlob = pendingBlob;
-        MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter();
-        MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(lowerBlob->Size());
+        MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter(lowerBlob->GetDesc().rank_);
+        MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(lowerBlob->Size(), lowerBlob->GetDesc().rank_);
     }
 
     // ALLOCATED blob 无低层伴生 → 写入进行中，对读路径不可见
@@ -124,7 +124,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             // 暂不支持回温到 HBM，或无上层介质，直接读取低层 blob
             MMC_LOG_DEBUG("Get: skip rewarm, src=" << srcMedia << ", dst=" << dstMedia << ", key=" << key);
             selectedBlob = lowerBlob;
-            MmcMetaMetricManager::GetInstance().IncrementGetDramCounter();
+            MmcMetaMetricManager::GetInstance().IncrementGetDramCounter(lowerBlob->GetDesc().rank_);
         } else {
             uint32_t opRankId = GetRankIdByOperateId(operateId);
             uint32_t opSeq = GetSequenceByOperateId(operateId);
@@ -144,15 +144,15 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
                           << ", dst=" << dstMedia << ", ret=" << rewarmRet);
             if (rewarmRet != MMC_OK || dstBlob == nullptr) {
                 MMC_LOG_ERROR("FillObjMetaWithRewarm: rewarm failed for key " << key << ", ret=" << rewarmRet);
-                MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter();
+                MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(lowerBlob->GetDesc().rank_);
                 return MMC_ERROR;
             }
             // 回温完成，删除源 blob（防止 Get 命中旧数据），ssdPreFreeHandler_ 会按介质类型处理
             MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(lowerBlob->GetDesc().rank_, srcMedia, NONE);
             memObj->FreeBlobs(key, globalAllocator_, srcFilter);
             selectedBlob = dstBlob;
-            MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter();
-            MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(lowerBlob->Size());
+            MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter(lowerBlob->GetDesc().rank_);
+            MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(lowerBlob->Size(), lowerBlob->GetDesc().rank_);
         }
     }
 
@@ -253,7 +253,7 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
         }
 
         if (selectedBlob != nullptr) {
-            MmcMetaMetricManager::GetInstance().IncrementGetDramCounter();
+            MmcMetaMetricManager::GetInstance().IncrementGetDramCounter(selectedBlob->GetDesc().rank_);
             objMetas[i].prot_ = memObj->Prot();
             objMetas[i].priority_ = memObj->Priority();
             objMetas[i].size_ = memObj->Size();
@@ -269,7 +269,7 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
             MediaType srcMedia = static_cast<MediaType>(lowerBlob->Type());
             MediaType dstMedia = MoveUp(srcMedia);
             if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
-                MmcMetaMetricManager::GetInstance().IncrementGetDramCounter();
+                MmcMetaMetricManager::GetInstance().IncrementGetDramCounter(lowerBlob->GetDesc().rank_);
                 objMetas[i].prot_ = memObj->Prot();
                 objMetas[i].priority_ = memObj->Priority();
                 objMetas[i].size_ = memObj->Size();
@@ -346,7 +346,7 @@ size_t MmcMetaManager::AttachAndCollectBatch(const std::vector<std::string> &key
             results.allocOk[j] = false;
             continue;
         }
-        MmcMetaMetricManager::GetInstance().IncrementRewarmBytesCurrent(entry.ssdDesc.size_);
+        MmcMetaMetricManager::GetInstance().IncrementRewarmBytesCurrent(entry.ssdDesc.size_, entry.ssdDesc.rank_);
         batch.keys.push_back(keys[entry.index]);
         batch.srcBlobs.push_back(entry.ssdDesc);
         batch.dstBlobs.push_back(results.dstDescs[j]);
@@ -434,9 +434,9 @@ Result MmcMetaManager::ApplyRewarm(const std::string &key, RewarmEntry &entry,
     guard.unlock();
 
     metaContainer_->InsertLru(key, ctx.dstMedia);
-    MmcMetaMetricManager::GetInstance().IncrementRewarmCounter();
-    MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter();
-    MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(entry.ssdDesc.size_);
+    MmcMetaMetricManager::GetInstance().IncrementRewarmCounter(entry.ssdDesc.rank_);
+    MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter(entry.ssdDesc.rank_);
+    MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(entry.ssdDesc.size_, entry.ssdDesc.rank_);
     return MMC_OK;
 }
 
@@ -813,7 +813,7 @@ void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjM
         Result ret = RewarmBlob(key, objMeta, guard, srcDesc, dstMedia, dstBlob);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("Async rewarm failed for key " << key << ", ret=" << ret);
-            MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter();
+            MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(srcDesc.rank_);
         }
     });
 }
@@ -1139,7 +1139,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
                 MMC_LOG_WARN("move " << key << " from " << src << " skipped, dst already exists on " << dstSameRank
                              << ", freed " << blobs.size() << " src blobs");
                 if (dst.mediaType_ == MEDIA_SSD) {
-                    MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+                    MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter(srcRank);
                 }
                 guard.unlock();
 
@@ -1181,7 +1181,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
     }
     metaContainer_->InsertLru(key, dst.mediaType_);
     if (dst.mediaType_ == MEDIA_SSD) {
-        MmcMetaMetricManager::GetInstance().IncrementEvictToSsdCounter();
+        MmcMetaMetricManager::GetInstance().IncrementEvictToSsdCounter(srcRank);
     }
     TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_OK);
     return MMC_OK;
@@ -1217,7 +1217,6 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     MMC_LOG_INFO("Evict key=" << key << " from " << srcMediaType);
 
     TP_TRACE_BEGIN(TP_MMC_META_EVICT);
-    MmcMetaMetricManager::GetInstance().IncrementEvictCounter();
 
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
 
@@ -1227,10 +1226,15 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     // 淘汰时仅释放 srcMediaType 的 blob，而非全部
     MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, srcMediaType, NONE);
 
+    std::vector<MmcMemBlobDesc> evictBlobs;
+    objMeta->GetBlobsDesc(evictBlobs, srcFilter);
+    uint32_t evictRank = evictBlobs.empty() ? UINT32_MAX : evictBlobs[0].rank_;
+    MmcMetaMetricManager::GetInstance().IncrementEvictCounter(evictRank);
+
     if (dstMedium == MEDIA_NONE) {
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
         PushRemoveList(key, objMeta, srcFilter);
-        MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+        MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter(evictRank);
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictResult::REMOVE;
     }
@@ -1241,7 +1245,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         if (globalAllocator_->IsAboveUsageRatio(MEDIA_DRAM, dramWatermark)) {
             MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dram_full_skip_ssd");
             PushRemoveList(key, objMeta, srcFilter);
-            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter(evictRank);
             TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
             return EvictResult::REMOVE;
         }
@@ -1253,23 +1257,23 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
                        << freeSize << ", need=" << objMeta->Size());
         PushRemoveList(key, objMeta);
         if (dstMedium == MEDIA_SSD) {
-            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter(evictRank);
         } else {
-            MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
+            MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter(evictRank);
         }
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictResult::REMOVE;
     }
 
     auto future = threadPool_->Enqueue(
-        [&](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL) {
+        [&](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL, uint32_t rankL) {
             auto ret = MoveBlob(keyL, srcL, dstL);
             if (ret != MMC_OK) {
                 Remove(keyL);
                 if (dstL.mediaType_ == MEDIA_SSD) {
-                    MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+                    MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter(rankL);
                 } else {
-                    MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
+                    MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter(rankL);
                 }
                 MMC_LOG_WARN("key: " << keyL << " move blob from " << srcL << " to " << dstL << " failed: " << ret
                                      << ", remove it");
@@ -1278,14 +1282,14 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
             }
             return ret;
         },
-        key, src, dst);
+        key, src, dst, evictRank);
     if (!future.valid()) {
         MMC_LOG_WARN("key: " << key << " move blob from " << src << " to " << dst << " failed");
         PushRemoveList(key, objMeta, srcFilter);
         if (dstMedium == MEDIA_SSD) {
-            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
+            MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter(evictRank);
         } else {
-            MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter();
+            MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter(evictRank);
         }
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictResult::REMOVE; // 向下淘汰失败，直接删除
@@ -1332,8 +1336,8 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
         return MMC_ERROR;
     }
     newBlobs[0]->SetOrigin(BlobOrigin::REWARM);
-    MmcMetaMetricManager::GetInstance().IncrementRewarmBytesCurrent(newBlobs[0]->Size());
     MmcMemBlobDesc dstDesc = newBlobs[0]->GetDesc();
+    MmcMetaMetricManager::GetInstance().IncrementRewarmBytesCurrent(newBlobs[0]->Size(), dstDesc.rank_);
     guard.unlock();
 
     // RPC CopyBlob(src → dst)
@@ -1375,7 +1379,7 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
 
     // InsertLru 需获取 metaLock_，必须在 objMeta 锁外调用，避免与淘汰路径（持有 metaLock_ → 获取 objMeta mutex）死锁
     metaContainer_->InsertLru(key, dstMediaType);
-    MmcMetaMetricManager::GetInstance().IncrementRewarmCounter();
+    MmcMetaMetricManager::GetInstance().IncrementRewarmCounter(srcDesc.rank_);
     MMC_LOG_INFO("RewarmBlob: key=" << key << " rewarmed to " << dstMediaType << ", size=" << srcDesc.size_);
 
     guard.lock();
