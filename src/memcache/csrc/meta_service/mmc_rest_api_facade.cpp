@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cctype>
 #include <ctime>
+#include <fstream>
 #include <sstream>
 
 #include "ptracer.h"
@@ -572,82 +573,14 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     RestUsageSnapshot dramUsage;
     RestUsageSnapshot ssdUsage;
     ret = BuildUsageFromMedium(segments, kLowerMediumHbm, hbmUsage);
-    if (ret != MMC_OK) {
-        return ret;
-    }
+    if (ret != MMC_OK) { return ret; }
     ret = BuildUsageFromMedium(segments, kLowerMediumDram, dramUsage);
-    if (ret != MMC_OK) {
-        return ret;
-    }
-    ret = BuildUsageFromMedium(segments, kLowerMediumSsd, ssdUsage);
-    if (ret != MMC_OK) {
-        return ret;
-    }
+    if (ret != MMC_OK) { return ret; }
+    BuildUsageFromMedium(segments, kLowerMediumSsd, ssdUsage);
 
     std::ostringstream oss;
-    AppendOperationMetrics(oss, "alloc", "Alloc", metricSnapshot.allocRequestCount, metricSnapshot.allocSuccessCount,
-                           metricSnapshot.allocFailureCount);
-    AppendOperationMetrics(oss, "batch_alloc", "BatchAlloc", metricSnapshot.batchAllocRequestCount,
-                           metricSnapshot.batchAllocSuccessCount, metricSnapshot.batchAllocFailureCount);
-    AppendOperationMetrics(oss, "get", "Get", metricSnapshot.getRequestCount, metricSnapshot.getSuccessCount,
-                           metricSnapshot.getFailureCount, true, metricSnapshot.getNotFoundCount);
-    AppendOperationMetrics(oss, "batch_get", "BatchGet", metricSnapshot.batchGetRequestCount,
-                           metricSnapshot.batchGetSuccessCount, metricSnapshot.batchGetFailureCount, true,
-                           metricSnapshot.batchGetNotFoundCount);
-    AppendOperationMetrics(oss, "remove", "Remove", metricSnapshot.removeRequestCount,
-                           metricSnapshot.removeSuccessCount, metricSnapshot.removeFailureCount, true,
-                           metricSnapshot.removeNotFoundCount);
-    AppendOperationMetrics(oss, "batch_remove", "BatchRemove", metricSnapshot.batchRemoveRequestCount,
-                           metricSnapshot.batchRemoveSuccessCount, metricSnapshot.batchRemoveFailureCount, true,
-                           metricSnapshot.batchRemoveNotFoundCount);
-    AppendOperationMetrics(oss, "remove_all", "RemoveAll", metricSnapshot.removeAllRequestCount,
-                           metricSnapshot.removeAllSuccessCount, metricSnapshot.removeAllFailureCount);
-    AppendOperationMetrics(oss, "update_state", "UpdateState", metricSnapshot.updateStateRequestCount,
-                           metricSnapshot.updateStateSuccessCount, metricSnapshot.updateStateFailureCount, true,
-                           metricSnapshot.updateStateNotFoundCount);
-    AppendOperationMetrics(oss, "batch_update_state", "BatchUpdateState", metricSnapshot.batchUpdateStateRequestCount,
-                           metricSnapshot.batchUpdateStateSuccessCount, metricSnapshot.batchUpdateStateFailureCount,
-                           true, metricSnapshot.batchUpdateStateNotFoundCount);
-    AppendOperationMetrics(oss, "query", "Query", metricSnapshot.queryRequestCount, metricSnapshot.querySuccessCount,
-                           metricSnapshot.queryFailureCount, true, metricSnapshot.queryNotFoundCount);
-    AppendOperationMetrics(oss, "batch_query", "BatchQuery", metricSnapshot.batchQueryRequestCount,
-                           metricSnapshot.batchQuerySuccessCount, metricSnapshot.batchQueryFailureCount, true,
-                           metricSnapshot.batchQueryNotFoundCount);
-    AppendOperationMetrics(oss, "get_all_keys", "GetAllKeys", metricSnapshot.getAllKeysRequestCount,
-                           metricSnapshot.getAllKeysSuccessCount, metricSnapshot.getAllKeysFailureCount);
-    AppendOperationMetrics(oss, "exist_key", "ExistKey", metricSnapshot.existKeyRequestCount,
-                           metricSnapshot.existKeySuccessCount, metricSnapshot.existKeyFailureCount, true,
-                           metricSnapshot.existKeyNotFoundCount);
-    AppendOperationMetrics(oss, "batch_exist_key", "BatchExistKey", metricSnapshot.batchExistKeyRequestCount,
-                           metricSnapshot.batchExistKeySuccessCount, metricSnapshot.batchExistKeyFailureCount, true,
-                           metricSnapshot.batchExistKeyNotFoundCount);
-    AppendOperationMetrics(oss, "mount", "Mount", metricSnapshot.mountRequestCount, metricSnapshot.mountSuccessCount,
-                           metricSnapshot.mountFailureCount);
-    AppendOperationMetrics(oss, "unmount", "Unmount", metricSnapshot.unmountRequestCount,
-                           metricSnapshot.unmountSuccessCount, metricSnapshot.unmountFailureCount);
-    AppendMetricHeader(oss, "memcache_evict_operations_total", "Total number of evict operations", "counter");
-    AppendMetricValue(oss, "memcache_evict_operations_total", metricSnapshot.evictCount);
-    AppendMetricHeader(oss, "memcache_evict_to_ssd_total", "Total number of eviction to SSD", "counter");
-    AppendMetricValue(oss, "memcache_evict_to_ssd_total", metricSnapshot.evictToSsdCount);
-    AppendMetricHeader(oss, "memcache_ssd_evict_delete_total", "Total number of SSD eviction deletes", "counter");
-    AppendMetricValue(oss, "memcache_ssd_evict_delete_total", metricSnapshot.ssdEvictDeleteCount);
-    AppendMetricHeader(oss, "memcache_mem_evict_delete_total", "Total number of memory tier eviction deletes", "counter");
-    AppendMetricValue(oss, "memcache_mem_evict_delete_total", metricSnapshot.memEvictDeleteCount);
-    AppendMetricHeader(oss, "memcache_rewarm_total", "Total number of rewarm operations", "counter");
-    AppendMetricValue(oss, "memcache_rewarm_total", metricSnapshot.rewarmCount);
-    AppendMetricHeader(oss, "memcache_rewarm_failed_total", "Total number of failed rewarm operations", "counter");
-    AppendMetricValue(oss, "memcache_rewarm_failed_total", metricSnapshot.rewarmFailCount);
-    AppendMetricHeader(oss, "memcache_rewarm_bytes_total", "Total bytes rewarmed from SSD to DRAM", "counter");
-    AppendMetricValue(oss, "memcache_rewarm_bytes_total", metricSnapshot.rewarmBytesCount);
-    AppendMetricHeader(oss, "memcache_rewarm_bytes_current", "Current bytes occupied by rewarmed data", "gauge");
-    AppendMetricValue(oss, "memcache_rewarm_bytes_current", metricSnapshot.rewarmBytesCurrent);
-    AppendMetricHeader(oss, "memcache_get_dram_total", "Total number of Get hits served from DRAM", "counter");
-    AppendMetricValue(oss, "memcache_get_dram_total", metricSnapshot.getDramCount);
-    AppendMetricHeader(oss, "memcache_get_ssd_total", "Total number of Get hits served from SSD (rewarm)", "counter");
-    AppendMetricValue(oss, "memcache_get_ssd_total", metricSnapshot.getSsdCount);
-    AppendMetricHeader(oss, "memcache_stored_keys", "Total number of stored keys", "gauge");
-    AppendMetricValue(oss, "memcache_stored_keys", keys.size());
 
+    // per-rank internal counters (SimplePerRankCounter, not in registry)
     AppendPerRankPrometheus(oss, "memcache_evict_operations_total", metricSnapshot.evictPerRank);
     AppendPerRankPrometheus(oss, "memcache_evict_to_ssd_total", metricSnapshot.evictToSsdPerRank);
     AppendPerRankPrometheus(oss, "memcache_ssd_evict_delete_total", metricSnapshot.ssdEvictDeletePerRank);
@@ -659,6 +592,7 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_total", metricSnapshot.rewarmBytesPerRank);
     AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_current", metricSnapshot.rewarmBytesCurrentPerRank);
 
+    // segment + medium capacity (not in registry)
     AppendMetricHeader(oss, "memcache_segment_capacity_bytes", "Segment total capacity in bytes", "gauge");
     for (size_t i = 0; i < segments.size(); ++i) {
         AppendLabeledMetricValue(oss, "memcache_segment_capacity_bytes", "segment", segments[i].segmentName,
@@ -669,19 +603,23 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
         AppendLabeledMetricValue(oss, "memcache_segment_allocated_bytes", "segment", segments[i].segmentName,
                                  segments[i].usedBytes);
     }
-
     AppendMetricHeader(oss, "memcache_total_capacity_bytes", "Total capacity by medium in bytes", "gauge");
     AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", kLowerMediumHbm, hbmUsage.totalBytes);
     AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", kLowerMediumDram, dramUsage.totalBytes);
     if (ssdUsage.totalBytes > 0 || ssdUsage.usedBytes > 0) {
         AppendLabeledMetricValue(oss, "memcache_total_capacity_bytes", "medium", kLowerMediumSsd, ssdUsage.totalBytes);
     }
-
     AppendMetricHeader(oss, "memcache_allocated_bytes", "Allocated bytes by medium", "gauge");
     AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumHbm, hbmUsage.usedBytes);
     AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumDram, dramUsage.usedBytes);
     if (ssdUsage.totalBytes > 0 || ssdUsage.usedBytes > 0) {
         AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumSsd, ssdUsage.usedBytes);
+    }
+
+    // registry content (REST API global + per-rank, internal global, stored_keys)
+    std::ifstream regFile("./metrics.prom");
+    if (regFile.is_open()) {
+        oss << regFile.rdbuf();
     }
 
     result = oss.str();
