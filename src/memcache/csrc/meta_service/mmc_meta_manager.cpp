@@ -13,6 +13,7 @@
 #include "mmc_meta_manager.h"
 
 #include <algorithm>
+#include <chrono>
 
 #include "mmc_logger.h"
 #include "mmc_meta_metric_manager.h"
@@ -184,9 +185,10 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
     uint32_t opSeq = GetSequenceByOperateId(operateId);
 
     std::map<uint32_t, std::vector<RewarmEntry>> rankGroups;
-    ClassifyAndGroupKeys(keys, opRankId, opSeq, objMetas, rankGroups);
+    std::vector<PendingRewarmWait> pendingWaitList;
+    ClassifyAndGroupKeys(keys, opRankId, opSeq, objMetas, rankGroups, pendingWaitList);
 
-    if (rankGroups.empty()) {
+    if (rankGroups.empty() && pendingWaitList.empty()) {
         return MMC_OK;
     }
 
@@ -198,8 +200,19 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
             }));
     }
 
+    for (auto &w : pendingWaitList) {
+        futures.push_back(rewarmThreadPool_->Enqueue(
+            [this, &keys, opRankId, opSeq, &objMetas, &w]() {
+                PendingWaitAndFill(keys, opRankId, opSeq, objMetas, w);
+            }));
+    }
+
     for (auto &f : futures) {
-        f.get();
+        try {
+            f.get();
+        } catch (const std::exception &e) {
+            MMC_LOG_WARN("GetByRank future failed: " << e.what());
+        }
     }
 
     return MMC_OK;
@@ -207,7 +220,8 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
 
 void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                                           std::vector<MmcMemMetaDesc> &objMetas,
-                                          std::map<uint32_t, std::vector<RewarmEntry>> &rankGroups)
+                                          std::map<uint32_t, std::vector<RewarmEntry>> &rankGroups,
+                                          std::vector<PendingRewarmWait> &pendingWaitList)
 {
     size_t keyCount = keys.size();
 
@@ -264,8 +278,8 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
                 MMC_LOG_WARN("key: " << keys[i] << " selectedBlob READ_START failed, ret: " << updateRet);
             }
         } else if (pendingBlob != nullptr ) {
-            // rewarm already in progress by another thread, skip — caller will retry
-            continue;
+            // rewarm already in progress by another thread, wait concurrently
+            pendingWaitList.push_back({i, memObj, pendingBlob});
         } else if (lowerBlob != nullptr && pendingBlob == nullptr) {
             MediaType srcMedia = static_cast<MediaType>(lowerBlob->Type());
             MediaType dstMedia = MoveUp(srcMedia);
@@ -496,6 +510,33 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         }
     }
     MMC_LOG_DEBUG("finalized " << okCnt << "/" << groupSize << " keys for rank=" << rank);
+}
+
+void MmcMetaManager::PendingWaitAndFill(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
+                                        std::vector<MmcMemMetaDesc> &objMetas, PendingRewarmWait &w)
+{
+    static constexpr auto kPendingWaitTimeout = std::chrono::milliseconds(300);
+    std::unique_lock<std::mutex> guard(w.memObj->Mutex());
+    if (w.pendingBlob->State() != READABLE) {
+        w.pendingBlob->WaitUntilReadable(guard, kPendingWaitTimeout);
+    }
+
+    if (w.pendingBlob->State() == READABLE) {
+        auto ret = w.pendingBlob->UpdateState(keys[w.index], opRankId, opSeq, MMC_READ_START);
+        if (ret == MMC_OK) {
+            objMetas[w.index].prot_ = w.memObj->Prot();
+            objMetas[w.index].priority_ = w.memObj->Priority();
+            objMetas[w.index].size_ = w.memObj->Size();
+            objMetas[w.index].blobs_.push_back(w.pendingBlob->GetDesc());
+            objMetas[w.index].numBlobs_ = 1;
+            MmcMetaMetricManager::GetInstance().IncrementGetDramCounter(w.pendingBlob->GetDesc().rank_);
+        } else {
+            MMC_LOG_WARN("key: " << keys[w.index] << " pendingBlob READ_START failed, ret: " << ret);
+        }
+    } else {
+        MMC_LOG_WARN("key: " << keys[w.index] << " pending rewarm timeout or state not readable, state="
+                   << static_cast<int>(w.pendingBlob->State()));
+    }
 }
 
 Result MmcMetaManager::ExistKey(const std::string &key)
