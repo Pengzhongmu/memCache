@@ -1019,7 +1019,7 @@
             "uid": "${datasource}"
           },
           "editorMode": "code",
-          "expr": "sum(increase(memcache_evict_operations_total[$__rate_interval]))",
+          "expr": "sum(rate(memcache_evict_operations_total[$__rate_interval]))",
           "legendFormat": "驱逐",
           "range": true,
           "refId": "A"
@@ -1161,7 +1161,7 @@
         "current": {
           "selected": false,
           "text": "prometheus",
-          "value": "aflsrsaicrgg0a"
+          "uid": "${datasource}"
         },
         "hide": 0,
         "includeAll": false,
