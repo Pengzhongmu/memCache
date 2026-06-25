@@ -24,11 +24,17 @@ if (BUILD_UBSIO)
 
     include(FetchContent)
 
-    FetchContent_Declare(
-        ubs-io
-        GIT_REPOSITORY https://gitcode.com/zhangjialee/ubs-io.git
-        GIT_TAG adaptor-batchget
-    )
+    set(UBSIO_SRC_DIR "${FETCHCONTENT_BASE_DIR}/ubs-io-src")
+    if (EXISTS "${UBSIO_SRC_DIR}/ubsio-boostio" AND EXISTS "${UBSIO_SRC_DIR}/ubsio-kv")
+        message(STATUS "ubs-io local source found at ${UBSIO_SRC_DIR}, skip clone")
+        FetchContent_Declare(ubs-io SOURCE_DIR ${UBSIO_SRC_DIR})
+    else()
+        FetchContent_Declare(
+            ubs-io
+            GIT_REPOSITORY https://gitcode.com/zhangjialee/ubs-io.git
+            GIT_TAG adaptor-batchget
+        )
+    endif()
 
     FetchContent_GetProperties(ubs-io)
     if (NOT ubs-io_POPULATED)
