@@ -1315,7 +1315,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     if (freeSize < objMeta->Size()) {
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_space, freeSize="
                        << freeSize << ", need=" << objMeta->Size());
-        PushRemoveList(key, objMeta);
+        PushRemoveList(key, objMeta, srcFilter);
         if (dstMedium == MEDIA_SSD) {
             MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter(evictRank);
         } else {
