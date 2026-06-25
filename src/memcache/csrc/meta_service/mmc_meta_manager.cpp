@@ -1191,6 +1191,8 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
                              << ", freed " << blobs.size() << " src blobs");
                 if (dst.mediaType_ == MEDIA_SSD) {
                     MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter(srcRank);
+                } else {
+                    MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter(srcRank);
                 }
                 guard.unlock();
 
