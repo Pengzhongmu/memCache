@@ -149,28 +149,63 @@ public:
                                                                    << ", available: " << numCandidates);
             return MMC_ERROR;
         }
-        std::vector<size_t> indices;
-        indices.reserve(numCandidates);
-        for (size_t i = 0; i < numCandidates; ++i) {
-            indices.push_back(i);
-        }
-        std::random_device rd;
-        std::mt19937 rng(rd());
-        std::shuffle(indices.begin(), indices.end(), rng);
-        size_t allocatedCount = 0;
-        for (size_t i = 0; i < numCandidates; ++i) {
-            auto it = first;
-            std::advance(it, indices[i]);
+
+        // 收集候选 rank，以剩余空间为权重做加权随机分配
+        struct Candidate {
+            uint32_t rank;
+            MmcBlobAllocatorPtr allocator;
+            uint64_t freeSpace;
+        };
+        std::vector<Candidate> candidates;
+        candidates.reserve(numCandidates);
+        for (auto it = first; it != last; ++it) {
             if (excludeRanks.find(it->first.rank_) != excludeRanks.end()) {
                 continue;
             }
-            MmcMemBlobPtr blob = it->second->Alloc(allocReq.blobSize_);
+            auto [capacity, used] = it->second->GetUsageInfo();
+            uint64_t free = (capacity > used) ? (capacity - used) : 0;
+            if (free >= allocReq.blobSize_) {
+                candidates.push_back({it->first.rank_, it->second, free});
+            }
+        }
+        if (candidates.size() < allocReq.numBlobs_) {
+            MMC_LOG_ERROR("Not enough free space for media type: " << allocReq.mediaType_
+                                                                   << ", required: " << allocReq.numBlobs_
+                                                                   << ", candidates: " << candidates.size());
+            return MMC_ERROR;
+        }
+
+        static std::mt19937 rng(std::random_device{}());
+        size_t allocatedCount = 0;
+
+        while (allocatedCount < allocReq.numBlobs_) {
+            std::vector<uint64_t> weights;
+            weights.reserve(candidates.size());
+            bool hasCandidate = false;
+            for (const auto &c : candidates) {
+                uint64_t w = (c.freeSpace >= allocReq.blobSize_) ? c.freeSpace : 0;
+                if (w > 0) hasCandidate = true;
+                weights.push_back(w);
+            }
+            if (!hasCandidate) {
+                MMC_LOG_ERROR("RandomAssign all candidates exhausted, allocated: "
+                              << allocatedCount << "/" << allocReq.numBlobs_);
+                return MMC_ERROR;
+            }
+
+            std::discrete_distribution<size_t> dist(weights.begin(), weights.end());
+            size_t idx = dist(rng);
+
+            MmcMemBlobPtr blob = candidates[idx].allocator->Alloc(allocReq.blobSize_);
             if (blob != nullptr) {
                 blobs.push_back(blob);
                 allocatedCount++;
-                if (allocatedCount >= allocReq.numBlobs_) {
-                    break;
-                }
+                candidates[idx].freeSpace =
+                    (candidates[idx].freeSpace > allocReq.blobSize_)
+                        ? (candidates[idx].freeSpace - allocReq.blobSize_)
+                        : 0;
+            } else {
+                candidates[idx].freeSpace = 0;
             }
         }
         if (allocatedCount < allocReq.numBlobs_) {
