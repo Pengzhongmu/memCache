@@ -793,6 +793,10 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
             MmcBlobFilterPtr filterL) {
             std::unique_lock<std::mutex> guard(metaL->Mutex());
             auto blobs = metaL->FreeBlobs(keyL, allocator, filterL);
+            for (auto &blob : blobs) {
+                MMC_LOG_INFO("PushRemoveList key=" << keyL << " delete blob gva=0x" << std::hex << blob->Gva()
+                           << std::dec << " size=" << blob->Size() << " media=" << static_cast<int>(blob->Type()));
+            }
             TP_TRACE_RECORD(TP_MMC_META_EVICT_DELETE, 0, 0);
             std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
             for (auto &blob : blobs) {
@@ -806,6 +810,10 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
     if (!future.valid()) {
         // already locked when call, no need lock again
         blobs = meta->FreeBlobs(key, globalAllocator_, filter);
+        for (auto &blob : blobs) {
+            MMC_LOG_INFO("PushRemoveList key=" << key << " delete blob gva=0x" << std::hex << blob->Gva()
+                       << std::dec << " size=" << blob->Size() << " media=" << static_cast<int>(blob->Type()));
+        }
         TP_TRACE_RECORD(TP_MMC_META_EVICT_DELETE, 0, 0);
         std::unique_lock<std::mutex> tmpGuard1(gvaMutex_); // 这里这一步在meta锁内操作，是否会有ABA问题？
         for (auto &blob : blobs) {
