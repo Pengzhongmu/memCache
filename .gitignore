@@ -7,6 +7,7 @@
 /output/
 /build/
 /script/git_last_commit.txt
+/scripts/collect_metrics.sh
 package/*
 /src/memcache/python/memcache_hybrid/VERSION
 /src/memcache/python/build/
