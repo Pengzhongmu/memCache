@@ -215,6 +215,7 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
         MmcMemObjMetaPtr memObj;
         auto ret = metaContainer_->Get(keys[i], memObj);
         if (ret != MMC_OK) {
+            MMC_LOG_WARN("key: " << keys[i] << " not found in container, ret: " << ret);
             continue;
         }
 
@@ -259,6 +260,8 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
             if (updateRet == MMC_OK) {
                 objMetas[i].blobs_.push_back(selectedBlob->GetDesc());
                 objMetas[i].numBlobs_ = 1;
+            } else {
+                MMC_LOG_WARN("key: " << keys[i] << " selectedBlob READ_START failed, ret: " << updateRet);
             }
         } else if (pendingBlob != nullptr ) {
             // rewarm already in progress by another thread, skip — caller will retry
@@ -275,10 +278,13 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
                 if (updateRet == MMC_OK) {
                     objMetas[i].blobs_.push_back(lowerBlob->GetDesc());
                     objMetas[i].numBlobs_ = 1;
+                } else {
+                    MMC_LOG_WARN("key: " << keys[i] << " lowerBlob READ_START failed (no rewarm), ret: " << updateRet);
                 }
             } else {
                 auto readRet = lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
                 if (readRet != MMC_OK) {
+                    MMC_LOG_WARN("key: " << keys[i] << " lowerBlob READ_START failed (rewarm), ret: " << readRet);
                     continue;
                 }
                 lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_FINISH);
