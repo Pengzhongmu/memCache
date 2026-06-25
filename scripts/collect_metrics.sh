@@ -201,13 +201,21 @@ fetch_data() {
     return 0
 }
 
+# sentinel rank value meaning "all ranks" — skip in display
+SENTINEL_RANK=4294967295
+
+# filter out sentinel rank from "0:v0 1:v1 ..." pairs
+filter_rank_pairs() {
+    echo "$1" | tr ' ' '\n' | grep -v "^${SENTINEL_RANK}:" | tr '\n' ' '
+}
+
 # extract value for a specific rank from "0:v0 1:v1 ..." pairs
 get_rank_val() {
     echo "$1" | tr ' ' '\n' | grep "^${2}:" | cut -d: -f2-
 }
-# collect all unique ranks from multiple per-rank pair strings
+# collect all unique ranks from multiple per-rank pair strings (exclude sentinel)
 get_ranks() {
-    echo "$*" | tr ' ' '\n' | cut -d: -f1 | sort -n -u | tr '\n' ' '
+    echo "$*" | tr ' ' '\n' | cut -d: -f1 | grep -v "^${SENTINEL_RANK}$" | sort -n -u | tr '\n' ' '
 }
 
 # print per-rank rows for capacity (used + cap + pct)
@@ -219,7 +227,7 @@ print_cap_rank_rows() {
         local u=$(get_rank_val "$used_pairs" "$r")
         local c=$(get_rank_val "$cap_pairs" "$r")
         local p=$(calc_pct "${u:-0}" "${c:-0}")
-        printf "    rank%-4s %10s %10s %7s%%\n" "$r" "$(fmt_bytes ${u:-0})" "$(fmt_bytes ${c:-0})" "$p"
+        printf "    rank%-4s %10s %10s %8s\n" "$r" "$(fmt_bytes ${u:-0})" "$(fmt_bytes ${c:-0})" "${p}%"
     done
 }
 
@@ -238,22 +246,28 @@ print_req_rank_rows() {
 }
 
 # print per-rank rows for a single counter value
+# $1: "0:v0 1:v1 ..." pairs, $2: rank number width (default 2)
 print_single_rank_rows() {
     local pairs="$1"
+    local label_width="${2:-2}"
     for pair in $pairs; do
         local r="${pair%%:*}"
+        [ "$r" = "$SENTINEL_RANK" ] && continue
         local v="${pair#*:}"
-        printf "      rank%-2s %10s\n" "$r" "$v"
+        printf "      rank%-*s %10s\n" "$label_width" "$r" "$v"
     done
 }
 
 # print per-rank rows for a byte-formatted value
+# $1: "0:v0 1:v1 ..." pairs, $2: rank number width (default 4)
 print_bytes_rank_rows() {
     local pairs="$1"
+    local label_width="${2:-4}"
     for pair in $pairs; do
         local r="${pair%%:*}"
+        [ "$r" = "$SENTINEL_RANK" ] && continue
         local v="${pair#*:}"
-        printf "    rank%-4s %10s\n" "$r" "$(fmt_bytes "$v")"
+        printf "    rank%-*s %10s\n" "$label_width" "$r" "$(fmt_bytes "$v")"
     done
 }
 
@@ -262,39 +276,80 @@ dashes() {
     printf '%*s' "$1" '' | tr ' ' '-'
 }
 
-# print two blocks side-by-side via paste
+# write content to temp file, one line per row (pad/truncate columns)
+_write_col() {
+    local content="$1" w="$2" f="$3"
+    if [ -n "$w" ] && [ "$w" != "0" ]; then
+        printf '%s' "$content" | while IFS= read -r line || [ -n "$line" ]; do
+            printf "%-${w}.${w}s\n" "$line"
+        done > "$f"
+    else
+        printf '%s\n' "$content" > "$f"
+    fi
+}
+
+# line count of a file
+_flines() { wc -l < "$1"; }
+
+# print two blocks side-by-side with │ separator
 side_by_side() {
     local left="$1" right="$2" w="$3"
-    paste -d '|' <(echo "$left") <(echo "$right") | while IFS='|' read -r l r; do
-        printf "%-${w}s    %s\n" "$l" "$r"
+    local lf=$(mktemp) rf=$(mktemp)
+    _write_col "$left" "$w" "$lf"
+    _write_col "$right" "0" "$rf"
+    local nl=$(_flines "$lf") nr=$(_flines "$rf")
+    local max=$nl; [ "$nr" -gt "$max" ] && max=$nr
+    for ((i=1; i<=max; i++)); do
+        local l=$(sed -n "${i}p" "$lf")
+        local r=$(sed -n "${i}p" "$rf")
+        printf "%s%-${w}.${w}s  │  %s\n" "$indent" "$l" "$r"
     done
+    rm -f "$lf" "$rf"
+}
+
+# print three blocks side-by-side with │ separators
+side_by_side_3() {
+    local left="$1" mid="$2" right="$3" w1="$4" w2="$5"
+    local lf=$(mktemp) mf=$(mktemp) rf=$(mktemp)
+    _write_col "$left" "$w1" "$lf"
+    _write_col "$mid" "$w2" "$mf"
+    _write_col "$right" "0" "$rf"
+    local nl=$(_flines "$lf") nm=$(_flines "$mf") nr=$(_flines "$rf")
+    local max=$nl; [ "$nm" -gt "$max" ] && max=$nm; [ "$nr" -gt "$max" ] && max=$nr
+    for ((i=1; i<=max; i++)); do
+        local l=$(sed -n "${i}p" "$lf")
+        local m=$(sed -n "${i}p" "$mf")
+        local r=$(sed -n "${i}p" "$rf")
+        printf "%s%-${w1}.${w1}s  │  %-${w2}.${w2}s  │  %s\n" "$indent" "$l" "$m" "$r"
+    done
+    rm -f "$lf" "$mf" "$rf"
 }
 
 # --- section builders (output to stdout, caller captures) ---
 build_cap_section() {
     local has_rank="$1"
     if [ -n "$has_rank" ]; then
-        printf "  %-6s %10s %10s %7s\n" "MEDIUM" "USED" "TOTAL" "USAGE%"
-        printf "  %-6s %10s %10s %7s%%\n" "HBM"  "$(fmt_bytes $HBM_USED)"  "$(fmt_bytes $HBM_TOTAL)"  "$HBM_PCT"
+        printf "  %-6s %10s %10s %8s\n" "MEDIUM" "USED" "TOTAL" "USAGE%"
+        printf "  %-6s %10s %10s %8s\n" "HBM"  "$(fmt_bytes $HBM_USED)"  "$(fmt_bytes $HBM_TOTAL)"  "${HBM_PCT}%"
         print_cap_rank_rows "$HBM_USED_RANK" "$HBM_CAP_RANK"
         echo ""
-        printf "  %-6s %10s %10s %7s%%\n" "DRAM" "$(fmt_bytes $DRAM_USED)" "$(fmt_bytes $DRAM_TOTAL)" "$DRAM_PCT"
+        printf "  %-6s %10s %10s %8s\n" "DRAM" "$(fmt_bytes $DRAM_USED)" "$(fmt_bytes $DRAM_TOTAL)" "${DRAM_PCT}%"
         print_cap_rank_rows "$DRAM_USED_RANK" "$DRAM_CAP_RANK"
         echo ""
-        printf "  %-6s %10s %10s %7s%%\n" "SSD"  "$(fmt_bytes $SSD_USED)"  "$(fmt_bytes $SSD_TOTAL)"  "$SSD_PCT"
+        printf "  %-6s %10s %10s %8s\n" "SSD"  "$(fmt_bytes $SSD_USED)"  "$(fmt_bytes $SSD_TOTAL)"  "${SSD_PCT}%"
         print_cap_rank_rows "$SSD_USED_RANK" "$SSD_CAP_RANK"
         echo ""
         printf "  %-6s %10s\n" "Keys" "$KEY_COUNT"
     else
-        printf "  %-6s %10s %10s %10s\n" "MEDIUM" "USED" "TOTAL" "USAGE%"
-        printf "  %-6s %10s %10s %9s%%\n" "HBM"  "$(fmt_bytes $HBM_USED)"  "$(fmt_bytes $HBM_TOTAL)"  "$HBM_PCT"
-        printf "  %-6s %10s %10s %9s%%\n" "DRAM" "$(fmt_bytes $DRAM_USED)" "$(fmt_bytes $DRAM_TOTAL)" "$DRAM_PCT"
-        printf "  %-6s %10s %10s %9s%%\n" "SSD"  "$(fmt_bytes $SSD_USED)"  "$(fmt_bytes $SSD_TOTAL)"  "$SSD_PCT"
+        printf "  %-6s %10s %10s %9s\n" "MEDIUM" "USED" "TOTAL" "USAGE%"
+        printf "  %-6s %10s %10s %9s\n" "HBM"  "$(fmt_bytes $HBM_USED)"  "$(fmt_bytes $HBM_TOTAL)"  "${HBM_PCT}%"
+        printf "  %-6s %10s %10s %9s\n" "DRAM" "$(fmt_bytes $DRAM_USED)" "$(fmt_bytes $DRAM_TOTAL)" "${DRAM_PCT}%"
+        printf "  %-6s %10s %10s %9s\n" "SSD"  "$(fmt_bytes $SSD_USED)"  "$(fmt_bytes $SSD_TOTAL)"  "${SSD_PCT}%"
         printf "  %-6s %10s\n" "Keys" "$KEY_COUNT"
     fi
 }
 
-build_req_section() {
+build_put_section() {
     local has_rank="$1"
     if [ -n "$has_rank" ]; then
         printf "  %-10s %10s %10s %10s\n" "OPERATION" "REQUEST" "OK" "FAIL"
@@ -304,27 +359,35 @@ build_req_section() {
         printf "  %-10s %10s %10s %10s\n" "PutBatch"   "$PUT_BATCH_REQ" "$PUT_BATCH_OK" "$PUT_BATCH_FAIL"
         print_req_rank_rows "$BALLOC_REQ_RANK" "$BALLOC_OK_RANK" "$BALLOC_FAIL_RANK"
         echo ""
-        printf "  %-10s %10s %10s %10s\n" "Get"       "$GET_REQ"       "$GET_OK"       "$GET_FAIL"
-        print_req_rank_rows "$GET_REQ_RANK" "$GET_OK_RANK" "$GET_FAIL_RANK"
-        printf "  %-10s %10s\n"           "  DRAM"    "$GET_DRAM"
-        print_single_rank_rows "$GET_DRAM_PER_RANK"
-        printf "  %-10s %10s\n"           "  SSD"     "$GET_SSD"
-        print_single_rank_rows "$GET_SSD_PER_RANK"
-        echo ""
-        printf "  %-10s %10s %10s %10s\n" "GetBatch"   "$GET_BATCH_REQ" "$GET_BATCH_OK" "$GET_BATCH_FAIL"
-        print_req_rank_rows "$BGET_REQ_RANK" "$BGET_OK_RANK" "$BGET_FAIL_RANK"
-        echo ""
         printf "  %-10s %10s %10s %10s\n" "Remove"     "$REMOVE_REQ"   "$REMOVE_OK"     "$REMOVE_FAIL"
         print_req_rank_rows "$REMOVE_REQ_RANK" "$REMOVE_OK_RANK" "$REMOVE_FAIL_RANK"
     else
         printf "  %-10s %10s %10s %10s\n" "OPERATION" "REQUEST" "OK" "FAIL"
         printf "  %-10s %10s %10s %10s\n" "Put"       "$PUT_REQ"       "$PUT_OK"       "$PUT_FAIL"
         printf "  %-10s %10s %10s %10s\n" "PutBatch"   "$PUT_BATCH_REQ" "$PUT_BATCH_OK" "$PUT_BATCH_FAIL"
-        printf "  %-10s %10s %10s %10s\n" "Get"       "$GET_REQ"       "$GET_OK"       "$GET_FAIL"
-        printf "  %-10s %10s\n"           "  DRAM"    "$GET_DRAM"
-        printf "  %-10s %10s\n"           "  SSD"     "$GET_SSD"
-        printf "  %-10s %10s %10s %10s\n" "GetBatch"   "$GET_BATCH_REQ" "$GET_BATCH_OK" "$GET_BATCH_FAIL"
         printf "  %-10s %10s %10s %10s\n" "Remove"     "$REMOVE_REQ"   "$REMOVE_OK"     "$REMOVE_FAIL"
+    fi
+}
+
+build_get_section() {
+    local has_rank="$1"
+    if [ -n "$has_rank" ]; then
+        printf "  %-10s %10s %10s %10s\n" "OPERATION" "REQUEST" "OK" "FAIL"
+        printf "  %-10s %10s %10s %10s\n" "Get" "$GET_REQ" "$GET_OK" "$GET_FAIL"
+        print_req_rank_rows "$GET_REQ_RANK" "$GET_OK_RANK" "$GET_FAIL_RANK"
+        printf "    %-8s %10s\n" "DRAM" "$GET_DRAM"
+        print_single_rank_rows "$GET_DRAM_PER_RANK"
+        printf "    %-8s %10s\n" "SSD" "$GET_SSD"
+        print_single_rank_rows "$GET_SSD_PER_RANK"
+        echo ""
+        printf "  %-10s %10s %10s %10s\n" "GetBatch" "$GET_BATCH_REQ" "$GET_BATCH_OK" "$GET_BATCH_FAIL"
+        print_req_rank_rows "$BGET_REQ_RANK" "$BGET_OK_RANK" "$BGET_FAIL_RANK"
+    else
+        printf "  %-10s %10s %10s %10s\n" "OPERATION" "REQUEST" "OK" "FAIL"
+        printf "  %-10s %10s %10s %10s\n" "Get" "$GET_REQ" "$GET_OK" "$GET_FAIL"
+        printf "    %-8s %10s\n" "DRAM" "$GET_DRAM"
+        printf "    %-8s %10s\n" "SSD" "$GET_SSD"
+        printf "  %-10s %10s %10s %10s\n" "GetBatch" "$GET_BATCH_REQ" "$GET_BATCH_OK" "$GET_BATCH_FAIL"
     fi
 }
 
@@ -332,16 +395,16 @@ build_evict_section() {
     local has_rank="$1"
     if [ -n "$has_rank" ]; then
         printf "  %-12s %10s\n" "Total"      "$EVICT_TOTAL"
-        print_single_rank_rows "$EVICT_PER_RANK"
+        print_single_rank_rows "$EVICT_PER_RANK" 4
         echo ""
         printf "  %-12s %10s\n" "To SSD"     "$EVICT_TO_SSD"
-        print_single_rank_rows "$EVICT_SSD_PER_RANK"
+        print_single_rank_rows "$EVICT_SSD_PER_RANK" 4
         echo ""
         printf "  %-12s %10s\n" "SSD delete" "$SSD_EVICT_DEL"
-        print_single_rank_rows "$SSD_DEL_PER_RANK"
+        print_single_rank_rows "$SSD_DEL_PER_RANK" 4
         echo ""
         printf "  %-12s %10s\n" "Mem delete" "$MEM_EVICT_DEL"
-        print_single_rank_rows "$MEM_DEL_PER_RANK"
+        print_single_rank_rows "$MEM_DEL_PER_RANK" 4
     else
         printf "  %-12s %10s\n" "Total"      "$EVICT_TOTAL"
         printf "  %-12s %10s\n" "To SSD"     "$EVICT_TO_SSD"
@@ -354,16 +417,16 @@ build_rewarm_section() {
     local has_rank="$1"
     if [ -n "$has_rank" ]; then
         printf "  %-14s %10s\n" "Total"          "$REWARM_TOTAL"
-        print_single_rank_rows "$REWARM_PER_RANK"
+        print_single_rank_rows "$REWARM_PER_RANK" 6
         echo ""
         printf "  %-14s %10s\n" "Failed"         "$REWARM_FAIL"
-        print_single_rank_rows "$REWARM_FAIL_PER_RANK"
+        print_single_rank_rows "$REWARM_FAIL_PER_RANK" 6
         echo ""
         printf "  %-14s %10s\n" "Bytes (total)"  "$(fmt_bytes $REWARM_BYTES)"
-        print_bytes_rank_rows "$REWARM_BYTES_PER_RANK"
+        print_bytes_rank_rows "$REWARM_BYTES_PER_RANK" 8
         echo ""
         printf "  %-14s %10s\n" "Bytes (now)"    "$(fmt_bytes $REWARM_BYTES_CURRENT)"
-        print_bytes_rank_rows "$REWARM_BYTES_CUR_PER_RANK"
+        print_bytes_rank_rows "$REWARM_BYTES_CUR_PER_RANK" 8
     else
         printf "  %-14s %10s\n" "Total"          "$REWARM_TOTAL"
         printf "  %-14s %10s\n" "Failed"         "$REWARM_FAIL"
@@ -382,44 +445,43 @@ print_snapshot() {
     [ -n "$EVICT_PER_RANK" ] && HAS_RANK=1
     [ -n "$REWARM_PER_RANK" ] && HAS_RANK=1
 
-    local cap_out req_out evict_out rewarm_out
+    local cap_out put_out evict_out rewarm_out get_out
     cap_out=$(build_cap_section "$HAS_RANK")
-    req_out=$(build_req_section "$HAS_RANK")
+    put_out=$(build_put_section "$HAS_RANK")
     evict_out=$(build_evict_section "$HAS_RANK")
     rewarm_out=$(build_rewarm_section "$HAS_RANK")
+    get_out=$(build_get_section "$HAS_RANK")
 
-    local cap_label req_label evict_label rewarm_label
-    cap_label="Capacity"
-    req_label="Requests"
-    evict_label="Eviction"
-    rewarm_label="Rewarm"
-
-    local left_w=44 right_w=48
+    local w1=44 w2=50 w3=44
+    local evict_w=44 rewarm_w=48
+    local indent="  "
 
     echo "========== MemCache Snapshot | $TS =========="
     echo ""
 
-    # helper: "-- dashes label dashes --" centered in exact width
+    # helper: "--- label -----------------" centered in exact width
     centered_header() {
         local label="$1" width="$2"
-        local total_dash=$((width - ${#label} - 6))
+        local content=" $label "
+        local total_dash=$((width - ${#content}))
         local left_d=$((total_dash / 2))
         local right_d=$((total_dash - left_d))
-        printf -- "--%s %s %s--" "$(dashes $left_d)" "$label" "$(dashes $right_d)"
+        printf "%s%s%s" "$(dashes $left_d)" "$content" "$(dashes $right_d)"
     }
 
-    # top row: Capacity | Requests
-    printf "  %s    %s\n" \
-        "$(centered_header "$cap_label" "$left_w")" \
-        "$(centered_header "$req_label" "$right_w")"
-    side_by_side "$cap_out" "$req_out" "$left_w"
+    # row 1: Capacity | Put/Remove | Get
+    printf "${indent}%s  │  %s  │  %s\n" \
+        "$(centered_header "Capacity" "$w1")" \
+        "$(centered_header "Put / Remove" "$w2")" \
+        "$(centered_header "Get" "$w3")"
+    side_by_side_3 "$cap_out" "$put_out" "$get_out" "$w1" "$w2"
     echo ""
 
-    # bottom row: Eviction | Rewarm
-    printf "  %s    %s\n" \
-        "$(centered_header "$evict_label" "$left_w")" \
-        "$(centered_header "$rewarm_label" "$right_w")"
-    side_by_side "$evict_out" "$rewarm_out" "$left_w"
+    # row 2: Eviction | Rewarm
+    printf "${indent}%s  │  %s\n" \
+        "$(centered_header "Eviction" "$evict_w")" \
+        "$(centered_header "Rewarm" "$rewarm_w")"
+    side_by_side "$evict_out" "$rewarm_out" "$evict_w"
     echo ""
 }
 
