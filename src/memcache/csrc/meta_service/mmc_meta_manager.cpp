@@ -1326,17 +1326,18 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     }
 
     auto future = threadPool_->Enqueue(
-        [&](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL, uint32_t rankL) {
+        [this, objMeta, srcFilter](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL,
+                                   uint32_t rankL) {
             auto ret = MoveBlob(keyL, srcL, dstL);
             if (ret != MMC_OK) {
-                Remove(keyL);
+                PushRemoveList(keyL, objMeta, srcFilter);
                 if (dstL.mediaType_ == MEDIA_SSD) {
                     MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter(rankL);
                 } else {
                     MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter(rankL);
                 }
                 MMC_LOG_WARN("key: " << keyL << " move blob from " << srcL << " to " << dstL << " failed: " << ret
-                                     << ", remove it");
+                                     << ", remove src blob");
             } else if (dstL.mediaType_ == MEDIA_SSD) {
                 TP_TRACE_RECORD(TP_MMC_META_EVICT_SSD_WRITE, 0, 0);
             }
