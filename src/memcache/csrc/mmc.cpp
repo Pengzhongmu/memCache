@@ -17,6 +17,8 @@
 #include "mmc_def.h"
 #include "mmc_define.h"
 #include "mmc_env.h"
+#include "mmc_bm_proxy.h"
+#include "smem_bm_api.h"
 #include "mmc_service.h"
 #include "mmc_thread_pool.h"
 #include "mmc_types.h"
@@ -290,6 +292,8 @@ MMC_API void mmc_uninit()
         mmcs_local_service_stop(g_localService);
         g_localService = nullptr;
     }
+    MmcBmProxyFactory::ClearInstances();
+    MFSmemApi::CleanupLibrary();
     mmcc_uninit();
     g_mmcSetup = false;
     mmcInit = false;

@@ -135,6 +135,12 @@ public:
         return it->second;
     }
 
+    static void ClearInstances()
+    {
+        std::lock_guard<std::mutex> lock(instanceMutex_);
+        instances_.clear();
+    }
+
 private:
     static std::map<std::string, MmcRef<MmcBmProxy>> instances_;
     static std::mutex instanceMutex_;

@@ -146,7 +146,6 @@ void MmcBmProxy::DestroyBm()
     }
     MFSmemApi::SmemBmUninit(0);
     MFSmemApi::SmemUninit();
-    MFSmemApi::CleanupLibrary();
     started_ = false;
     MMC_LOG_INFO("MmcBmProxy (" << name_ << ") is destroyed successfully");
 }
