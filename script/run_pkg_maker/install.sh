@@ -319,10 +319,9 @@ function install_to_path()
     cp -r ${script_dir}/uninstall.sh ${install_dir}/
     cp -r ${script_dir}/../version.info ${install_dir}/
 
-    # install ubs-io (SSD backend) to system paths
-    if [ -d ${script_dir}/../3rdparty/ubsio ]; then
-        print "INFO" "Installing ubs-io to system paths..."
-        cp -r ${script_dir}/../3rdparty/ubsio/lib/* /usr/lib64/
+    # install ubs-io (SSD backend) config, libs are already in lib64
+    if [ -d ${script_dir}/../3rdparty/ubsio/conf ]; then
+        print "INFO" "Installing ubs-io config to /etc/boostio..."
         mkdir -p /etc/boostio
         cp -r ${script_dir}/../3rdparty/ubsio/conf/* /etc/boostio/
     fi
