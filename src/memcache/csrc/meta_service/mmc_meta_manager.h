@@ -318,6 +318,9 @@ private:
 
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType);
 
+    bool HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta,
+                                      uint32_t srcRank, MediaType srcMedia, MediaType dstMedia) const;
+
     Result BlobDeleteRpc(const std::string &key, const MmcMemBlobDesc &blob);
 
     struct RewarmEntry {

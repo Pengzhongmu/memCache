@@ -1276,6 +1276,31 @@ Result MmcMetaManager::ReplicateBlob(const std::string &key, const MmcLocation &
     return CopyBlob(key, objMeta, guard, blobsDesc[0], loc);
 }
 
+bool MmcMetaManager::HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta,
+                                                  uint32_t srcRank, MediaType srcMedia, MediaType dstMedia) const
+{
+    bool removeAllRanks = (srcRank == UINT32_MAX);
+    auto blobs = objMeta->GetBlobs();
+
+    for (auto &blob : blobs) {
+        if (blob == nullptr) {
+            continue;
+        }
+        auto blobMedia = static_cast<MediaType>(blob->Type());
+
+        if (blobMedia == srcMedia && (removeAllRanks || blob->Rank() == srcRank)) {
+            continue;
+        }
+
+        MMC_LOG_DEBUG("HasRemainingBlobsAfterEvict remaining blob media="
+                     << static_cast<int>(blobMedia) << " rank=" << blob->Rank()
+                     << " srcMedia=" << static_cast<int>(srcMedia)
+                     << " dstMedia=" << static_cast<int>(dstMedia));
+        return true;
+    }
+    return false;
+}
+
 EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                                   MediaType srcMediaType)
 {
@@ -1306,7 +1331,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         PushRemoveList(key, objMeta, srcFilter);
         MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter(evictRank);
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
-        return EvictResult::REMOVE;
+        return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
+                   ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
     }
 
     // DRAM 使用量超过配置水位线时，淘汰到 SSD 直接原地删除释放空间
@@ -1317,7 +1343,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
             PushRemoveList(key, objMeta, srcFilter);
             MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter(evictRank);
             TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
-            return EvictResult::REMOVE;
+            return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
+                   ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
         }
     }
 
@@ -1328,7 +1355,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         PushRemoveList(key, objMeta, srcFilter);
         MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter(evictRank);
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
-        return EvictResult::REMOVE;
+        return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
+                   ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
     }
 
     auto future = threadPool_->Enqueue(
@@ -1355,7 +1383,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         PushRemoveList(key, objMeta, srcFilter);
         MmcMetaMetricManager::GetInstance().IncrementMemEvictDeleteCounter(evictRank);
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
-        return EvictResult::REMOVE; // 向下淘汰失败，直接删除
+        return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
+                   ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
     }
     TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
     return EvictResult::MOVE_DOWN;
