@@ -22,6 +22,16 @@ Registry &registry = *registry_ptr;
 namespace ock {
 namespace mmc {
 
+bool MmcMetaMetricManager::IsPerRankEnabled()
+{
+    static const bool enabled = []() {
+        const char *env = std::getenv("MMC_ENABLE_PER_RANK_METRICS");
+        return env != nullptr && (std::strcmp(env, "1") == 0 || std::strcmp(env, "true") == 0 ||
+                                  std::strcmp(env, "ON") == 0 || std::strcmp(env, "on") == 0);
+    }();
+    return enabled;
+}
+
 MmcMetaMetricManager::MmcMetaMetricManager()
     : allocRequestCounter_("memcache_alloc_requests_total", "Total number of Alloc requests"),
       allocSuccessCounter_("memcache_alloc_successes_total", "Total number of Alloc successes"),
@@ -334,9 +344,8 @@ void MmcMetaMetricManager::IncrementNotFoundCounter(RestMetricType type)
 // per-rank dispatching
 void MmcMetaMetricManager::IncrementRequestCounter(RestMetricType type, uint32_t rank)
 {
-    // global
     IncrementRequestCounter(type);
-    // per-rank
+    if (!IsPerRankEnabled()) return;
     switch (type) {
         case RestMetricType::ALLOC:              rankedAlloc_.IncrementRequest(rank);              return;
         case RestMetricType::BATCH_ALLOC:        rankedBatchAlloc_.IncrementRequest(rank);         return;
@@ -361,6 +370,7 @@ void MmcMetaMetricManager::IncrementRequestCounter(RestMetricType type, uint32_t
 void MmcMetaMetricManager::IncrementSuccessCounter(RestMetricType type, uint32_t rank)
 {
     IncrementSuccessCounter(type);
+    if (!IsPerRankEnabled()) return;
     switch (type) {
         case RestMetricType::ALLOC:              rankedAlloc_.IncrementSuccess(rank);              return;
         case RestMetricType::BATCH_ALLOC:        rankedBatchAlloc_.IncrementSuccess(rank);         return;
@@ -385,6 +395,7 @@ void MmcMetaMetricManager::IncrementSuccessCounter(RestMetricType type, uint32_t
 void MmcMetaMetricManager::IncrementFailureCounter(RestMetricType type, uint32_t rank)
 {
     IncrementFailureCounter(type);
+    if (!IsPerRankEnabled()) return;
     switch (type) {
         case RestMetricType::ALLOC:              rankedAlloc_.IncrementFailure(rank);              return;
         case RestMetricType::BATCH_ALLOC:        rankedBatchAlloc_.IncrementFailure(rank);         return;
@@ -409,6 +420,7 @@ void MmcMetaMetricManager::IncrementFailureCounter(RestMetricType type, uint32_t
 void MmcMetaMetricManager::IncrementNotFoundCounter(RestMetricType type, uint32_t rank)
 {
     IncrementNotFoundCounter(type);
+    if (!IsPerRankEnabled()) return;
     switch (type) {
         case RestMetricType::GET:                rankedGet_.IncrementNotFound(rank);                return;
         case RestMetricType::BATCH_GET:          rankedBatchGet_.IncrementNotFound(rank);           return;

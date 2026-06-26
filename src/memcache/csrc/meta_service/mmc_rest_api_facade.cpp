@@ -537,16 +537,18 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
         << " mount_fail=" << metricSnapshot.mountFailureCount << " unmount_req=" << metricSnapshot.unmountRequestCount
         << " unmount_success=" << metricSnapshot.unmountSuccessCount
         << " unmount_fail=" << metricSnapshot.unmountFailureCount;
-    AppendPerRankText(oss, "evict_by_rank", metricSnapshot.evictPerRank);
-    AppendPerRankText(oss, "evict_to_ssd_by_rank", metricSnapshot.evictToSsdPerRank);
-    AppendPerRankText(oss, "ssd_evict_delete_by_rank", metricSnapshot.ssdEvictDeletePerRank);
-    AppendPerRankText(oss, "mem_evict_delete_by_rank", metricSnapshot.memEvictDeletePerRank);
-    AppendPerRankText(oss, "get_dram_by_rank", metricSnapshot.getDramPerRank);
-    AppendPerRankText(oss, "get_ssd_by_rank", metricSnapshot.getSsdPerRank);
-    AppendPerRankText(oss, "rewarm_by_rank", metricSnapshot.rewarmPerRank);
-    AppendPerRankText(oss, "rewarm_fail_by_rank", metricSnapshot.rewarmFailPerRank);
-    AppendPerRankText(oss, "rewarm_bytes_by_rank", metricSnapshot.rewarmBytesPerRank);
-    AppendPerRankText(oss, "rewarm_bytes_current_by_rank", metricSnapshot.rewarmBytesCurrentPerRank);
+    if (MmcMetaMetricManager::IsPerRankEnabled()) {
+        AppendPerRankText(oss, "evict_by_rank", metricSnapshot.evictPerRank);
+        AppendPerRankText(oss, "evict_to_ssd_by_rank", metricSnapshot.evictToSsdPerRank);
+        AppendPerRankText(oss, "ssd_evict_delete_by_rank", metricSnapshot.ssdEvictDeletePerRank);
+        AppendPerRankText(oss, "mem_evict_delete_by_rank", metricSnapshot.memEvictDeletePerRank);
+        AppendPerRankText(oss, "get_dram_by_rank", metricSnapshot.getDramPerRank);
+        AppendPerRankText(oss, "get_ssd_by_rank", metricSnapshot.getSsdPerRank);
+        AppendPerRankText(oss, "rewarm_by_rank", metricSnapshot.rewarmPerRank);
+        AppendPerRankText(oss, "rewarm_fail_by_rank", metricSnapshot.rewarmFailPerRank);
+        AppendPerRankText(oss, "rewarm_bytes_by_rank", metricSnapshot.rewarmBytesPerRank);
+        AppendPerRankText(oss, "rewarm_bytes_current_by_rank", metricSnapshot.rewarmBytesCurrentPerRank);
+    }
     result = oss.str();
     return MMC_OK;
 }
@@ -583,19 +585,23 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     std::ostringstream oss;
 
     // per-rank internal counters (SimplePerRankCounter, not in registry)
-    AppendPerRankPrometheus(oss, "memcache_evict_operations_total", metricSnapshot.evictPerRank);
-    AppendPerRankPrometheus(oss, "memcache_evict_to_ssd_total", metricSnapshot.evictToSsdPerRank);
-    AppendPerRankPrometheus(oss, "memcache_ssd_evict_delete_total", metricSnapshot.ssdEvictDeletePerRank);
-    AppendPerRankPrometheus(oss, "memcache_mem_evict_delete_total", metricSnapshot.memEvictDeletePerRank);
-    AppendPerRankPrometheus(oss, "memcache_get_dram_total", metricSnapshot.getDramPerRank);
-    AppendPerRankPrometheus(oss, "memcache_get_ssd_total", metricSnapshot.getSsdPerRank);
-    AppendPerRankPrometheus(oss, "memcache_rewarm_total", metricSnapshot.rewarmPerRank);
-    AppendPerRankPrometheus(oss, "memcache_rewarm_failed_total", metricSnapshot.rewarmFailPerRank);
-    AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_total", metricSnapshot.rewarmBytesPerRank);
-    AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_current", metricSnapshot.rewarmBytesCurrentPerRank);
+    if (MmcMetaMetricManager::IsPerRankEnabled()) {
+        AppendPerRankPrometheus(oss, "memcache_evict_operations_total", metricSnapshot.evictPerRank);
+        AppendPerRankPrometheus(oss, "memcache_evict_to_ssd_total", metricSnapshot.evictToSsdPerRank);
+        AppendPerRankPrometheus(oss, "memcache_ssd_evict_delete_total", metricSnapshot.ssdEvictDeletePerRank);
+        AppendPerRankPrometheus(oss, "memcache_mem_evict_delete_total", metricSnapshot.memEvictDeletePerRank);
+        AppendPerRankPrometheus(oss, "memcache_get_dram_total", metricSnapshot.getDramPerRank);
+        AppendPerRankPrometheus(oss, "memcache_get_ssd_total", metricSnapshot.getSsdPerRank);
+        AppendPerRankPrometheus(oss, "memcache_rewarm_total", metricSnapshot.rewarmPerRank);
+        AppendPerRankPrometheus(oss, "memcache_rewarm_failed_total", metricSnapshot.rewarmFailPerRank);
+        AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_total", metricSnapshot.rewarmBytesPerRank);
+        AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_current", metricSnapshot.rewarmBytesCurrentPerRank);
+    }
 
     // per-rank REST API counters (RankedOpMetrics, not in registry)
-    MmcMetaMetricManager::GetInstance().AppendRestApiPerRankMetrics(oss);
+    if (MmcMetaMetricManager::IsPerRankEnabled()) {
+        MmcMetaMetricManager::GetInstance().AppendRestApiPerRankMetrics(oss);
+    }
 
     // segment + medium capacity (not in registry)
     AppendMetricHeader(oss, "memcache_segment_capacity_bytes", "Segment total capacity in bytes", "gauge");
