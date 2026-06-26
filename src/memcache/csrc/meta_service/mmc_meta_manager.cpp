@@ -1218,7 +1218,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         auto ret = CopyBlob(key, objMeta, guard, blobsDesc[0], dstSameRank);
         TP_TRACE_END(TP_MMC_META_MOVEBLOB_COPY, ret);
         if (ret != MMC_OK) {
-            MMC_LOG_ERROR("key: " << key << " copy blob failed, ret " << ret);
+            MMC_LOG_WARN("key: " << key << " copy blob failed, ret " << ret);
             filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
             if (filter != nullptr) {
                 auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter);

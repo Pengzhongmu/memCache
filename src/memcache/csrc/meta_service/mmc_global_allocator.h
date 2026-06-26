@@ -314,6 +314,9 @@ public:
                                             std::vector<uint16_t> &nowMemoryThresholds,
                                             MediaType media, uint64_t wantAllocSize)
     {
+        if (media == MEDIA_NONE) {
+            media = GetTopLayerMediumType();
+        }
         std::vector<MediaType> results;
         uint64_t totalSize[MEDIA_NONE] = {0};
         uint64_t usedSize[MEDIA_NONE] = {0};
