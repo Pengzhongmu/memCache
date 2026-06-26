@@ -37,11 +37,11 @@ std::string KvEventMediumName(uint16_t mediaType)
 {
     switch (static_cast<MediaType>(mediaType)) {
         case MEDIA_HBM:
-            return "hbm";
+            return "xpu";
         case MEDIA_DRAM:
-            return "dram";
+            return "cpu";
         case MEDIA_SSD:
-            return "ssd";
+            return "disk";
         default:
             return std::string();
     }

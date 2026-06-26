@@ -262,9 +262,8 @@ void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint64_
         return;
     }
 
-    constexpr uint32_t kUnknownDpRank = 0;
     const std::string payload =
-        SerializeEventBatch(events, batchTimestampMs, kUnknownDpRank, config_.emitHashAsInt);
+        SerializeEventBatch(events, config_.emitHashAsInt);
     const uint64_t seq = nextZmqSequence_.fetch_add(1, std::memory_order_relaxed);
     if (transport_->Send(seq, payload)) {
         publishedBatches_.fetch_add(1, std::memory_order_relaxed);

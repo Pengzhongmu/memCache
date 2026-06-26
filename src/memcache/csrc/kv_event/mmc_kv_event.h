@@ -45,14 +45,14 @@ struct KvEvent {
     // Compatibility field for vLLM-style consumers. Leave nil until upper-layer
     // writer metadata can provide the real compute dp_rank.
     std::optional<uint32_t> dpRank;
-    // MemCache object-store keys for the readable/deleted object replica. Phase 1
-    // currently emits one key per event, but the wire schema stays array-shaped.
+    // Internal: raw object-store key used to derive blockHashes (seq_hashes).
+    // Not emitted on the wire.
     std::vector<std::string> objectKeys;
-    // Phase 1 fallback: parsed from the object key tail for compatibility with
-    // block-hash-based consumers. Long-term block hashes should come from
-    // explicit writer-provided metadata instead of key parsing.
+    // Derived from objectKeys via ExtractBlockHashFromObjectKey; emitted as seq_hashes.
     std::vector<std::string> blockHashes;
 };
+
+std::string ExtractModelNameFromObjectKey(const std::string &objectKey);
 
 std::optional<std::string> ExtractBlockHashFromObjectKey(const std::string &objectKey);
 
@@ -89,7 +89,6 @@ void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
     } else {
         sink.StrArray("seq_hashes", event.blockHashes);
     }
-    sink.StrArray("object_keys", event.objectKeys);
 
     if (event.type == KvEventType::STORED) {
         sink.NilField("base_block_idx");

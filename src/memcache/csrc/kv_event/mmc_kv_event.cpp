@@ -31,13 +31,20 @@ const char *KvEventTypeName(KvEventType type)
     }
 }
 
+std::string ExtractModelNameFromObjectKey(const std::string &objectKey)
+{
+    if (objectKey.empty()) {
+        return {};
+    }
+    const auto pos = objectKey.find('@');
+    return (pos == std::string::npos) ? objectKey : objectKey.substr(0, pos);
+}
+
 std::optional<std::string> ExtractBlockHashFromObjectKey(const std::string &objectKey)
 {
     if (objectKey.empty()) {
         return std::nullopt;
     }
-    // Phase 1 compatibility path: infer block_hash from the trailing object-key
-    // segment. Long-term this should be supplied explicitly by the writer.
     const auto pos = objectKey.rfind('@');
     std::string tail = (pos == std::string::npos) ? objectKey : objectKey.substr(pos + 1);
     if (tail.size() >= 2 && tail[0] == '0' && (tail[1] == 'x' || tail[1] == 'X')) {
