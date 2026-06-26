@@ -1,0 +1,441 @@
+/*
+* Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ * MemCache_Hybrid is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+*/
+#ifndef MEM_FABRIC_MMC_META_MANAGER_H
+#define MEM_FABRIC_MMC_META_MANAGER_H
+
+#include <functional>
+#include <thread>
+#include <list>
+#include <mutex>
+#include <atomic>
+
+#include "mmc_global_allocator.h"
+#include "mmc_mem_obj_meta.h"
+#include "mmc_meta_container.h"
+#include "mmc_meta_backup_mgr.h"
+#include "mmc_meta_net_server.h"
+#include "mmc_interval_map.h"
+#include "mmc_thread_pool.h"
+
+namespace ock {
+namespace mmc {
+
+constexpr int METAMGR_POOL_BASE = 16;
+constexpr int REWARM_POOL_BASE = 32;
+constexpr uint16_t DEFAULT_REWARM_WATERMARK = 95U;
+constexpr uint16_t REWARM_WATERMARK_DELTA = 5U;
+constexpr uint16_t REWARM_WATERMARK_MIN = 10U;
+constexpr uint16_t REWARM_WATERMARK_MAX = 95U;
+
+struct MmcMemMetaDesc {
+    uint16_t prot_{0};
+    uint8_t priority_{0};
+    uint8_t numBlobs_{0};
+    uint64_t size_{0};
+    std::vector<MmcMemBlobDesc> blobs_;
+
+    MmcMemMetaDesc() = default;
+    MmcMemMetaDesc(const uint16_t &prot, const uint8_t &priority, const uint8_t &numBlobs, const uint64_t &size)
+        : prot_(prot), priority_(priority), numBlobs_(numBlobs), size_(size)
+    {}
+
+    MmcMemMetaDesc(const uint16_t &prot, const uint8_t &priority, const uint8_t &numBlobs, const uint64_t &size,
+                   const std::vector<MmcMemBlobPtr> &blobs)
+        : prot_(prot), priority_(priority), numBlobs_(numBlobs), size_(size)
+    {
+        for (const auto &blob : blobs) {
+            AddBlob(blob);
+        }
+    }
+
+    void AddBlob(const MmcMemBlobPtr &blob)
+    {
+        blobs_.push_back(blob->GetDesc());
+    }
+
+    void AddBlobs(const std::vector<MmcMemBlobPtr> &blobs)
+    {
+        for (const auto &blob : blobs) {
+            AddBlob(blob);
+        }
+    }
+
+    uint16_t Prot()
+    {
+        return prot_;
+    };
+
+    uint8_t Priority()
+    {
+        return priority_;
+    };
+
+    uint8_t NumBlobs()
+    {
+        return numBlobs_;
+    };
+
+    uint64_t Size()
+    {
+        return size_;
+    };
+};
+
+class MmcMetaManager : public MmcReferable {
+    friend class TestMmcMetaManager;
+public:
+    explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
+                            uint16_t evictThresholdLow, uint16_t rewarmDramWatermark)
+        : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh),
+          evictThresholdLow_(evictThresholdLow), rewarmDramWatermark_(rewarmDramWatermark)
+    {}
+
+    ~MmcMetaManager() override
+    {
+        Stop();
+    }
+
+    Result Start()
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (started_) {
+            MMC_LOG_INFO("MmcMetaMgrProxyDefault already started");
+            return MMC_OK;
+        }
+        globalAllocator_ = MmcMakeRef<MmcGlobalAllocator>();
+        MMC_ASSERT_RETURN(globalAllocator_ != nullptr, MMC_MALLOC_FAILED);
+        auto GetTypeFunc = [](const MmcMemObjMetaPtr &objMeta) -> MediaType { return objMeta->GetBlobType(); };
+        metaContainer_ = MmcMetaContainer<std::string, MmcMemObjMetaPtr>::Create(GetTypeFunc);
+        MMC_ASSERT_RETURN(metaContainer_ != nullptr, MMC_MALLOC_FAILED);
+        threadPool_ = MmcMakeRef<MmcThreadPool>("metamgr_pool", METAMGR_POOL_BASE);
+        MMC_ASSERT_RETURN(threadPool_ != nullptr, MMC_MALLOC_FAILED);
+        MMC_RETURN_ERROR(threadPool_->Start(), "thread pool start failed");
+        rewarmThreadPool_ = MmcMakeRef<MmcThreadPool>("rewarm_pool", REWARM_POOL_BASE);
+        MMC_ASSERT_RETURN(rewarmThreadPool_ != nullptr, MMC_MALLOC_FAILED);
+        MMC_RETURN_ERROR(rewarmThreadPool_->Start(), "rewarm thread pool start failed");
+        // P4: 注册 FreeBlobs 的 SSD 预释放回调，在释放 SSD blob 前通过 RPC 删除远端数据
+        MmcMemBlob::ssdPreFreeHandler_ = [this](const std::string &key, const MmcMemBlobDesc &desc) {
+            threadPool_->Enqueue([this, key, desc]() {
+                Result ret = BlobDeleteRpc(key, desc);
+                if (ret != MMC_OK) {
+                    MMC_LOG_WARN("BlobDeleteRpc failed for key: " << key << ", rank: " << desc.rank_
+                                                                   << ", ret: " << ret);
+                }
+            });
+        };
+        started_ = true;
+        return MMC_OK;
+    }
+
+    void Stop()
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (!started_) {
+            return;
+        }
+        threadPool_->Destroy();
+        rewarmThreadPool_->Destroy();
+        MmcMemBlob::ssdPreFreeHandler_ = nullptr;
+        started_ = false;
+        MMC_LOG_INFO("Stop MmcMetaManager");
+    }
+
+    /**
+     * @brief Get the meta object and extend the lease
+     * @param key          [in] key of the meta object
+     * @param objMeta      [out] the meta object obtained
+     */
+    Result Get(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr, MmcMemMetaDesc &objMeta);
+
+    /**
+     * @brief Alloc the global memory space and create the meta object
+     * @param key          [in] key of the meta object
+     * @param metaInfo     [out] the meta object created
+     */
+    Result Alloc(const std::string &key, const AllocOptions &allocOpt, uint64_t operateId, MmcMemMetaDesc &objMeta);
+
+    /**
+     * @brief Batch get with rewarm grouped by SSD rank
+     * @param keys         [in] keys of the meta objects
+     * @param operateId    [in] operate id
+     * @param objMetas     [out] meta descriptors per key
+     */
+    Result GetByRank(const std::vector<std::string> &keys, uint64_t operateId,
+                     std::vector<MmcMemMetaDesc> &objMetas);
+
+    /**
+     * @brief Update the state
+     * @param req          [in] update state request
+     */
+    Result UpdateState(const std::string &key, const MmcLocation &loc, const BlobActionResult &actRet,
+                       uint64_t operateId);
+
+    Result UpdateBlobState(const uint64_t gva, const uint64_t size, const BlobActionResult &actRet);
+
+    /**
+     * @brief remove the meta object
+     * @param key          [in] key of the to-be-removed meta object
+     */
+    Result Remove(const std::string &key);
+
+    /**
+     * @brief remove all the keys
+     */
+    Result RemoveAll();
+
+    /**
+     * @brief unmount new mem pool contributor
+     * @param loc               [in] location of the new mem pool contributor
+     * @param localMemInitInfo  [in] info of the new mem pool contributor
+     * @param blobMap           [in] if not empty, the allocator will be rebuild from blobMap
+     */
+    Result Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo,
+                 std::map<std::string, MmcMemBlobDesc> &blobMap);
+
+    Result Mount(const std::vector<MmcLocation> &locs, const std::vector<MmcLocalMemlInitInfo> &localMemInitInfos,
+                 std::map<std::string, MmcMemBlobDesc> &blobMap);
+    /**
+     * @brief unmount the mempool contributor at given location
+     * @param loc          [in] location of the mem pool contributor to be unmounted
+     */
+    Result Unmount(const MmcLocation &loc);
+
+    /**
+     * @brief Get all segment info: rank, medium, size, used size...
+     */
+    nlohmann::json GetAllSegmentInfo() const;
+
+    /**
+     * @brief Check if a meta object (key) is in memory
+     * @param key          [in] key of the meta object
+     */
+    Result ExistKey(const std::string &key);
+
+    /**
+     * @brief Rewarm blob from SSD to DRAM (P5: SSD→DRAM回温)
+     * @param key           [in] key of the meta object
+     * @param objMeta       [in] meta object (already looked up, lock held)
+     * @param guard         [in/out] lock on objMeta, may be unlocked/relocked for RPC
+     */
+    Result RewarmBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                      std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
+                      MediaType dstMediaType, MmcMemBlobPtr &dstBlob);
+
+    void TriggerAsyncRewarm(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                            const MmcMemBlobDesc &srcDesc);
+
+    /**
+     * @brief Get blob query info with key
+     * @param key            [in] key of the meta object
+     * @param queryInfo      [out] the query info of the meta object
+     */
+    Result Query(const std::string &key, MemObjQueryInfo &queryInfo);
+
+    /**
+     * @brief Get all keys
+     * @param keys           [out] vector to store all keys
+     */
+    Result GetAllKeys(std::vector<std::string> &keys);
+
+    /**
+     * @brief check and evict meta objects
+     */
+    void CheckAndEvict(MediaType media, uint64_t wantAllocSize);
+
+    inline uint64_t Ttl()
+    {
+        return defaultTtlMs_;
+    }
+
+    uint16_t GetRewarmWatermark(MediaType media) const
+    {
+        if (rewarmDramWatermark_ != DEFAULT_REWARM_WATERMARK) {
+            return rewarmDramWatermark_;
+        }
+        uint16_t watermark = evictThresholdHigh_ + REWARM_WATERMARK_DELTA;
+        if (watermark < REWARM_WATERMARK_MIN) watermark = REWARM_WATERMARK_MIN;
+        if (watermark > REWARM_WATERMARK_MAX) watermark = REWARM_WATERMARK_MAX;
+        return watermark;
+    }
+
+    /**
+     * @brief copy blob to loc
+     */
+    Result ReplicateBlob(const std::string &key, const MmcLocation &loc);
+
+    /**
+     * @brief from src loc copy blob to dst loc, and delete the blobs which belong to src loc
+     */
+    Result MoveBlob(const std::string &key, const MmcLocation &src, const MmcLocation &dst);
+
+    MmcThreadPoolPtr GetRewarmThreadPool() const
+    {
+        return rewarmThreadPool_;
+    }
+
+    // 临时方案
+    void SetMetaNetServer(MetaNetServerPtr metaNetServer)
+    {
+        metaNetServer_ = metaNetServer;
+    }
+
+private:
+    Result FillObjMetaWithRewarm(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
+                                 const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
+
+    Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
+                    const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
+
+    Result RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMap);
+
+    void PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta,
+                        const MmcBlobFilterPtr &filter = nullptr);
+
+    EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType);
+
+    Result BlobDeleteRpc(const std::string &key, const MmcMemBlobDesc &blob);
+
+    struct RewarmEntry {
+        size_t index;
+        MmcMemObjMetaPtr memObj;
+        MmcMemBlobDesc ssdDesc;
+    };
+
+    struct AllocResults {
+        std::vector<MmcMemBlobPtr> dstBlobs;
+        std::vector<MmcMemBlobDesc> dstDescs;
+        std::vector<bool> allocOk;
+    };
+
+    struct BatchRpcData {
+        std::vector<std::string> keys;
+        std::vector<MmcMemBlobDesc> srcBlobs;
+        std::vector<MmcMemBlobDesc> dstBlobs;
+        std::vector<size_t> groupIndices;
+    };
+
+    struct RewarmCtx {
+        uint32_t opRankId = 0;
+        uint32_t opSeq = 0;
+        MediaType srcMedia = MEDIA_NONE;
+        MediaType dstMedia = MEDIA_NONE;
+    };
+
+    void ClassifyAndGroupKeys(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
+                              std::vector<MmcMemMetaDesc> &objMetas,
+                              std::map<uint32_t, std::vector<RewarmEntry>> &rankGroups);
+
+    void RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &group,
+                         const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
+                         std::vector<MmcMemMetaDesc> &objMetas);
+
+    size_t BatchAllocForRewarm(const std::vector<std::string> &keys,
+                               const std::vector<RewarmEntry> &group,
+                               AllocResults &results);
+
+    size_t AttachAndCollectBatch(const std::vector<std::string> &keys,
+                                const std::vector<RewarmEntry> &group,
+                                AllocResults &results,
+                                BatchRpcData &batch);
+
+    Result SendBatchRpc(uint32_t rank,
+                        const std::vector<std::string> &keys,
+                        const std::vector<RewarmEntry> &group,
+                        BatchRpcData &batch,
+                        AllocResults &results);
+
+    void RollbackEntry(const std::string &key, const RewarmEntry &entry,
+                       MmcMemBlobPtr &dstBlob, const MmcMemBlobDesc &dstDesc,
+                       MediaType dstMedia);
+
+    Result ApplyRewarm(const std::string &key, RewarmEntry &entry,
+                         MmcMemBlobPtr &dstBlob, const RewarmCtx &ctx,
+                         MmcMemMetaDesc &objMeta);
+
+private:
+    std::mutex mutex_;
+    bool started_ = false;
+    std::atomic<bool> evictCheck_{false}; /* if the worker started */
+
+    MmcRef<MmcMetaContainer<std::string, MmcMemObjMetaPtr>> metaContainer_;
+    MmcGlobalAllocatorPtr globalAllocator_;
+    // std::unordered_set<std::string> evictMap_;
+    // ReadWriteLock evictMapLock_;
+
+    uint64_t defaultTtlMs_; /* default ttl in milliseconds */
+    uint16_t evictThresholdHigh_;
+    uint16_t evictThresholdLow_;
+    uint16_t rewarmDramWatermark_;
+    MetaNetServerPtr metaNetServer_;
+    MmcThreadPoolPtr threadPool_;
+    MmcThreadPoolPtr rewarmThreadPool_;
+
+    struct GvaMapInfo {
+        std::string key_;
+        uint64_t operateId_ = 0;
+        MmcMemBlobPtr blob_;
+        std::map<size_t, size_t> ranges_; // key: start, value: end
+
+        bool Fill(size_t start, size_t fillSize)
+        {
+            if (fillSize == 0) {
+                return false;
+            }
+
+            size_t gva = blob_->Gva();
+            size_t size = blob_->Size();
+
+            size_t absStart = std::max(start, gva);
+            size_t absEnd = std::min(start + fillSize, gva + size);
+            if (absStart >= absEnd) {
+                return false;
+            }
+
+            // 找到第一个可能重叠的区间
+            auto it = ranges_.upper_bound(absStart);
+            if (it != ranges_.begin()) {
+                auto prevIt = std::prev(it);
+                if (prevIt->second >= absStart) {
+                    // 与前一个区间重叠
+                    absStart = std::min(absStart, prevIt->first);
+                    absEnd = std::max(absEnd, prevIt->second);
+                    it = ranges_.erase(prevIt);
+                }
+            }
+
+            // 合并后续重叠的区间
+            while (it != ranges_.end() && it->first <= absEnd) {
+                absEnd = std::max(absEnd, it->second);
+                it = ranges_.erase(it);
+            }
+
+            // 插入合并后的区间
+            ranges_[absStart] = absEnd;
+
+            // 检查是否完全填满
+            return (ranges_.size() == 1 && ranges_.begin()->first == gva && ranges_.begin()->second == gva + size);
+        }
+
+        bool operator==(const GvaMapInfo &other) const
+        {
+            return key_ == other.key_ && operateId_ == other.operateId_;
+        }
+    };
+
+    std::mutex gvaMutex_;
+    MmcIntervalMap<GvaMapInfo> gva2updateMap_;
+};
+using MmcMetaManagerPtr = MmcRef<MmcMetaManager>;
+} // namespace mmc
+} // namespace ock
+
+#endif // MEM_FABRIC_MMC_META_MANAGER_H

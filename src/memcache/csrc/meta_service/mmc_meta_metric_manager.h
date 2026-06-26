@@ -271,7 +271,9 @@ public:
     void IncrementEvictCounter(uint32_t rank)
     {
         IncrementEvictCounter();
-        evictRankedCounter_.Increment(rank);
+        if (IsPerRankEnabled()) {
+            evictRankedCounter_.Increment(rank);
+        }
     }
     void IncrementEvictToSsdCounter()
     {
@@ -280,7 +282,9 @@ public:
     void IncrementEvictToSsdCounter(uint32_t rank)
     {
         IncrementEvictToSsdCounter();
-        evictToSsdRankedCounter_.Increment(rank);
+        if (IsPerRankEnabled()) {
+            evictToSsdRankedCounter_.Increment(rank);
+        }
     }
     void IncrementSsdEvictDeleteCounter()
     {
@@ -289,7 +293,9 @@ public:
     void IncrementSsdEvictDeleteCounter(uint32_t rank)
     {
         IncrementSsdEvictDeleteCounter();
-        ssdEvictDeleteRankedCounter_.Increment(rank);
+        if (IsPerRankEnabled()) {
+            ssdEvictDeleteRankedCounter_.Increment(rank);
+        }
     }
     void IncrementMemEvictDeleteCounter()
     {
@@ -298,7 +304,9 @@ public:
     void IncrementMemEvictDeleteCounter(uint32_t rank)
     {
         IncrementMemEvictDeleteCounter();
-        memEvictDeleteRankedCounter_.Increment(rank);
+        if (IsPerRankEnabled()) {
+            memEvictDeleteRankedCounter_.Increment(rank);
+        }
     }
     void IncrementGetDramCounter()
     {
@@ -307,7 +315,9 @@ public:
     void IncrementGetDramCounter(uint32_t rank)
     {
         IncrementGetDramCounter();
-        getDramRankedCounter_.Increment(rank);
+        if (IsPerRankEnabled()) {
+            getDramRankedCounter_.Increment(rank);
+        }
     }
     void IncrementGetSsdCounter()
     {
@@ -316,7 +326,9 @@ public:
     void IncrementGetSsdCounter(uint32_t rank)
     {
         IncrementGetSsdCounter();
-        getSsdRankedCounter_.Increment(rank);
+        if (IsPerRankEnabled()) {
+            getSsdRankedCounter_.Increment(rank);
+        }
     }
     void IncrementRewarmCounter()
     {
@@ -325,7 +337,9 @@ public:
     void IncrementRewarmCounter(uint32_t rank)
     {
         IncrementRewarmCounter();
-        rewarmRankedCounter_.Increment(rank);
+        if (IsPerRankEnabled()) {
+            rewarmRankedCounter_.Increment(rank);
+        }
     }
     void IncrementRewarmFailCounter()
     {
@@ -334,7 +348,9 @@ public:
     void IncrementRewarmFailCounter(uint32_t rank)
     {
         IncrementRewarmFailCounter();
-        rewarmFailRankedCounter_.Increment(rank);
+        if (IsPerRankEnabled()) {
+            rewarmFailRankedCounter_.Increment(rank);
+        }
     }
     void IncrementRewarmBytes(uint64_t bytes)
     {
@@ -343,7 +359,9 @@ public:
     void IncrementRewarmBytes(uint64_t bytes, uint32_t rank)
     {
         IncrementRewarmBytes(bytes);
-        rewarmBytesRankedCounter_.Increment(rank, bytes);
+        if (IsPerRankEnabled()) {
+            rewarmBytesRankedCounter_.Increment(rank, bytes);
+        }
     }
     void IncrementRewarmBytesCurrent(uint64_t bytes)
     {
@@ -352,7 +370,9 @@ public:
     void IncrementRewarmBytesCurrent(uint64_t bytes, uint32_t rank)
     {
         IncrementRewarmBytesCurrent(bytes);
-        rewarmBytesCurrentRankedCounter_.Increment(rank, bytes);
+        if (IsPerRankEnabled()) {
+            rewarmBytesCurrentRankedCounter_.Increment(rank, bytes);
+        }
     }
     void DecrementRewarmBytesCurrent(uint64_t bytes)
     {
@@ -361,12 +381,17 @@ public:
     void DecrementRewarmBytesCurrent(uint64_t bytes, uint32_t rank)
     {
         DecrementRewarmBytesCurrent(bytes);
-        rewarmBytesCurrentRankedCounter_.Decrement(rank, bytes);
+        if (IsPerRankEnabled()) {
+            rewarmBytesCurrentRankedCounter_.Decrement(rank, bytes);
+        }
     }
     void SetKeyCount(const size_t count)
     {
         keyCountGauge_ = static_cast<int64_t>(count);
     }
+
+public:
+    static bool IsPerRankEnabled();
 
 private:
     MmcMetaMetricManager();
