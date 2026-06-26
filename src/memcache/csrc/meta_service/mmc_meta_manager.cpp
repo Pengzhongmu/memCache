@@ -47,46 +47,75 @@ Result MmcMetaManager::Get(const std::string &key, uint64_t operateId, MmcBlobFi
     }
 
     TP_TRACE_BEGIN(TP_MMC_META_GET_FILL_METAOBJ);
-    ret = FillObjMetaWithRewarm(key, operateId, filterPtr, memObj, objMeta);
+    ret = ResolveAndFillMetaDesc(key, operateId, filterPtr, memObj, objMeta);
     TP_TRACE_END(TP_MMC_META_GET_FILL_METAOBJ, ret);
     return ret;
 }
 
-Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t operateId,
-                                             MmcBlobFilterPtr filterPtr, const MmcMemObjMetaPtr &memObj,
-                                             MmcMemMetaDesc &objMeta)
+struct BlobClassification {
+    MmcMemBlobPtr upperBlob;
+    MmcMemBlobPtr lowerBlob;
+    MmcMemBlobPtr pendingBlob;
+};
+
+static BlobClassification ClassifyBlobs(const MmcMemObjMetaPtr &objMeta, MmcBlobFilterPtr filter = nullptr)
 {
-    constexpr int rewarmWaitMs = 100;
-
-    MMC_LOG_DEBUG("FillObjMetaWithRewarm key=" << key);
-
-    std::unique_lock<std::mutex> guard(memObj->Mutex());
-    auto blobs = memObj->GetBlobs(filterPtr);
-    MmcMemBlobPtr selectedBlob = nullptr;
-    MmcMemBlobPtr lowerBlob = nullptr;
-    MmcMemBlobPtr pendingBlob = nullptr;
-
-    for (auto &blob : blobs) {
+    BlobClassification result{};
+    for (auto &blob : objMeta->GetBlobs(filter)) {
         if (blob == nullptr) {
             continue;
         }
         MediaType type = static_cast<MediaType>(blob->Type());
         bool isLowestTier = (MoveDown(type) == MEDIA_NONE);
         if (isLowestTier) {
-            if (blob->State() == READABLE && lowerBlob == nullptr) {
-                lowerBlob = blob;
+            if (blob->State() == READABLE && result.lowerBlob == nullptr) {
+                result.lowerBlob = blob;
             }
         } else if (type != MEDIA_NONE) {
             auto state = blob->State();
             if (state == READABLE) {
-                selectedBlob = blob;
+                result.upperBlob = blob;
                 break;
             }
-            if ((state == ALLOCATED) && pendingBlob == nullptr) {
-                pendingBlob = blob;
+            if (state == ALLOCATED && result.pendingBlob == nullptr) {
+                result.pendingBlob = blob;
             }
         }
     }
+    return result;
+}
+
+static Result WaitPendingRewarm(const std::string &key, MmcMemBlobPtr &selectedBlob,
+                                 const MmcMemBlobPtr &pendingBlob, const MmcMemBlobPtr &lowerBlob,
+                                 std::unique_lock<std::mutex> &guard, int waitMs)
+{
+    MMC_LOG_DEBUG("rewarm in progress for key " << key << ", waiting " << waitMs << "ms");
+    TP_TRACE_BEGIN(TP_MMC_META_GET_WAIT_REWARM);
+    bool waitOk = pendingBlob->WaitUntilReadable(guard, std::chrono::milliseconds(waitMs));
+    TP_TRACE_END(TP_MMC_META_GET_WAIT_REWARM, waitOk ? MMC_OK : MMC_TIMEOUT);
+    if (!waitOk) {
+        MMC_LOG_ERROR("rewarm wait timeout for key " << key);
+        return MMC_TIMEOUT;
+    }
+    selectedBlob = pendingBlob;
+    MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter(lowerBlob->GetDesc().rank_);
+    MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(lowerBlob->Size(), lowerBlob->GetDesc().rank_);
+    return MMC_OK;
+}
+
+Result MmcMetaManager::ResolveAndFillMetaDesc(const std::string &key, uint64_t operateId,
+                                             MmcBlobFilterPtr filterPtr, const MmcMemObjMetaPtr &memObj,
+                                             MmcMemMetaDesc &objMeta)
+{
+    constexpr int rewarmWaitMs = 100;
+
+    MMC_LOG_DEBUG("ResolveAndFillMetaDesc key=" << key);
+
+    std::unique_lock<std::mutex> guard(memObj->Mutex());
+    auto classified = ClassifyBlobs(memObj, filterPtr);
+    auto selectedBlob = classified.upperBlob;
+    auto lowerBlob = classified.lowerBlob;
+    auto pendingBlob = classified.pendingBlob;
 
     if (selectedBlob != nullptr) {
         MmcMetaMetricManager::GetInstance().IncrementGetDramCounter(selectedBlob->GetDesc().rank_);
@@ -94,17 +123,10 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
 
     // 回温进行中（有 ALLOCATED 且有低层伴生）→ 等待其变为 READABLE
     if (selectedBlob == nullptr && pendingBlob != nullptr && lowerBlob != nullptr) {
-        MMC_LOG_DEBUG("Get: rewarm in progress for key " << key << ", waiting " << rewarmWaitMs << "ms");
-        TP_TRACE_BEGIN(TP_MMC_META_GET_WAIT_REWARM);
-        bool waitOk = pendingBlob->WaitUntilReadable(guard, std::chrono::milliseconds(rewarmWaitMs));
-        TP_TRACE_END(TP_MMC_META_GET_WAIT_REWARM, waitOk ? MMC_OK : MMC_TIMEOUT);
-        if (!waitOk) {
-            MMC_LOG_ERROR("Get: rewarm wait timeout for key " << key);
-            return MMC_TIMEOUT;
+        auto waitRet = WaitPendingRewarm(key, selectedBlob, pendingBlob, lowerBlob, guard, rewarmWaitMs);
+        if (waitRet != MMC_OK) {
+            return waitRet;
         }
-        selectedBlob = pendingBlob;
-        MmcMetaMetricManager::GetInstance().IncrementGetSsdCounter(lowerBlob->GetDesc().rank_);
-        MmcMetaMetricManager::GetInstance().IncrementRewarmBytes(lowerBlob->Size(), lowerBlob->GetDesc().rank_);
     }
 
     // ALLOCATED blob 无低层伴生 → 写入进行中，对读路径不可见
@@ -122,8 +144,8 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
         MediaType srcMedia = static_cast<MediaType>(lowerBlob->Type());
         MediaType dstMedia = MoveUp(srcMedia);
         if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
-            // 暂不支持回温到 HBM，或无上层介质，直接读取低层 blob
-            MMC_LOG_DEBUG("Get: skip rewarm, src=" << srcMedia << ", dst=" << dstMedia << ", key=" << key);
+            // 暂不支持回温到 HBM，或无上层介质
+            MMC_LOG_WARN("Get: skip rewarm, src=" << srcMedia << ", dst=" << dstMedia << ", key=" << key);
             selectedBlob = lowerBlob;
             MmcMetaMetricManager::GetInstance().IncrementGetDramCounter(lowerBlob->GetDesc().rank_);
         } else {
@@ -131,7 +153,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             uint32_t opSeq = GetSequenceByOperateId(operateId);
             auto ret = lowerBlob->UpdateState(key, opRankId, opSeq, MMC_READ_START);
             if (ret != MMC_OK) {
-                MMC_LOG_ERROR("FillObjMetaWithRewarm: lowerBlob UpdateState MMC_READ_START failed, key="
+                MMC_LOG_ERROR("ResolveAndFillMetaDesc: lowerBlob UpdateState MMC_READ_START failed, key="
                               << key << ", ret=" << ret);
                 return ret;
             }
@@ -144,7 +166,7 @@ Result MmcMetaManager::FillObjMetaWithRewarm(const std::string &key, uint64_t op
             MMC_LOG_DEBUG("Get: rewarm try for key " << key << ", src=" << srcMedia
                           << ", dst=" << dstMedia << ", ret=" << rewarmRet);
             if (rewarmRet != MMC_OK || dstBlob == nullptr) {
-                MMC_LOG_ERROR("FillObjMetaWithRewarm: rewarm failed for key " << key << ", ret=" << rewarmRet);
+                MMC_LOG_ERROR("ResolveAndFillMetaDesc: rewarm failed for key " << key << ", ret=" << rewarmRet);
                 MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(lowerBlob->GetDesc().rank_);
                 return MMC_ERROR;
             }
@@ -557,6 +579,17 @@ Result MmcMetaManager::ExistKey(const std::string &key)
         MMC_LOG_ERROR("ExistKey key: " << key << " Promote failed. ErrCode: " << ret);
         return ret;
     }
+
+    // 异步回温：如果 key 仅存在于低层介质，无上层 READABLE blob 则触发回温
+    {
+        std::unique_lock<std::mutex> guard(memObj->Mutex());
+        auto classified = ClassifyBlobs(memObj);
+        if (classified.upperBlob == nullptr && classified.lowerBlob != nullptr) {
+            MMC_LOG_DEBUG("ExistKey triggering async rewarm for key " << key);
+            TriggerAsyncRewarm(key, memObj, classified.lowerBlob->GetDesc());
+        }
+    }
+
     return MMC_OK;
 }
 
@@ -853,19 +886,9 @@ void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjM
         CheckAndEvict(dstMedia, srcDesc.size_);
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         // 二次检查：异步任务执行时，可能已有其他路径完成了回温
-        for (auto &blob : objMeta->GetBlobs()) {
-            if (blob == nullptr) {
-                continue;
-            }
-            MediaType type = static_cast<MediaType>(blob->Type());
-            if (type == dstMedia || type == MoveUp(dstMedia)) {
-                BlobState state = static_cast<BlobState>(blob->State());
-                if (state == READABLE || state == ALLOCATED) {
-                    MMC_LOG_DEBUG("Async rewarm skipped for key " << key
-                                  << ", already has higher-tier blob type=" << type << " state=" << state);
-                    return;
-                }
-            }
+        if (HasBlobAtOrAbove(objMeta, dstMedia)) {
+            MMC_LOG_DEBUG("Async rewarm skipped for key " << key << ", already has higher-tier blob");
+            return;
         }
         MmcMemBlobPtr dstBlob = nullptr;
         Result ret = RewarmBlob(key, objMeta, guard, srcDesc, dstMedia, dstBlob);
@@ -1301,6 +1324,24 @@ bool MmcMetaManager::HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta
     return false;
 }
 
+bool MmcMetaManager::HasBlobAtOrAbove(const MmcMemObjMetaPtr &objMeta, MediaType maxTier)
+{
+    for (auto &blob : objMeta->GetBlobs()) {
+        if (blob == nullptr) {
+            continue;
+        }
+        MediaType type = static_cast<MediaType>(blob->Type());
+        if (type == MEDIA_NONE || type > maxTier) {
+            continue;
+        }
+        BlobState state = static_cast<BlobState>(blob->State());
+        if (state == READABLE || state == ALLOCATED) {
+            return true;
+        }
+    }
+    return false;
+}
+
 EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                                   MediaType srcMediaType)
 {
@@ -1409,7 +1450,7 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     auto ret = globalAllocator_->Alloc(allocOpt, newBlobs);
     TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, ret);
     if (ret != MMC_OK || newBlobs.empty()) {
-        MMC_LOG_ERROR("RewarmBlob: alloc failed, dstMedia=" << dstMediaType
+        MMC_LOG_ERROR("alloc failed for rewarm, dstMedia=" << dstMediaType
                       << ", key=" << key << ", ret=" << ret);
         return MMC_MALLOC_FAILED;
     }
@@ -1417,13 +1458,13 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     // AddBlob before CopyBlob，确保并发 Get 可感知 ALLOCATED 状态
     ret = newBlobs[0]->UpdateState(key, srcDesc.rank_, 0, MMC_ALLOCATED_OK);
     if (ret != MMC_OK) {
-        MMC_LOG_ERROR("RewarmBlob: UpdateState ALLOCATED_OK failed, key=" << key << ", ret=" << ret);
+        MMC_LOG_ERROR("UpdateState ALLOCATED_OK failed for rewarm, key=" << key << ", ret=" << ret);
         globalAllocator_->Free(newBlobs);
         return MMC_ERROR;
     }
     ret = objMeta->AddBlob(newBlobs[0]);
     if (ret != MMC_OK) {
-        MMC_LOG_ERROR("RewarmBlob: AddBlob failed, key=" << key << ", ret=" << ret);
+        MMC_LOG_ERROR("AddBlob failed for rewarm, key=" << key << ", ret=" << ret);
         globalAllocator_->Free(newBlobs);
         return MMC_ERROR;
     }
@@ -1434,14 +1475,14 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
 
     // RPC CopyBlob(src → dst)
     auto rollback = [&, rollbackRank = dstDesc.rank_]() -> void {
-        MMC_LOG_WARN("RewarmBlob rollback, key=" << key);
+        MMC_LOG_WARN("rolling back rewarm, key=" << key);
         std::unique_lock<std::mutex> rbGuard(objMeta->Mutex());
         MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(rollbackRank, dstMediaType, NONE);
         objMeta->FreeBlobs(key, globalAllocator_, rbFilter, false);
     };
 
     if (metaNetServer_.Get() == nullptr) {
-        MMC_LOG_WARN("RewarmBlob: metaNetServer_ is null, cannot copy blob for key=" << key);
+        MMC_LOG_WARN("metaNetServer_ is null, cannot copy blob for rewarm, key=" << key);
         rollback();
         guard.lock();
         return MMC_ERROR;
@@ -1453,7 +1494,7 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     ret = metaNetServer_->SyncCall(dstDesc.rank_, request, response, TIMEOUT_SECOND);
     TP_TRACE_END(TP_MMC_META_REWARM_COPY_BLOB, ret);
     if (ret != MMC_OK || response.ret_ != MMC_OK) {
-        MMC_LOG_ERROR("RewarmBlob: CopyBlob RPC failed, key=" << key << ", ret=" << ret
+        MMC_LOG_ERROR("CopyBlob RPC failed for rewarm, key=" << key << ", ret=" << ret
                                                                   << ", resp=" << response.ret_);
         rollback();
         guard.lock();
@@ -1464,7 +1505,7 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
 
     ret = newBlobs[0]->UpdateState(key, srcDesc.rank_, 0, MMC_WRITE_OK);
     if (ret != MMC_OK) {
-        MMC_LOG_WARN("RewarmBlob: UpdateState WRITE_OK failed, key=" << key << ", ret=" << ret);
+        MMC_LOG_WARN("UpdateState WRITE_OK failed for rewarm, key=" << key << ", ret=" << ret);
     }
     dstBlob = newBlobs[0];
     guard.unlock();
@@ -1472,7 +1513,7 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     // InsertLru 需获取 metaLock_，必须在 objMeta 锁外调用，避免与淘汰路径（持有 metaLock_ → 获取 objMeta mutex）死锁
     metaContainer_->InsertLru(key, dstMediaType);
     MmcMetaMetricManager::GetInstance().IncrementRewarmCounter(srcDesc.rank_);
-    MMC_LOG_INFO("RewarmBlob: key=" << key << " rewarmed to " << dstMediaType << ", size=" << srcDesc.size_);
+    MMC_LOG_INFO("rewarmed key=" << key << " to " << dstMediaType << ", size=" << srcDesc.size_);
 
     guard.lock();
     return MMC_OK;

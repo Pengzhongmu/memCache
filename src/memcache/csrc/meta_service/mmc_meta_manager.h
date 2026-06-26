@@ -304,8 +304,8 @@ public:
     }
 
 private:
-    Result FillObjMetaWithRewarm(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
-                                 const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
+    Result ResolveAndFillMetaDesc(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
+                                  const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
 
     Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
                     std::unique_lock<std::mutex> &guard,
@@ -320,6 +320,8 @@ private:
 
     bool HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta,
                                       uint32_t srcRank, MediaType srcMedia, MediaType dstMedia) const;
+
+    static bool HasBlobAtOrAbove(const MmcMemObjMetaPtr &objMeta, MediaType maxTier);
 
     Result BlobDeleteRpc(const std::string &key, const MmcMemBlobDesc &blob);
 
