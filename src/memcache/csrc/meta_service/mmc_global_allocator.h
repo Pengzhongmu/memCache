@@ -321,7 +321,7 @@ public:
         uint64_t totalSize[MEDIA_NONE] = {0};
         uint64_t usedSize[MEDIA_NONE] = {0};
         GetUsedInfo(totalSize, usedSize);
-        for (int i = 0; i < MEDIA_NONE; i++) {
+        for (int i = MEDIA_NONE - 1; i >= 0; i--) {
             uint16_t level = evictWatermarks[i].first;
             if (usedSize[i] > std::numeric_limits<uint64_t>::max() / LEVEL_BASE ||
                 (level != 0 && (totalSize[i] > std::numeric_limits<uint64_t>::max() / level))) {
