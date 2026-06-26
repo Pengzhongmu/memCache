@@ -51,23 +51,8 @@ struct PerRankCounters {
 };
 
 struct RankedOpMetrics {
-    prometheus::simpleapi::counter_family_t requestFamily;
-    prometheus::simpleapi::counter_family_t successFamily;
-    prometheus::simpleapi::counter_family_t failureFamily;
-    prometheus::simpleapi::counter_family_t notFoundFamily;
     mutable std::shared_mutex mutex;
     std::unordered_map<uint32_t, PerRankCounters> ranks;
-
-    RankedOpMetrics(const std::string &reqName, const std::string &reqDesc,
-                    const std::string &succName, const std::string &succDesc,
-                    const std::string &failName, const std::string &failDesc,
-                    const std::string &nfName = "", const std::string &nfDesc = "")
-        : requestFamily(reqName, reqDesc),
-          successFamily(succName, succDesc),
-          failureFamily(failName, failDesc),
-          notFoundFamily(nfName.empty() ? reqName + "_nf" : nfName,
-                         nfDesc.empty() ? reqDesc + " (not found)" : nfDesc)
-    {}
 
     void IncrementRequest(uint32_t rank)
     {
