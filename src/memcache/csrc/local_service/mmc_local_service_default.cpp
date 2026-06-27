@@ -395,11 +395,20 @@ std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std:
         return results;
     }
 
-    std::vector<std::string> batchKeys;
-    std::vector<void*> vas;
-    std::vector<size_t> sizes;
-    std::vector<size_t> validIdx;
+    BatchIoParams params;
+    CollectBatchIoParams(keys, srcBlobs, dstBlobs, srcIsSsd, results, params);
+    ExecuteBatchIo(params, srcIsSsd, results);
 
+    return results;
+}
+
+void MmcLocalServiceDefault::CollectBatchIoParams(
+    const std::vector<std::string>& keys,
+    const std::vector<MmcMemBlobDesc>& srcBlobs,
+    const std::vector<MmcMemBlobDesc>& dstBlobs,
+    bool srcIsSsd, std::vector<Result>& results, BatchIoParams& out)
+{
+    size_t count = keys.size();
     if (srcIsSsd) {
         for (size_t i = 0; i < count; ++i) {
             if (srcBlobs[i].size_ > dstBlobs[i].size_) {
@@ -418,10 +427,10 @@ std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std:
                 results[i] = gvaRet;
                 continue;
             }
-            batchKeys.push_back(keys[i]);
-            vas.push_back(reinterpret_cast<void*>(dstVa));
-            sizes.push_back(srcBlobs[i].size_);
-            validIdx.push_back(i);
+            out.keys.push_back(keys[i]);
+            out.vas.push_back(reinterpret_cast<void*>(dstVa));
+            out.sizes.push_back(srcBlobs[i].size_);
+            out.validIdx.push_back(i);
         }
     } else {
         for (size_t i = 0; i < count; ++i) {
@@ -442,37 +451,41 @@ std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std:
                 results[i] = gvaRet;
                 continue;
             }
-            batchKeys.push_back(keys[i]);
-            vas.push_back(reinterpret_cast<void*>(srcVa));
-            sizes.push_back(srcBlobs[i].size_);
-            validIdx.push_back(i);
+            out.keys.push_back(keys[i]);
+            out.vas.push_back(reinterpret_cast<void*>(srcVa));
+            out.sizes.push_back(srcBlobs[i].size_);
+            out.validIdx.push_back(i);
         }
     }
+}
 
-    if (!batchKeys.empty()) {
-        std::vector<int> batchResults(batchKeys.size(), -1);
-        Result batchRet = MMC_ERROR;
-        if (srcIsSsd) {
-            TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_BATCH_GET);
-            batchRet = ubsIoProxyPtr_->BatchGet(batchKeys, vas.data(), sizes, batchResults);
-            TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_BATCH_GET, batchRet);
+void MmcLocalServiceDefault::ExecuteBatchIo(
+    const BatchIoParams& params, bool srcIsSsd,
+    std::vector<Result>& results)
+{
+    if (params.keys.empty()) {
+        return;
+    }
+    std::vector<int> batchResults(params.keys.size(), -1);
+    Result batchRet = MMC_ERROR;
+    if (srcIsSsd) {
+        TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_BATCH_GET);
+        batchRet = ubsIoProxyPtr_->BatchGet(params.keys, params.vas.data(), params.sizes, batchResults);
+        TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_BATCH_GET, batchRet);
+    } else {
+        TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_BATCH_PUT);
+        batchRet = ubsIoProxyPtr_->BatchPut(params.keys, params.vas, params.sizes, batchResults);
+        TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_BATCH_PUT, batchRet);
+    }
+    for (size_t j = 0; j < params.keys.size(); ++j) {
+        if (batchRet == MMC_OK && batchResults[j] == 0) {
+            results[params.validIdx[j]] = MMC_OK;
+            MMC_LOG_DEBUG("BatchCopyBlob ok, key=" << params.keys[j] << ", size=" << params.sizes[j]);
         } else {
-            TP_TRACE_BEGIN(TP_MMC_LOCAL_UBS_IO_BATCH_PUT);
-            batchRet = ubsIoProxyPtr_->BatchPut(batchKeys, vas, sizes, batchResults);
-            TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_BATCH_PUT, batchRet);
-        }
-        for (size_t j = 0; j < batchKeys.size(); ++j) {
-            if (batchRet == MMC_OK && batchResults[j] == 0) {
-                results[validIdx[j]] = MMC_OK;
-                MMC_LOG_DEBUG("BatchCopyBlob ok, key=" << batchKeys[j] << ", size=" << sizes[j]);
-            } else {
-                MMC_LOG_ERROR("BatchCopyBlob failed, key=" << batchKeys[j] << " batchRet: " << batchRet
-                    << " indexRet: " << batchResults[j]);
-            }
+            MMC_LOG_ERROR("BatchCopyBlob failed, key=" << params.keys[j] << " batchRet: " << batchRet
+                << " indexRet: " << batchResults[j]);
         }
     }
-
-    return results;
 }
 } // namespace mmc
 } // namespace ock

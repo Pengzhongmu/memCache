@@ -66,6 +66,20 @@ public:
     inline MetaNetClientPtr GetMetaClient() const;
 
 private:
+    struct BatchIoParams {
+        std::vector<std::string> keys;
+        std::vector<void*> vas;
+        std::vector<size_t> sizes;
+        std::vector<size_t> validIdx;
+    };
+
+    void CollectBatchIoParams(const std::vector<std::string>& keys,
+                              const std::vector<MmcMemBlobDesc>& srcBlobs,
+                              const std::vector<MmcMemBlobDesc>& dstBlobs,
+                              bool srcIsSsd, std::vector<Result>& results, BatchIoParams& out);
+
+    void ExecuteBatchIo(const BatchIoParams& params, bool srcIsSsd, std::vector<Result>& results);
+
     MetaNetClientPtr metaNetClient_;
     MmcBmProxyPtr bmProxyPtr_;
     MmcUbsIoProxyPtr ubsIoProxyPtr_;
