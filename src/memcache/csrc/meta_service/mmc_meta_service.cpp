@@ -39,7 +39,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
                         "invalid param, evictThresholdHigh must large than evictThresholdLow", MMC_INVALID_PARAM);
     if (options.ssdEvictThresholdHigh != 0 || options.ssdEvictThresholdLow != 0) {
         MMC_VALIDATE_RETURN(options.ssdEvictThresholdHigh >= options.ssdEvictThresholdLow,
-                            "invalid param, ssdEvictThresholdHigh must large than ssdEvictThresholdLow",
+                            "invalid param, ssdEvictThresholdHigh must not less than ssdEvictThresholdLow",
                             MMC_INVALID_PARAM);
     }
 
