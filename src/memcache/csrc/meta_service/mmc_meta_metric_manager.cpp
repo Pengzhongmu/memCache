@@ -12,6 +12,10 @@
 
 #include "mmc_meta_metric_manager.h"
 
+#include <cstring>
+
+#include "mmc_logger.h"
+
 namespace prometheus {
 namespace simpleapi {
 auto registry_ptr = std::make_shared<Registry>();
