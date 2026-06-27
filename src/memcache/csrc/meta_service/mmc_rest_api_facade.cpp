@@ -390,10 +390,12 @@ Result MmcRestApiFacade::BuildCapacityUsage(nlohmann::json &result) const
     RestUsageSnapshot dramUsage;
     ret = BuildUsageFromMedium(segments, kLowerMediumHbm, hbmUsage);
     if (ret != MMC_OK) {
+        MMC_LOG_WARN("BuildUsageFromMedium HBM failed in BuildCapacityUsage, ret=" << ret);
         return ret;
     }
     ret = BuildUsageFromMedium(segments, kLowerMediumDram, dramUsage);
     if (ret != MMC_OK) {
+        MMC_LOG_WARN("BuildUsageFromMedium DRAM failed in BuildCapacityUsage, ret=" << ret);
         return ret;
     }
 
@@ -465,10 +467,12 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
     RestUsageSnapshot ssdUsage;
     ret = BuildUsageFromMedium(segments, kLowerMediumHbm, hbmUsage);
     if (ret != MMC_OK) {
+        MMC_LOG_WARN("BuildUsageFromMedium HBM failed in BuildMetricsSummary, ret=" << ret);
         return ret;
     }
     ret = BuildUsageFromMedium(segments, kLowerMediumDram, dramUsage);
     if (ret != MMC_OK) {
+        MMC_LOG_WARN("BuildUsageFromMedium DRAM failed in BuildMetricsSummary, ret=" << ret);
         return ret;
     }
     // SSD usage 可能为空（未配置 SSD），不阻塞流程
@@ -580,10 +584,12 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     RestUsageSnapshot ssdUsage;
     ret = BuildUsageFromMedium(segments, kLowerMediumHbm, hbmUsage);
     if (ret != MMC_OK) {
+        MMC_LOG_WARN("BuildUsageFromMedium HBM failed in BuildPrometheusMetrics, ret=" << ret);
         return ret;
     }
     ret = BuildUsageFromMedium(segments, kLowerMediumDram, dramUsage);
     if (ret != MMC_OK) {
+        MMC_LOG_WARN("BuildUsageFromMedium DRAM failed in BuildPrometheusMetrics, ret=" << ret);
         return ret;
     }
     // SSD usage 可能为空（未配置 SSD），不阻塞流程
