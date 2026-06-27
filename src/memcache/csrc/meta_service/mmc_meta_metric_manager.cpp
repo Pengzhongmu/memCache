@@ -116,7 +116,7 @@ MmcMetaMetricManager::MmcMetaMetricManager()
       getSsdCounter_("memcache_get_ssd_total", "Total number of Get hits served from SSD (rewarm)"),
       rewarmBytesCounter_("memcache_rewarm_bytes_total", "Total bytes rewarmed from SSD to DRAM"),
       rewarmBytesCurrentGauge_("memcache_rewarm_bytes_current", "Current bytes occupied by rewarmed data"),
-      keyCountGauge_("memcache_stored_keys", "Current number of stored keys"),
+      keyCountGauge_("memcache_stored_keys", "Current number of stored keys")
       // per-rank counters (pure data, metric names passed at serialization time)
 {}
 
