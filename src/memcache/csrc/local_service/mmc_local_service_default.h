@@ -78,7 +78,7 @@ private:
                               const std::vector<MmcMemBlobDesc>& dstBlobs,
                               bool srcIsSsd, std::vector<Result>& results, BatchIoParams& out);
 
-    void ExecuteBatchIo(const BatchIoParams& params, bool srcIsSsd, std::vector<Result>& results);
+    void ExecuteBatchIo(BatchIoParams& params, bool srcIsSsd, std::vector<Result>& results);
 
     MetaNetClientPtr metaNetClient_;
     MmcBmProxyPtr bmProxyPtr_;

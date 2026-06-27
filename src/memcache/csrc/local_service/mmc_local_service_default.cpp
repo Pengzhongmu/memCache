@@ -460,7 +460,7 @@ void MmcLocalServiceDefault::CollectBatchIoParams(
 }
 
 void MmcLocalServiceDefault::ExecuteBatchIo(
-    const BatchIoParams& params, bool srcIsSsd,
+    BatchIoParams& params, bool srcIsSsd,
     std::vector<Result>& results)
 {
     if (params.keys.empty()) {
