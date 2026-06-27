@@ -279,3 +279,6 @@ per-object keys.
 | `stored` events missing under load                                                | `stored` is best-effort; increase `kv_events.queue_capacity` or check `snapshot_required` in `/kv_events/status`        |
 | Build error: `MMC_ENABLE_KV_EVENTS=ON but 3rdparty kv_events deps not configured` | Ensure `3rdparty/msgpack-c` and `3rdparty/libzmq` submodules are checked out: `git submodule update --init --recursive` |
 
+
+
+
