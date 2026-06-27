@@ -26,8 +26,10 @@ bool MmcMetaMetricManager::IsPerRankEnabled()
 {
     static const bool enabled = []() {
         const char *env = std::getenv("MMC_ENABLE_PER_RANK_METRICS");
-        return env != nullptr && (std::strcmp(env, "1") == 0 || std::strcmp(env, "true") == 0 ||
-                                  std::strcmp(env, "ON") == 0 || std::strcmp(env, "on") == 0);
+        bool on = env != nullptr && (std::strcmp(env, "1") == 0 || std::strcmp(env, "true") == 0 ||
+                                     std::strcmp(env, "ON") == 0 || std::strcmp(env, "on") == 0);
+        MMC_LOG_INFO("MMC_ENABLE_PER_RANK_METRICS=" << (env != nullptr ? env : "(unset)") << ", enabled=" << on);
+        return on;
     }();
     return enabled;
 }
