@@ -576,9 +576,13 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     RestUsageSnapshot dramUsage;
     RestUsageSnapshot ssdUsage;
     ret = BuildUsageFromMedium(segments, kLowerMediumHbm, hbmUsage);
-    if (ret != MMC_OK) { return ret; }
+    if (ret != MMC_OK) {
+        return ret;
+    }
     ret = BuildUsageFromMedium(segments, kLowerMediumDram, dramUsage);
-    if (ret != MMC_OK) { return ret; }
+    if (ret != MMC_OK) {
+        return ret;
+    }
     // SSD usage 可能为空（未配置 SSD），不阻塞流程
     BuildUsageFromMedium(segments, kLowerMediumSsd, ssdUsage);
 
