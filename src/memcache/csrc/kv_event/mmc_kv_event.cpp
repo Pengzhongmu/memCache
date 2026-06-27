@@ -11,6 +11,7 @@
 */
 #include "mmc_kv_event.h"
 #include "mmc_logger.h"
+#include "mmc_functions.h"
 
 #include <cstddef>
 #include <cstdlib>
@@ -162,10 +163,11 @@ private:
 std::string ResolveBackendId()
 {
     static const std::string cached = [] {
-        const char *env = std::getenv("MMC_LOCAL_SERVICE_BACKEND_ID");
-        std::string value = (env != nullptr) ? std::string(env) : std::string();
+        std::string value = SafeGetEnv("MMC_LOCAL_SERVICE_BACKEND_ID");
         if (value.empty()) {
             MMC_LOG_WARN("MMC_LOCAL_SERVICE_BACKEND_ID is not set; backend_id will be emitted as empty string");
+        } else {
+            MMC_LOG_INFO("Resolved backend_id from MMC_LOCAL_SERVICE_BACKEND_ID: " << value);
         }
         return value;
     }();
