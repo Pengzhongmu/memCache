@@ -194,7 +194,11 @@ Result MetaNetClient::HandleBatchBlobCopy(const NetContextPtr &context)
     context->GetRequest<BatchBlobCopyRequest>(req);
     if (batchBlobCopyHandler_ != nullptr) {
         resp.results_ = batchBlobCopyHandler_(req.keys_, req.srcBlobs_, req.dstBlobs_);
-        for (size_t i = 0; i < resp.results_.size(); ++i) {
+        size_t n = resp.results_.size();
+        if (n > req.keys_.size()) {
+            n = req.keys_.size();
+        }
+        for (size_t i = 0; i < n; ++i) {
             if (resp.results_[i] != MMC_OK) {
                 MMC_LOG_ERROR("batchBlobCopy failed for [" << i << "] key=" << req.keys_[i]
                               << ", ret=" << resp.results_[i]);
