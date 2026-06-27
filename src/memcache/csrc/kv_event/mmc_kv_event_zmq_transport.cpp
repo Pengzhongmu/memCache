@@ -9,14 +9,14 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include "kv_event/mmc_kv_event_zmq_transport.h"
+#include "mmc_kv_event_zmq_transport.h"
 
 #include <zmq.h>
 
 #include <cstring>
 #include <utility>
 
-#include "kv_event/mmc_kv_event_codec.h"
+#include "mmc_kv_event.h"
 #include "mmc_logger.h"
 
 namespace ock {

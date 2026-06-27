@@ -9,13 +9,11 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include "kv_event/mmc_kv_event_publisher.h"
+#include "mmc_kv_event_publisher.h"
 
 #include <algorithm>
 #include <chrono>
 #include <utility>
-
-#include "kv_event/mmc_kv_event_codec.h"
 
 namespace ock {
 namespace mmc {

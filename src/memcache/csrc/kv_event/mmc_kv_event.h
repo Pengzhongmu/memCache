@@ -12,10 +12,12 @@
 #ifndef MEM_FABRIC_MMC_KV_EVENT_H
 #define MEM_FABRIC_MMC_KV_EVENT_H
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
+#include <msgpack.h>
 
 namespace ock {
 namespace mmc {
@@ -60,6 +62,12 @@ std::optional<uint64_t> BlockHashHexToU64(const std::string &hashHex);
 
 std::optional<uint64_t> ParseSeqHashFromObjectKey(const std::string &objectKey);
 
+std::string ResolveBackendId();
+
+std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitHashAsInt = false);
+
+std::array<uint8_t, sizeof(uint64_t)> EncodeBigEndianU64(uint64_t value);
+
 template <typename Sink>
 void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
 {
@@ -72,7 +80,7 @@ void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
     sink.OptStr("lora_name", event.loraName);
     sink.Str("tenant_id", event.tenantId);
     sink.OptStr("medium", event.medium);
-    sink.Str("backend_id", event.backendId);
+    sink.Str("backend_id", ResolveBackendId());
     sink.OptU32("dp_rank", event.dpRank);
 
     if (event.type == KvEventType::CLEARED) {

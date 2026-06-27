@@ -9,9 +9,15 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include "kv_event/mmc_kv_event.h"
+#include "mmc_kv_event.h"
+#include "mmc_logger.h"
 
 #include <cstddef>
+#include <cstdlib>
+#include <cstring>
+#include <endian.h>
+
+#include <msgpack.hpp>
 
 namespace ock {
 namespace mmc {
@@ -84,6 +90,112 @@ std::optional<uint64_t> ParseSeqHashFromObjectKey(const std::string &objectKey)
         return std::nullopt;
     }
     return BlockHashHexToU64(hex.value());
+}
+
+namespace {
+
+class MsgpackSink {
+public:
+    explicit MsgpackSink(msgpack::packer<msgpack::sbuffer> &packer) : packer_(packer) {}
+
+    void U64(const char *key, uint64_t v)
+    {
+        packer_.pack(key);
+        packer_.pack(v);
+    }
+
+    void Str(const char *key, const std::string &v)
+    {
+        packer_.pack(key);
+        packer_.pack(v);
+    }
+
+    void OptStr(const char *key, const std::string &v)
+    {
+        packer_.pack(key);
+        if (v.empty()) {
+            packer_.pack_nil();
+        } else {
+            packer_.pack(v);
+        }
+    }
+
+    void OptU32(const char *key, const std::optional<uint32_t> &v)
+    {
+        packer_.pack(key);
+        if (v.has_value()) {
+            packer_.pack(v.value());
+        } else {
+            packer_.pack_nil();
+        }
+    }
+
+    void NilField(const char *key)
+    {
+        packer_.pack(key);
+        packer_.pack_nil();
+    }
+
+    void U64Array(const char *key, const std::vector<uint64_t> &v)
+    {
+        packer_.pack(key);
+        packer_.pack_array(static_cast<uint32_t>(v.size()));
+        for (const uint64_t item : v) {
+            packer_.pack(item);
+        }
+    }
+
+    void StrArray(const char *key, const std::vector<std::string> &v)
+    {
+        packer_.pack(key);
+        packer_.pack_array(static_cast<uint32_t>(v.size()));
+        for (const auto &item : v) {
+            packer_.pack(item);
+        }
+    }
+
+private:
+    msgpack::packer<msgpack::sbuffer> &packer_;
+};
+} // namespace
+
+std::string ResolveBackendId()
+{
+    static const std::string cached = [] {
+        const char *env = std::getenv("MMC_LOCAL_SERVICE_BACKEND_ID");
+        std::string value = (env != nullptr) ? std::string(env) : std::string();
+        if (value.empty()) {
+            MMC_LOG_WARN("MMC_LOCAL_SERVICE_BACKEND_ID is not set; backend_id will be emitted as empty string");
+        }
+        return value;
+    }();
+    return cached;
+}
+
+std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitHashAsInt)
+{
+    msgpack::sbuffer buffer;
+    msgpack::packer<msgpack::sbuffer> packer(&buffer);
+
+    packer.pack_map(1);
+    packer.pack("events");
+    packer.pack_array(static_cast<uint32_t>(events.size()));
+    for (const auto &event : events) {
+        const uint32_t fieldCount = CountEventMapFields(event, emitHashAsInt);
+        packer.pack_map(fieldCount);
+        MsgpackSink sink(packer);
+        EmitEventMapFields(event, emitHashAsInt, sink);
+    }
+
+    return std::string(buffer.data(), buffer.size());
+}
+
+std::array<uint8_t, sizeof(uint64_t)> EncodeBigEndianU64(uint64_t value)
+{
+    const uint64_t be = htobe64(value);
+    std::array<uint8_t, sizeof(uint64_t)> out{};
+    std::memcpy(out.data(), &be, sizeof(be));
+    return out;
 }
 
 }  // namespace kv_event

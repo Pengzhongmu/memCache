@@ -5,7 +5,6 @@ if (MMC_ENABLE_KV_EVENTS)
     set(kv_event_codec_test_src
             ${CMAKE_CURRENT_SOURCE_DIR}/test_mmc_kv_event_codec.cpp
             ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event.cpp
-            ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event_codec.cpp
     )
     ADD_UNIT_TEST(test_kv_event_codec
             FILES ${kv_event_codec_test_src} ${TEST_SRC_PATHS}/ut_main.cpp
@@ -18,7 +17,6 @@ if (MMC_ENABLE_KV_EVENTS)
     set(kv_event_publisher_test_src
             ${CMAKE_CURRENT_SOURCE_DIR}/test_mmc_kv_event_publisher.cpp
             ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event.cpp
-            ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event_codec.cpp
             ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event_publisher.cpp
     )
     ADD_UNIT_TEST(test_kv_event_publisher
@@ -31,7 +29,6 @@ if (MMC_ENABLE_KV_EVENTS)
     set(kv_event_meta_adapter_test_src
             ${CMAKE_CURRENT_SOURCE_DIR}/test_mmc_kv_event_meta_adapter.cpp
             ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event.cpp
-            ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event_codec.cpp
             ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event_meta_adapter.cpp
             ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event_publisher.cpp
     )

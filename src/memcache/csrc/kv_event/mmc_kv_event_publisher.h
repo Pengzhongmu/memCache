@@ -26,7 +26,7 @@
 #include <utility>
 #include <vector>
 
-#include "kv_event/mmc_kv_event.h"
+#include "mmc_kv_event.h"
 
 namespace ock {
 namespace mmc {

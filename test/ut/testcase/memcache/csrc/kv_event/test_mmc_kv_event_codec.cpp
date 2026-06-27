@@ -21,8 +21,7 @@
 
 #include <msgpack.hpp>
 
-#include "kv_event/mmc_kv_event.h"
-#include "kv_event/mmc_kv_event_codec.h"
+#include "mmc_kv_event.h"
 
 using namespace ock::mmc::kv_event;
 
