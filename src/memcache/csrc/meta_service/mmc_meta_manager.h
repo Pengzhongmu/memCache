@@ -90,15 +90,21 @@ struct MmcMemMetaDesc {
     };
 };
 
+struct MmcMetaExtConfig {
+    uint16_t ssdEvictThresholdHigh = 0;
+    uint16_t ssdEvictThresholdLow = 0;
+    bool prefetchEnabled = false;
+};
+
 class MmcMetaManager : public MmcReferable {
     friend class TestMmcMetaManager;
 public:
     explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
                             uint16_t evictThresholdLow, uint16_t rewarmDramWatermark,
-                            uint16_t ssdEvictThresholdHigh = 0, uint16_t ssdEvictThresholdLow = 0)
+                            const MmcMetaExtConfig &extConfig = {})
         : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh),
           evictThresholdLow_(evictThresholdLow), rewarmDramWatermark_(rewarmDramWatermark),
-          ssdEvictThresholdHigh_(ssdEvictThresholdHigh), ssdEvictThresholdLow_(ssdEvictThresholdLow)
+          extConfig_(extConfig)
     {}
 
     ~MmcMetaManager() override
@@ -232,7 +238,7 @@ public:
                       std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
                       MediaType dstMediaType, MmcMemBlobPtr &dstBlob);
 
-    void TriggerAsyncRewarm(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+    void TriggerPrefetch(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                             const MmcMemBlobDesc &srcDesc);
 
     /**
@@ -273,8 +279,8 @@ public:
     {
         std::vector<std::pair<uint16_t, uint16_t>> result(MEDIA_NONE);
         for (int i = 0; i < MEDIA_NONE; i++) {
-            if (i == MEDIA_SSD && (ssdEvictThresholdHigh_ != 0 || ssdEvictThresholdLow_ != 0)) {
-                result[i] = {ssdEvictThresholdHigh_, ssdEvictThresholdLow_};
+            if (i == MEDIA_SSD && (extConfig_.ssdEvictThresholdHigh != 0 || extConfig_.ssdEvictThresholdLow != 0)) {
+                result[i] = {extConfig_.ssdEvictThresholdHigh, extConfig_.ssdEvictThresholdLow};
             } else {
                 result[i] = {evictThresholdHigh_, evictThresholdLow_};
             }
@@ -406,8 +412,7 @@ private:
     uint16_t evictThresholdHigh_;
     uint16_t evictThresholdLow_;
     uint16_t rewarmDramWatermark_;
-    uint16_t ssdEvictThresholdHigh_;
-    uint16_t ssdEvictThresholdLow_;
+    MmcMetaExtConfig extConfig_;
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
     MmcThreadPoolPtr rewarmThreadPool_;

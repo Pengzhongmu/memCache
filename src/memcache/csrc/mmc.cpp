@@ -44,6 +44,7 @@ mmc_meta_service_config_t create_default_meta_config()
     config.evictThresholdHigh = 90U;
     config.evictThresholdLow = 80U;
     config.rewarmDramWatermark = DEFAULT_REWARM_HIGH_WATERMARK;
+    config.prefetchEnabled = false;
     config.ssdEvictThresholdHigh = 0;
     config.ssdEvictThresholdLow = 0;
     config.accTlsConfig.tlsEnable = false;

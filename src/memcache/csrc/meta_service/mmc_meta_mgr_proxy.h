@@ -34,7 +34,7 @@ public:
     ~MmcMetaMgrProxy() override = default;
 
     Result Start(uint64_t defaultTtl, uint16_t evictThresholdHigh, uint16_t evictThresholdLow,
-                uint16_t rewarmDramWatermark, uint16_t ssdEvictThresholdHigh, uint16_t ssdEvictThresholdLow)
+                uint16_t rewarmDramWatermark, const MmcMetaExtConfig &extConfig = {})
     {
         std::lock_guard<std::mutex> guard(mutex_);
         if (started_) {
@@ -42,7 +42,7 @@ public:
             return MMC_OK;
         }
         metaMangerPtr_ = MmcMakeRef<MmcMetaManager>(defaultTtl, evictThresholdHigh, evictThresholdLow,
-                                                    rewarmDramWatermark, ssdEvictThresholdHigh, ssdEvictThresholdLow);
+                                                    rewarmDramWatermark, extConfig);
         if (metaMangerPtr_ == nullptr) {
             MMC_LOG_ERROR("new object failed, probably out of memory");
             return MMC_NEW_OBJECT_FAILED;

@@ -31,8 +31,8 @@ if (BUILD_UBSIO)
     else()
         FetchContent_Declare(
             ubs-io
-            GIT_REPOSITORY https://gitcode.com/zhangjialee/ubs-io.git
-            GIT_TAG adaptor-batchget
+            GIT_REPOSITORY https://gitcode.com/openeuler/ubs-io.git
+            GIT_TAG develop
         )
     endif()
 

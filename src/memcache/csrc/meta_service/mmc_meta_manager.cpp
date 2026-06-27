@@ -580,13 +580,13 @@ Result MmcMetaManager::ExistKey(const std::string &key)
         return ret;
     }
 
-    // 异步回温：如果 key 仅存在于低层介质，无上层 READABLE blob 则触发回温
-    {
+    // 预取：如果 key 仅存在于低层介质，无上层 READABLE blob 则触发预取
+    if (extConfig_.prefetchEnabled) {
         std::unique_lock<std::mutex> guard(memObj->Mutex());
         auto classified = ClassifyBlobs(memObj);
         if (classified.upperBlob == nullptr && classified.lowerBlob != nullptr) {
-            MMC_LOG_DEBUG("ExistKey triggering async rewarm for key " << key);
-            TriggerAsyncRewarm(key, memObj, classified.lowerBlob->GetDesc());
+            MMC_LOG_DEBUG("ExistKey triggering prefetch for key " << key);
+            TriggerPrefetch(key, memObj, classified.lowerBlob->GetDesc());
         }
     }
 
@@ -873,27 +873,27 @@ Result MmcMetaManager::BlobDeleteRpc(const std::string &key, const MmcMemBlobDes
     return MMC_OK;
 }
 
-void MmcMetaManager::TriggerAsyncRewarm(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+void MmcMetaManager::TriggerPrefetch(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                         const MmcMemBlobDesc &srcDesc)
 {
     MediaType srcMedia = static_cast<MediaType>(srcDesc.mediaType_);
     MediaType dstMedia = MoveUp(srcMedia);
     if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
-        MMC_LOG_DEBUG("Async rewarm skipped for key " << key << ", src=" << srcMedia << ", dst=" << dstMedia);
+        MMC_LOG_DEBUG("Prefetch skipped for key " << key << ", src=" << srcMedia << ", dst=" << dstMedia);
         return;
     }
     threadPool_->Enqueue([this, key, objMeta, srcDesc, dstMedia]() {
         CheckAndEvict(dstMedia, srcDesc.size_);
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
-        // 二次检查：异步任务执行时，可能已有其他路径完成了回温
+        // 二次检查：预取任务执行时，可能已有其他路径完成了回温
         if (HasBlobAtOrAbove(objMeta, dstMedia)) {
-            MMC_LOG_DEBUG("Async rewarm skipped for key " << key << ", already has higher-tier blob");
+            MMC_LOG_DEBUG("Prefetch skipped for key " << key << ", already has higher-tier blob");
             return;
         }
         MmcMemBlobPtr dstBlob = nullptr;
         Result ret = RewarmBlob(key, objMeta, guard, srcDesc, dstMedia, dstBlob);
         if (ret != MMC_OK) {
-            MMC_LOG_ERROR("Async rewarm failed for key " << key << ", ret=" << ret);
+            MMC_LOG_ERROR("Prefetch failed for key " << key << ", ret=" << ret);
             MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(srcDesc.rank_);
         }
     });
