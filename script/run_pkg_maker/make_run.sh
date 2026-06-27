@@ -63,10 +63,10 @@ fi
 cp "${OUTPUT_DIR}"/memcache/wheel/*.whl ${PKG_DIR}/"${ARCH_OS}"/wheel/
 cp "${PROJECT_DIR}"/config/* ${PKG_DIR}/config
 
-if [ "$BUILD_UBSIO" = "ON" ]; then
-    cp "${OUTPUT_DIR}"/3rdparty/ubsio/lib/*.so* ${PKG_DIR}/"${ARCH_OS}"/lib64/
+if compgen -G "${OUTPUT_DIR}/3rdparty/ubsio/lib/*.so*" > /dev/null; then
+    \cp "${OUTPUT_DIR}"/3rdparty/ubsio/lib/*.so* ${PKG_DIR}/"${ARCH_OS}"/lib64/
     mkdir -p ${PKG_DIR}/3rdparty/ubsio/conf
-    cp -r "${OUTPUT_DIR}"/3rdparty/ubsio/conf/* ${PKG_DIR}/3rdparty/ubsio/conf/
+    \cp -r "${OUTPUT_DIR}"/3rdparty/ubsio/conf/* ${PKG_DIR}/3rdparty/ubsio/conf/
 fi
 
 if [ "$BUILD_TEST" = "ON" ]; then

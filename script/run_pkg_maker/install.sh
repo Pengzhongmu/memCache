@@ -323,7 +323,7 @@ function install_to_path()
     if [ -d ${script_dir}/../3rdparty/ubsio/conf ]; then
         print "INFO" "Installing ubs-io config to /etc/boostio..."
         mkdir -p /etc/boostio
-        cp -r ${script_dir}/../3rdparty/ubsio/conf/* /etc/boostio/
+        \cp -r ${script_dir}/../3rdparty/ubsio/conf/* /etc/boostio/
     fi
 
     pip_path=$(which pip3 2>/dev/null)
