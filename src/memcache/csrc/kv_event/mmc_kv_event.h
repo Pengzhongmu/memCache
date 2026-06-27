@@ -17,7 +17,6 @@
 #include <optional>
 #include <string>
 #include <vector>
-#include <msgpack.h>
 
 namespace ock {
 namespace mmc {
