@@ -472,7 +472,10 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
         return ret;
     }
     // SSD usage 可能为空（未配置 SSD），不阻塞流程
-    BuildUsageFromMedium(segments, kLowerMediumSsd, ssdUsage);
+    ret = BuildUsageFromMedium(segments, kLowerMediumSsd, ssdUsage);
+    if (ret != MMC_OK) {
+        MMC_LOG_WARN("BuildUsageFromMedium SSD failed in BuildMetricsSummary, ret=" << ret);
+    }
 
     std::ostringstream oss;
     oss << "keys=" << keys.size() << " evict=" << metricSnapshot.evictCount
@@ -584,7 +587,10 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
         return ret;
     }
     // SSD usage 可能为空（未配置 SSD），不阻塞流程
-    BuildUsageFromMedium(segments, kLowerMediumSsd, ssdUsage);
+    ret = BuildUsageFromMedium(segments, kLowerMediumSsd, ssdUsage);
+    if (ret != MMC_OK) {
+        MMC_LOG_WARN("BuildUsageFromMedium SSD failed in BuildPrometheusMetrics, ret=" << ret);
+    }
 
     std::ostringstream oss;
 
