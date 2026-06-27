@@ -13,6 +13,7 @@
 #define MEM_FABRIC_MMC_CONFIG_CONST_H
 
 #include <utility>
+#include <cstdint>
 
 namespace ock {
 namespace mmc {
