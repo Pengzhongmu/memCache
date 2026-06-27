@@ -194,16 +194,18 @@ MmcMetaMetricSnapshot MmcMetaMetricManager::GetSnapshot() const
     snapshot.keyCount = static_cast<uint64_t>(keyCountGauge_.value());
 
     // per-rank internal counters
-    snapshot.evictPerRank = evictRankedCounter_.GetRankMap();
-    snapshot.evictToSsdPerRank = evictToSsdRankedCounter_.GetRankMap();
-    snapshot.ssdEvictDeletePerRank = ssdEvictDeleteRankedCounter_.GetRankMap();
-    snapshot.memEvictDeletePerRank = memEvictDeleteRankedCounter_.GetRankMap();
-    snapshot.getDramPerRank = getDramRankedCounter_.GetRankMap();
-    snapshot.getSsdPerRank = getSsdRankedCounter_.GetRankMap();
-    snapshot.rewarmPerRank = rewarmRankedCounter_.GetRankMap();
-    snapshot.rewarmFailPerRank = rewarmFailRankedCounter_.GetRankMap();
-    snapshot.rewarmBytesPerRank = rewarmBytesRankedCounter_.GetRankMap();
-    snapshot.rewarmBytesCurrentPerRank = rewarmBytesCurrentRankedCounter_.GetRankMap();
+    if (IsPerRankEnabled()) {
+        snapshot.evictPerRank = evictRankedCounter_.GetRankMap();
+        snapshot.evictToSsdPerRank = evictToSsdRankedCounter_.GetRankMap();
+        snapshot.ssdEvictDeletePerRank = ssdEvictDeleteRankedCounter_.GetRankMap();
+        snapshot.memEvictDeletePerRank = memEvictDeleteRankedCounter_.GetRankMap();
+        snapshot.getDramPerRank = getDramRankedCounter_.GetRankMap();
+        snapshot.getSsdPerRank = getSsdRankedCounter_.GetRankMap();
+        snapshot.rewarmPerRank = rewarmRankedCounter_.GetRankMap();
+        snapshot.rewarmFailPerRank = rewarmFailRankedCounter_.GetRankMap();
+        snapshot.rewarmBytesPerRank = rewarmBytesRankedCounter_.GetRankMap();
+        snapshot.rewarmBytesCurrentPerRank = rewarmBytesCurrentRankedCounter_.GetRankMap();
+    }
 
     return snapshot;
 }
