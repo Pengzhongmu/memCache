@@ -266,86 +266,206 @@ void MmcMetaMetricManager::AppendRestApiPerRankMetrics(std::ostringstream &oss) 
 void MmcMetaMetricManager::IncrementRequestCounter(RestMetricType type)
 {
     switch (type) {
-        case RestMetricType::ALLOC:              allocRequestCounter_++;              return;
-        case RestMetricType::BATCH_ALLOC:        batchAllocRequestCounter_++;         return;
-        case RestMetricType::GET:                getRequestCounter_++;                return;
-        case RestMetricType::BATCH_GET:          batchGetRequestCounter_++;           return;
-        case RestMetricType::REMOVE:             removeRequestCounter_++;             return;
-        case RestMetricType::BATCH_REMOVE:       batchRemoveRequestCounter_++;        return;
-        case RestMetricType::REMOVE_ALL:         removeAllRequestCounter_++;          return;
-        case RestMetricType::UPDATE_STATE:       updateStateRequestCounter_++;        return;
-        case RestMetricType::BATCH_UPDATE_STATE: batchUpdateStateRequestCounter_++;   return;
-        case RestMetricType::QUERY:              queryRequestCounter_++;              return;
-        case RestMetricType::BATCH_QUERY:        batchQueryRequestCounter_++;         return;
-        case RestMetricType::GET_ALL_KEYS:       getAllKeysRequestCounter_++;         return;
-        case RestMetricType::EXIST_KEY:          existKeyRequestCounter_++;           return;
-        case RestMetricType::BATCH_EXIST_KEY:    batchExistKeyRequestCounter_++;      return;
-        case RestMetricType::MOUNT:              mountRequestCounter_++;              return;
-        case RestMetricType::UNMOUNT:            unmountRequestCounter_++;            return;
-        default:                                                                     return;
+        case RestMetricType::ALLOC:
+            allocRequestCounter_++;
+            return;
+        case RestMetricType::BATCH_ALLOC:
+            batchAllocRequestCounter_++;
+            return;
+        case RestMetricType::GET:
+            getRequestCounter_++;
+            return;
+        case RestMetricType::BATCH_GET:
+            batchGetRequestCounter_++;
+            return;
+        case RestMetricType::REMOVE:
+            removeRequestCounter_++;
+            return;
+        case RestMetricType::BATCH_REMOVE:
+            batchRemoveRequestCounter_++;
+            return;
+        case RestMetricType::REMOVE_ALL:
+            removeAllRequestCounter_++;
+            return;
+        case RestMetricType::UPDATE_STATE:
+            updateStateRequestCounter_++;
+            return;
+        case RestMetricType::BATCH_UPDATE_STATE:
+            batchUpdateStateRequestCounter_++;
+            return;
+        case RestMetricType::QUERY:
+            queryRequestCounter_++;
+            return;
+        case RestMetricType::BATCH_QUERY:
+            batchQueryRequestCounter_++;
+            return;
+        case RestMetricType::GET_ALL_KEYS:
+            getAllKeysRequestCounter_++;
+            return;
+        case RestMetricType::EXIST_KEY:
+            existKeyRequestCounter_++;
+            return;
+        case RestMetricType::BATCH_EXIST_KEY:
+            batchExistKeyRequestCounter_++;
+            return;
+        case RestMetricType::MOUNT:
+            mountRequestCounter_++;
+            return;
+        case RestMetricType::UNMOUNT:
+            unmountRequestCounter_++;
+            return;
+        default:
+            return;
     }
 }
 
 void MmcMetaMetricManager::IncrementSuccessCounter(RestMetricType type)
 {
     switch (type) {
-        case RestMetricType::ALLOC:              allocSuccessCounter_++;              return;
-        case RestMetricType::BATCH_ALLOC:        batchAllocSuccessCounter_++;         return;
-        case RestMetricType::GET:                getSuccessCounter_++;                return;
-        case RestMetricType::BATCH_GET:          batchGetSuccessCounter_++;           return;
-        case RestMetricType::REMOVE:             removeSuccessCounter_++;             return;
-        case RestMetricType::BATCH_REMOVE:       batchRemoveSuccessCounter_++;        return;
-        case RestMetricType::REMOVE_ALL:         removeAllSuccessCounter_++;          return;
-        case RestMetricType::UPDATE_STATE:       updateStateSuccessCounter_++;        return;
-        case RestMetricType::BATCH_UPDATE_STATE: batchUpdateStateSuccessCounter_++;   return;
-        case RestMetricType::QUERY:              querySuccessCounter_++;              return;
-        case RestMetricType::BATCH_QUERY:        batchQuerySuccessCounter_++;         return;
-        case RestMetricType::GET_ALL_KEYS:       getAllKeysSuccessCounter_++;         return;
-        case RestMetricType::EXIST_KEY:          existKeySuccessCounter_++;           return;
-        case RestMetricType::BATCH_EXIST_KEY:    batchExistKeySuccessCounter_++;      return;
-        case RestMetricType::MOUNT:              mountSuccessCounter_++;              return;
-        case RestMetricType::UNMOUNT:            unmountSuccessCounter_++;            return;
-        default:                                                                     return;
+        case RestMetricType::ALLOC:
+            allocSuccessCounter_++;
+            return;
+        case RestMetricType::BATCH_ALLOC:
+            batchAllocSuccessCounter_++;
+            return;
+        case RestMetricType::GET:
+            getSuccessCounter_++;
+            return;
+        case RestMetricType::BATCH_GET:
+            batchGetSuccessCounter_++;
+            return;
+        case RestMetricType::REMOVE:
+            removeSuccessCounter_++;
+            return;
+        case RestMetricType::BATCH_REMOVE:
+            batchRemoveSuccessCounter_++;
+            return;
+        case RestMetricType::REMOVE_ALL:
+            removeAllSuccessCounter_++;
+            return;
+        case RestMetricType::UPDATE_STATE:
+            updateStateSuccessCounter_++;
+            return;
+        case RestMetricType::BATCH_UPDATE_STATE:
+            batchUpdateStateSuccessCounter_++;
+            return;
+        case RestMetricType::QUERY:
+            querySuccessCounter_++;
+            return;
+        case RestMetricType::BATCH_QUERY:
+            batchQuerySuccessCounter_++;
+            return;
+        case RestMetricType::GET_ALL_KEYS:
+            getAllKeysSuccessCounter_++;
+            return;
+        case RestMetricType::EXIST_KEY:
+            existKeySuccessCounter_++;
+            return;
+        case RestMetricType::BATCH_EXIST_KEY:
+            batchExistKeySuccessCounter_++;
+            return;
+        case RestMetricType::MOUNT:
+            mountSuccessCounter_++;
+            return;
+        case RestMetricType::UNMOUNT:
+            unmountSuccessCounter_++;
+            return;
+        default:
+            return;
     }
 }
 
 void MmcMetaMetricManager::IncrementFailureCounter(RestMetricType type)
 {
     switch (type) {
-        case RestMetricType::ALLOC:              allocFailureCounter_++;              return;
-        case RestMetricType::BATCH_ALLOC:        batchAllocFailureCounter_++;         return;
-        case RestMetricType::GET:                getFailureCounter_++;                return;
-        case RestMetricType::BATCH_GET:          batchGetFailureCounter_++;           return;
-        case RestMetricType::REMOVE:             removeFailureCounter_++;             return;
-        case RestMetricType::BATCH_REMOVE:       batchRemoveFailureCounter_++;        return;
-        case RestMetricType::REMOVE_ALL:         removeAllFailureCounter_++;          return;
-        case RestMetricType::UPDATE_STATE:       updateStateFailureCounter_++;        return;
-        case RestMetricType::BATCH_UPDATE_STATE: batchUpdateStateFailureCounter_++;   return;
-        case RestMetricType::QUERY:              queryFailureCounter_++;              return;
-        case RestMetricType::BATCH_QUERY:        batchQueryFailureCounter_++;         return;
-        case RestMetricType::GET_ALL_KEYS:       getAllKeysFailureCounter_++;         return;
-        case RestMetricType::EXIST_KEY:          existKeyFailureCounter_++;           return;
-        case RestMetricType::BATCH_EXIST_KEY:    batchExistKeyFailureCounter_++;      return;
-        case RestMetricType::MOUNT:              mountFailureCounter_++;              return;
-        case RestMetricType::UNMOUNT:            unmountFailureCounter_++;            return;
-        default:                                                                     return;
+        case RestMetricType::ALLOC:
+            allocFailureCounter_++;
+            return;
+        case RestMetricType::BATCH_ALLOC:
+            batchAllocFailureCounter_++;
+            return;
+        case RestMetricType::GET:
+            getFailureCounter_++;
+            return;
+        case RestMetricType::BATCH_GET:
+            batchGetFailureCounter_++;
+            return;
+        case RestMetricType::REMOVE:
+            removeFailureCounter_++;
+            return;
+        case RestMetricType::BATCH_REMOVE:
+            batchRemoveFailureCounter_++;
+            return;
+        case RestMetricType::REMOVE_ALL:
+            removeAllFailureCounter_++;
+            return;
+        case RestMetricType::UPDATE_STATE:
+            updateStateFailureCounter_++;
+            return;
+        case RestMetricType::BATCH_UPDATE_STATE:
+            batchUpdateStateFailureCounter_++;
+            return;
+        case RestMetricType::QUERY:
+            queryFailureCounter_++;
+            return;
+        case RestMetricType::BATCH_QUERY:
+            batchQueryFailureCounter_++;
+            return;
+        case RestMetricType::GET_ALL_KEYS:
+            getAllKeysFailureCounter_++;
+            return;
+        case RestMetricType::EXIST_KEY:
+            existKeyFailureCounter_++;
+            return;
+        case RestMetricType::BATCH_EXIST_KEY:
+            batchExistKeyFailureCounter_++;
+            return;
+        case RestMetricType::MOUNT:
+            mountFailureCounter_++;
+            return;
+        case RestMetricType::UNMOUNT:
+            unmountFailureCounter_++;
+            return;
+        default:
+            return;
     }
 }
 
 void MmcMetaMetricManager::IncrementNotFoundCounter(RestMetricType type)
 {
     switch (type) {
-        case RestMetricType::GET:                getNotFoundCounter_++;                return;
-        case RestMetricType::BATCH_GET:          batchGetNotFoundCounter_++;           return;
-        case RestMetricType::REMOVE:             removeNotFoundCounter_++;             return;
-        case RestMetricType::BATCH_REMOVE:       batchRemoveNotFoundCounter_++;        return;
-        case RestMetricType::UPDATE_STATE:       updateStateNotFoundCounter_++;        return;
-        case RestMetricType::BATCH_UPDATE_STATE: batchUpdateStateNotFoundCounter_++;   return;
-        case RestMetricType::QUERY:              queryNotFoundCounter_++;              return;
-        case RestMetricType::BATCH_QUERY:        batchQueryNotFoundCounter_++;         return;
-        case RestMetricType::EXIST_KEY:          existKeyNotFoundCounter_++;           return;
-        case RestMetricType::BATCH_EXIST_KEY:    batchExistKeyNotFoundCounter_++;      return;
-        default:                                                                      return;
+        case RestMetricType::GET:
+            getNotFoundCounter_++;
+            return;
+        case RestMetricType::BATCH_GET:
+            batchGetNotFoundCounter_++;
+            return;
+        case RestMetricType::REMOVE:
+            removeNotFoundCounter_++;
+            return;
+        case RestMetricType::BATCH_REMOVE:
+            batchRemoveNotFoundCounter_++;
+            return;
+        case RestMetricType::UPDATE_STATE:
+            updateStateNotFoundCounter_++;
+            return;
+        case RestMetricType::BATCH_UPDATE_STATE:
+            batchUpdateStateNotFoundCounter_++;
+            return;
+        case RestMetricType::QUERY:
+            queryNotFoundCounter_++;
+            return;
+        case RestMetricType::BATCH_QUERY:
+            batchQueryNotFoundCounter_++;
+            return;
+        case RestMetricType::EXIST_KEY:
+            existKeyNotFoundCounter_++;
+            return;
+        case RestMetricType::BATCH_EXIST_KEY:
+            batchExistKeyNotFoundCounter_++;
+            return;
+        default:
+            return;
     }
 }
 
@@ -355,23 +475,56 @@ void MmcMetaMetricManager::IncrementRequestCounter(RestMetricType type, uint32_t
     IncrementRequestCounter(type);
     if (!IsPerRankEnabled()) return;
     switch (type) {
-        case RestMetricType::ALLOC:              rankedAlloc_.IncrementRequest(rank);              return;
-        case RestMetricType::BATCH_ALLOC:        rankedBatchAlloc_.IncrementRequest(rank);         return;
-        case RestMetricType::GET:                rankedGet_.IncrementRequest(rank);                return;
-        case RestMetricType::BATCH_GET:          rankedBatchGet_.IncrementRequest(rank);           return;
-        case RestMetricType::REMOVE:             rankedRemove_.IncrementRequest(rank);             return;
-        case RestMetricType::BATCH_REMOVE:       rankedBatchRemove_.IncrementRequest(rank);        return;
-        case RestMetricType::REMOVE_ALL:         rankedRemoveAll_.IncrementRequest(rank);          return;
-        case RestMetricType::UPDATE_STATE:       rankedUpdateState_.IncrementRequest(rank);        return;
-        case RestMetricType::BATCH_UPDATE_STATE: rankedBatchUpdateState_.IncrementRequest(rank);   return;
-        case RestMetricType::QUERY:              rankedQuery_.IncrementRequest(rank);              return;
-        case RestMetricType::BATCH_QUERY:        rankedBatchQuery_.IncrementRequest(rank);         return;
-        case RestMetricType::GET_ALL_KEYS:       rankedGetAllKeys_.IncrementRequest(rank);         return;
-        case RestMetricType::EXIST_KEY:          rankedExistKey_.IncrementRequest(rank);           return;
-        case RestMetricType::BATCH_EXIST_KEY:    rankedBatchExistKey_.IncrementRequest(rank);      return;
-        case RestMetricType::MOUNT:              rankedMount_.IncrementRequest(rank);              return;
-        case RestMetricType::UNMOUNT:            rankedUnmount_.IncrementRequest(rank);            return;
-        default:                                                                                  return;
+        case RestMetricType::ALLOC:
+            rankedAlloc_.IncrementRequest(rank);
+            return;
+        case RestMetricType::BATCH_ALLOC:
+            rankedBatchAlloc_.IncrementRequest(rank);
+            return;
+        case RestMetricType::GET:
+            rankedGet_.IncrementRequest(rank);
+            return;
+        case RestMetricType::BATCH_GET:
+            rankedBatchGet_.IncrementRequest(rank);
+            return;
+        case RestMetricType::REMOVE:
+            rankedRemove_.IncrementRequest(rank);
+            return;
+        case RestMetricType::BATCH_REMOVE:
+            rankedBatchRemove_.IncrementRequest(rank);
+            return;
+        case RestMetricType::REMOVE_ALL:
+            rankedRemoveAll_.IncrementRequest(rank);
+            return;
+        case RestMetricType::UPDATE_STATE:
+            rankedUpdateState_.IncrementRequest(rank);
+            return;
+        case RestMetricType::BATCH_UPDATE_STATE:
+            rankedBatchUpdateState_.IncrementRequest(rank);
+            return;
+        case RestMetricType::QUERY:
+            rankedQuery_.IncrementRequest(rank);
+            return;
+        case RestMetricType::BATCH_QUERY:
+            rankedBatchQuery_.IncrementRequest(rank);
+            return;
+        case RestMetricType::GET_ALL_KEYS:
+            rankedGetAllKeys_.IncrementRequest(rank);
+            return;
+        case RestMetricType::EXIST_KEY:
+            rankedExistKey_.IncrementRequest(rank);
+            return;
+        case RestMetricType::BATCH_EXIST_KEY:
+            rankedBatchExistKey_.IncrementRequest(rank);
+            return;
+        case RestMetricType::MOUNT:
+            rankedMount_.IncrementRequest(rank);
+            return;
+        case RestMetricType::UNMOUNT:
+            rankedUnmount_.IncrementRequest(rank);
+            return;
+        default:
+            return;
     }
 }
 
@@ -380,23 +533,56 @@ void MmcMetaMetricManager::IncrementSuccessCounter(RestMetricType type, uint32_t
     IncrementSuccessCounter(type);
     if (!IsPerRankEnabled()) return;
     switch (type) {
-        case RestMetricType::ALLOC:              rankedAlloc_.IncrementSuccess(rank);              return;
-        case RestMetricType::BATCH_ALLOC:        rankedBatchAlloc_.IncrementSuccess(rank);         return;
-        case RestMetricType::GET:                rankedGet_.IncrementSuccess(rank);                return;
-        case RestMetricType::BATCH_GET:          rankedBatchGet_.IncrementSuccess(rank);           return;
-        case RestMetricType::REMOVE:             rankedRemove_.IncrementSuccess(rank);             return;
-        case RestMetricType::BATCH_REMOVE:       rankedBatchRemove_.IncrementSuccess(rank);        return;
-        case RestMetricType::REMOVE_ALL:         rankedRemoveAll_.IncrementSuccess(rank);          return;
-        case RestMetricType::UPDATE_STATE:       rankedUpdateState_.IncrementSuccess(rank);        return;
-        case RestMetricType::BATCH_UPDATE_STATE: rankedBatchUpdateState_.IncrementSuccess(rank);   return;
-        case RestMetricType::QUERY:              rankedQuery_.IncrementSuccess(rank);              return;
-        case RestMetricType::BATCH_QUERY:        rankedBatchQuery_.IncrementSuccess(rank);         return;
-        case RestMetricType::GET_ALL_KEYS:       rankedGetAllKeys_.IncrementSuccess(rank);         return;
-        case RestMetricType::EXIST_KEY:          rankedExistKey_.IncrementSuccess(rank);           return;
-        case RestMetricType::BATCH_EXIST_KEY:    rankedBatchExistKey_.IncrementSuccess(rank);      return;
-        case RestMetricType::MOUNT:              rankedMount_.IncrementSuccess(rank);              return;
-        case RestMetricType::UNMOUNT:            rankedUnmount_.IncrementSuccess(rank);            return;
-        default:                                                                                  return;
+        case RestMetricType::ALLOC:
+            rankedAlloc_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::BATCH_ALLOC:
+            rankedBatchAlloc_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::GET:
+            rankedGet_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::BATCH_GET:
+            rankedBatchGet_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::REMOVE:
+            rankedRemove_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::BATCH_REMOVE:
+            rankedBatchRemove_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::REMOVE_ALL:
+            rankedRemoveAll_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::UPDATE_STATE:
+            rankedUpdateState_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::BATCH_UPDATE_STATE:
+            rankedBatchUpdateState_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::QUERY:
+            rankedQuery_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::BATCH_QUERY:
+            rankedBatchQuery_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::GET_ALL_KEYS:
+            rankedGetAllKeys_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::EXIST_KEY:
+            rankedExistKey_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::BATCH_EXIST_KEY:
+            rankedBatchExistKey_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::MOUNT:
+            rankedMount_.IncrementSuccess(rank);
+            return;
+        case RestMetricType::UNMOUNT:
+            rankedUnmount_.IncrementSuccess(rank);
+            return;
+        default:
+            return;
     }
 }
 
@@ -405,23 +591,56 @@ void MmcMetaMetricManager::IncrementFailureCounter(RestMetricType type, uint32_t
     IncrementFailureCounter(type);
     if (!IsPerRankEnabled()) return;
     switch (type) {
-        case RestMetricType::ALLOC:              rankedAlloc_.IncrementFailure(rank);              return;
-        case RestMetricType::BATCH_ALLOC:        rankedBatchAlloc_.IncrementFailure(rank);         return;
-        case RestMetricType::GET:                rankedGet_.IncrementFailure(rank);                return;
-        case RestMetricType::BATCH_GET:          rankedBatchGet_.IncrementFailure(rank);           return;
-        case RestMetricType::REMOVE:             rankedRemove_.IncrementFailure(rank);             return;
-        case RestMetricType::BATCH_REMOVE:       rankedBatchRemove_.IncrementFailure(rank);        return;
-        case RestMetricType::REMOVE_ALL:         rankedRemoveAll_.IncrementFailure(rank);          return;
-        case RestMetricType::UPDATE_STATE:       rankedUpdateState_.IncrementFailure(rank);        return;
-        case RestMetricType::BATCH_UPDATE_STATE: rankedBatchUpdateState_.IncrementFailure(rank);   return;
-        case RestMetricType::QUERY:              rankedQuery_.IncrementFailure(rank);              return;
-        case RestMetricType::BATCH_QUERY:        rankedBatchQuery_.IncrementFailure(rank);         return;
-        case RestMetricType::GET_ALL_KEYS:       rankedGetAllKeys_.IncrementFailure(rank);         return;
-        case RestMetricType::EXIST_KEY:          rankedExistKey_.IncrementFailure(rank);           return;
-        case RestMetricType::BATCH_EXIST_KEY:    rankedBatchExistKey_.IncrementFailure(rank);      return;
-        case RestMetricType::MOUNT:              rankedMount_.IncrementFailure(rank);              return;
-        case RestMetricType::UNMOUNT:            rankedUnmount_.IncrementFailure(rank);            return;
-        default:                                                                                  return;
+        case RestMetricType::ALLOC:
+            rankedAlloc_.IncrementFailure(rank);
+            return;
+        case RestMetricType::BATCH_ALLOC:
+            rankedBatchAlloc_.IncrementFailure(rank);
+            return;
+        case RestMetricType::GET:
+            rankedGet_.IncrementFailure(rank);
+            return;
+        case RestMetricType::BATCH_GET:
+            rankedBatchGet_.IncrementFailure(rank);
+            return;
+        case RestMetricType::REMOVE:
+            rankedRemove_.IncrementFailure(rank);
+            return;
+        case RestMetricType::BATCH_REMOVE:
+            rankedBatchRemove_.IncrementFailure(rank);
+            return;
+        case RestMetricType::REMOVE_ALL:
+            rankedRemoveAll_.IncrementFailure(rank);
+            return;
+        case RestMetricType::UPDATE_STATE:
+            rankedUpdateState_.IncrementFailure(rank);
+            return;
+        case RestMetricType::BATCH_UPDATE_STATE:
+            rankedBatchUpdateState_.IncrementFailure(rank);
+            return;
+        case RestMetricType::QUERY:
+            rankedQuery_.IncrementFailure(rank);
+            return;
+        case RestMetricType::BATCH_QUERY:
+            rankedBatchQuery_.IncrementFailure(rank);
+            return;
+        case RestMetricType::GET_ALL_KEYS:
+            rankedGetAllKeys_.IncrementFailure(rank);
+            return;
+        case RestMetricType::EXIST_KEY:
+            rankedExistKey_.IncrementFailure(rank);
+            return;
+        case RestMetricType::BATCH_EXIST_KEY:
+            rankedBatchExistKey_.IncrementFailure(rank);
+            return;
+        case RestMetricType::MOUNT:
+            rankedMount_.IncrementFailure(rank);
+            return;
+        case RestMetricType::UNMOUNT:
+            rankedUnmount_.IncrementFailure(rank);
+            return;
+        default:
+            return;
     }
 }
 
@@ -430,17 +649,38 @@ void MmcMetaMetricManager::IncrementNotFoundCounter(RestMetricType type, uint32_
     IncrementNotFoundCounter(type);
     if (!IsPerRankEnabled()) return;
     switch (type) {
-        case RestMetricType::GET:                rankedGet_.IncrementNotFound(rank);                return;
-        case RestMetricType::BATCH_GET:          rankedBatchGet_.IncrementNotFound(rank);           return;
-        case RestMetricType::REMOVE:             rankedRemove_.IncrementNotFound(rank);             return;
-        case RestMetricType::BATCH_REMOVE:       rankedBatchRemove_.IncrementNotFound(rank);        return;
-        case RestMetricType::UPDATE_STATE:       rankedUpdateState_.IncrementNotFound(rank);        return;
-        case RestMetricType::BATCH_UPDATE_STATE: rankedBatchUpdateState_.IncrementNotFound(rank);   return;
-        case RestMetricType::QUERY:              rankedQuery_.IncrementNotFound(rank);              return;
-        case RestMetricType::BATCH_QUERY:        rankedBatchQuery_.IncrementNotFound(rank);         return;
-        case RestMetricType::EXIST_KEY:          rankedExistKey_.IncrementNotFound(rank);           return;
-        case RestMetricType::BATCH_EXIST_KEY:    rankedBatchExistKey_.IncrementNotFound(rank);      return;
-        default:                                                                                   return;
+        case RestMetricType::GET:
+            rankedGet_.IncrementNotFound(rank);
+            return;
+        case RestMetricType::BATCH_GET:
+            rankedBatchGet_.IncrementNotFound(rank);
+            return;
+        case RestMetricType::REMOVE:
+            rankedRemove_.IncrementNotFound(rank);
+            return;
+        case RestMetricType::BATCH_REMOVE:
+            rankedBatchRemove_.IncrementNotFound(rank);
+            return;
+        case RestMetricType::UPDATE_STATE:
+            rankedUpdateState_.IncrementNotFound(rank);
+            return;
+        case RestMetricType::BATCH_UPDATE_STATE:
+            rankedBatchUpdateState_.IncrementNotFound(rank);
+            return;
+        case RestMetricType::QUERY:
+            rankedQuery_.IncrementNotFound(rank);
+            return;
+        case RestMetricType::BATCH_QUERY:
+            rankedBatchQuery_.IncrementNotFound(rank);
+            return;
+        case RestMetricType::EXIST_KEY:
+            rankedExistKey_.IncrementNotFound(rank);
+            return;
+        case RestMetricType::BATCH_EXIST_KEY:
+            rankedBatchExistKey_.IncrementNotFound(rank);
+            return;
+        default:
+            return;
     }
 }
 
