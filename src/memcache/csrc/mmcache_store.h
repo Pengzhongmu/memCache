@@ -60,6 +60,19 @@ private:
     std::unordered_set<MmcacheStore *> instances_;
 };
 
+class SignalBlocker {
+public:
+    SignalBlocker();
+    ~SignalBlocker();
+
+    SignalBlocker(const SignalBlocker &) = delete;
+    SignalBlocker &operator=(const SignalBlocker &) = delete;
+
+private:
+    sigset_t set_{};
+    sigset_t oldset_{};
+};
+
 class MmcacheStore : public ock::mmc::ObjectStore {
 public:
     MmcacheStore();
@@ -115,9 +128,9 @@ public:
 
     std::vector<int> BatchIsExist(const std::vector<std::string> &keys) override;
 
-    KeyInfo GetKeyInfo(const std::string &key) override;
+    KeyInfo GetKeyInfo(const std::string &key, uint32_t flag = 0) override;
 
-    std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &keys) override;
+    std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &keys, uint32_t flag = 0) override;
 
     std::vector<uintptr_t> BatchMalloc(const std::vector<std::string> &keys, const std::vector<size_t> &sizes,
                                        uint16_t media) override;

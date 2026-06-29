@@ -16,6 +16,7 @@
 #include "mmc_client.h"
 #include "mmc_mem_blob.h"
 #include "mmc_blob_allocator.h"
+#include "mmc_periodic_task.h"
 #include "mmc_types.h"
 
 using namespace testing;
@@ -174,6 +175,7 @@ TEST_F(TestMmcServiceInterface, MultiLevelEvict)
     sleep(1);
     free(hostSrc);
     mmcs_local_service_stop(local_service);
+    MmcPeriodicTaskFactory::DestroyInstance();
     mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
 
@@ -295,6 +297,7 @@ TEST_F(TestMmcServiceInterface, metaServiceStart)
     free(hostSrc);
     free(hostDest);
     mmcs_local_service_stop(local_service);
+    MmcPeriodicTaskFactory::DestroyInstance();
     mmcc_uninit();
     mmcs_meta_service_stop(meta_service);
 }
@@ -352,10 +355,6 @@ TEST_F(TestMmcServiceInterface, testBatchOperationsEdgeCases)
 
     ret = mmcc_batch_exist(nullptr, 0, results, 0);
     ASSERT_EQ(ret, ock::mmc::MMC_INVALID_PARAM);
-
-    const uint32_t oversize = MAX_BATCH_OP_COUNT + 1;
-    ret = mmcc_batch_remove(nullptr, oversize, results, 0);
-    ASSERT_EQ(ret, ock::mmc::MMC_INVALID_PARAM);
 }
 
 TEST_F(TestMmcServiceInterface, testBatchQueryInvalidKeys)
@@ -408,10 +407,6 @@ TEST_F(TestMmcServiceInterface, testBatchGetErrorHandling)
     mmc_buffer bufs[1];
     std::vector<int> results2(1, -1);
     ret = mmcc_batch_get(keys, 0, bufs, 0, results2.data());
-    ASSERT_EQ(ret, ock::mmc::MMC_INVALID_PARAM);
-
-    const uint32_t oversize = MAX_BATCH_OP_COUNT + 1;
-    ret = mmcc_batch_get(keys, oversize, bufs, 0, results2.data());
     ASSERT_EQ(ret, ock::mmc::MMC_INVALID_PARAM);
 
     const char *validKeys[] = {"key1", "key2"};

@@ -211,6 +211,8 @@ public:
                    VIntRange::Create(OKC_MMC_EVICT_SSD_THRESHOLD_HIGH.first, 0, 100), 0);
         AddIntConf(OKC_MMC_EVICT_SSD_THRESHOLD_LOW,
                    VIntRange::Create(OKC_MMC_EVICT_SSD_THRESHOLD_LOW.first, 0, 100), 0);
+        AddIntConf(OCK_MMC_META_LEASE_TTL_MS,
+                   VIntRange::Create(OCK_MMC_META_LEASE_TTL_MS.first, MIN_LEASE_TTL_MS, MAX_LEASE_TTL_MS), 0);
 
         AddBoolConf(OCK_MMC_TLS_ENABLE, VStrEnum::Create(OCK_MMC_TLS_ENABLE.first, BOOL_ENUM_STR), 0);
         AddStrConf(OCK_MMC_TLS_CA_PATH, VStrLength::Create(OCK_MMC_TLS_CA_PATH.first, TLS_PATH_MAX_LEN), 0);
@@ -256,7 +258,7 @@ public:
         config.prefetchEnabled = GetBool(ConfConstant::OCK_MMC_PREFETCH_ENABLED);
         config.ssdEvictThresholdHigh = GetInt(ConfConstant::OKC_MMC_EVICT_SSD_THRESHOLD_HIGH);
         config.ssdEvictThresholdLow = GetInt(ConfConstant::OKC_MMC_EVICT_SSD_THRESHOLD_LOW);
-
+        config.leaseTtlMs = static_cast<uint64_t>(GetInt(ConfConstant::OCK_MMC_META_LEASE_TTL_MS));
         config.logRotationFileSize = GetInt(ConfConstant::OCK_MMC_LOG_ROTATION_FILE_SIZE) * MB_NUM;
         config.logRotationFileCount = GetInt(ConfConstant::OCK_MMC_LOG_ROTATION_FILE_COUNT);
         config.metricsReportIntervalSeconds = GetUInt64(ConfConstant::OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS);
@@ -376,7 +378,7 @@ public:
         config.aggregateNum = GetInt(ConfConstant::OCK_MMC_CLIENT_AGGREGATE_NUM);
         config.writeThreadPoolNum = static_cast<uint32_t>(GetInt(ConfConstant::OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE));
         config.batchChunkSize =
-            GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_DRAM_SIZE.first, DEFAULT_BATCH_CHUNK_SIZE);
+            GetUInt64(ConfConstant::OCK_MMC_CLIENT_BATCH_CHUNK_SIZE.first, DEFAULT_BATCH_CHUNK_SIZE);
         config.batchChunkCount = GetInt(ConfConstant::OCK_MMC_CLIENT_BATCH_CHUNK_COUNT);
         std::string logLevelStr = GetString(ConfConstant::OCK_MMC_LOG_LEVEL);
         StringToUpper(logLevelStr);

@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git add *)",
+      "Bash(ssh *)",
+      "WebFetch(domain:gitcode.com)",
+      "Bash(git commit *)",
+      "Bash(git push *)",
+      "Bash(GIT_EDITOR=true git rebase *)",
+      "Bash(bash script/build.sh DEBUG ON OFF ON ON OFF)",
+      "Read(//mnt/c/Users/dajiang/Desktop/workspace/**)",
+      "Bash(bash script/run_ut.sh \"*EvictCallBack*\")",
+      "Bash(git stash *)",
+      "Bash(git show *)"
+    ]
+  }
+}

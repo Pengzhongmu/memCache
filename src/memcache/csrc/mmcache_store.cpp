@@ -11,6 +11,7 @@
 */
 
 #include <iostream>
+#include <unistd.h>
 
 #include "mmc_client.h"
 #include "mmc_client_default.h"
@@ -56,6 +57,20 @@ static bool CopyPutOptions(const ReplicateConfig &replicateConfig, mmc_put_optio
     return true;
 }
 
+SignalBlocker::SignalBlocker()
+{
+    sigemptyset(&set_);
+    sigaddset(&set_, SIGINT);
+    sigaddset(&set_, SIGTERM);
+    sigaddset(&set_, SIGHUP);
+    pthread_sigmask(SIG_BLOCK, &set_, &oldset_);
+}
+
+SignalBlocker::~SignalBlocker()
+{
+    pthread_sigmask(SIG_SETMASK, &oldset_, nullptr);
+}
+
 // ResourceTracker implementation using singleton pattern
 ResourceTracker &ResourceTracker::getInstance()
 {
@@ -87,18 +102,21 @@ ResourceTracker::~ResourceTracker()
 
 void ResourceTracker::registerInstance(MmcacheStore *instance)
 {
+    SignalBlocker blocker;
     std::lock_guard<std::mutex> lock(mutex_);
     instances_.insert(instance);
 }
 
 void ResourceTracker::unregisterInstance(MmcacheStore *instance)
 {
+    SignalBlocker blocker;
     std::lock_guard<std::mutex> lock(mutex_);
     instances_.erase(instance);
 }
 
 void ResourceTracker::cleanupAllResources()
 {
+    SignalBlocker blocker;
     std::lock_guard<std::mutex> lock(mutex_);
 
     // Perform cleanup outside the lock to avoid potential deadlocks
@@ -113,7 +131,9 @@ void ResourceTracker::cleanupAllResources()
 
 void ResourceTracker::signalHandler(int signal)
 {
-    std::cout << "Received signal " << signal << ", cleaning up resources" << std::endl;
+    const char msg[] = "Received signal, cleaning up resources\n";
+    if (write(STDERR_FILENO, msg, sizeof(msg) - 1) < 0) {}
+
     getInstance().cleanupAllResources();
 
     // Re-raise the signal with default handler to allow normal termination
@@ -223,7 +243,8 @@ int MmcacheStore::PutFrom(const std::string &key, void *buffer, size_t size, con
     mmc_buffer mmcBuffer = {.addr = reinterpret_cast<uint64_t>(buffer), .type = type, .offset = 0, .len = size};
 
     mmc_put_options options{};
-    MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), MMC_ERROR);
+    auto temp = CopyPutOptions(replicateConfig, options);
+    MMC_ASSERT_LOG_AND_RETURN(temp, "CopyPutOptions(replicateConfig, options) = " << temp, MMC_ERROR);
     TP_TRACE_BEGIN(TP_MMC_PY_PUT);
     const auto res = mmcc_put(key.c_str(), &mmcBuffer, options, 0);
     auto ret = ReturnWrapper(res, key);
@@ -247,8 +268,6 @@ std::vector<int> MmcacheStore::BatchRemove(const std::vector<std::string> &keys)
         MMC_LOG_DEBUG("key vector is empty");
         return {};
     }
-    MMC_VALIDATE_RETURN(keys.size() <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
-                        {MMC_INVALID_PARAM});
 
     results.resize(keys.size(), -1);
     const char **c_keys = new (std::nothrow) const char *[keys.size()];
@@ -304,8 +323,6 @@ std::vector<int> MmcacheStore::BatchIsExist(const std::vector<std::string> &keys
         MMC_LOG_DEBUG("key vector is empty");
         return {};
     }
-    MMC_VALIDATE_RETURN(keys.size() <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
-                        {MMC_INVALID_PARAM});
 
     results.resize(keys.size(), -1);
     const char **c_keys = new (std::nothrow) const char *[keys.size()];
@@ -340,11 +357,11 @@ std::vector<int> MmcacheStore::BatchIsExist(const std::vector<std::string> &keys
     return results;
 }
 
-KeyInfo MmcacheStore::GetKeyInfo(const std::string &key)
+KeyInfo MmcacheStore::GetKeyInfo(const std::string &key, uint32_t flag)
 {
     mmc_data_info info;
     TP_TRACE_BEGIN(TP_MMC_PY_QUERY);
-    auto res = mmcc_query(key.c_str(), &info, 0);
+    auto res = mmcc_query(key.c_str(), &info, flag);
     TP_TRACE_END(TP_MMC_PY_QUERY, res);
     if (res != MMC_OK) {
         MMC_LOG_ERROR("Failed to query key " << key << ", error code: " << res);
@@ -365,7 +382,7 @@ KeyInfo MmcacheStore::GetKeyInfo(const std::string &key)
     return keyInfo;
 }
 
-std::vector<KeyInfo> MmcacheStore::BatchGetKeyInfo(const std::vector<std::string> &keys)
+std::vector<KeyInfo> MmcacheStore::BatchGetKeyInfo(const std::vector<std::string> &keys, uint32_t flag)
 {
     uint32_t size = keys.size();
 
@@ -373,7 +390,6 @@ std::vector<KeyInfo> MmcacheStore::BatchGetKeyInfo(const std::vector<std::string
         MMC_LOG_DEBUG("key vector is empty");
         return {};
     }
-    MMC_VALIDATE_RETURN(keys.size() <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT, {});
 
     const char **ckeys = new (std::nothrow) const char *[size];
     if (ckeys == nullptr) {
@@ -391,7 +407,7 @@ std::vector<KeyInfo> MmcacheStore::BatchGetKeyInfo(const std::vector<std::string
         return {};
     }
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_QUERY);
-    auto ret = mmcc_batch_query(ckeys, size, infoArr, 0);
+    auto ret = mmcc_batch_query(ckeys, size, infoArr, flag);
     TP_TRACE_END(TP_MMC_PY_BATCH_QUERY, ret);
     if (ret != MMC_OK) {
         delete[] ckeys;
@@ -428,8 +444,6 @@ std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys
 {
     const size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", {});
-    MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
-                        {MMC_INVALID_PARAM});
 
     std::vector<int> results(count, -1);
     if (buffers.size() != count || sizes.size() != count) {
@@ -461,7 +475,8 @@ std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys
     }
 
     mmc_put_options options{};
-    MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), results);
+    auto temp = CopyPutOptions(replicateConfig, options);
+    MMC_ASSERT_LOG_AND_RETURN(temp, "CopyPutOptions(replicateConfig, options) = " << temp, results);
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT);
     mmcc_batch_put(keyArray.data(), count, bufferArray.data(), options, ALLOC_RANDOM, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT, 0);
@@ -476,8 +491,6 @@ std::vector<int> MmcacheStore::BatchGetInto(const std::vector<std::string> &keys
 {
     size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", {});
-    MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
-                        {MMC_INVALID_PARAM});
 
     std::vector<int> results(count, -1);
     if (buffers.size() != count || sizes.size() != count) {
@@ -523,7 +536,8 @@ int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *
                                 const std::vector<size_t> &sizes, const int32_t direct,
                                 const ReplicateConfig &replicateConfig)
 {
-    MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr,
+        "MmcClientDefault::GetInstance() is nullptr", MMC_INVALID_PARAM);
     if (direct != SMEMB_COPY_L2G && direct != SMEMB_COPY_H2G && direct != SMEMB_COPY_AUTO) {
         MMC_LOG_ERROR(
             "Invalid direct(" << direct
@@ -538,7 +552,7 @@ int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *
     } else if (direct == SMEMB_COPY_H2G) {
         type = MEDIA_DRAM;
     } else if (direct == SMEMB_COPY_AUTO) {
-        MMC_ASSERT_RETURN(!buffers.empty(), MMC_INVALID_PARAM);
+        MMC_ASSERT_LOG_AND_RETURN(!buffers.empty(), "buffers is empty", MMC_INVALID_PARAM);
         uint64_t va = reinterpret_cast<uint64_t>(buffers[0]);
         type = IsInHybmDeviceRange(va) ? MEDIA_HBM : MEDIA_DRAM;
     }
@@ -560,7 +574,8 @@ int MmcacheStore::PutFromLayers(const std::string &key, const std::vector<void *
     }
 
     mmc_put_options options{};
-    MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), MMC_ERROR);
+    auto temp = CopyPutOptions(replicateConfig, options);
+    MMC_ASSERT_LOG_AND_RETURN(temp, "CopyPutOptions(replicateConfig, options) = " << temp, MMC_ERROR);
     Result res;
     MmcBufferArray bufArr;
     for (size_t i = 0; i < layerNum; i += 1) {
@@ -581,11 +596,10 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
                                                   const std::vector<std::vector<size_t>> &sizes, const int32_t direct,
                                                   const ReplicateConfig &replicateConfig)
 {
-    MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, {});
+    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr,
+        "MmcClientDefault::GetInstance() is nullptr", {});
     const size_t batchSize = keys.size();
     MMC_VALIDATE_RETURN(batchSize > 0, "key vector is empty", {});
-    MMC_VALIDATE_RETURN(batchSize <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
-                        {MMC_INVALID_PARAM});
 
     std::vector<int> results(batchSize, MMC_INVALID_PARAM);
 
@@ -629,7 +643,8 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
     }
 
     mmc_put_options options{};
-    MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), results);
+    auto temp = CopyPutOptions(replicateConfig, options);
+    MMC_ASSERT_LOG_AND_RETURN(temp, "opyPutOptions(replicateConfig, options) = " << temp, results);
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT_LAYERS);
     std::vector<MmcBufferArray> bufferArrays;
     GetBufferArrays(batchSize, type, buffers, sizes, bufferArrays);
@@ -653,7 +668,8 @@ int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *
                                  "1 (SMEMB_COPY_G2L) , 2 (SMEMB_COPY_G2H) and 9 (SMEMB_COPY_AUTO) is supported");
         return MMC_INVALID_PARAM;
     }
-    MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, MMC_INVALID_PARAM);
+    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr,
+        "MmcClientDefault::GetInstance() is nullptr", MMC_INVALID_PARAM);
 
     uint32_t type = MEDIA_DRAM;
     if (direct == SMEMB_COPY_G2L) {
@@ -661,7 +677,7 @@ int MmcacheStore::GetIntoLayers(const std::string &key, const std::vector<void *
     } else if (direct == SMEMB_COPY_G2H) {
         type = MEDIA_DRAM;
     } else if (direct == SMEMB_COPY_AUTO) {
-        MMC_ASSERT_RETURN(!buffers.empty(), MMC_INVALID_PARAM);
+        MMC_ASSERT_LOG_AND_RETURN(!buffers.empty(), "buffers is empty", MMC_INVALID_PARAM);
         uint64_t va = reinterpret_cast<uint64_t>(buffers[0]);
         type = IsInHybmDeviceRange(va) ? MEDIA_HBM : MEDIA_DRAM;
     }
@@ -700,11 +716,10 @@ std::vector<int> MmcacheStore::BatchGetIntoLayers(const std::vector<std::string>
                                                   const std::vector<std::vector<void *>> &buffers,
                                                   const std::vector<std::vector<size_t>> &sizes, const int32_t direct)
 {
-    MMC_ASSERT_RETURN(MmcClientDefault::GetInstance() != nullptr, {});
+    MMC_ASSERT_LOG_AND_RETURN(MmcClientDefault::GetInstance() != nullptr,
+        "MmcClientDefault::GetInstance() is nullptr", {});
     const size_t batchSize = keys.size();
     MMC_VALIDATE_RETURN(batchSize > 0, "key vector is empty", {});
-    MMC_VALIDATE_RETURN(batchSize <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
-                        {MMC_INVALID_PARAM});
 
     std::vector<int> results(batchSize, MMC_INVALID_PARAM);
 
@@ -809,7 +824,8 @@ int MmcacheStore::ReturnWrapper(const int result, const std::string &key)
 int MmcacheStore::Put(const std::string &key, mmc_buffer &buffer, const ReplicateConfig &replicateConfig)
 {
     mmc_put_options options{};
-    MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), MMC_ERROR);
+    auto temp = CopyPutOptions(replicateConfig, options);
+    MMC_ASSERT_LOG_AND_RETURN(temp, "CopyPutOptions(replicateConfig, options); = " << temp, MMC_ERROR);
     TP_TRACE_BEGIN(TP_MMC_PY_PUT);
     const auto res = mmcc_put(key.c_str(), &buffer, options, 0);
     auto ret = ReturnWrapper(res, key);
@@ -822,8 +838,6 @@ int MmcacheStore::PutBatch(const std::vector<std::string> &keys, std::vector<mmc
 {
     const size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", 0);
-    MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT,
-                        MMC_INVALID_PARAM);
 
     std::vector<int> results(count, -1);
     if (buffers.size() != count) {
@@ -839,7 +853,8 @@ int MmcacheStore::PutBatch(const std::vector<std::string> &keys, std::vector<mmc
     }
 
     mmc_put_options options{};
-    MMC_ASSERT_RETURN(CopyPutOptions(replicateConfig, options), MMC_INVALID_PARAM);
+    auto temp = CopyPutOptions(replicateConfig, options);
+    MMC_ASSERT_LOG_AND_RETURN(temp, "CopyPutOptions(replicateConfig, options) = " << temp, MMC_INVALID_PARAM);
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT);
     mmcc_batch_put(keyArray.data(), count, bufferArray.data(), options, ALLOC_RANDOM, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT, 0);
@@ -892,7 +907,6 @@ std::vector<mmc_buffer> MmcacheStore::GetBatch(const std::vector<std::string> &k
 {
     size_t count = keys.size();
     MMC_VALIDATE_RETURN(count > 0, "key vector is empty", {});
-    MMC_VALIDATE_RETURN(count <= MAX_BATCH_OP_COUNT, "key vector length exceeds limit" << MAX_BATCH_OP_COUNT, {});
 
     std::vector<int> results(count, -1);
     std::vector<mmc_buffer> buffers(count, {0, 0, 0, 0});

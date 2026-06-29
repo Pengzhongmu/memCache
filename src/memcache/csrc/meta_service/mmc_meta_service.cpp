@@ -42,9 +42,13 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
                             "invalid param, ssdEvictThresholdHigh must not less than ssdEvictThresholdLow",
                             MMC_INVALID_PARAM);
     }
+    options_.leaseTtlMs = options.leaseTtlMs == 0 ? MMC_DATA_TTL_MS : options.leaseTtlMs;
+    MMC_VALIDATE_RETURN(options_.leaseTtlMs > 0, "invalid param, leaseTtlMs must be greater than 0",
+                        MMC_INVALID_PARAM);
 
     metaNetServer_ = MmcMakeRef<MetaNetServer>(this, name_ + "_MetaServer").Get();
-    MMC_ASSERT_RETURN(metaNetServer_.Get() != nullptr, MMC_NEW_OBJECT_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(metaNetServer_.Get() != nullptr,
+        "metaNetServer_.Get() is nullptr", MMC_NEW_OBJECT_FAILED);
     /* init engine */
     NetEngineOptions netOptions;
     std::string url{options_.discoveryURL};
@@ -60,7 +64,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 
     metaBackUpMgrPtr_ = MMCMetaBackUpMgrFactory::GetInstance("DefaultMetaBackup");
     MMCMetaBackUpConfPtr defaultPtr = MmcMakeRef<MMCMetaBackUpConfDefault>(metaNetServer_).Get();
-    MMC_ASSERT_RETURN(metaBackUpMgrPtr_ != nullptr, MMC_MALLOC_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(metaBackUpMgrPtr_ != nullptr, "metaBackUpMgrPtr_ is nullptr", MMC_MALLOC_FAILED);
     if (options.haEnable) {
         MMC_RETURN_ERROR(metaBackUpMgrPtr_->Start(defaultPtr), "metaBackUpMgr start failed");
     }
@@ -70,7 +74,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     extConfig.ssdEvictThresholdHigh = options.ssdEvictThresholdHigh;
     extConfig.ssdEvictThresholdLow = options.ssdEvictThresholdLow;
     extConfig.prefetchEnabled = options.prefetchEnabled;
-    MMC_RETURN_ERROR(metaMgrProxy_->Start(MMC_DATA_TTL_MS, options.evictThresholdHigh, options.evictThresholdLow,
+    MMC_RETURN_ERROR(metaMgrProxy_->Start(options_.leaseTtlMs, options.evictThresholdHigh, options.evictThresholdLow,
                                           options.rewarmDramWatermark, extConfig),
         "Failed to start meta mgr proxy of meta service " << name_);
 
@@ -111,8 +115,8 @@ Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType
         MmcLocalMemlInitInfo locInfo{bm[i], capacity[i]};
         infos.emplace_back(locInfo);
     }
-    MMC_ASSERT_RETURN(metaBackUpMgrPtr_ != nullptr, MMC_MALLOC_FAILED);
-    MMC_ASSERT_RETURN(metaMgrProxy_ != nullptr, MMC_MALLOC_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(metaBackUpMgrPtr_ != nullptr, "metaBackUpMgrPtr_ is nullptr", MMC_MALLOC_FAILED);
+    MMC_ASSERT_LOG_AND_RETURN(metaMgrProxy_ != nullptr, "metaMgrProxy_ is nullptr", MMC_MALLOC_FAILED);
     MMC_RETURN_ERROR(metaBackUpMgrPtr_->Load(blobMap), "Mount loc { " << rank << " } load backup failed");
     MMC_RETURN_ERROR(metaMgrProxy_->Mount(locs, infos, blobMap), "Mount loc { " << rank << " } failed");
     MMC_LOG_INFO("Mount loc {rank:" << rank << ", rebuild size:" << blobMap.size() << ", mediaNum:" << typeNum
@@ -200,7 +204,7 @@ bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t int
         return false;
     }
     if (periodicTask_ == nullptr) {
-        periodicTask_ = std::make_unique<MmcPeriodicTask>();
+        periodicTask_ = std::make_unique<MmcPeriodicTask>(name_);
     }
 
     if (!periodicTask_->RegisterTask(taskName, intervalSeconds, std::move(task))) {
