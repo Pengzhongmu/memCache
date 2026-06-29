@@ -397,8 +397,7 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
                               << ", ret=" << ret);
                 result = MMC_ERROR;
                 continue;
-            }
-            if (actRet == MMC_READ_START) {
+            } else if (actRet == MMC_READ_START) {
                 blob->NotifyReadable();
             }
             if (actRet == MMC_WRITE_OK && changeCallbacks_.stored) {
