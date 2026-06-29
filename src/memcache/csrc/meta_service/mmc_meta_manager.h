@@ -128,7 +128,7 @@ public:
         MMC_ASSERT_LOG_AND_RETURN(threadPool_ != nullptr, "threadPool_ is nullptr", MMC_MALLOC_FAILED);
         MMC_RETURN_ERROR(threadPool_->Start(), "thread pool start failed");
         rewarmThreadPool_ = MmcMakeRef<MmcThreadPool>("rewarm_pool", REWARM_POOL_BASE);
-        MMC_ASSERT_RETURN(rewarmThreadPool_ != nullptr, MMC_MALLOC_FAILED);
+        MMC_ASSERT_LOG_AND_RETURN(rewarmThreadPool_ != nullptr, "rewarmThreadPool_ is nullptr", MMC_MALLOC_FAILED);
         MMC_RETURN_ERROR(rewarmThreadPool_->Start(), "rewarm thread pool start failed");
         // P4: 注册 FreeBlobs 的 SSD 预释放回调，在释放 SSD blob 前通过 RPC 删除远端数据
         MmcMemBlob::ssdPreFreeHandler_ = [this](const std::string &key, const MmcMemBlobDesc &desc) {
@@ -404,8 +404,8 @@ private:
                        MediaType dstMedia);
 
     Result ApplyRewarm(const std::string &key, RewarmEntry &entry,
-                         MmcMemBlobPtr &dstBlob, const RewarmCtx &ctx,
-                         MmcMemMetaDesc &objMeta);
+                       MmcMemBlobPtr &dstBlob, const RewarmCtx &ctx,
+                       MmcMemMetaDesc &objMeta);
 
     Result RegisterGvaPendingWriteBlob(const std::string &key, uint64_t operateId, const MmcMemObjMetaPtr &objMeta,
                                        const MmcMemBlobPtr &blob);

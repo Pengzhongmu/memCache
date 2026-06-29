@@ -324,7 +324,7 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
             } else {
                 MMC_LOG_WARN("key: " << keys[i] << " selectedBlob READ_START failed, ret: " << updateRet);
             }
-        } else if (pendingBlob != nullptr ) {
+        } else if (pendingBlob != nullptr) {
             // rewarm already in progress by another thread, wait concurrently
             pendingWaitList.push_back({i, memObj, pendingBlob});
         } else if (lowerBlob != nullptr && pendingBlob == nullptr) {
@@ -394,9 +394,9 @@ size_t MmcMetaManager::BatchAllocForRewarm(const std::vector<std::string> &keys,
 }
 
 size_t MmcMetaManager::AttachAndCollectBatch(const std::vector<std::string> &keys,
-                                            const std::vector<RewarmEntry> &group,
-                                            AllocResults &results,
-                                            BatchRpcData &batch)
+                                             const std::vector<RewarmEntry> &group,
+                                             AllocResults &results,
+                                             BatchRpcData &batch)
 {
     for (size_t j = 0; j < group.size(); ++j) {
         if (!results.allocOk[j]) {
@@ -479,8 +479,8 @@ void MmcMetaManager::RollbackEntry(const std::string &key, const RewarmEntry &en
 }
 
 Result MmcMetaManager::ApplyRewarm(const std::string &key, RewarmEntry &entry,
-                                     MmcMemBlobPtr &dstBlob, const RewarmCtx &ctx,
-                                     MmcMemMetaDesc &objMeta)
+                                   MmcMemBlobPtr &dstBlob, const RewarmCtx &ctx,
+                                   MmcMemMetaDesc &objMeta)
 {
     std::unique_lock<std::mutex> guard(entry.memObj->Mutex());
 
@@ -568,7 +568,9 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
     // Step 4: Finalize
     size_t okCnt = 0;
     for (size_t j = 0; j < groupSize; ++j) {
-        if (!results.allocOk[j]) continue;
+        if (!results.allocOk[j]) {
+            continue;
+        }
         Result ret = ApplyRewarm(keys[group[j].index], group[j], results.dstBlobs[j], ctx, objMetas[group[j].index]);
         if (ret == MMC_OK) {
             okCnt++;
@@ -922,10 +924,7 @@ void MmcMetaManager::TriggerPrefetch(const std::string &key, const MmcMemObjMeta
             return;
         }
 
-        MmcOperateIdUnion opUnion;
-        opUnion.rankid_ = UINT32_MAX;
-        opUnion.sequence_ = gRequestIdGenerator.fetch_add(1U);
-        uint64_t operateId = opUnion.operateId_;
+        uint64_t operateId = GenerateOperateId(UINT32_MAX);
         uint32_t opRankId = GetRankIdByOperateId(operateId);
         uint32_t opSeq = GetSequenceByOperateId(operateId);
 
@@ -1054,7 +1053,8 @@ Result MmcMetaManager::RebuildMeta(std::vector<std::pair<std::string, MmcMemBlob
         MmcMemBlobDesc desc = blob.second;
         BlobState state = (desc.state_ == NONE ? READABLE : desc.state_);
         MmcMemBlobPtr blobPtr = MmcMakeRef<MmcMemBlob>(desc.rank_, desc.gva_, desc.size_,
-                                                       static_cast<MediaType>(desc.mediaType_), state, defaultTtlMs_);
+                                                       static_cast<MediaType>(desc.mediaType_), state,
+                                                       BlobOrigin::PUT, defaultTtlMs_);
         MmcMemObjMetaPtr objMeta;
 
         if (metaContainer_->Get(key, objMeta) == MMC_OK) {
@@ -1383,7 +1383,6 @@ bool MmcMetaManager::HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta
             continue;
         }
         auto blobMedia = static_cast<MediaType>(blob->Type());
-
         if (blobMedia == srcMedia && (removeAllRanks || blob->Rank() == srcRank)) {
             continue;
         }
