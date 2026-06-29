@@ -108,13 +108,13 @@ MmcMetaMetricManager::MmcMetaMetricManager()
       unmountFailureCounter_("memcache_unmount_failures_total", "Total number of Unmount failures"),
       evictCounter_("memcache_evict_operations_total", "Total number of eviction operations"),
       evictToSsdCounter_("memcache_evict_to_ssd_total", "Total number of eviction to SSD operations"),
-      ssdEvictDeleteCounter_("memcache_ssd_evict_delete_total", "Total number of SSD eviction delete operations"),
-      memEvictDeleteCounter_("memcache_mem_evict_delete_total",
+      evictSsdDeleteCounter_("memcache_evict_ssd_delete_total", "Total number of SSD eviction delete operations"),
+      evictMemDeleteCounter_("memcache_evict_mem_delete_total",
                              "Total number of memory tier eviction delete operations"),
       rewarmCounter_("memcache_rewarm_total", "Total number of SSD->DRAM rewarm operations"),
       rewarmFailCounter_("memcache_rewarm_failed_total", "Total number of failed SSD->DRAM rewarm operations"),
-      getDramCounter_("memcache_get_dram_total", "Total number of Get hits served from DRAM"),
-      getSsdCounter_("memcache_get_ssd_total", "Total number of Get hits served from SSD (rewarm)"),
+      getHitDramCounter_("memcache_get_hits_dram_total", "Total number of Get hits served from DRAM"),
+      getHitSsdCounter_("memcache_get_hits_ssd_total", "Total number of Get hits served from SSD (rewarm)"),
       rewarmBytesCounter_("memcache_rewarm_bytes_total", "Total bytes rewarmed from SSD to DRAM"),
       rewarmBytesCurrentGauge_("memcache_rewarm_bytes_current", "Current bytes occupied by rewarmed data"),
       keyCountGauge_("memcache_stored_keys", "Current number of stored keys")
@@ -184,28 +184,28 @@ MmcMetaMetricSnapshot MmcMetaMetricManager::GetSnapshot() const
     snapshot.unmountFailureCount = static_cast<uint64_t>(unmountFailureCounter_.value());
     snapshot.evictCount = static_cast<uint64_t>(evictCounter_.value());
     snapshot.evictToSsdCount = static_cast<uint64_t>(evictToSsdCounter_.value());
-    snapshot.ssdEvictDeleteCount = static_cast<uint64_t>(ssdEvictDeleteCounter_.value());
-    snapshot.memEvictDeleteCount = static_cast<uint64_t>(memEvictDeleteCounter_.value());
+    snapshot.evictSsdDeleteCount = static_cast<uint64_t>(evictSsdDeleteCounter_.value());
+    snapshot.evictMemDeleteCount = static_cast<uint64_t>(evictMemDeleteCounter_.value());
     snapshot.rewarmCount = static_cast<uint64_t>(rewarmCounter_.value());
     snapshot.rewarmFailCount = static_cast<uint64_t>(rewarmFailCounter_.value());
-    snapshot.getDramCount = static_cast<uint64_t>(getDramCounter_.value());
-    snapshot.getSsdCount = static_cast<uint64_t>(getSsdCounter_.value());
+    snapshot.getHitDramCount = static_cast<uint64_t>(getHitDramCounter_.value());
+    snapshot.getHitSsdCount = static_cast<uint64_t>(getHitSsdCounter_.value());
     snapshot.rewarmBytesCount = static_cast<uint64_t>(rewarmBytesCounter_.value());
     snapshot.rewarmBytesCurrent = static_cast<uint64_t>(rewarmBytesCurrentGauge_.value());
     snapshot.keyCount = static_cast<uint64_t>(keyCountGauge_.value());
 
     // per-rank internal counters
     if (IsPerRankEnabled()) {
-        snapshot.evictPerRank = evictRankedCounter_.GetRankMap();
-        snapshot.evictToSsdPerRank = evictToSsdRankedCounter_.GetRankMap();
-        snapshot.ssdEvictDeletePerRank = ssdEvictDeleteRankedCounter_.GetRankMap();
-        snapshot.memEvictDeletePerRank = memEvictDeleteRankedCounter_.GetRankMap();
-        snapshot.getDramPerRank = getDramRankedCounter_.GetRankMap();
-        snapshot.getSsdPerRank = getSsdRankedCounter_.GetRankMap();
-        snapshot.rewarmPerRank = rewarmRankedCounter_.GetRankMap();
-        snapshot.rewarmFailPerRank = rewarmFailRankedCounter_.GetRankMap();
-        snapshot.rewarmBytesPerRank = rewarmBytesRankedCounter_.GetRankMap();
-        snapshot.rewarmBytesCurrentPerRank = rewarmBytesCurrentRankedCounter_.GetRankMap();
+        snapshot.evictCountByRank = evictRankedCounter_.GetRankMap();
+        snapshot.evictToSsdCountByRank = evictToSsdRankedCounter_.GetRankMap();
+        snapshot.evictSsdDeleteCountByRank = evictSsdDeleteRankedCounter_.GetRankMap();
+        snapshot.evictMemDeleteCountByRank = evictMemDeleteRankedCounter_.GetRankMap();
+        snapshot.getHitDramCountByRank = getHitDramRankedCounter_.GetRankMap();
+        snapshot.getHitSsdCountByRank = getHitSsdRankedCounter_.GetRankMap();
+        snapshot.rewarmCountByRank = rewarmRankedCounter_.GetRankMap();
+        snapshot.rewarmFailCountByRank = rewarmFailRankedCounter_.GetRankMap();
+        snapshot.rewarmBytesByRank = rewarmBytesRankedCounter_.GetRankMap();
+        snapshot.rewarmBytesCurrentByRank = rewarmBytesCurrentRankedCounter_.GetRankMap();
     }
 
     return snapshot;

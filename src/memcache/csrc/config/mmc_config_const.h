@@ -82,9 +82,7 @@ constexpr auto OCK_MMC_LOCAL_SERVICE_SSD_SIZE = std::make_pair("ock.mmc.local_se
 constexpr uint16_t DEFAULT_REWARM_WATERMARK_VAL = 95U;
 constexpr auto OCK_MMC_REWARM_DRAM_WATERMARK = std::make_pair("ock.mmc.rewarm.dram_watermark",
                                                               DEFAULT_REWARM_WATERMARK_VAL);
-constexpr auto OCK_MMC_PREFETCH_ENABLED = std::make_pair("ock.mmc.prefetch.enabled", false);
-constexpr auto OKC_MMC_EVICT_SSD_THRESHOLD_HIGH = std::make_pair("ock.mmc.evict_ssd_threshold_high", 0);
-constexpr auto OKC_MMC_EVICT_SSD_THRESHOLD_LOW = std::make_pair("ock.mmc.evict_ssd_threshold_low", 0);
+constexpr auto OCK_MMC_PREFETCH_ENABLED = std::make_pair("ock.mmc.storage.prefetch.enabled", false);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;

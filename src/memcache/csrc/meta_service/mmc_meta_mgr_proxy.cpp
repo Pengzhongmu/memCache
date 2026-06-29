@@ -303,7 +303,7 @@ Result MmcMetaMgrProxy::BatchGet(const BatchGetRequest &req, BatchAllocResponse 
             resp.blobs_[i] = {};
             resp.prots_[i] = 0;
             resp.priorities_[i] = 0;
-            resp.results_[i] = MMC_ERROR;
+            resp.results_[i] = MMC_UNMATCHED_KEY;
         } else {
             resp.numBlobs_[i] = objMeta.numBlobs_;
             resp.blobs_[i] = std::move(objMeta.blobs_);

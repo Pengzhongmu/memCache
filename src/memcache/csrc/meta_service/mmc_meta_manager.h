@@ -91,8 +91,6 @@ struct MmcMemMetaDesc {
 };
 
 struct MmcMetaExtConfig {
-    uint16_t ssdEvictThresholdHigh = 0;
-    uint16_t ssdEvictThresholdLow = 0;
     bool prefetchEnabled = false;
 };
 
@@ -285,8 +283,8 @@ public:
     {
         std::vector<std::pair<uint16_t, uint16_t>> result(MEDIA_NONE);
         for (int i = 0; i < MEDIA_NONE; i++) {
-            if (i == MEDIA_SSD && (extConfig_.ssdEvictThresholdHigh != 0 || extConfig_.ssdEvictThresholdLow != 0)) {
-                result[i] = {extConfig_.ssdEvictThresholdHigh, extConfig_.ssdEvictThresholdLow};
+            if (i == MEDIA_SSD) {
+                result[i] = {100U, 100U};
             } else {
                 result[i] = {evictThresholdHigh_, evictThresholdLow_};
             }

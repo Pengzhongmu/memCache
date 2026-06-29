@@ -37,11 +37,6 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     options_ = options;
     MMC_VALIDATE_RETURN(options.evictThresholdHigh > options.evictThresholdLow,
                         "invalid param, evictThresholdHigh must large than evictThresholdLow", MMC_INVALID_PARAM);
-    if (options.ssdEvictThresholdHigh != 0 || options.ssdEvictThresholdLow != 0) {
-        MMC_VALIDATE_RETURN(options.ssdEvictThresholdHigh >= options.ssdEvictThresholdLow,
-                            "invalid param, ssdEvictThresholdHigh must not less than ssdEvictThresholdLow",
-                            MMC_INVALID_PARAM);
-    }
     options_.leaseTtlMs = options.leaseTtlMs == 0 ? MMC_DATA_TTL_MS : options.leaseTtlMs;
     MMC_VALIDATE_RETURN(options_.leaseTtlMs > 0, "invalid param, leaseTtlMs must be greater than 0",
                         MMC_INVALID_PARAM);
@@ -71,8 +66,6 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 
     metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
     MmcMetaExtConfig extConfig{};
-    extConfig.ssdEvictThresholdHigh = options.ssdEvictThresholdHigh;
-    extConfig.ssdEvictThresholdLow = options.ssdEvictThresholdLow;
     extConfig.prefetchEnabled = options.prefetchEnabled;
     MMC_RETURN_ERROR(metaMgrProxy_->Start(options_.leaseTtlMs, options.evictThresholdHigh, options.evictThresholdLow,
                                           options.rewarmDramWatermark, extConfig),
@@ -93,7 +86,8 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 }
 
 Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
-                                  std::vector<uint64_t> capacity, std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
+                                  std::vector<uint64_t> capacity,
+                                  std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {

@@ -214,27 +214,28 @@ struct MmcMetaMetricSnapshot {
     uint64_t unmountFailureCount{0};
     uint64_t evictCount{0};
     uint64_t evictToSsdCount{0};
-    uint64_t ssdEvictDeleteCount{0};
-    uint64_t memEvictDeleteCount{0};
+    uint64_t evictSsdDeleteCount{0};
+    uint64_t evictMemDeleteCount{0};
     uint64_t rewarmCount{0};
     uint64_t rewarmFailCount{0};
-    uint64_t getDramCount{0};
-    uint64_t getSsdCount{0};
+    uint64_t getHitDramCount{0};
+    uint64_t getHitSsdCount{0};
     uint64_t rewarmBytesCount{0};
     uint64_t rewarmBytesCurrent{0};
     uint64_t keyCount{0};
 
-    // per-rank internal counters
-    std::unordered_map<uint32_t, uint64_t> evictPerRank;
-    std::unordered_map<uint32_t, uint64_t> evictToSsdPerRank;
-    std::unordered_map<uint32_t, uint64_t> ssdEvictDeletePerRank;
-    std::unordered_map<uint32_t, uint64_t> memEvictDeletePerRank;
-    std::unordered_map<uint32_t, uint64_t> getDramPerRank;
-    std::unordered_map<uint32_t, uint64_t> getSsdPerRank;
-    std::unordered_map<uint32_t, uint64_t> rewarmPerRank;
-    std::unordered_map<uint32_t, uint64_t> rewarmFailPerRank;
-    std::unordered_map<uint32_t, uint64_t> rewarmBytesPerRank;
-    std::unordered_map<uint32_t, uint64_t> rewarmBytesCurrentPerRank;
+    // per-rank internal counters: key = rank ID, value = counter value
+    // Only populated when MMC_ENABLE_PER_RANK_METRICS is enabled.
+    std::unordered_map<uint32_t, uint64_t> evictCountByRank;            // eviction operations per rank
+    std::unordered_map<uint32_t, uint64_t> evictToSsdCountByRank;       // evictions to SSD per rank
+    std::unordered_map<uint32_t, uint64_t> evictSsdDeleteCountByRank;   // SSD blob deletions on eviction per rank
+    std::unordered_map<uint32_t, uint64_t> evictMemDeleteCountByRank;   // DRAM/HBM blob deletions on eviction per rank
+    std::unordered_map<uint32_t, uint64_t> getHitDramCountByRank;       // Get requests that hit DRAM per rank
+    std::unordered_map<uint32_t, uint64_t> getHitSsdCountByRank;        // Get requests that hit SSD (triggered rewarm) per rank
+    std::unordered_map<uint32_t, uint64_t> rewarmCountByRank;           // rewarm operations per rank
+    std::unordered_map<uint32_t, uint64_t> rewarmFailCountByRank;       // failed rewarm operations per rank
+    std::unordered_map<uint32_t, uint64_t> rewarmBytesByRank;           // total bytes rewarmed per rank
+    std::unordered_map<uint32_t, uint64_t> rewarmBytesCurrentByRank;    // current inflight rewarm bytes per rank
 };
 
 class MmcMetaMetricManager {
@@ -286,48 +287,48 @@ public:
             evictToSsdRankedCounter_.Increment(rank);
         }
     }
-    void IncrementSsdEvictDeleteCounter()
+    void IncrementEvictSsdDeleteCounter()
     {
-        ssdEvictDeleteCounter_++;
+        evictSsdDeleteCounter_++;
     }
-    void IncrementSsdEvictDeleteCounter(uint32_t rank)
+    void IncrementEvictSsdDeleteCounter(uint32_t rank)
     {
-        IncrementSsdEvictDeleteCounter();
+        IncrementEvictSsdDeleteCounter();
         if (IsPerRankEnabled()) {
-            ssdEvictDeleteRankedCounter_.Increment(rank);
+            evictSsdDeleteRankedCounter_.Increment(rank);
         }
     }
-    void IncrementMemEvictDeleteCounter()
+    void IncrementEvictMemDeleteCounter()
     {
-        memEvictDeleteCounter_++;
+        evictMemDeleteCounter_++;
     }
-    void IncrementMemEvictDeleteCounter(uint32_t rank)
+    void IncrementEvictMemDeleteCounter(uint32_t rank)
     {
-        IncrementMemEvictDeleteCounter();
+        IncrementEvictMemDeleteCounter();
         if (IsPerRankEnabled()) {
-            memEvictDeleteRankedCounter_.Increment(rank);
+            evictMemDeleteRankedCounter_.Increment(rank);
         }
     }
-    void IncrementGetDramCounter()
+    void IncrementGetHitDramCounter()
     {
-        getDramCounter_++;
+        getHitDramCounter_++;
     }
-    void IncrementGetDramCounter(uint32_t rank)
+    void IncrementGetHitDramCounter(uint32_t rank)
     {
-        IncrementGetDramCounter();
+        IncrementGetHitDramCounter();
         if (IsPerRankEnabled()) {
-            getDramRankedCounter_.Increment(rank);
+            getHitDramRankedCounter_.Increment(rank);
         }
     }
-    void IncrementGetSsdCounter()
+    void IncrementGetHitSsdCounter()
     {
-        getSsdCounter_++;
+        getHitSsdCounter_++;
     }
-    void IncrementGetSsdCounter(uint32_t rank)
+    void IncrementGetHitSsdCounter(uint32_t rank)
     {
-        IncrementGetSsdCounter();
+        IncrementGetHitSsdCounter();
         if (IsPerRankEnabled()) {
-            getSsdRankedCounter_.Increment(rank);
+            getHitSsdRankedCounter_.Increment(rank);
         }
     }
     void IncrementRewarmCounter()
@@ -458,12 +459,12 @@ private:
     prometheus::simpleapi::counter_metric_t unmountFailureCounter_;
     prometheus::simpleapi::counter_metric_t evictCounter_;
     prometheus::simpleapi::counter_metric_t evictToSsdCounter_;
-    prometheus::simpleapi::counter_metric_t ssdEvictDeleteCounter_;
-    prometheus::simpleapi::counter_metric_t memEvictDeleteCounter_;
+    prometheus::simpleapi::counter_metric_t evictSsdDeleteCounter_;
+    prometheus::simpleapi::counter_metric_t evictMemDeleteCounter_;
     prometheus::simpleapi::counter_metric_t rewarmCounter_;
     prometheus::simpleapi::counter_metric_t rewarmFailCounter_;
-    prometheus::simpleapi::counter_metric_t getDramCounter_;
-    prometheus::simpleapi::counter_metric_t getSsdCounter_;
+    prometheus::simpleapi::counter_metric_t getHitDramCounter_;
+    prometheus::simpleapi::counter_metric_t getHitSsdCounter_;
     prometheus::simpleapi::counter_metric_t rewarmBytesCounter_;
     prometheus::simpleapi::gauge_metric_t rewarmBytesCurrentGauge_;
     prometheus::simpleapi::gauge_metric_t keyCountGauge_;
@@ -489,10 +490,10 @@ private:
     // per-rank internal counters (eviction + rewarm)
     SimplePerRankCounter evictRankedCounter_;
     SimplePerRankCounter evictToSsdRankedCounter_;
-    SimplePerRankCounter ssdEvictDeleteRankedCounter_;
-    SimplePerRankCounter memEvictDeleteRankedCounter_;
-    SimplePerRankCounter getDramRankedCounter_;
-    SimplePerRankCounter getSsdRankedCounter_;
+    SimplePerRankCounter evictSsdDeleteRankedCounter_;
+    SimplePerRankCounter evictMemDeleteRankedCounter_;
+    SimplePerRankCounter getHitDramRankedCounter_;
+    SimplePerRankCounter getHitSsdRankedCounter_;
     SimplePerRankCounter rewarmRankedCounter_;
     SimplePerRankCounter rewarmFailRankedCounter_;
     SimplePerRankCounter rewarmBytesRankedCounter_;

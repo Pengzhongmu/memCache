@@ -85,7 +85,7 @@ std::vector<MmcMemBlobPtr> MmcMemObjMeta::FreeBlobs(const std::string &key, MmcG
         }
         // P4: 释放 SSD blob 前异步通过 RPC 删除远端数据
         MmcMemBlob::SsdPreFree(key, blobs[i]->GetDesc());
-        if (blobs[i]->Origin() == BlobOrigin::REWARM) {
+        if (blobs[i]->IsRewarmOrigin()) {
             MmcMetaMetricManager::GetInstance().DecrementRewarmBytesCurrent(blobs[i]->Size(),
                                                                             blobs[i]->GetDesc().rank_);
         }

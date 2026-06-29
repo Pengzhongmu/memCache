@@ -484,12 +484,12 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
     std::ostringstream oss;
     oss << "keys=" << keys.size() << " evict=" << metricSnapshot.evictCount
         << " evict_to_ssd=" << metricSnapshot.evictToSsdCount
-        << " ssd_evict_delete=" << metricSnapshot.ssdEvictDeleteCount
-        << " mem_evict_delete=" << metricSnapshot.memEvictDeleteCount
+        << " evict_ssd_delete=" << metricSnapshot.evictSsdDeleteCount
+        << " evict_mem_delete=" << metricSnapshot.evictMemDeleteCount
         << " rewarm=" << metricSnapshot.rewarmCount << " rewarm_fail=" << metricSnapshot.rewarmFailCount
         << " rewarm_bytes_total=" << metricSnapshot.rewarmBytesCount
         << " rewarm_bytes_current=" << metricSnapshot.rewarmBytesCurrent
-        << " get_dram=" << metricSnapshot.getDramCount << " get_ssd=" << metricSnapshot.getSsdCount
+        << " get_hit_dram=" << metricSnapshot.getHitDramCount << " get_hit_ssd=" << metricSnapshot.getHitSsdCount
         << " hbm_used=" << BuildUsedText(hbmUsage)
         << " dram_used=" << BuildUsedText(dramUsage) << " ssd_used=" << BuildUsedText(ssdUsage)
         << " alloc_req=" << metricSnapshot.allocRequestCount
@@ -545,16 +545,16 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
         << " unmount_success=" << metricSnapshot.unmountSuccessCount
         << " unmount_fail=" << metricSnapshot.unmountFailureCount;
     if (MmcMetaMetricManager::IsPerRankEnabled()) {
-        AppendPerRankText(oss, "evict_by_rank", metricSnapshot.evictPerRank);
-        AppendPerRankText(oss, "evict_to_ssd_by_rank", metricSnapshot.evictToSsdPerRank);
-        AppendPerRankText(oss, "ssd_evict_delete_by_rank", metricSnapshot.ssdEvictDeletePerRank);
-        AppendPerRankText(oss, "mem_evict_delete_by_rank", metricSnapshot.memEvictDeletePerRank);
-        AppendPerRankText(oss, "get_dram_by_rank", metricSnapshot.getDramPerRank);
-        AppendPerRankText(oss, "get_ssd_by_rank", metricSnapshot.getSsdPerRank);
-        AppendPerRankText(oss, "rewarm_by_rank", metricSnapshot.rewarmPerRank);
-        AppendPerRankText(oss, "rewarm_fail_by_rank", metricSnapshot.rewarmFailPerRank);
-        AppendPerRankText(oss, "rewarm_bytes_by_rank", metricSnapshot.rewarmBytesPerRank);
-        AppendPerRankText(oss, "rewarm_bytes_current_by_rank", metricSnapshot.rewarmBytesCurrentPerRank);
+        AppendPerRankText(oss, "evict_by_rank", metricSnapshot.evictCountByRank);
+        AppendPerRankText(oss, "evict_to_ssd_by_rank", metricSnapshot.evictToSsdCountByRank);
+        AppendPerRankText(oss, "evict_ssd_delete_by_rank", metricSnapshot.evictSsdDeleteCountByRank);
+        AppendPerRankText(oss, "evict_mem_delete_by_rank", metricSnapshot.evictMemDeleteCountByRank);
+        AppendPerRankText(oss, "get_hit_dram_by_rank", metricSnapshot.getHitDramCountByRank);
+        AppendPerRankText(oss, "get_hit_ssd_by_rank", metricSnapshot.getHitSsdCountByRank);
+        AppendPerRankText(oss, "rewarm_by_rank", metricSnapshot.rewarmCountByRank);
+        AppendPerRankText(oss, "rewarm_fail_by_rank", metricSnapshot.rewarmFailCountByRank);
+        AppendPerRankText(oss, "rewarm_bytes_by_rank", metricSnapshot.rewarmBytesByRank);
+        AppendPerRankText(oss, "rewarm_bytes_current_by_rank", metricSnapshot.rewarmBytesCurrentByRank);
     }
     result = oss.str();
     return MMC_OK;
@@ -602,16 +602,16 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
 
     // per-rank internal counters (SimplePerRankCounter, not in registry)
     if (MmcMetaMetricManager::IsPerRankEnabled()) {
-        AppendPerRankPrometheus(oss, "memcache_evict_operations_total", metricSnapshot.evictPerRank);
-        AppendPerRankPrometheus(oss, "memcache_evict_to_ssd_total", metricSnapshot.evictToSsdPerRank);
-        AppendPerRankPrometheus(oss, "memcache_ssd_evict_delete_total", metricSnapshot.ssdEvictDeletePerRank);
-        AppendPerRankPrometheus(oss, "memcache_mem_evict_delete_total", metricSnapshot.memEvictDeletePerRank);
-        AppendPerRankPrometheus(oss, "memcache_get_dram_total", metricSnapshot.getDramPerRank);
-        AppendPerRankPrometheus(oss, "memcache_get_ssd_total", metricSnapshot.getSsdPerRank);
-        AppendPerRankPrometheus(oss, "memcache_rewarm_total", metricSnapshot.rewarmPerRank);
-        AppendPerRankPrometheus(oss, "memcache_rewarm_failed_total", metricSnapshot.rewarmFailPerRank);
-        AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_total", metricSnapshot.rewarmBytesPerRank);
-        AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_current", metricSnapshot.rewarmBytesCurrentPerRank);
+        AppendPerRankPrometheus(oss, "memcache_evict_operations_total", metricSnapshot.evictCountByRank);
+        AppendPerRankPrometheus(oss, "memcache_evict_to_ssd_total", metricSnapshot.evictToSsdCountByRank);
+        AppendPerRankPrometheus(oss, "memcache_evict_ssd_delete_total", metricSnapshot.evictSsdDeleteCountByRank);
+        AppendPerRankPrometheus(oss, "memcache_evict_mem_delete_total", metricSnapshot.evictMemDeleteCountByRank);
+        AppendPerRankPrometheus(oss, "memcache_get_hits_dram_total", metricSnapshot.getHitDramCountByRank);
+        AppendPerRankPrometheus(oss, "memcache_get_hits_ssd_total", metricSnapshot.getHitSsdCountByRank);
+        AppendPerRankPrometheus(oss, "memcache_rewarm_total", metricSnapshot.rewarmCountByRank);
+        AppendPerRankPrometheus(oss, "memcache_rewarm_failed_total", metricSnapshot.rewarmFailCountByRank);
+        AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_total", metricSnapshot.rewarmBytesByRank);
+        AppendPerRankPrometheus(oss, "memcache_rewarm_bytes_current", metricSnapshot.rewarmBytesCurrentByRank);
     }
 
     // per-rank REST API counters (RankedOpMetrics, not in registry)

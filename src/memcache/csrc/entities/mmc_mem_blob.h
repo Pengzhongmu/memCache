@@ -28,8 +28,6 @@
 namespace ock {
 namespace mmc {
 
-enum class BlobOrigin : uint8_t { PUT = 0, REWARM = 1 };
-
 using SsdPreFreeHandler = std::function<void(const std::string& key, const MmcMemBlobDesc& desc)>;
 struct MemObjQueryInfo {
     uint64_t size_;
@@ -83,10 +81,11 @@ using MmcBlobFilterPtr = MmcRef<MmcBlobFilter>;
 
 class MmcMemBlob final : public MmcReferable {
 public:
+    static constexpr uint32_t REWARM_ORIGIN_BIT = 1U << 0;
     MmcMemBlob() = delete;
     MmcMemBlob(const uint32_t &rank, const uint64_t &gva, const uint64_t &size, const MediaType &mediaType,
-               const BlobState &state, BlobOrigin origin = BlobOrigin::PUT, uint64_t defaultTtlMs = MMC_DATA_TTL_MS)
-        : rank_(rank), gva_(gva), size_(size), mediaType_(mediaType), state_(state), origin_(origin),
+               const BlobState &state, uint64_t defaultTtlMs = MMC_DATA_TTL_MS)
+        : rank_(rank), gva_(gva), size_(size), mediaType_(mediaType), state_(state),
           metaLeaseManager_(defaultTtlMs)
     {}
     ~MmcMemBlob() override = default;
@@ -139,16 +138,15 @@ public:
     uint16_t Type() const;
 
     /**
-     * @brief Get the origin of the blob (PUT or REWARM)
-     * @return origin
+     * @brief Check if the blob originated from rewarm
+     * @return true if rewarm origin, false if PUT origin
      */
-    BlobOrigin Origin() const;
+    bool IsRewarmOrigin() const;
 
     /**
-     * @brief Set the origin of the blob
-     * @param origin
+     * @brief Mark the blob as rewarm origin
      */
-    void SetOrigin(BlobOrigin origin);
+    void SetRewarmOrigin();
 
     /**
      * @brief Get the state of the blob
@@ -177,7 +175,7 @@ public:
     {
         os << "Blob{rank=" << blob.rank_ << ",gva=" << blob.gva_ << ",size=" << blob.size_
            << ",media=" << static_cast<int>(blob.mediaType_) << ",state=" << static_cast<int>(blob.state_)
-           << ",origin=" << static_cast<int>(blob.origin_)
+           << ",rewarm_origin=" << ((blob.origin_ & MmcMemBlob::REWARM_ORIGIN_BIT) != 0 ? 1 : 0)
            << ",prot=" << blob.prot_ << "," << blob.metaLeaseManager_ << "}";
         return os;
     }
@@ -214,9 +212,9 @@ private:
     const uint64_t gva_;               /* global virtual address */
     const uint64_t size_;              /* data size of the blob */
     const enum MediaType mediaType_;   /* media type where blob located */
-    BlobOrigin origin_{BlobOrigin::PUT}; /* origin of the blob */
     BlobState state_{BlobState::NONE}; /* state of the blob */
     uint16_t prot_{0};                 /* prot, i.e. access */
+    uint32_t origin_{0};               /* bit 0: rewarm origin flag */
     MmcMetaLeaseManager metaLeaseManager_;
     static const StateTransTable stateTransTable_;
 };
@@ -241,14 +239,14 @@ inline uint16_t MmcMemBlob::Type() const
     return mediaType_;
 }
 
-inline BlobOrigin MmcMemBlob::Origin() const
+inline bool MmcMemBlob::IsRewarmOrigin() const
 {
-    return origin_;
+    return (origin_ & REWARM_ORIGIN_BIT) != 0;
 }
 
-inline void MmcMemBlob::SetOrigin(BlobOrigin origin)
+inline void MmcMemBlob::SetRewarmOrigin()
 {
-    origin_ = origin;
+    origin_ |= REWARM_ORIGIN_BIT;
 }
 
 inline BlobState MmcMemBlob::State()

@@ -207,10 +207,6 @@ public:
                    VIntRange::Create(OCK_MMC_REWARM_DRAM_WATERMARK.first, MIN_PERCENT, MAX_PERCENT), 0);
         AddBoolConf(OCK_MMC_PREFETCH_ENABLED,
                     VStrEnum::Create(OCK_MMC_PREFETCH_ENABLED.first, BOOL_ENUM_STR), 0);
-        AddIntConf(OKC_MMC_EVICT_SSD_THRESHOLD_HIGH,
-                   VIntRange::Create(OKC_MMC_EVICT_SSD_THRESHOLD_HIGH.first, MIN_PERCENT, MAX_PERCENT), 0);
-        AddIntConf(OKC_MMC_EVICT_SSD_THRESHOLD_LOW,
-                   VIntRange::Create(OKC_MMC_EVICT_SSD_THRESHOLD_LOW.first, MIN_PERCENT, MAX_PERCENT), 0);
         AddIntConf(OCK_MMC_META_LEASE_TTL_MS,
                    VIntRange::Create(OCK_MMC_META_LEASE_TTL_MS.first, MIN_LEASE_TTL_MS, MAX_LEASE_TTL_MS), 0);
 
@@ -256,8 +252,6 @@ public:
         config.evictThresholdLow = GetInt(ConfConstant::OKC_MMC_EVICT_THRESHOLD_LOW);
         config.rewarmDramWatermark = GetInt(ConfConstant::OCK_MMC_REWARM_DRAM_WATERMARK);
         config.prefetchEnabled = GetBool(ConfConstant::OCK_MMC_PREFETCH_ENABLED);
-        config.ssdEvictThresholdHigh = GetInt(ConfConstant::OKC_MMC_EVICT_SSD_THRESHOLD_HIGH);
-        config.ssdEvictThresholdLow = GetInt(ConfConstant::OKC_MMC_EVICT_SSD_THRESHOLD_LOW);
         config.leaseTtlMs = static_cast<uint64_t>(GetInt(ConfConstant::OCK_MMC_META_LEASE_TTL_MS));
         config.logRotationFileSize = GetInt(ConfConstant::OCK_MMC_LOG_ROTATION_FILE_SIZE) * MB_NUM;
         config.logRotationFileCount = GetInt(ConfConstant::OCK_MMC_LOG_ROTATION_FILE_COUNT);

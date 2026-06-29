@@ -183,7 +183,7 @@ function uninstall_process()
 
 function uninstall_ubsio()
 {
-    if [ ! -f /usr/lib64/libubsio_kvc.so ] && [ ! -d /etc/boostio ]; then
+    if [ ! -f /usr/lib64/libubsio_kvc.so ]; then
         return
     fi
 
@@ -204,11 +204,6 @@ function uninstall_ubsio()
     for so in "${ubsio_so_list[@]}"; do
         [ -f "$so" ] && rm -f "$so"
     done
-
-    if [ -d /etc/boostio ]; then
-        print "INFO" "Removing ubs-io config from /etc/boostio..."
-        rm -rf /etc/boostio
-    fi
 }
 
 function uninstall()
@@ -321,9 +316,9 @@ function install_to_path()
 
     # install ubs-io (SSD backend) config, libs are already in lib64
     if [ -d ${script_dir}/../3rdparty/ubsio/conf ]; then
-        print "INFO" "Installing ubs-io config to /etc/boostio..."
-        mkdir -p /etc/boostio
-        \cp -r ${script_dir}/../3rdparty/ubsio/conf/* /etc/boostio/
+        print "INFO" "Installing ubs-io config to ${install_dir}/3rdparty/ubsio/conf..."
+        mkdir -p ${install_dir}/3rdparty/ubsio/conf
+        \cp -r ${script_dir}/../3rdparty/ubsio/conf/* ${install_dir}/3rdparty/ubsio/conf/
     fi
 
     pip_path=$(which pip3 2>/dev/null)
