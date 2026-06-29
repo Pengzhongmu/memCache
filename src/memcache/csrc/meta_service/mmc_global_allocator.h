@@ -239,7 +239,7 @@ public:
         return MMC_OK;
     }
 
-    Result BuildFromBlobs(const MmcLocation &location, std::map<std::string, MmcMemBlobDesc> &blobMap)
+    Result BuildFromBlobs(const MmcLocation &location, std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
     {
         globalAllocLock_.LockRead();
         const auto iter = allocators_.find(location);

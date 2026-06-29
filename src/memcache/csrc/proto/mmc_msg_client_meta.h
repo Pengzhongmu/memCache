@@ -573,7 +573,7 @@ struct BmRegisterRequest : MsgBase {
     std::vector<uint16_t> mediaType_{};
     std::vector<uint64_t> addr_{};
     std::vector<uint64_t> capacity_{};
-    std::map<std::string, MmcMemBlobDesc> blobMap_;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap_;
 
     BmRegisterRequest() : MsgBase{0, ML_BM_REGISTER_REQ, 0} {}
 

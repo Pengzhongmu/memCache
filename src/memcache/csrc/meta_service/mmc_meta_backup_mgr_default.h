@@ -122,7 +122,7 @@ public:
         return MMC_OK;
     }
 
-    Result Load(std::map<std::string, MmcMemBlobDesc> &blobMap) override
+    Result Load(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap) override
     {
         return MMC_OK;
     }

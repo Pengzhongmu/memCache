@@ -207,10 +207,10 @@ public:
      * @param blobMap           [in] if not empty, the allocator will be rebuild from blobMap
      */
     Result Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo,
-                 std::map<std::string, MmcMemBlobDesc> &blobMap);
+                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
 
     Result Mount(const std::vector<MmcLocation> &locs, const std::vector<MmcLocalMemlInitInfo> &localMemInitInfos,
-                 std::map<std::string, MmcMemBlobDesc> &blobMap);
+                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
     /**
      * @brief unmount the mempool contributor at given location
      * @param loc          [in] location of the mem pool contributor to be unmounted
@@ -239,7 +239,7 @@ public:
                       MediaType dstMediaType, MmcMemBlobPtr &dstBlob);
 
     void TriggerPrefetch(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                            const MmcMemBlobDesc &srcDesc);
+                            const MmcMemBlobPtr &ssdBlob);
 
     /**
       * @brief Get blob query info with key
@@ -272,8 +272,12 @@ public:
             return rewarmDramWatermark_;
         }
         uint16_t watermark = evictThresholdHigh_ + REWARM_WATERMARK_DELTA;
-        if (watermark < REWARM_WATERMARK_MIN) watermark = REWARM_WATERMARK_MIN;
-        if (watermark > REWARM_WATERMARK_MAX) watermark = REWARM_WATERMARK_MAX;
+        if (watermark < REWARM_WATERMARK_MIN) {
+            watermark = REWARM_WATERMARK_MIN;
+        }
+        if (watermark > REWARM_WATERMARK_MAX) {
+            watermark = REWARM_WATERMARK_MAX;
+        }
         return watermark;
     }
 
@@ -319,7 +323,7 @@ private:
                     std::unique_lock<std::mutex> &guard,
                     const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
 
-    Result RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMap);
+    Result RebuildMeta(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
 
     void PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta,
                         const MmcBlobFilterPtr &filter = nullptr);
@@ -327,7 +331,7 @@ private:
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType);
 
     bool HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta,
-                                      uint32_t srcRank, MediaType srcMedia, MediaType dstMedia) const;
+                                     uint32_t srcRank, MediaType srcMedia, MediaType dstMedia) const;
 
     static bool HasBlobAtOrAbove(const MmcMemObjMetaPtr &objMeta, MediaType maxTier);
 
@@ -336,7 +340,10 @@ private:
     struct RewarmEntry {
         size_t index;
         MmcMemObjMetaPtr memObj;
+        MmcMemBlobPtr ssdBlob;
         MmcMemBlobDesc ssdDesc;
+        uint32_t opRankId = 0;
+        uint32_t opSeq = 0;
     };
 
     struct PendingRewarmWait {

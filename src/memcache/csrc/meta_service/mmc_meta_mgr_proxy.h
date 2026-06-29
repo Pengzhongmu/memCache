@@ -119,7 +119,7 @@ public:
     }
 
     Result Mount(const std::vector<MmcLocation> &loc, const std::vector<MmcLocalMemlInitInfo> &localMemInitInfo,
-                 std::map<std::string, MmcMemBlobDesc> &blobMap)
+                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
     {
         const uint32_t rank = loc.empty() ? UINT32_MAX : loc[0].rank_;
         MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();

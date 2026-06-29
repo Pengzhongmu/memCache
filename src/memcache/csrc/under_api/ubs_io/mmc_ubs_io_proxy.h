@@ -37,7 +37,7 @@ public:
     void DestroyUbsIo();
     Result Put(const std::string &key, void *buf, size_t length);
     Result Get(const std::string &key, void *buf, size_t length);
-    Result Exist(const std::string &key);
+    bool Exist(const std::string &key);
     Result Delete(const std::string &key);
     Result GetLength(const std::string &key, size_t &length);
     Result BatchPut(const std::vector<std::string> &keys, const std::vector<void *> &bufs,

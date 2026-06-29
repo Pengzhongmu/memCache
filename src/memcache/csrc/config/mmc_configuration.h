@@ -204,13 +204,13 @@ public:
                    VIntRange::Create(OKC_MMC_EVICT_THRESHOLD_LOW.first, MIN_EVICT_THRESHOLD, MAX_EVICT_THRESHOLD - 1),
                    0);
         AddIntConf(OCK_MMC_REWARM_DRAM_WATERMARK,
-                   VIntRange::Create(OCK_MMC_REWARM_DRAM_WATERMARK.first, 0, 100), 0);
+                   VIntRange::Create(OCK_MMC_REWARM_DRAM_WATERMARK.first, MIN_PERCENT, MAX_PERCENT), 0);
         AddBoolConf(OCK_MMC_PREFETCH_ENABLED,
                     VStrEnum::Create(OCK_MMC_PREFETCH_ENABLED.first, BOOL_ENUM_STR), 0);
         AddIntConf(OKC_MMC_EVICT_SSD_THRESHOLD_HIGH,
-                   VIntRange::Create(OKC_MMC_EVICT_SSD_THRESHOLD_HIGH.first, 0, 100), 0);
+                   VIntRange::Create(OKC_MMC_EVICT_SSD_THRESHOLD_HIGH.first, MIN_PERCENT, MAX_PERCENT), 0);
         AddIntConf(OKC_MMC_EVICT_SSD_THRESHOLD_LOW,
-                   VIntRange::Create(OKC_MMC_EVICT_SSD_THRESHOLD_LOW.first, 0, 100), 0);
+                   VIntRange::Create(OKC_MMC_EVICT_SSD_THRESHOLD_LOW.first, MIN_PERCENT, MAX_PERCENT), 0);
         AddIntConf(OCK_MMC_META_LEASE_TTL_MS,
                    VIntRange::Create(OCK_MMC_META_LEASE_TTL_MS.first, MIN_LEASE_TTL_MS, MAX_LEASE_TTL_MS), 0);
 

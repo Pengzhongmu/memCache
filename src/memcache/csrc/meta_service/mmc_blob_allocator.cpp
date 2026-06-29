@@ -146,7 +146,7 @@ Result MmcBlobAllocator::Release(const MmcMemBlobPtr &blob)
     return MMC_OK;
 }
 
-Result MmcBlobAllocator::BuildFromBlobs(std::map<std::string, MmcMemBlobDesc> &blobMap)
+Result MmcBlobAllocator::BuildFromBlobs(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
 {
     spinlock_.lock();
     if (started_) {

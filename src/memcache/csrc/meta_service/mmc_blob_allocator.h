@@ -55,7 +55,7 @@ public:
     virtual bool CanAlloc(uint64_t blobSize);
     virtual MmcMemBlobPtr Alloc(uint64_t blobSize);
     virtual Result Release(const MmcMemBlobPtr &blob);
-    virtual Result BuildFromBlobs(std::map<std::string, MmcMemBlobDesc> &blobMap);
+    virtual Result BuildFromBlobs(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
     void Start()
     {
         spinlock_.lock();
@@ -181,7 +181,7 @@ public:
         return MMC_OK;
     }
 
-    Result BuildFromBlobs(std::map<std::string, MmcMemBlobDesc> &blobMap) override
+    Result BuildFromBlobs(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap) override
     {
         spinlock_.lock();
         if (started_) {

@@ -109,7 +109,8 @@ MmcMetaMetricManager::MmcMetaMetricManager()
       evictCounter_("memcache_evict_operations_total", "Total number of eviction operations"),
       evictToSsdCounter_("memcache_evict_to_ssd_total", "Total number of eviction to SSD operations"),
       ssdEvictDeleteCounter_("memcache_ssd_evict_delete_total", "Total number of SSD eviction delete operations"),
-      memEvictDeleteCounter_("memcache_mem_evict_delete_total", "Total number of memory tier eviction delete operations"),
+      memEvictDeleteCounter_("memcache_mem_evict_delete_total",
+                             "Total number of memory tier eviction delete operations"),
       rewarmCounter_("memcache_rewarm_total", "Total number of SSD->DRAM rewarm operations"),
       rewarmFailCounter_("memcache_rewarm_failed_total", "Total number of failed SSD->DRAM rewarm operations"),
       getDramCounter_("memcache_get_dram_total", "Total number of Get hits served from DRAM"),
@@ -473,7 +474,9 @@ void MmcMetaMetricManager::IncrementNotFoundCounter(RestMetricType type)
 void MmcMetaMetricManager::IncrementRequestCounter(RestMetricType type, uint32_t rank)
 {
     IncrementRequestCounter(type);
-    if (!IsPerRankEnabled()) return;
+    if (!IsPerRankEnabled()) {
+        return;
+    }
     switch (type) {
         case RestMetricType::ALLOC:
             rankedAlloc_.IncrementRequest(rank);
@@ -531,7 +534,9 @@ void MmcMetaMetricManager::IncrementRequestCounter(RestMetricType type, uint32_t
 void MmcMetaMetricManager::IncrementSuccessCounter(RestMetricType type, uint32_t rank)
 {
     IncrementSuccessCounter(type);
-    if (!IsPerRankEnabled()) return;
+    if (!IsPerRankEnabled()) {
+        return;
+    }
     switch (type) {
         case RestMetricType::ALLOC:
             rankedAlloc_.IncrementSuccess(rank);
@@ -589,7 +594,9 @@ void MmcMetaMetricManager::IncrementSuccessCounter(RestMetricType type, uint32_t
 void MmcMetaMetricManager::IncrementFailureCounter(RestMetricType type, uint32_t rank)
 {
     IncrementFailureCounter(type);
-    if (!IsPerRankEnabled()) return;
+    if (!IsPerRankEnabled()) {
+        return;
+    }
     switch (type) {
         case RestMetricType::ALLOC:
             rankedAlloc_.IncrementFailure(rank);
@@ -647,7 +654,9 @@ void MmcMetaMetricManager::IncrementFailureCounter(RestMetricType type, uint32_t
 void MmcMetaMetricManager::IncrementNotFoundCounter(RestMetricType type, uint32_t rank)
 {
     IncrementNotFoundCounter(type);
-    if (!IsPerRankEnabled()) return;
+    if (!IsPerRankEnabled()) {
+        return;
+    }
     switch (type) {
         case RestMetricType::GET:
             rankedGet_.IncrementNotFound(rank);

@@ -204,14 +204,20 @@ Result MmcLocalServiceDefault::RegisterBm()
     int count = 0;
 
     while (it != end) {
-        if (it->second.mediaType_ == MEDIA_SSD &&
-            ubsIoProxyPtr_ != nullptr &&
-            ubsIoProxyPtr_->Exist(it->first) != MMC_OK) {
-            MMC_LOG_WARN("SSD blob " << it->first << " no longer exists on SSD, removing from rebuild");
-            ++it;
-            continue;
+        if (it->second.mediaType_ == MEDIA_SSD) {
+            if (ubsIoProxyPtr_ != nullptr && !ubsIoProxyPtr_->Exist(it->first)) {
+                MMC_LOG_WARN("SSD blob " << it->first << " no longer exists on SSD, removing from rebuild");
+                ++it;
+                continue;
+            }
         }
-        req.blobMap_.insert({it->first, it->second});
+        req.blobMap_.push_back({it->first, it->second});
+        if (it->second.mediaType_ != MEDIA_SSD && ubsIoProxyPtr_ != nullptr && ubsIoProxyPtr_->Exist(it->first)) {
+            MmcMemBlobDesc ssdDesc = it->second;
+            ssdDesc.gva_ = 0;
+            ssdDesc.mediaType_ = MEDIA_SSD;
+            req.blobMap_.push_back({it->first, ssdDesc});
+        }
         ++it;
         ++count;
 
@@ -256,12 +262,21 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
 
     for (size_t i = 0; i < length; i++) {
         if (ops[i] == 0) {
-            auto result = blobMap_.emplace(keys[i], blobs[i]);
-            if (!result.second) {
-                MMC_LOG_WARN("Local service replicate fail, key: " << keys[i] << " already exists");
+            // ADD: 覆盖写入，key 已存在且 desc 不同时更新
+            auto it = blobMap_.find(keys[i]);
+            if (it != blobMap_.end()) {
+                if (!(it->second == blobs[i])) {
+                    blobMap_[keys[i]] = blobs[i];
+                }
+            } else {
+                blobMap_.emplace(keys[i], blobs[i]);
             }
         } else if (ops[i] == 1) {
-            blobMap_.erase(keys[i]);
+            // REMOVE: 只有 desc 匹配时才删除，不匹配说明是 stale remove
+            auto it = blobMap_.find(keys[i]);
+            if (it != blobMap_.end() && it->second == blobs[i]) {
+                blobMap_.erase(it);
+            }
         } else {
             // 永远走不到这里
             MMC_LOG_ERROR("UpdateMetaBackup error, key: " << keys[i]);

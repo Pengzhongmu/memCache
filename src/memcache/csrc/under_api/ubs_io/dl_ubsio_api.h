@@ -67,10 +67,10 @@ public:
         return pUbsioGet(key, buf, length, flags);
     }
 
-    static inline Result UbsioExist(const char *key, uint32_t flags)
+    static inline bool UbsioExist(const char *key, uint32_t flags)
     {
         if (pUbsioExist == nullptr) {
-            return MMC_NOT_INITIALIZED;
+            return false;
         }
         return pUbsioExist(key, flags);
     }

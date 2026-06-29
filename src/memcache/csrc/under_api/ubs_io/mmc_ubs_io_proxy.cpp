@@ -92,16 +92,16 @@ Result MmcUbsIoProxy::Get(const std::string &key, void *buf, size_t length)
     return ret;
 }
 
-Result MmcUbsIoProxy::Exist(const std::string &key)
+bool MmcUbsIoProxy::Exist(const std::string &key)
 {
     MMC_ASSERT_LOG_AND_RETURN(started_, "started_ = " << started_, false);
     MMC_ASSERT_LOG_AND_RETURN(!key.empty(), "key is empty", false);
 
     uint32_t flags = 0;
     TP_TRACE_BEGIN(TP_MMC_UBS_IO_EXIST);
-    int32_t ret = DlUbsioApi::UbsioExist(key.c_str(), flags);
-    TP_TRACE_END(TP_MMC_UBS_IO_EXIST, MMC_OK);
-    return ret;
+    bool exists = DlUbsioApi::UbsioExist(key.c_str(), flags);
+    TP_TRACE_END(TP_MMC_UBS_IO_EXIST, exists ? MMC_OK : MMC_UNMATCHED_KEY);
+    return exists;
 }
 
 Result MmcUbsIoProxy::Delete(const std::string &key)

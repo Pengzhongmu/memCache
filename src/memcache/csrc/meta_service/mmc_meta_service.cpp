@@ -93,7 +93,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 }
 
 Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
-                                  std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap)
+                                  std::vector<uint64_t> capacity, std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
