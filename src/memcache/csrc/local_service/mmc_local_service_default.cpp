@@ -13,6 +13,7 @@
 #include "mmc_meta_net_client.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_ptracer.h"
+#include "mmc_functions.h"
 
 namespace ock {
 namespace mmc {
@@ -173,6 +174,7 @@ Result MmcLocalServiceDefault::RegisterBm()
 
     BmRegisterRequest req;
     req.rank_ = options_.rankId;
+    req.backendId_ = SafeGetEnv("MMC_LOCAL_SERVICE_BACKEND_ID");
     for (MediaType type = MEDIA_HBM; type != MEDIA_NONE;) {
         uint64_t gva = bmProxyPtr_->GetGva(type);
         uint64_t capacity = bmProxyPtr_->GetCapacity(type);

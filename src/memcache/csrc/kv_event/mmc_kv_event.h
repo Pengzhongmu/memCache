@@ -79,7 +79,7 @@ void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
     sink.OptStr("lora_name", event.loraName);
     sink.Str("tenant_id", event.tenantId);
     sink.OptStr("medium", event.medium);
-    sink.Str("backend_id", ResolveBackendId());
+    sink.Str("backend_id", event.backendId);
     sink.OptU32("dp_rank", event.dpRank);
 
     if (event.type == KvEventType::CLEARED) {
