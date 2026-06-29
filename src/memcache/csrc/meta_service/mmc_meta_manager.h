@@ -8,7 +8,7 @@
  * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
-*/
+ */
 #ifndef MEM_FABRIC_MMC_META_MANAGER_H
 #define MEM_FABRIC_MMC_META_MANAGER_H
 
@@ -25,8 +25,8 @@
 #include "mmc_mem_obj_meta.h"
 #include "mmc_meta_container.h"
 #include "mmc_meta_backup_mgr.h"
+#include "mmc_meta_gva_index.h"
 #include "mmc_meta_net_server.h"
-#include "mmc_interval_map.h"
 #include "mmc_thread_pool.h"
 
 namespace ock {
@@ -100,7 +100,7 @@ class MmcMetaManager : public MmcReferable {
 public:
     explicit MmcMetaManager(uint64_t defaultTtl, uint16_t evictThresholdHigh,
                             uint16_t evictThresholdLow)
-        : defaultTtlMs_(defaultTtl), evictThresholdHigh_(evictThresholdHigh),
+        : defaultTtlMs_(defaultTtl == 0 ? MMC_DATA_TTL_MS : defaultTtl), evictThresholdHigh_(evictThresholdHigh),
           evictThresholdLow_(evictThresholdLow)
     {}
 
@@ -117,12 +117,12 @@ public:
             return MMC_OK;
         }
         globalAllocator_ = MmcMakeRef<MmcGlobalAllocator>();
-        MMC_ASSERT_RETURN(globalAllocator_ != nullptr, MMC_MALLOC_FAILED);
+        MMC_ASSERT_LOG_AND_RETURN(globalAllocator_ != nullptr, "globalAllocator_ is nullptr", MMC_MALLOC_FAILED);
         auto GetTypeFunc = [](const MmcMemObjMetaPtr &objMeta) -> MediaType { return objMeta->GetBlobType(); };
         metaContainer_ = MmcMetaContainer<std::string, MmcMemObjMetaPtr>::Create(GetTypeFunc);
-        MMC_ASSERT_RETURN(metaContainer_ != nullptr, MMC_MALLOC_FAILED);
+        MMC_ASSERT_LOG_AND_RETURN(metaContainer_ != nullptr, "metaContainer_ is nullptr", MMC_MALLOC_FAILED);
         threadPool_ = MmcMakeRef<MmcThreadPool>("metamgr_pool", METAMGR_POOL_BASE);
-        MMC_ASSERT_RETURN(threadPool_ != nullptr, MMC_MALLOC_FAILED);
+        MMC_ASSERT_LOG_AND_RETURN(threadPool_ != nullptr, "threadPool_ is nullptr", MMC_MALLOC_FAILED);
         MMC_RETURN_ERROR(threadPool_->Start(), "thread pool start failed");
         // P4: 注册 FreeBlobs 的 SSD 预释放回调，在释放 SSD blob 前通过 RPC 删除远端数据
         MmcMemBlob::ssdPreFreeHandler_ = [this](const std::string &key, const MmcMemBlobDesc &desc) {
@@ -226,11 +226,13 @@ public:
                             const MmcMemBlobDesc &srcDesc);
 
     /**
-     * @brief Get blob query info with key
-     * @param key            [in] key of the meta object
-     * @param queryInfo      [out] the query info of the meta object
-     */
-    Result Query(const std::string &key, MemObjQueryInfo &queryInfo);
+      * @brief Get blob query info with key
+      * @param key            [in] key of the meta object
+      * @param operateId      [in] operateId of the meta object
+      * @param flags          [int] the flags of query operation, see MMC_QUERY_FLAG_GVA_READ_START
+      * @param queryInfo      [out] the query info of the meta object
+      */
+    Result Query(const std::string &key, uint64_t operateId, uint32_t flags, MemObjQueryInfo &queryInfo);
 
     /**
      * @brief Get all keys
@@ -273,7 +275,7 @@ private:
     Result FillObjMetaWithRewarm(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
                                  const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
 
-    Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
+    Result CopyBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                     const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
 
     Result RebuildMeta(std::map<std::string, MmcMemBlobDesc> &blobMap);
@@ -284,6 +286,11 @@ private:
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType);
 
     Result BlobDeleteRpc(const std::string &key, const MmcMemBlobDesc &blob);
+
+    Result RegisterGvaPendingWriteBlob(const std::string &key, uint64_t operateId, const MmcMemObjMetaPtr &objMeta,
+                                       const MmcMemBlobPtr &blob);
+
+    void UnregisterGvaPendingWriteBlob(const MmcMemBlobPtr &blob);
 
 private:
     std::mutex mutex_;
@@ -357,6 +364,7 @@ private:
 
     std::mutex gvaMutex_;
     MmcIntervalMap<GvaMapInfo> gva2updateMap_;
+    MmcMetaGvaIndex gvaIndex_;
 };
 using MmcMetaManagerPtr = MmcRef<MmcMetaManager>;
 } // namespace mmc
