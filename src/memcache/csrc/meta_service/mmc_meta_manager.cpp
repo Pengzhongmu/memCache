@@ -107,7 +107,7 @@ Result MmcMetaManager::ResolveAndFillMetaDesc(const std::string &key, uint64_t o
                                              MmcBlobFilterPtr filterPtr, const MmcMemObjMetaPtr &memObj,
                                              MmcMemMetaDesc &objMeta)
 {
-    constexpr int rewarmWaitMs = 100;
+    constexpr int rewarmWaitMs = 500;
 
     MMC_LOG_DEBUG("ResolveAndFillMetaDesc key=" << key);
 
@@ -1455,13 +1455,6 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
         return MMC_MALLOC_FAILED;
     }
 
-    // AddBlob before CopyBlob，确保并发 Get 可感知 ALLOCATED 状态
-    ret = newBlobs[0]->UpdateState(key, srcDesc.rank_, 0, MMC_ALLOCATED_OK);
-    if (ret != MMC_OK) {
-        MMC_LOG_ERROR("UpdateState ALLOCATED_OK failed for rewarm, key=" << key << ", ret=" << ret);
-        globalAllocator_->Free(newBlobs);
-        return MMC_ERROR;
-    }
     ret = objMeta->AddBlob(newBlobs[0]);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("AddBlob failed for rewarm, key=" << key << ", ret=" << ret);
