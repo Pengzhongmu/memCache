@@ -218,7 +218,7 @@ void MmcMetaServiceHttpTest::MountSegments()
     initInfos.push_back(MmcLocalMemlInitInfo{kHttpInitInfoRankId, kHttpSegmentCapacityBytes});
     initInfos.push_back(MmcLocalMemlInitInfo{kHttpInitInfoRankId, kHttpSegmentCapacityBytes});
 
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     ASSERT_EQ(metaManager_->Mount(locations, initInfos, blobMap), MMC_OK);
 }
 

@@ -52,7 +52,7 @@ TEST_F(TestMmcGlobalAllocator, AllocOne)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -64,7 +64,7 @@ TEST_F(TestMmcGlobalAllocator, AllocOne)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -98,7 +98,7 @@ TEST_F(TestMmcGlobalAllocator, AllocMulti)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -110,7 +110,7 @@ TEST_F(TestMmcGlobalAllocator, AllocMulti)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -145,7 +145,7 @@ TEST_F(TestMmcGlobalAllocator, AllocCrossRank)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -157,7 +157,7 @@ TEST_F(TestMmcGlobalAllocator, AllocCrossRank)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -186,7 +186,7 @@ TEST_F(TestMmcGlobalAllocator, FreeOne)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -198,7 +198,7 @@ TEST_F(TestMmcGlobalAllocator, FreeOne)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -244,7 +244,7 @@ TEST_F(TestMmcGlobalAllocator, FreeCrossRank)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -256,7 +256,7 @@ TEST_F(TestMmcGlobalAllocator, FreeCrossRank)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -308,7 +308,7 @@ TEST_F(TestMmcGlobalAllocator, MountUnmount)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -320,7 +320,7 @@ TEST_F(TestMmcGlobalAllocator, MountUnmount)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -359,7 +359,7 @@ TEST_F(TestMmcGlobalAllocator, MountUnmount)
     loc.rank_ = 6;
     info.bmAddr_ = size * 6;
     info.capacity_ = size;
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     ret = allocator->Mount(loc, info);
     EXPECT_EQ(ret, MMC_OK);
     ret = allocator->BuildFromBlobs(loc, blobMap);
@@ -404,7 +404,7 @@ TEST_F(TestMmcGlobalAllocator, MountDuplicateLocation)
     loc.mediaType_ = MEDIA_DRAM;
     loc.rank_ = 0;
     info.capacity_ = size;
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     Result ret = allocator->Mount(loc, info);
     EXPECT_EQ(ret, MMC_OK);
     ret = allocator->BuildFromBlobs(loc, blobMap);
@@ -423,7 +423,7 @@ TEST_F(TestMmcGlobalAllocator, UnmountInUseLocation)
     loc.rank_ = 0;
     MmcLocalMemlInitInfo info;
     info.capacity_ = size;
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     allocator->Mount(loc, info);
     allocator->BuildFromBlobs(loc, blobMap);
     allocator->Start(loc);
@@ -465,7 +465,7 @@ TEST_F(TestMmcGlobalAllocator, ReBuild)
     loc.rank_ = 0;
     info.bmAddr_ = 0;
     info.capacity_ = size;
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     allocator->Mount(loc, info);
     allocator->BuildFromBlobs(loc, blobMap);
     allocator->Start(loc);
@@ -497,9 +497,9 @@ TEST_F(TestMmcGlobalAllocator, ReBuild)
     }
     allocator->Stop(loc);
 
-    blobMap["1"] = blobs[1]->GetDesc();
-    blobMap["4"] = blobs[4]->GetDesc();
-    blobMap["7"] = blobs[7]->GetDesc();
+    blobMap.push_back({"1", blobs[1]->GetDesc()});
+    blobMap.push_back({"4", blobs[4]->GetDesc()});
+    blobMap.push_back({"7", blobs[7]->GetDesc()});
 
     blobs.erase(blobs.begin() + 7);
     blobs.erase(blobs.begin() + 4);
@@ -534,7 +534,7 @@ TEST_F(TestMmcGlobalAllocator, AllocForce)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -546,7 +546,7 @@ TEST_F(TestMmcGlobalAllocator, AllocForce)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -594,7 +594,7 @@ TEST_F(TestMmcGlobalAllocator, AllocRandom)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -606,7 +606,7 @@ TEST_F(TestMmcGlobalAllocator, AllocRandom)
         loc.rank_ = i;
         info.bmAddr_ = size * i;
         info.capacity_ = size;
-        std::map<std::string, MmcMemBlobDesc> blobMap;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
         allocator->Mount(loc, info);
         allocator->BuildFromBlobs(loc, blobMap);
         allocator->Start(loc);
@@ -750,9 +750,9 @@ TEST_F(TestMmcGlobalAllocator, SsdBuildFromBlobs)
     uint64_t capacity = SIZE_32K * 100U;
     auto ssdAllocator = MmcMakeRef<MmcSsdBlobAllocator>(0, capacity);
 
-    std::map<std::string, MmcMemBlobDesc> blobMap;
-    blobMap["key1"] = MmcMemBlobDesc{0, 0, SIZE_32K, MEDIA_SSD};
-    blobMap["key2"] = MmcMemBlobDesc{0, 0, SIZE_32K * 2, MEDIA_SSD};
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
+    blobMap.push_back({"key1", MmcMemBlobDesc{0, 0, SIZE_32K, MEDIA_SSD}});
+    blobMap.push_back({"key2", MmcMemBlobDesc{0, 0, SIZE_32K * 2, MEDIA_SSD}});
 
     auto ret = ssdAllocator->BuildFromBlobs(blobMap);
     EXPECT_EQ(ret, MMC_OK);
@@ -768,8 +768,8 @@ TEST_F(TestMmcGlobalAllocator, SsdBuildFromBlobsMismatchRank)
     uint64_t capacity = SIZE_32K * 100U;
     auto ssdAllocator = MmcMakeRef<MmcSsdBlobAllocator>(0, capacity);
 
-    std::map<std::string, MmcMemBlobDesc> blobMap;
-    blobMap["key1"] = MmcMemBlobDesc{1, 0, SIZE_32K, MEDIA_SSD}; // rank 不匹配
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
+    blobMap.push_back({"key1", MmcMemBlobDesc{1, 0, SIZE_32K, MEDIA_SSD}}); // rank 不匹配
 
     auto ret = ssdAllocator->BuildFromBlobs(blobMap);
     EXPECT_EQ(ret, MMC_OK);
@@ -782,7 +782,7 @@ TEST_F(TestMmcGlobalAllocator, SsdBuildFromBlobsWhenStarted)
     auto ssdAllocator = MmcMakeRef<MmcSsdBlobAllocator>(0, capacity);
     ssdAllocator->Start();
 
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     auto ret = ssdAllocator->BuildFromBlobs(blobMap);
     EXPECT_NE(ret, MMC_OK); // started 状态下不能 rebuild
 }

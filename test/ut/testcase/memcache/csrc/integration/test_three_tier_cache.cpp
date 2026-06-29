@@ -66,7 +66,7 @@ TEST_F(TestThreeTierCache, PutGet_HbmHit)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(hbmLoc, hbmInfo, blobMap);
 
     std::string key = "hbm_key";
@@ -94,7 +94,7 @@ TEST_F(TestThreeTierCache, EvictDram_CascadingEviction)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -136,7 +136,7 @@ TEST_F(TestThreeTierCache, SsdAndDram_AllocAndGet)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -177,7 +177,7 @@ TEST_F(TestThreeTierCache, MassivePut_MultiLevelEviction)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -223,7 +223,7 @@ TEST_F(TestThreeTierCache, Get_HitsSsd_ReturnsSsdBlob)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -263,7 +263,7 @@ TEST_F(TestThreeTierCache, RemoveKey_WithSsdBlob)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -291,7 +291,7 @@ TEST_F(TestThreeTierCache, SsdFull_AllocFails)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
     // First alloc succeeds
@@ -319,7 +319,7 @@ TEST_F(TestThreeTierCache, EmptyCluster_GetReturnsUnmatchedKey)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
 
     MmcMemMetaDesc result;
@@ -337,7 +337,7 @@ TEST_F(TestThreeTierCache, RepeatedPut_OverwritesOldData)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
 
     std::string key = "overwrite_key";
@@ -385,7 +385,7 @@ TEST_F(TestThreeTierCache, MultiRank_SsdIndependentAllocation)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(rank0Dram, rank0DramInfo, blobMap);
     mgr->Mount(rank0Ssd, rank0SsdInfo, blobMap);
     mgr->Mount(rank1Dram, rank1DramInfo, blobMap);
@@ -440,7 +440,7 @@ TEST_F(TestThreeTierCache, SsdWriteFailure_EvictionFallsBackToRemove)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -479,7 +479,7 @@ TEST_F(TestThreeTierCache, SsdReadFailure_ReturnsExistingBlob)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
     std::string key = "ssd_read";
@@ -506,7 +506,7 @@ TEST_F(TestThreeTierCache, RebuildMeta_SegmentInfoConsistent)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
 
     std::string key = "rebuild_key";
@@ -533,7 +533,7 @@ TEST_F(TestThreeTierCache, SsdFull_DramEviction_HandlesGracefully)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -575,7 +575,7 @@ TEST_F(TestThreeTierCache, NoMetaNetServer_RpcFailsGracefully)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -602,7 +602,7 @@ TEST_F(TestThreeTierCache, RemoveWithSsd_HandlesDeleteFailure)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
     std::string key = "del_fail";
@@ -632,7 +632,7 @@ TEST_F(TestThreeTierCache, ConcurrentGet_DuringWrite)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
 
     std::string key = "conc_key";
@@ -675,7 +675,7 @@ TEST_F(TestThreeTierCache, ConcurrentGet_SsdHit_AllSucceed)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -720,7 +720,7 @@ TEST_F(TestThreeTierCache, GetLatency_Benchmark)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -756,7 +756,7 @@ TEST_F(TestThreeTierCache, Eviction_Throughput)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 50U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
 
@@ -807,7 +807,7 @@ TEST_F(TestThreeTierCache, ThreeTierFullPath_LatencyRegression)
 
     MmcRef<MmcMetaManager> mgr = MmcMakeRef<MmcMetaManager>(2000U, 70U, 60U, REWARM_DRAM_WATERMARK);
     ASSERT_EQ(mgr->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
     mgr->Mount(hbmLoc, hbmInfo, blobMap);
     mgr->Mount(dramLoc, dramInfo, blobMap);
     mgr->Mount(ssdLoc, ssdInfo, blobMap);
