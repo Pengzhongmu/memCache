@@ -56,25 +56,33 @@ struct RankedOpMetrics {
 
     void IncrementRequest(uint32_t rank)
     {
-        if (rank == UINT32_MAX) return;
+        if (rank == UINT32_MAX) {
+            return;
+        }
         auto &c = GetOrCreate(rank);
         c.request.fetch_add(1, std::memory_order_relaxed);
     }
     void IncrementSuccess(uint32_t rank)
     {
-        if (rank == UINT32_MAX) return;
+        if (rank == UINT32_MAX) {
+            return;
+        }
         auto &c = GetOrCreate(rank);
         c.success.fetch_add(1, std::memory_order_relaxed);
     }
     void IncrementFailure(uint32_t rank)
     {
-        if (rank == UINT32_MAX) return;
+        if (rank == UINT32_MAX) {
+            return;
+        }
         auto &c = GetOrCreate(rank);
         c.failure.fetch_add(1, std::memory_order_relaxed);
     }
     void IncrementNotFound(uint32_t rank)
     {
-        if (rank == UINT32_MAX) return;
+        if (rank == UINT32_MAX) {
+            return;
+        }
         auto &c = GetOrCreate(rank);
         c.notFound.fetch_add(1, std::memory_order_relaxed);
     }
@@ -85,7 +93,9 @@ struct RankedOpMetrics {
     {
         std::shared_lock lock(mutex);
         for (const auto &[rank, c] : ranks) {
-            if (rank == UINT32_MAX) continue;
+            if (rank == UINT32_MAX) {
+                continue;
+            }
             auto rv = c.request.load(std::memory_order_relaxed);
             if (rv > 0) oss << reqName << "{rank=\"" << rank << "\"} " << rv << '\n';
             auto sv = c.success.load(std::memory_order_relaxed);
@@ -122,13 +132,17 @@ struct SimplePerRankCounter {
 
     void Increment(uint32_t rank, uint64_t delta = 1)
     {
-        if (rank == UINT32_MAX) return;
+        if (rank == UINT32_MAX) {
+            return;
+        }
         auto &c = GetOrCreate(rank);
         c.fetch_add(delta, std::memory_order_relaxed);
     }
     void Decrement(uint32_t rank, uint64_t delta = 1)
     {
-        if (rank == UINT32_MAX) return;
+        if (rank == UINT32_MAX) {
+            return;
+        }
         auto &c = GetOrCreate(rank);
         c.fetch_sub(delta, std::memory_order_relaxed);
     }
