@@ -208,8 +208,7 @@ public:
 inline MmcRef<MmcBlobAllocator> MmcBlobAllocator::Create(const MmcLocation &loc, const MmcLocalMemlInitInfo &info)
 {
     if (loc.mediaType_ == MEDIA_SSD) {
-        return Convert<MmcSsdBlobAllocator, MmcBlobAllocator>(
-            MmcMakeRef<MmcSsdBlobAllocator>(loc.rank_, info.capacity_));
+        return nullptr;
     }
     return MmcMakeRef<MmcBlobAllocator>(loc.rank_, loc.mediaType_, info.bmAddr_, info.capacity_);
 }

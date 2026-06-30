@@ -284,7 +284,7 @@ public:
         std::vector<std::pair<uint16_t, uint16_t>> result(MEDIA_NONE);
         for (int i = 0; i < MEDIA_NONE; i++) {
             if (i == MEDIA_SSD) {
-                result[i] = {100U, 100U};
+                result[i] = {0U, 0U};
             } else {
                 result[i] = {evictThresholdHigh_, evictThresholdLow_};
             }

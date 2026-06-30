@@ -128,6 +128,9 @@ public:
             MMC_LOG_ERROR("Free blob failed, blob is nullptr");
             return MMC_INVALID_PARAM;
         }
+        if (blob->Type() == MEDIA_SSD) {
+            return MMC_OK;
+        }
         globalAllocLock_.LockRead();
         const MmcLocation location{blob->Rank(), static_cast<MediaType>(blob->Type())};
         const auto iter = allocators_.find(location);
@@ -162,6 +165,13 @@ public:
             return MMC_OK;
         }
 
+        if (loc.mediaType_ == MEDIA_SSD) {
+            MMC_LOG_INFO("SSD mount registered (capacity managed by UBS IO), loc: " << loc
+                         << ", capacity:" << localMemInitInfo.capacity_);
+            globalAllocLock_.UnlockWrite();
+            return MMC_OK;
+        }
+
         allocators_[loc] = MmcBlobAllocator::Create(loc, localMemInitInfo);
 
         MMC_LOG_INFO("Mount bm on " << loc << ", capacity:" << localMemInitInfo.capacity_ << "  successfully");
@@ -171,6 +181,9 @@ public:
 
     Result Start(const MmcLocation &loc)
     {
+        if (loc.mediaType_ == MEDIA_SSD) {
+            return MMC_OK;
+        }
         globalAllocLock_.LockRead();
         const auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
@@ -192,6 +205,9 @@ public:
 
     Result Stop(const MmcLocation &loc)
     {
+        if (loc.mediaType_ == MEDIA_SSD) {
+            return MMC_OK;
+        }
         globalAllocLock_.LockRead();
         const auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
@@ -241,6 +257,9 @@ public:
 
     Result BuildFromBlobs(const MmcLocation &location, std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
     {
+        if (location.mediaType_ == MEDIA_SSD) {
+            return MMC_OK;
+        }
         globalAllocLock_.LockRead();
         const auto iter = allocators_.find(location);
         if (iter == allocators_.end()) {
@@ -274,7 +293,7 @@ public:
 
     uint64_t GetFreeSpace(MediaType type)
     {
-        if (type == MEDIA_NONE) {
+        if (type == MEDIA_NONE || type == MEDIA_SSD) {
             return 0;
         }
         uint64_t totalSize[MEDIA_NONE] = {0};
@@ -285,7 +304,7 @@ public:
 
     bool IsAboveUsageRatio(MediaType type, uint16_t watermark)
     {
-        if (type == MEDIA_NONE || watermark == 0) {
+        if (type == MEDIA_NONE || type == MEDIA_SSD || watermark == 0) {
             return false;
         }
         globalAllocLock_.LockRead();
@@ -322,6 +341,9 @@ public:
         uint64_t usedSize[MEDIA_NONE] = {0};
         GetUsedInfo(totalSize, usedSize);
         for (int i = MEDIA_NONE - 1; i >= 0; i--) {
+            if (static_cast<MediaType>(i) == MEDIA_SSD) {
+                continue;
+            }
             uint16_t level = evictWatermarks[i].first;
             if (usedSize[i] > std::numeric_limits<uint64_t>::max() / LEVEL_BASE ||
                 (level != 0 && (totalSize[i] > std::numeric_limits<uint64_t>::max() / level))) {
