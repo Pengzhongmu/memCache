@@ -239,7 +239,8 @@ struct MmcMetaMetricSnapshot {
     std::unordered_map<uint32_t, uint64_t> evictSsdDeleteCountByRank;   // SSD blob deletions on eviction per rank
     std::unordered_map<uint32_t, uint64_t> evictMemDeleteCountByRank;   // DRAM/HBM blob deletions on eviction per rank
     std::unordered_map<uint32_t, uint64_t> getHitDramCountByRank;       // Get requests that hit DRAM per rank
-    std::unordered_map<uint32_t, uint64_t> getHitSsdCountByRank;        // Get requests that hit SSD (triggered rewarm) per rank
+    // Get requests that hit SSD (triggered rewarm) per rank
+    std::unordered_map<uint32_t, uint64_t> getHitSsdCountByRank;
     std::unordered_map<uint32_t, uint64_t> rewarmCountByRank;           // rewarm operations per rank
     std::unordered_map<uint32_t, uint64_t> rewarmFailCountByRank;       // failed rewarm operations per rank
     std::unordered_map<uint32_t, uint64_t> rewarmBytesByRank;           // total bytes rewarmed per rank
