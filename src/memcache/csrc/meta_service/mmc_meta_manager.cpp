@@ -1320,9 +1320,8 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
             if (filter != nullptr) {
                 auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter);
                 guard.unlock();
-                std::unique_lock<std::mutex> tmpGuard1(gvaMutex_);
                 for (auto &blob : blobs) {
-                    gva2updateMap_.RemoveAt(blob->Gva());
+                    UnregisterGvaPendingWriteBlob(blob);
                 }
             }
             TP_TRACE_END(TP_MMC_META_MOVEBLOB, ret);

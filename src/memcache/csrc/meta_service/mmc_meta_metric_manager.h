@@ -56,21 +56,25 @@ struct RankedOpMetrics {
 
     void IncrementRequest(uint32_t rank)
     {
+        if (rank == UINT32_MAX) return;
         auto &c = GetOrCreate(rank);
         c.request.fetch_add(1, std::memory_order_relaxed);
     }
     void IncrementSuccess(uint32_t rank)
     {
+        if (rank == UINT32_MAX) return;
         auto &c = GetOrCreate(rank);
         c.success.fetch_add(1, std::memory_order_relaxed);
     }
     void IncrementFailure(uint32_t rank)
     {
+        if (rank == UINT32_MAX) return;
         auto &c = GetOrCreate(rank);
         c.failure.fetch_add(1, std::memory_order_relaxed);
     }
     void IncrementNotFound(uint32_t rank)
     {
+        if (rank == UINT32_MAX) return;
         auto &c = GetOrCreate(rank);
         c.notFound.fetch_add(1, std::memory_order_relaxed);
     }
@@ -81,6 +85,7 @@ struct RankedOpMetrics {
     {
         std::shared_lock lock(mutex);
         for (const auto &[rank, c] : ranks) {
+            if (rank == UINT32_MAX) continue;
             auto rv = c.request.load(std::memory_order_relaxed);
             if (rv > 0) oss << reqName << "{rank=\"" << rank << "\"} " << rv << '\n';
             auto sv = c.success.load(std::memory_order_relaxed);
@@ -117,11 +122,13 @@ struct SimplePerRankCounter {
 
     void Increment(uint32_t rank, uint64_t delta = 1)
     {
+        if (rank == UINT32_MAX) return;
         auto &c = GetOrCreate(rank);
         c.fetch_add(delta, std::memory_order_relaxed);
     }
     void Decrement(uint32_t rank, uint64_t delta = 1)
     {
+        if (rank == UINT32_MAX) return;
         auto &c = GetOrCreate(rank);
         c.fetch_sub(delta, std::memory_order_relaxed);
     }
@@ -212,17 +219,18 @@ struct MmcMetaMetricSnapshot {
     uint64_t unmountRequestCount{0};
     uint64_t unmountSuccessCount{0};
     uint64_t unmountFailureCount{0};
-    uint64_t evictCount{0};
-    uint64_t evictToSsdCount{0};
-    uint64_t evictSsdDeleteCount{0};
-    uint64_t evictMemDeleteCount{0};
-    uint64_t rewarmCount{0};
-    uint64_t rewarmFailCount{0};
-    uint64_t getHitDramCount{0};
-    uint64_t getHitSsdCount{0};
-    uint64_t rewarmBytesCount{0};
-    uint64_t rewarmBytesCurrent{0};
-    uint64_t keyCount{0};
+    // internal global counters
+    uint64_t evictCount{0};              // total eviction operations
+    uint64_t evictToSsdCount{0};         // evictions that moved data to SSD
+    uint64_t evictSsdDeleteCount{0};     // SSD blob deletions during eviction
+    uint64_t evictMemDeleteCount{0};     // DRAM/HBM blob deletions during eviction
+    uint64_t rewarmCount{0};             // total rewarm operations (SSD->DRAM)
+    uint64_t rewarmFailCount{0};         // failed rewarm operations
+    uint64_t getHitDramCount{0};         // Get requests served from DRAM
+    uint64_t getHitSsdCount{0};          // Get requests served from SSD (triggered rewarm)
+    uint64_t rewarmBytesCount{0};        // total bytes rewarmed from SSD to DRAM
+    uint64_t rewarmBytesCurrent{0};      // current inflight rewarm bytes
+    uint64_t keyCount{0};                // current number of stored keys
 
     // per-rank internal counters: key = rank ID, value = counter value
     // Only populated when MMC_ENABLE_PER_RANK_METRICS is enabled.

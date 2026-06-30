@@ -314,12 +314,6 @@ function install_to_path()
     cp -r ${script_dir}/uninstall.sh ${install_dir}/
     cp -r ${script_dir}/../version.info ${install_dir}/
 
-    # install ubs-io (SSD backend) config, libs are already in lib64
-    if [ -d ${script_dir}/../3rdparty/ubsio/conf ]; then
-        print "INFO" "Installing ubs-io config to ${install_dir}/3rdparty/ubsio/conf..."
-        mkdir -p ${install_dir}/3rdparty/ubsio/conf
-        \cp -r ${script_dir}/../3rdparty/ubsio/conf/* ${install_dir}/3rdparty/ubsio/conf/
-    fi
 
     pip_path=$(which pip3 2>/dev/null)
     if [ -z "$pip_path" ]; then
@@ -341,6 +335,7 @@ function generate_set_env()
     cat > "${default_install_dir}/set_env.sh" <<EOF
 PYTHON_LIB_DIR=\$(python3 -c 'import sys,os;print(os.path.join(sys.prefix,"lib"))')
 export MEMCACHE_HYBRID_HOME_PATH=${default_install_dir}/latest
+export UBSIO_BIO_CONFIG_PATH=${MEMCACHE_HYBRID_HOME_PATH}/config/boostio.conf
 export LD_LIBRARY_PATH=${default_install_dir}/latest/${pkg_arch}-${os1}/lib64:\${PYTHON_LIB_DIR}:\$LD_LIBRARY_PATH
 export PATH=${default_install_dir}/latest/${pkg_arch}-${os1}/bin:\$PATH
 EOF

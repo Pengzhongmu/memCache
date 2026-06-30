@@ -69,7 +69,9 @@ void AppendPerRankText(std::ostringstream &oss, const std::string &name,
                        const std::unordered_map<uint32_t, uint64_t> &rankMap)
 {
     for (const auto &[rank, val] : rankMap) {
-        if (val == 0) continue;
+        if (val == 0 || rank == UINT32_MAX) {
+            continue;
+        }
         oss << ' ' << name << '_' << rank << '=' << val;
     }
 }
@@ -78,7 +80,9 @@ void AppendPerRankPrometheus(std::ostringstream &oss, const std::string &metricN
                              const std::unordered_map<uint32_t, uint64_t> &rankMap)
 {
     for (const auto &[rank, val] : rankMap) {
-        if (val == 0) continue;
+        if (val == 0 || rank == UINT32_MAX) {
+            continue;
+        }
         oss << metricName << "{rank=\"" << rank << "\"} " << val << '\n';
     }
 }

@@ -48,6 +48,8 @@ static bool HasSsdBlob(const MmcMemMetaDesc &objMeta, const std::string &key, co
 
 Result MmcMetaMgrProxy::Alloc(const AllocRequest &req, AllocResponse &resp)
 {
+    // Extract the first preferred rank for per-rank metrics tracking.
+    // UINT32_MAX means no preference — caller didn't specify a target rank.
     const uint32_t rank = req.options_.preferredRank_.empty() ? UINT32_MAX : req.options_.preferredRank_[0];
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
     metricManager.IncrementRequestCounter(RestMetricType::ALLOC, rank);
@@ -83,6 +85,7 @@ Result MmcMetaMgrProxy::BatchAlloc(const BatchAllocRequest &req, BatchAllocRespo
         return MMC_ERROR;
     }
     for (size_t i = 0; i < req.keys_.size(); ++i) {
+        // per-rank tracking: UINT32_MAX if no preferred rank specified
         const uint32_t rank = req.options_[i].preferredRank_.empty() ? UINT32_MAX : req.options_[i].preferredRank_[0];
         MmcMemMetaDesc objMeta{};
         metaMangerPtr_->CheckAndEvict(static_cast<MediaType>(req.options_[i].mediaType_),
