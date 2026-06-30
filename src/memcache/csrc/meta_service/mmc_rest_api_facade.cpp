@@ -18,8 +18,6 @@
 #include <ctime>
 #include <sstream>
 
-#include <prometheus/text_serializer.h>
-
 #include "ptracer.h"
 
 #include "mmc_logger.h"
@@ -643,8 +641,72 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
         AppendLabeledMetricValue(oss, "memcache_allocated_bytes", "medium", kLowerMediumSsd, ssdUsage.usedBytes);
     }
 
-    // registry content (REST API global, internal global, stored_keys)
-    prometheus::TextSerializer::Serialize(oss, prometheus::simpleapi::registry.Collect());
+    AppendOperationMetrics(oss, "alloc", "Alloc", metricSnapshot.allocRequestCount, metricSnapshot.allocSuccessCount,
+                           metricSnapshot.allocFailureCount);
+    AppendOperationMetrics(oss, "batch_alloc", "BatchAlloc", metricSnapshot.batchAllocRequestCount,
+                           metricSnapshot.batchAllocSuccessCount, metricSnapshot.batchAllocFailureCount);
+    AppendOperationMetrics(oss, "get", "Get", metricSnapshot.getRequestCount, metricSnapshot.getSuccessCount,
+                           metricSnapshot.getFailureCount, true, metricSnapshot.getNotFoundCount);
+    AppendOperationMetrics(oss, "batch_get", "BatchGet", metricSnapshot.batchGetRequestCount,
+                           metricSnapshot.batchGetSuccessCount, metricSnapshot.batchGetFailureCount, true,
+                           metricSnapshot.batchGetNotFoundCount);
+    AppendOperationMetrics(oss, "remove", "Remove", metricSnapshot.removeRequestCount,
+                           metricSnapshot.removeSuccessCount, metricSnapshot.removeFailureCount, true,
+                           metricSnapshot.removeNotFoundCount);
+    AppendOperationMetrics(oss, "batch_remove", "BatchRemove", metricSnapshot.batchRemoveRequestCount,
+                           metricSnapshot.batchRemoveSuccessCount, metricSnapshot.batchRemoveFailureCount, true,
+                           metricSnapshot.batchRemoveNotFoundCount);
+    AppendOperationMetrics(oss, "remove_all", "RemoveAll", metricSnapshot.removeAllRequestCount,
+                           metricSnapshot.removeAllSuccessCount, metricSnapshot.removeAllFailureCount);
+    AppendOperationMetrics(oss, "update_state", "UpdateState", metricSnapshot.updateStateRequestCount,
+                           metricSnapshot.updateStateSuccessCount, metricSnapshot.updateStateFailureCount, true,
+                           metricSnapshot.updateStateNotFoundCount);
+    AppendOperationMetrics(oss, "batch_update_state", "BatchUpdateState", metricSnapshot.batchUpdateStateRequestCount,
+                           metricSnapshot.batchUpdateStateSuccessCount, metricSnapshot.batchUpdateStateFailureCount,
+                           true, metricSnapshot.batchUpdateStateNotFoundCount);
+    AppendOperationMetrics(oss, "query", "Query", metricSnapshot.queryRequestCount, metricSnapshot.querySuccessCount,
+                           metricSnapshot.queryFailureCount, true, metricSnapshot.queryNotFoundCount);
+    AppendOperationMetrics(oss, "batch_query", "BatchQuery", metricSnapshot.batchQueryRequestCount,
+                           metricSnapshot.batchQuerySuccessCount, metricSnapshot.batchQueryFailureCount, true,
+                           metricSnapshot.batchQueryNotFoundCount);
+    AppendOperationMetrics(oss, "get_all_keys", "GetAllKeys", metricSnapshot.getAllKeysRequestCount,
+                           metricSnapshot.getAllKeysSuccessCount, metricSnapshot.getAllKeysFailureCount);
+    AppendOperationMetrics(oss, "exist_key", "ExistKey", metricSnapshot.existKeyRequestCount,
+                           metricSnapshot.existKeySuccessCount, metricSnapshot.existKeyFailureCount, true,
+                           metricSnapshot.existKeyNotFoundCount);
+    AppendOperationMetrics(oss, "batch_exist_key", "BatchExistKey", metricSnapshot.batchExistKeyRequestCount,
+                           metricSnapshot.batchExistKeySuccessCount, metricSnapshot.batchExistKeyFailureCount, true,
+                           metricSnapshot.batchExistKeyNotFoundCount);
+    AppendOperationMetrics(oss, "mount", "Mount", metricSnapshot.mountRequestCount, metricSnapshot.mountSuccessCount,
+                           metricSnapshot.mountFailureCount);
+    AppendOperationMetrics(oss, "unmount", "Unmount", metricSnapshot.unmountRequestCount,
+                           metricSnapshot.unmountSuccessCount, metricSnapshot.unmountFailureCount);
+    AppendMetricHeader(oss, "memcache_evict_operations_total", "Total number of eviction operations", "counter");
+    AppendMetricValue(oss, "memcache_evict_operations_total", metricSnapshot.evictCount);
+    AppendMetricHeader(oss, "memcache_evict_to_ssd_total", "Total number of eviction to SSD operations", "counter");
+    AppendMetricValue(oss, "memcache_evict_to_ssd_total", metricSnapshot.evictToSsdCount);
+    AppendMetricHeader(oss, "memcache_evict_ssd_delete_total", "Total number of SSD eviction delete operations",
+                       "counter");
+    AppendMetricValue(oss, "memcache_evict_ssd_delete_total", metricSnapshot.evictSsdDeleteCount);
+    AppendMetricHeader(oss, "memcache_evict_mem_delete_total", "Total number of memory tier eviction delete operations",
+                       "counter");
+    AppendMetricValue(oss, "memcache_evict_mem_delete_total", metricSnapshot.evictMemDeleteCount);
+    AppendMetricHeader(oss, "memcache_get_hits_dram_total", "Total number of Get hits served from DRAM", "counter");
+    AppendMetricValue(oss, "memcache_get_hits_dram_total", metricSnapshot.getHitDramCount);
+    AppendMetricHeader(oss, "memcache_get_hits_ssd_total", "Total number of Get hits served from SSD (rewarm)",
+                       "counter");
+    AppendMetricValue(oss, "memcache_get_hits_ssd_total", metricSnapshot.getHitSsdCount);
+    AppendMetricHeader(oss, "memcache_rewarm_total", "Total number of SSD->DRAM rewarm operations", "counter");
+    AppendMetricValue(oss, "memcache_rewarm_total", metricSnapshot.rewarmCount);
+    AppendMetricHeader(oss, "memcache_rewarm_failed_total", "Total number of failed SSD->DRAM rewarm operations",
+                       "counter");
+    AppendMetricValue(oss, "memcache_rewarm_failed_total", metricSnapshot.rewarmFailCount);
+    AppendMetricHeader(oss, "memcache_rewarm_bytes_total", "Total bytes rewarmed from SSD to DRAM", "counter");
+    AppendMetricValue(oss, "memcache_rewarm_bytes_total", metricSnapshot.rewarmBytesCount);
+    AppendMetricHeader(oss, "memcache_rewarm_bytes_current", "Current bytes occupied by rewarmed data", "gauge");
+    AppendMetricValue(oss, "memcache_rewarm_bytes_current", metricSnapshot.rewarmBytesCurrent);
+    AppendMetricHeader(oss, "memcache_stored_keys", "Current number of stored keys", "gauge");
+    AppendMetricValue(oss, "memcache_stored_keys", keys.size());
 
     result = oss.str();
     return MMC_OK;
