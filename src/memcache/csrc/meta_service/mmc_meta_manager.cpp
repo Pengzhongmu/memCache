@@ -1452,6 +1452,16 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         uint16_t dramWatermark = GetRewarmWatermark(MEDIA_DRAM);
         if (globalAllocator_->IsAboveUsageRatio(MEDIA_DRAM, dramWatermark)) {
             MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dram_full_skip_ssd");
+            // 若已有 SSD blob，先 Backup ADD 切到 SSD_desc，防止后续 FreeBlobs 的 BackupRemove(DRAM) 误删
+            if (evictRank != UINT32_MAX) {
+                MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(evictRank, MEDIA_SSD, NONE);
+                if (ssdFilter != nullptr) {
+                    auto ssdBlobs = objMeta->GetBlobs(ssdFilter);
+                    if (!ssdBlobs.empty()) {
+                        ssdBlobs[0]->Backup(key);
+                    }
+                }
+            }
             PushRemoveList(key, objMeta, srcFilter);
             MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(evictRank);
             TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
