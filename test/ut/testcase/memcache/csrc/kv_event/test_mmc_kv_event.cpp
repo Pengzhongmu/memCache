@@ -30,7 +30,7 @@ void SafeCopyForTest(char (&dst)[N], const char *src)
     dst[N - 1] = '\0';
 }
 
-// 记录 EmitEventMapFields 发射的键名与顺序，用于校验线格式与 RFC #1527 对齐。
+// 记录 EmitEventMapFields 发射的键名与顺序，用于校验线格式与KV事件定义对齐。
 class RecordingSink {
 public:
     void U64(const char *key, uint64_t) { keys_.emplace_back(key); }
@@ -140,7 +140,7 @@ TEST(MmcKvEventFieldTest, CountMatchesEmittedKeys)
     }
 }
 
-// 校验 stored 事件的键名与顺序严格对齐 RFC #1527。
+// 校验 stored 事件的键名与顺序严格对齐
 TEST(MmcKvEventFieldTest, StoredKeyOrderMatchesRfc)
 {
     RecordingSink sink;

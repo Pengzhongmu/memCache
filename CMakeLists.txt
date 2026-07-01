@@ -42,7 +42,7 @@ option(BUILD_GIT_COMMIT_GEN_FILE "generate commit log file" ON)
 option(BUILD_PYTHON "build python file" ON)
 option(ENABLE_PTRACER "build ptracer" OFF)
 option(BUILD_CPP_EXAMPLE "Compile and package the c++ example." OFF)
-option(MMC_ENABLE_KV_EVENTS "build RFC #1527 KV cache event publisher (uses 3rdparty msgpack-c + libzmq)" OFF)
+option(MMC_ENABLE_KV_EVENTS "build KV cache event publisher (uses 3rdparty msgpack-c + libzmq)" OFF)
 option(BUILD_UBSIO "Enable/disable build and package ubs-io (SSD backend)" OFF)
 
 if (NOT CMAKE_BUILD_TYPE)

@@ -310,60 +310,6 @@ private:
 
     MmcMetaChangeCallbacks changeCallbacks_;
 
-    struct GvaMapInfo {
-        std::string key_;
-        uint64_t operateId_ = 0;
-        MmcMemBlobPtr blob_;
-        std::map<size_t, size_t> ranges_; // key: start, value: end
-
-        bool Fill(size_t start, size_t fillSize)
-        {
-            if (fillSize == 0) {
-                return false;
-            }
-
-            size_t gva = blob_->Gva();
-            size_t size = blob_->Size();
-
-            size_t absStart = std::max(start, gva);
-            size_t absEnd = std::min(start + fillSize, gva + size);
-            if (absStart >= absEnd) {
-                return false;
-            }
-
-            // 找到第一个可能重叠的区间
-            auto it = ranges_.upper_bound(absStart);
-            if (it != ranges_.begin()) {
-                auto prevIt = std::prev(it);
-                if (prevIt->second >= absStart) {
-                    // 与前一个区间重叠
-                    absStart = std::min(absStart, prevIt->first);
-                    absEnd = std::max(absEnd, prevIt->second);
-                    it = ranges_.erase(prevIt);
-                }
-            }
-
-            // 合并后续重叠的区间
-            while (it != ranges_.end() && it->first <= absEnd) {
-                absEnd = std::max(absEnd, it->second);
-                it = ranges_.erase(it);
-            }
-
-            // 插入合并后的区间
-            ranges_[absStart] = absEnd;
-
-            // 检查是否完全填满
-            return (ranges_.size() == 1 && ranges_.begin()->first == gva && ranges_.begin()->second == gva + size);
-        }
-
-        bool operator==(const GvaMapInfo &other) const
-        {
-            return key_ == other.key_ && operateId_ == other.operateId_;
-        }
-    };
-
-    std::mutex gvaMutex_;
-    MmcIntervalMap<GvaMapInfo> gva2updateMap_;
     MmcMetaGvaIndex gvaIndex_;
 };
 using MmcMetaManagerPtr = MmcRef<MmcMetaManager>;
