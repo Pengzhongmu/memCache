@@ -186,12 +186,7 @@ Result MmcLocalServiceDefault::RegisterBm()
         }
         type = MoveDown(type);
     }
-    if (ubsIoProxyPtr_ != nullptr) {
-        req.mediaType_.emplace_back(MEDIA_SSD);
-        req.addr_.emplace_back(0);
-        req.capacity_.emplace_back(options_.localSsdSize);
-        MMC_LOG_INFO("mmc local register SSD capacity:" << options_.localSsdSize);
-    } else if (options_.localSsdSize > 0) {
+    if (ubsIoProxyPtr_ == nullptr && options_.localSsdSize > 0) {
         MMC_LOG_ERROR("SSD configured (localSsdSize=" << options_.localSsdSize
                        << ") but ubsIo proxy not initialized, rank=" << options_.rankId);
     }
@@ -204,22 +199,41 @@ Result MmcLocalServiceDefault::RegisterBm()
     int count = 0;
 
     while (it != end) {
-        if (it->second.mediaType_ == MEDIA_SSD) {
-            if (ubsIoProxyPtr_ != nullptr && !ubsIoProxyPtr_->Exist(it->first)) {
-                MMC_LOG_WARN("SSD blob " << it->first << " no longer exists on SSD, removing from rebuild");
-                ++it;
-                continue;
+        const std::string &key = it->first;
+        auto &descs = it->second;
+
+        bool hasSsdInMap = false;
+        for (auto &desc : descs) {
+            if (desc.mediaType_ == MEDIA_SSD) {
+                hasSsdInMap = true;
+                break;
             }
         }
-        req.blobMap_.push_back({it->first, it->second});
-        if (it->second.mediaType_ != MEDIA_SSD && ubsIoProxyPtr_ != nullptr && ubsIoProxyPtr_->Exist(it->first)) {
-            MmcMemBlobDesc ssdDesc = it->second;
-            ssdDesc.gva_ = 0;
-            ssdDesc.mediaType_ = MEDIA_SSD;
-            req.blobMap_.push_back({it->first, ssdDesc});
+
+        for (auto &desc : descs) {
+            if (desc.mediaType_ == MEDIA_SSD) {
+                if (ubsIoProxyPtr_ != nullptr && !ubsIoProxyPtr_->Exist(key)) {
+                    MMC_LOG_WARN("SSD blob " << key << " no longer exists on SSD, removing from rebuild");
+                    continue;
+                }
+            }
+            req.blobMap_.push_back({key, desc});
+            ++count;
+        }
+
+        if (!hasSsdInMap && ubsIoProxyPtr_ != nullptr && ubsIoProxyPtr_->Exist(key)) {
+            for (auto &desc : descs) {
+                if (desc.mediaType_ != MEDIA_SSD) {
+                    MmcMemBlobDesc ssdDesc = desc;
+                    ssdDesc.gva_ = 0;
+                    ssdDesc.mediaType_ = MEDIA_SSD;
+                    req.blobMap_.push_back({key, ssdDesc});
+                    ++count;
+                    break;
+                }
+            }
         }
         ++it;
-        ++count;
 
         if (count >= blobRebuildSendMaxCount || it == end) {
             MMC_LOG_INFO("mmc meta blob rebuild count " << req.blobMap_.size());
@@ -241,6 +255,12 @@ Result MmcLocalServiceDefault::InitUbsIo(int32_t deviceId, uint64_t ssdSize)
     MmcUbsIoProxyPtr ubsIoProxy = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
     MMC_ASSERT_LOG_AND_RETURN(ubsIoProxy != nullptr, "ubsIoProxy is nullptr", MMC_ERROR);
     ubsIoProxyPtr_ = ubsIoProxy;
+
+    // Register UBS IO metadata event callback (before InitUbsIo to avoid missing recovery ADD events)
+    ubsIoProxy->SetMetaEventCallback([this](int type, const std::vector<std::string> &keys) {
+        HandleUbsIoMetaEvents(type, keys);
+    });
+
     return ubsIoProxy->InitUbsIo(deviceId, ssdSize);
 }
 
@@ -262,20 +282,35 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
 
     for (size_t i = 0; i < length; i++) {
         if (ops[i] == 0) {
-            // ADD: 覆盖写入，key 已存在且 desc 不同时更新
-            auto it = blobMap_.find(keys[i]);
-            if (it != blobMap_.end()) {
-                if (!(it->second == blobs[i])) {
-                    blobMap_[keys[i]] = blobs[i];
+            // ADD: 同介质覆盖写入，不同介质追加
+            auto &descs = blobMap_[keys[i]];
+            bool found = false;
+            for (auto &desc : descs) {
+                if (desc.mediaType_ == blobs[i].mediaType_) {
+                    if (!(desc == blobs[i])) {
+                        desc = blobs[i];
+                    }
+                    found = true;
+                    break;
                 }
-            } else {
-                blobMap_.emplace(keys[i], blobs[i]);
+            }
+            if (!found) {
+                descs.push_back(blobs[i]);
             }
         } else if (ops[i] == 1) {
-            // REMOVE: 只有 desc 匹配时才删除，不匹配说明是 stale remove
+            // REMOVE: 精确匹配删除，不匹配说明是 stale remove
             auto it = blobMap_.find(keys[i]);
-            if (it != blobMap_.end() && it->second == blobs[i]) {
-                blobMap_.erase(it);
+            if (it != blobMap_.end()) {
+                auto &descs = it->second;
+                for (auto dit = descs.begin(); dit != descs.end(); ++dit) {
+                    if (*dit == blobs[i]) {
+                        descs.erase(dit);
+                        break;
+                    }
+                }
+                if (descs.empty()) {
+                    blobMap_.erase(it);
+                }
             }
         } else {
             // 永远走不到这里
@@ -503,5 +538,39 @@ void MmcLocalServiceDefault::ExecuteBatchIo(
         }
     }
 }
+void MmcLocalServiceDefault::HandleUbsIoMetaEvents(int type, const std::vector<std::string> &keys)
+{
+    if (keys.empty()) {
+        return;
+    }
+    if (metaNetClient_ == nullptr) {
+        MMC_LOG_WARN("HandleUbsIoMetaEvents: metaNetClient_ is nullptr, dropping " << keys.size() << " events");
+        return;
+    }
+
+    if (type == UBSIO_META_ADD_C) {
+        UbsIoMetaAddRequest request;
+        request.rank_ = options_.rankId;
+        request.keys_ = keys;
+        UbsIoMetaAddResponse response;
+        Result ret = SyncCallMeta(request, response, TIMEOUT_THIRTY);
+        if (ret != MMC_OK || response.ret_ != MMC_OK) {
+            MMC_LOG_WARN("HandleUbsIoMetaEvents ADD RPC failed, ret=" << ret << ", resp=" << response.ret_
+                                                                      << ", keyCount=" << keys.size());
+        }
+        return;
+    }
+
+    UbsIoMetaDeleteRequest request;
+    request.rank_ = options_.rankId;
+    request.keys_ = keys;
+    UbsIoMetaDeleteResponse response;
+    Result ret = SyncCallMeta(request, response, TIMEOUT_THIRTY);
+    if (ret != MMC_OK || response.ret_ != MMC_OK) {
+        MMC_LOG_WARN("HandleUbsIoMetaEvents DELETE RPC failed, ret=" << ret << ", resp=" << response.ret_
+                                                                      << ", keyCount=" << keys.size());
+    }
+}
+
 } // namespace mmc
 } // namespace ock

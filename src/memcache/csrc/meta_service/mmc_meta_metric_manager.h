@@ -41,6 +41,8 @@ enum class RestMetricType : uint8_t {
     BATCH_EXIST_KEY,
     MOUNT,
     UNMOUNT,
+    UBSIO_META_ADD,
+    UBSIO_META_DELETE,
 };
 
 struct PerRankCounters {

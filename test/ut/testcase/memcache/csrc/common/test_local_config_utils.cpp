@@ -78,16 +78,6 @@ TEST_F(TestLocalConfigUtils, CreateDefaultLocalConfigReturnsExpectedDefaults)
     EXPECT_STREQ(config.hcom_tls_decrypter_path, "");
 }
 
-// SetWithTypeAutoConvert writes localSsdSize=1GB → expect stored
-TEST_F(TestLocalConfigUtils, SetWithTypeAutoConvertSsdSize)
-{
-    Configuration configuration;
-    configuration.AddStrConf({ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, "0"}, VNoCheck::Create(), 0);
-    ASSERT_TRUE(configuration.SetWithTypeAutoConvert(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first,
-                                                     std::string("1GB")));
-    ASSERT_EQ(configuration.GetString(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE), "1GB");
-}
-
 TEST_F(TestLocalConfigUtils, LocalConfigToStringReturnsExpectedFormat)
 {
     local_config config{};
@@ -150,7 +140,6 @@ TEST_F(TestLocalConfigUtils, LocalConfigToStringReturnsExpectedFormat)
                                  "  write_thread_pool_size: 34\n"
                                  "  aggregate_io: false\n"
                                  "  aggregate_num: 78\n"
-                                 "  local_ssd_size: 1\n"
                                  "  tls_enable: true\n"
                                  "  tls_ca_path: /tls/ca.pem\n"
                                  "  tls_ca_crl_path: /tls/ca.crl\n"

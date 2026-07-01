@@ -1108,6 +1108,112 @@ struct BlobDeleteResponse : MsgBase {
         return MMC_OK;
     }
 };
+// UBS IO ADD metadata event: reported from LocalService to MetaService
+struct UbsIoMetaAddRequest : MsgBase {
+    uint32_t rank_{0};
+    std::vector<std::string> keys_;
+
+    UbsIoMetaAddRequest() : MsgBase{0, ML_UBSIO_META_ADD_REQ, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(rank_);
+        packer.Serialize(keys_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(rank_);
+        packer.Deserialize(keys_);
+        return MMC_OK;
+    }
+};
+
+struct UbsIoMetaAddResponse : MsgBase {
+    Result ret_ = MMC_ERROR;
+
+    UbsIoMetaAddResponse() : MsgBase{0, ML_UBSIO_META_ADD_RESP, 0} {}
+    explicit UbsIoMetaAddResponse(const Result &ret) : MsgBase{0, ML_UBSIO_META_ADD_RESP, 0}, ret_(ret) {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(ret_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(ret_);
+        return MMC_OK;
+    }
+};
+
+// UBS IO DELETE metadata event: reported from LocalService to MetaService
+struct UbsIoMetaDeleteRequest : MsgBase {
+    uint32_t rank_{0};
+    std::vector<std::string> keys_;
+
+    UbsIoMetaDeleteRequest() : MsgBase{0, ML_UBSIO_META_DELETE_REQ, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(rank_);
+        packer.Serialize(keys_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(rank_);
+        packer.Deserialize(keys_);
+        return MMC_OK;
+    }
+};
+
+struct UbsIoMetaDeleteResponse : MsgBase {
+    Result ret_ = MMC_ERROR;
+
+    UbsIoMetaDeleteResponse() : MsgBase{0, ML_UBSIO_META_DELETE_RESP, 0} {}
+    explicit UbsIoMetaDeleteResponse(const Result &ret) : MsgBase{0, ML_UBSIO_META_DELETE_RESP, 0}, ret_(ret) {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(ret_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(ret_);
+        return MMC_OK;
+    }
+};
+
 } // namespace mmc
 } // namespace ock
 #endif // MF_HYBRID_MMC_MSG_CLIENT_META_H

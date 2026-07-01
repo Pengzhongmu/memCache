@@ -120,6 +120,9 @@ public:
     }
     static std::string ResolveUrlField(const std::string &field, const std::string &fieldName = "");
 
+protected:
+    uint64_t localSsdSize_ = 0;
+
 private:
     bool SetWithStrAutoConvert(const std::string &key, const std::string &value);
     uint64_t ParseMemSize(const std::string &memStr);
@@ -186,7 +189,6 @@ public:
                       VUInt64Range::Create(OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS.first, MIN_INTERVAL_SECONDS,
                                            MAX_INTERVAL_SECONDS),
                       0);
-        AddStrConf(OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0);
         AddBoolConf(OCK_MMC_META_HA_ENABLE, VStrEnum::Create(OCK_MMC_META_HA_ENABLE.first, BOOL_ENUM_STR), 0);
         AddStrConf(OCK_MMC_LOG_LEVEL, VStrEnum::Create(OCK_MMC_LOG_LEVEL.first, LOG_LEVEL_ENUM_STR), 0);
         AddStrConf(OCK_MMC_LOG_PATH, VStrLength::Create(OCK_MMC_LOG_PATH.first, PATH_MAX_LEN), 0);
@@ -302,7 +304,6 @@ public:
         AddStrConf(OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE, VNoCheck::Create(), 0);
         AddStrConf(OKC_MMC_LOCAL_SERVICE_HBM_SIZE, VNoCheck::Create(), 0);
         AddStrConf(OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE, VNoCheck::Create(), 0);
-        AddStrConf(OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0);
 
         // HCOM TLS config
         AddStrConf(OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL, VNoCheck::Create(), 0);
@@ -351,7 +352,7 @@ public:
             GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE.first, config.localDRAMSize);
         config.localHBMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first, 0);
         config.localMaxHBMSize = GetUInt64(ConfConstant::OKC_MMC_LOCAL_SERVICE_MAX_HBM_SIZE.first, config.localHBMSize);
-        config.localSsdSize = GetUInt64(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, 0);
+        config.localSsdSize = localSsdSize_;
         auto protocol = std::string(config.dataOpType);
         std::string logLevelStr = GetString(ConfConstant::OCK_MMC_LOG_LEVEL);
         StringToUpper(logLevelStr);
@@ -446,12 +447,6 @@ public:
             return MMC_INVALID_PARAM;
         }
 
-        if (config.localSsdSize > MAX_SSD_SIZE) {
-            MMC_LOG_ERROR("ock.mmc.local_service.storage.size(" << config.localSsdSize
-                                                            << ") exceeds (" << MAX_SSD_SIZE << ")");
-            return MMC_INVALID_PARAM;
-        }
-
         MMC_LOG_INFO("After alignment " << (alignment == GB_SIZE_ALIGNMENT ? "1GB" : "2MB")
                                         << ", ock.mmc.local_service.dram.size is " << config.localDRAMSize
                                         << ", ock.mmc.local_service.max.dram.size is " << config.localMaxDRAMSize);
@@ -468,6 +463,7 @@ public:
 
         return MMC_OK;
     }
+
 };
 
 } // namespace mmc

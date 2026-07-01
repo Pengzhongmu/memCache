@@ -338,5 +338,25 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
     return MMC_OK;
 }
 
+Result MmcMetaMgrProxy::HandleUbsIoMetaAdd(const UbsIoMetaAddRequest &req)
+{
+    MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
+    metricManager.IncrementRequestCounter(RestMetricType::UBSIO_META_ADD, req.rank_);
+    for (const auto &key : req.keys_) {
+        metaMangerPtr_->AddSsdBlob(key, req.rank_);
+    }
+    return MMC_OK;
+}
+
+Result MmcMetaMgrProxy::HandleUbsIoMetaDelete(const UbsIoMetaDeleteRequest &req)
+{
+    MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
+    metricManager.IncrementRequestCounter(RestMetricType::UBSIO_META_DELETE, req.rank_);
+    for (const auto &key : req.keys_) {
+        metaMangerPtr_->RemoveSsdBlob(key, req.rank_);
+    }
+    return MMC_OK;
+}
+
 } // namespace mmc
 } // namespace ock

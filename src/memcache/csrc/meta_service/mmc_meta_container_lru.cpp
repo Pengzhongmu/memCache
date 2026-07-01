@@ -59,8 +59,11 @@ public:
             MMC_LOG_ERROR("Failed to Insert, no medium registered. ");
             return MMC_ERROR;
         }
-        lruLists_[blobType].push_front(key);
-        ValueLruItem lruItem{value, blobType, lruLists_[blobType].begin()};
+        if (blobType != MEDIA_SSD) {
+            lruLists_[blobType].push_front(key);
+        }
+        ValueLruItem lruItem{value, blobType != MEDIA_SSD ? blobType : MEDIA_NONE,
+                             blobType != MEDIA_SSD ? lruLists_[blobType].begin() : lruLists_[MEDIA_NONE].end()};
 
         // insert into map
         auto ret = metaMap_.emplace(key, lruItem);
@@ -189,7 +192,7 @@ public:
                 lruLists_[iter->second.mediaType_].erase(iter->second.lruIter_);
                 iter->second.mediaType_ = MEDIA_NONE;
             }
-            if (type != MEDIA_NONE) {
+            if (type != MEDIA_NONE && type != MEDIA_SSD) {
                 lruLists_[type].push_front(key);
                 iter->second.mediaType_ = type;
                 iter->second.lruIter_ = lruLists_[type].begin();
@@ -254,7 +257,7 @@ public:
         for (size_t i = 0; i < needEvictList.size(); ++i) {
             auto mediaType = needEvictList[i];
             auto nowThreshold = nowMemoryThresholds[i];
-            if (mediaType >= MEDIA_NONE) {
+            if (mediaType >= MEDIA_NONE || mediaType == MEDIA_SSD) {
                 MMC_LOG_ERROR("Invalid mediaType: " << mediaType);
                 continue;
             }

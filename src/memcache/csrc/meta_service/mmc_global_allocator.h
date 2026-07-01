@@ -66,10 +66,8 @@ public:
         if (allocReq.mediaType_ == MEDIA_NONE) {
             allocReq.mediaType_ = static_cast<uint16_t>(GetTopLayerMediumType());
         }
-
         std::unordered_set<uint32_t> excludeRanks;
         globalAllocLock_.LockRead();
-        // size=1 不一定是强制分配
         if (allocReq.preferredRank_.size() <= 1u) {
             auto ret = InnerAlloc(allocReq, blobs, excludeRanks);
             globalAllocLock_.UnlockRead();
@@ -129,6 +127,7 @@ public:
             return MMC_INVALID_PARAM;
         }
         if (blob->Type() == MEDIA_SSD) {
+            MMC_LOG_WARN("Free SSD blob (UBS IO managed), skipping allocator release, rank: " << blob->Rank());
             return MMC_OK;
         }
         globalAllocLock_.LockRead();
@@ -165,13 +164,6 @@ public:
             return MMC_OK;
         }
 
-        if (loc.mediaType_ == MEDIA_SSD) {
-            MMC_LOG_INFO("SSD mount registered (capacity managed by UBS IO), loc: " << loc
-                         << ", capacity:" << localMemInitInfo.capacity_);
-            globalAllocLock_.UnlockWrite();
-            return MMC_OK;
-        }
-
         allocators_[loc] = MmcBlobAllocator::Create(loc, localMemInitInfo);
 
         MMC_LOG_INFO("Mount bm on " << loc << ", capacity:" << localMemInitInfo.capacity_ << "  successfully");
@@ -181,9 +173,6 @@ public:
 
     Result Start(const MmcLocation &loc)
     {
-        if (loc.mediaType_ == MEDIA_SSD) {
-            return MMC_OK;
-        }
         globalAllocLock_.LockRead();
         const auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
@@ -205,9 +194,6 @@ public:
 
     Result Stop(const MmcLocation &loc)
     {
-        if (loc.mediaType_ == MEDIA_SSD) {
-            return MMC_OK;
-        }
         globalAllocLock_.LockRead();
         const auto iter = allocators_.find(loc);
         if (iter == allocators_.end()) {
@@ -257,9 +243,6 @@ public:
 
     Result BuildFromBlobs(const MmcLocation &location, std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
     {
-        if (location.mediaType_ == MEDIA_SSD) {
-            return MMC_OK;
-        }
         globalAllocLock_.LockRead();
         const auto iter = allocators_.find(location);
         if (iter == allocators_.end()) {

@@ -85,6 +85,10 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_META_REPLICATE_REQ, nullptr);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BLOB_COPY_REQ, nullptr);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BATCH_BLOB_COPY_REQ, nullptr);
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UBSIO_META_ADD_REQ,
+                                      std::bind(&MetaNetServer::HandleUbsIoMetaAdd, this, std::placeholders::_1));
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UBSIO_META_DELETE_REQ,
+                                      std::bind(&MetaNetServer::HandleUbsIoMetaDelete, this, std::placeholders::_1));
     server->RegNewLinkHandler(std::bind(&MetaNetServer::HandleNewLink, this, std::placeholders::_1));
     server->RegLinkBrokenHandler(std::bind(&MetaNetServer::HandleLinkBroken, this, std::placeholders::_1));
 
@@ -409,6 +413,38 @@ Result MetaNetServer::HandleBatchQuery(const NetContextPtr &context)
     (void)ret;
     MMC_LOG_DEBUG("HandleBatchQuery keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
+    return context->Reply(req.msgId, resp);
+}
+
+Result MetaNetServer::HandleUbsIoMetaAdd(const NetContextPtr &context)
+{
+    MMC_ASSERT_LOG_AND_RETURN(metaService_ != nullptr, "metaService_ is nullptr", MMC_ERROR);
+    MMC_ASSERT_LOG_AND_RETURN(context != nullptr, "context is nullptr", MMC_ERROR);
+    UbsIoMetaAddRequest req;
+    context->GetRequest<UbsIoMetaAddRequest>(req);
+
+    auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
+    Result ret = metaMgrProxy->HandleUbsIoMetaAdd(req);
+    if (ret != MMC_OK) {
+        MMC_LOG_WARN("HandleUbsIoMetaAdd failed, keyCount=" << req.keys_.size() << ", ret=" << ret);
+    }
+    UbsIoMetaAddResponse resp(ret);
+    return context->Reply(req.msgId, resp);
+}
+
+Result MetaNetServer::HandleUbsIoMetaDelete(const NetContextPtr &context)
+{
+    MMC_ASSERT_LOG_AND_RETURN(metaService_ != nullptr, "metaService_ is nullptr", MMC_ERROR);
+    MMC_ASSERT_LOG_AND_RETURN(context != nullptr, "context is nullptr", MMC_ERROR);
+    UbsIoMetaDeleteRequest req;
+    context->GetRequest<UbsIoMetaDeleteRequest>(req);
+
+    auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
+    Result ret = metaMgrProxy->HandleUbsIoMetaDelete(req);
+    if (ret != MMC_OK) {
+        MMC_LOG_WARN("HandleUbsIoMetaDelete failed, keyCount=" << req.keys_.size() << ", ret=" << ret);
+    }
+    UbsIoMetaDeleteResponse resp(ret);
     return context->Reply(req.msgId, resp);
 }
 

@@ -38,6 +38,22 @@ using ubsio_batch_deleteFunc = int32_t (*)(const char **, uint32_t, int32_t *, u
 using ubsio_batch_get_lengthFunc = int32_t (*)(const char **, uint32_t, size_t *, int32_t *, uint32_t);
 using ubsio_batch_free_addressFunc = int32_t (*)(void **, uint32_t);
 
+// UBS IO metadata event callback types (C ABI for cross-so stability)
+enum UbsioMetaEventTypeC {
+    UBSIO_META_ADD_C = 0,
+    UBSIO_META_DELETE_C = 1,
+};
+
+typedef struct {
+    int32_t type;
+    const char *key;
+    uint32_t keyLen;
+} UbsioMetaEventC;
+
+typedef void (*UbsioMetaEventCallbackC)(void *context, const UbsioMetaEventC *events, uint32_t count);
+
+using ubsio_register_meta_event_callbackFunc = int32_t (*)(UbsioMetaEventCallbackC callback, void *context);
+
 class DlUbsioApi {
 public:
     static Result LoadLibrary();
@@ -151,6 +167,15 @@ public:
         return pUbsioBatchFreeAddress(bufs, keys_count);
     }
 
+    static inline Result UbsioRegisterMetaEventCallback(UbsioMetaEventCallbackC callback, void *context)
+    {
+        if (pUbsioRegisterMetaEventCallback == nullptr) {
+            MMC_LOG_ERROR("UbsioRegisterMetaEventCallback not loaded");
+            return MMC_NOT_INITIALIZED;
+        }
+        return pUbsioRegisterMetaEventCallback(callback, context);
+    }
+
 private:
     static std::mutex gMutex;
     static bool gLoaded;
@@ -170,6 +195,7 @@ private:
     static ubsio_batch_deleteFunc pUbsioBatchDelete;
     static ubsio_batch_get_lengthFunc pUbsioBatchGetLength;
     static ubsio_batch_free_addressFunc pUbsioBatchFreeAddress;
+    static ubsio_register_meta_event_callbackFunc pUbsioRegisterMetaEventCallback;
 };
 }  // namespace mmc
 }  // namespace ock

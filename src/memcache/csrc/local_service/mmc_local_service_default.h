@@ -80,6 +80,8 @@ private:
 
     void ExecuteBatchIo(BatchIoParams& params, bool srcIsSsd, std::vector<Result>& results);
 
+    void HandleUbsIoMetaEvents(int type, const std::vector<std::string> &keys);
+
     MetaNetClientPtr metaNetClient_;
     MmcBmProxyPtr bmProxyPtr_;
     MmcUbsIoProxyPtr ubsIoProxyPtr_;
@@ -89,7 +91,7 @@ private:
     bool started_ = false;
     std::string name_;
     mmc_local_service_config_t options_;
-    std::map<std::string, MmcMemBlobDesc> blobMap_;
+    std::map<std::string, std::vector<MmcMemBlobDesc>> blobMap_;
     const int32_t blobRebuildSendMaxCount = 10240;
 };
 

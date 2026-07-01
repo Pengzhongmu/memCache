@@ -335,6 +335,13 @@ private:
 
     Result BlobDeleteRpc(const std::string &key, const MmcMemBlobDesc &blob);
 
+public:
+    // UBS IO metadata event handlers
+    void RemoveSsdBlob(const std::string &key, uint32_t rank);
+    void AddSsdBlob(const std::string &key, uint32_t rank);
+
+private:
+
     struct RewarmEntry {
         size_t index;
         MmcMemObjMetaPtr memObj;
