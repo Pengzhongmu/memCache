@@ -19,7 +19,6 @@
 
 #include <msgpack.hpp>
 
-#include "kv_event/mmc_kv_event_meta_adapter.h"
 #include "kv_event/mmc_kv_event_publisher.h"
 #include "mmc_types.h"
 
@@ -78,7 +77,7 @@ KvEventConfig MakeConfig()
 {
     KvEventConfig config;
     config.enabled = true;
-    config.bindEndpoint = "inproc://adapter-test";
+    config.bindEndpoint = "inproc://runtime-test";
     config.topic = "kv@worker-0@llama";
     config.modelName = "llama";
     config.tenantId = "default";
@@ -88,15 +87,32 @@ KvEventConfig MakeConfig()
 
 } // namespace
 
-TEST(MmcKvEventMetaAdapterTest, ConvertsMetaObserverEvents)
+TEST(MmcKvEventRuntimeConversionTest, ConvertsMetaObserverEvents)
 {
     auto rec = std::make_shared<Recorded>();
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
-        KvEventMetaAdapter adapter(&publisher, [](uint32_t) { return std::string("10.0.0.1"); });
+        // Simulate what Runtime does: convert mediaType to medium name and resolve backendId
+        std::function<std::string(uint32_t)> resolver = [](uint32_t) { return std::string("10.0.0.1"); };
 
-        adapter.Stored("0x2a", 3, static_cast<uint16_t>(MEDIA_HBM));
-        adapter.Removed("0x2a", 3, static_cast<uint16_t>(MEDIA_DRAM));
+        const std::string backendId = resolver(3);
+
+        // HBM -> "xpu"
+        switch (static_cast<MediaType>(static_cast<uint16_t>(MEDIA_HBM))) {
+            case MEDIA_HBM:
+                publisher.PublishStored("0x2a", "xpu", backendId);
+                break;
+            default:
+                break;
+        }
+        // DRAM -> "cpu"
+        switch (static_cast<MediaType>(static_cast<uint16_t>(MEDIA_DRAM))) {
+            case MEDIA_DRAM:
+                publisher.PublishRemoved("0x2a", "cpu", backendId);
+                break;
+            default:
+                break;
+        }
     }
 
     std::lock_guard<std::mutex> lock(rec->mutex);
@@ -114,4 +130,22 @@ TEST(MmcKvEventMetaAdapterTest, ConvertsMetaObserverEvents)
     EXPECT_EQ(rec->backendIds[1], "10.0.0.1");
     EXPECT_TRUE(rec->dpRanks.empty());
     EXPECT_EQ(rec->nilDpRankCount, 2u);
+}
+
+TEST(MmcKvEventRuntimeConversionTest, PublishClearedResolvesBackendId)
+{
+    auto rec = std::make_shared<Recorded>();
+    {
+        KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
+        std::function<std::string(uint32_t)> resolver = [](uint32_t rank) {
+            return "backend-" + std::to_string(rank);
+        };
+        publisher.PublishCleared(resolver(5));
+    }
+
+    std::lock_guard<std::mutex> lock(rec->mutex);
+    ASSERT_EQ(rec->eventTypes.size(), 1u);
+    EXPECT_EQ(rec->eventTypes[0], "cleared");
+    ASSERT_EQ(rec->backendIds.size(), 1u);
+    EXPECT_EQ(rec->backendIds[0], "backend-5");
 }

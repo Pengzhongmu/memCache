@@ -63,6 +63,7 @@ public:
     MmcKvEventStats GetStats() const;
 
 private:
+    static std::string KvEventMediumName(uint16_t mediaType);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

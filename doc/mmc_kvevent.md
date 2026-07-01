@@ -119,8 +119,7 @@ flowchart LR
     LS[LocalService / BM] --> MM[MmcMetaManager]
     MM -->|stored / removed callbacks| MS[MmcMetaService]
     MS --> RT[MmcKvEventRuntime]
-    RT --> AD[KvEventMetaAdapter]
-    AD --> PUB[KvEventPublisher]
+    RT --> PUB[KvEventPublisher]
     PUB --> ZMQ[ZMQ PUB topic + seq + payload]
     ZMQ --> VLLM[vLLM-Ascend consumer]
 
@@ -183,5 +182,4 @@ If this thread is resumed later, inspect:
 - `src/memcache/csrc/meta_service/mmc_meta_service.cpp`
 - `src/memcache/csrc/meta_service/mmc_meta_manager.cpp`
 - `src/memcache/csrc/kv_event/mmc_kv_event.h`
-- `src/memcache/csrc/kv_event/mmc_kv_event_meta_adapter.cpp`
 - `src/memcache/csrc/kv_event/mmc_kv_event_publisher.cpp`

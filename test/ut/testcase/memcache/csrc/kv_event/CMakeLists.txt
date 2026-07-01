@@ -26,14 +26,13 @@ if (MMC_ENABLE_KV_EVENTS)
             BUILD_FLAGS -fpermissive --coverage -DMSGPACK_NO_BOOST
     )
 
-    set(kv_event_meta_adapter_test_src
-            ${CMAKE_CURRENT_SOURCE_DIR}/test_mmc_kv_event_meta_adapter.cpp
+    set(kv_event_runtime_test_src
+            ${CMAKE_CURRENT_SOURCE_DIR}/test_mmc_kv_event_runtime.cpp
             ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event.cpp
-            ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event_meta_adapter.cpp
             ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event_publisher.cpp
     )
-    ADD_UNIT_TEST(test_kv_event_meta_adapter
-            FILES ${kv_event_meta_adapter_test_src} ${TEST_SRC_PATHS}/ut_main.cpp
+    ADD_UNIT_TEST(test_kv_event_runtime
+            FILES ${kv_event_runtime_test_src} ${TEST_SRC_PATHS}/ut_main.cpp
             INCLUDE_PATHS ${TEST_INCLUDE_PATHS} ${MMC_KV_EVENTS_MSGPACK_INCLUDE_DIR}
             LINK_LIBRARIES gtest dl gcov pthread acc_tcp_net_static
             BUILD_FLAGS -fpermissive --coverage -DMSGPACK_NO_BOOST
