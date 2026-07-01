@@ -85,8 +85,8 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_META_REPLICATE_REQ, nullptr);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BLOB_COPY_REQ, nullptr);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BATCH_BLOB_COPY_REQ, nullptr);
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UBSIO_META_ADD_REQ,
-                                      std::bind(&MetaNetServer::HandleUbsIoMetaAdd, this, std::placeholders::_1));
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UBSIO_META_RECOVER_REQ,
+                                      std::bind(&MetaNetServer::HandleUbsIoMetaRecover, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UBSIO_META_DELETE_REQ,
                                       std::bind(&MetaNetServer::HandleUbsIoMetaDelete, this, std::placeholders::_1));
     server->RegNewLinkHandler(std::bind(&MetaNetServer::HandleNewLink, this, std::placeholders::_1));
@@ -416,19 +416,19 @@ Result MetaNetServer::HandleBatchQuery(const NetContextPtr &context)
     return context->Reply(req.msgId, resp);
 }
 
-Result MetaNetServer::HandleUbsIoMetaAdd(const NetContextPtr &context)
+Result MetaNetServer::HandleUbsIoMetaRecover(const NetContextPtr &context)
 {
     MMC_ASSERT_LOG_AND_RETURN(metaService_ != nullptr, "metaService_ is nullptr", MMC_ERROR);
     MMC_ASSERT_LOG_AND_RETURN(context != nullptr, "context is nullptr", MMC_ERROR);
-    UbsIoMetaAddRequest req;
-    context->GetRequest<UbsIoMetaAddRequest>(req);
+    UbsIoMetaRecoverRequest req;
+    context->GetRequest<UbsIoMetaRecoverRequest>(req);
 
     auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
-    Result ret = metaMgrProxy->HandleUbsIoMetaAdd(req);
+    Result ret = metaMgrProxy->HandleUbsIoMetaRecover(req);
     if (ret != MMC_OK) {
-        MMC_LOG_WARN("HandleUbsIoMetaAdd failed, keyCount=" << req.keys_.size() << ", ret=" << ret);
+        MMC_LOG_WARN("HandleUbsIoMetaRecover failed, keyCount=" << req.keys_.size() << ", ret=" << ret);
     }
-    UbsIoMetaAddResponse resp(ret);
+    UbsIoMetaRecoverResponse resp(ret);
     return context->Reply(req.msgId, resp);
 }
 

@@ -1108,12 +1108,18 @@ struct BlobDeleteResponse : MsgBase {
         return MMC_OK;
     }
 };
-// UBS IO ADD metadata event: reported from LocalService to MetaService
-struct UbsIoMetaAddRequest : MsgBase {
+// UBS IO metadata event type (memcache internal, mirrors UbsioMetaEventTypeC)
+enum UbsIoMetaEventType : int32_t {
+    UBSIO_META_RECOVER = 0,
+    UBSIO_META_DELETE = 1,
+};
+
+// UBS IO RECOVER metadata event: reported from LocalService to MetaService
+struct UbsIoMetaRecoverRequest : MsgBase {
     uint32_t rank_{0};
     std::vector<std::string> keys_;
 
-    UbsIoMetaAddRequest() : MsgBase{0, ML_UBSIO_META_ADD_REQ, 0} {}
+    UbsIoMetaRecoverRequest() : MsgBase{0, ML_UBSIO_META_RECOVER_REQ, 0} {}
 
     Result Serialize(NetMsgPacker &packer) const override
     {
@@ -1136,11 +1142,11 @@ struct UbsIoMetaAddRequest : MsgBase {
     }
 };
 
-struct UbsIoMetaAddResponse : MsgBase {
+struct UbsIoMetaRecoverResponse : MsgBase {
     Result ret_ = MMC_ERROR;
 
-    UbsIoMetaAddResponse() : MsgBase{0, ML_UBSIO_META_ADD_RESP, 0} {}
-    explicit UbsIoMetaAddResponse(const Result &ret) : MsgBase{0, ML_UBSIO_META_ADD_RESP, 0}, ret_(ret) {}
+    UbsIoMetaRecoverResponse() : MsgBase{0, ML_UBSIO_META_RECOVER_RESP, 0} {}
+    explicit UbsIoMetaRecoverResponse(const Result &ret) : MsgBase{0, ML_UBSIO_META_RECOVER_RESP, 0}, ret_(ret) {}
 
     Result Serialize(NetMsgPacker &packer) const override
     {

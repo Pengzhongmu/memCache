@@ -254,9 +254,11 @@ Result MmcLocalServiceDefault::InitUbsIo(int32_t deviceId, uint64_t ssdSize)
 {
     MmcUbsIoProxyPtr ubsIoProxy = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
     MMC_ASSERT_LOG_AND_RETURN(ubsIoProxy != nullptr, "ubsIoProxy is nullptr", MMC_ERROR);
+    MMC_ASSERT_LOG_AND_RETURN(metaNetClient_ != nullptr && metaNetClient_->Status(),
+        "metaNetClient_ not ready when registering UBS IO callback", MMC_NOT_INITIALIZED);
     ubsIoProxyPtr_ = ubsIoProxy;
 
-    // Register UBS IO metadata event callback (before InitUbsIo to avoid missing recovery ADD events)
+    // Register UBS IO metadata event callback (before InitUbsIo to avoid missing recovery events)
     ubsIoProxy->SetMetaEventCallback([this](int type, const std::vector<std::string> &keys) {
         HandleUbsIoMetaEvents(type, keys);
     });
@@ -548,27 +550,28 @@ void MmcLocalServiceDefault::HandleUbsIoMetaEvents(int type, const std::vector<s
         return;
     }
 
-    if (type == UBSIO_META_ADD_C) {
-        UbsIoMetaAddRequest request;
+    if (type == UBSIO_META_RECOVER) {
+        UbsIoMetaRecoverRequest request;
         request.rank_ = options_.rankId;
         request.keys_ = keys;
-        UbsIoMetaAddResponse response;
+        UbsIoMetaRecoverResponse response;
         Result ret = SyncCallMeta(request, response, TIMEOUT_THIRTY);
         if (ret != MMC_OK || response.ret_ != MMC_OK) {
-            MMC_LOG_WARN("HandleUbsIoMetaEvents ADD RPC failed, ret=" << ret << ", resp=" << response.ret_
+            MMC_LOG_WARN("HandleUbsIoMetaEvents RECOVER RPC failed, ret=" << ret << ", resp=" << response.ret_
                                                                       << ", keyCount=" << keys.size());
         }
-        return;
-    }
-
-    UbsIoMetaDeleteRequest request;
-    request.rank_ = options_.rankId;
-    request.keys_ = keys;
-    UbsIoMetaDeleteResponse response;
-    Result ret = SyncCallMeta(request, response, TIMEOUT_THIRTY);
-    if (ret != MMC_OK || response.ret_ != MMC_OK) {
-        MMC_LOG_WARN("HandleUbsIoMetaEvents DELETE RPC failed, ret=" << ret << ", resp=" << response.ret_
-                                                                      << ", keyCount=" << keys.size());
+    } else if (type == UBSIO_META_DELETE) {
+        UbsIoMetaDeleteRequest request;
+        request.rank_ = options_.rankId;
+        request.keys_ = keys;
+        UbsIoMetaDeleteResponse response;
+        Result ret = SyncCallMeta(request, response, TIMEOUT_THIRTY);
+        if (ret != MMC_OK || response.ret_ != MMC_OK) {
+            MMC_LOG_WARN("HandleUbsIoMetaEvents DELETE RPC failed, ret=" << ret << ", resp=" << response.ret_
+                                                                          << ", keyCount=" << keys.size());
+        }
+    } else {
+        MMC_LOG_ERROR("HandleUbsIoMetaEvents unknown type=" << type << ", keyCount=" << keys.size());
     }
 }
 

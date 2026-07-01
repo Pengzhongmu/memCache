@@ -38,11 +38,13 @@ Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId, uint64_t ssdSize)
                        << ", error: " << result);
         return result;
     }
-    // Register meta event callback before UbsioClientInit to avoid missing recovery ADD events
+    // Register meta event callback before UbsioClientInit to avoid missing recovery events
     if (metaEventCallback_ != nullptr) {
         result = RegisterMetaEventCallback();
         if (result != MMC_OK) {
-            MMC_LOG_WARN("Failed to register meta event callback, error: " << result);
+            MMC_LOG_ERROR("Failed to register meta event callback, error: " << result);
+            DlUbsioApi::CleanupLibrary();
+            return result;
         }
     }
     result = DlUbsioApi::UbsioClientInit(deviceId, ssdSize);
@@ -76,12 +78,21 @@ void MmcUbsIoProxy::StaticMetaEventCallback(void *context, const UbsioMetaEventC
     if (proxy->metaEventCallback_ == nullptr) {
         return;
     }
-    std::vector<std::string> keys;
-    keys.reserve(count);
+    std::vector<std::string> addKeys;
+    std::vector<std::string> deleteKeys;
     for (uint32_t i = 0; i < count; ++i) {
-        keys.emplace_back(events[i].key, events[i].keyLen);
+        if (events[i].type == UBSIO_META_RECOVER_C) {
+            addKeys.emplace_back(events[i].key, events[i].keyLen);
+        } else if (events[i].type == UBSIO_META_DELETE_C) {
+            deleteKeys.emplace_back(events[i].key, events[i].keyLen);
+        }
     }
-    proxy->metaEventCallback_(events[0].type, keys);
+    if (!addKeys.empty()) {
+        proxy->metaEventCallback_(UBSIO_META_RECOVER_C, addKeys);
+    }
+    if (!deleteKeys.empty()) {
+        proxy->metaEventCallback_(UBSIO_META_DELETE_C, deleteKeys);
+    }
 }
 
 Result MmcUbsIoProxy::RegisterMetaEventCallback()

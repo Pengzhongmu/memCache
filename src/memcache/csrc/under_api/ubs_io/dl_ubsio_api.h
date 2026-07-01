@@ -40,7 +40,7 @@ using ubsio_batch_free_addressFunc = int32_t (*)(void **, uint32_t);
 
 // UBS IO metadata event callback types (C ABI for cross-so stability)
 enum UbsioMetaEventTypeC {
-    UBSIO_META_ADD_C = 0,
+    UBSIO_META_RECOVER_C = 0,
     UBSIO_META_DELETE_C = 1,
 };
 
