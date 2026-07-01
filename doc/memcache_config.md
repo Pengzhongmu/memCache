@@ -86,3 +86,17 @@
 | ock.mmc.local_service.hcom.tls.key.path       | string     | optional     |                         | 0 <= len < 256                                                | client private key path for hcom                                                                                                                                                                                    |
 | ock.mmc.local_service.hcom.tls.key.pass.path  | string     | optional     |                         | 0 <= len < 256                                                | client private key passphrase path for hcom (leave empty if the private key is not encrypted)                                                                                                                       |
 | ock.mmc.local_service.hcom.tls.decrypter.path | string     | optional     |                         | 0 <= len < 256                                                | the keypass decrypter library path for hcom (leave empty if the password is not encrypted)                                                                                                                          |
+
+                                                                     |
+
+#### KV Events Config
+
+| key                                      | value type | requirement | default       | valid range                | description                                                                                       |
+|------------------------------------------|------------|-------------|---------------|----------------------------|---------------------------------------------------------------------------------------------------|
+| ock.mmc.kv_events.enable                | bool       | optional    | false         | true/false                 | enable KV event publisher; requires MMC_ENABLE_KV_EVENTS=ON at build time                        |
+| ock.mmc.kv_events.endpoint               | string     | optional    | ""            | tcp://\<host>\<port>       | ZMQ PUB bind endpoint, e.g. tcp://0.0.0.0:5557                                                     |
+| ock.mmc.kv_events.model_name             | string     | optional    | ""            | 0 <= len < 256             | model name tag embedded in ZMQ topic and event payload                                            |
+| ock.mmc.kv_events.tenant_id              | string     | optional    | default       | 0 <= len < 256             | tenant identifier in event payload                                                                |
+| ock.mmc.kv_events.block_size             | integer    | optional    | 0             | [0, 4294967295]            | block size hint in event payload; 0 means not set                                                 |
+| ock.mmc.kv_events.queue_capacity         | integer    | optional    | 65536         | [1, 4294967295]            | max number of events in the internal publish queue                                                |
+| ock.mmc.kv_events.hash_as_int            | bool       | optional    | true          | true/false                 | true: serialize seq_hashes as uint64; false: serialize as hex string     
