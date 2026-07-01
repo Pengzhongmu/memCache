@@ -66,7 +66,7 @@ Result DlUbsioApi::LoadLibrary()
     DL_LOAD_SYM(pUbsioBatchGetLength, ubsio_batch_get_lengthFunc, ubsioHandle,  "UbsioKvCacheBatchGetLength");
     DL_LOAD_SYM(pUbsioBatchFreeAddress, ubsio_batch_free_addressFunc, ubsioHandle,  "UbsioKvCacheBatchFree");
     DL_LOAD_SYM(pUbsioRegisterMetaEventCallback, ubsio_register_meta_event_callbackFunc, ubsioHandle,
-                "BioRegisterMetaEventCallback");
+                "UbsioKvCacheRegisterMetaEventCallback");
 
     gLoaded = true;
     return MMC_OK;
