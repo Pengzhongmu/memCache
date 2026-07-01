@@ -19,6 +19,7 @@
 
 #include <msgpack.hpp>
 
+#include "mmc_kv_event.h"
 #include "mmc_kv_event_publisher.h"
 #include "mmc_types.h"
 
@@ -148,4 +149,12 @@ TEST(MmcKvEventRuntimeConversionTest, PublishClearedResolvesBackendId)
     EXPECT_EQ(rec->eventTypes[0], "cleared");
     ASSERT_EQ(rec->backendIds.size(), 1u);
     EXPECT_EQ(rec->backendIds[0], "backend-5");
+}
+
+TEST(MmcKvEventCodecTest, BigEndianFrame)
+{
+    const auto be = EncodeBigEndianU64(0x0102030405060708ULL);
+    EXPECT_EQ(be[0], 0x01);
+    EXPECT_EQ(be[1], 0x02);
+    EXPECT_EQ(be[7], 0x08);
 }
