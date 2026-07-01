@@ -733,6 +733,39 @@ key_infos = store.batch_get_key_info(keys, flag=1)
 gvas = key_info.gva_list()
 ```
 
+#### batch_add_lease
+
+```python
+result = store.batch_add_lease(keys, leaseTtlMs)
+```
+
+**功能**: 批量为多个 key 增加读租约，并将 meta 返回的 GVA 相关信息写入本地 tracker。
+
+**参数**:
+
+- `keys`: 要增加读租约的 key 列表，不能为空。
+- `leaseTtlMs`: 要增加的租约时间，单位为毫秒，必须大于 `0`。
+
+**返回值**:
+
+- `0`: 成功
+- 其他: 失败
+
+**使用说明**:
+
+- 该接口只返回错误码，不返回 `KeyInfo`。
+- 所有 key 都必须存在，且当前为单个可读 blob；任意 key 失败时，接口会尝试回滚本次已经增加的读租约。
+- 典型用法是先通过 `batch_get_key_info(keys, flag=0)` 获取 GVA，再调用 `batch_add_lease(keys, leaseTtlMs)`
+  为后续基于 GVA 的读取流程建立读租约和本地 tracker。
+
+```python
+key_infos = store.batch_get_key_info(keys, flag=0)
+gvas = [info.gva_list()[0] for info in key_infos]
+ret = store.batch_add_lease(keys, leaseTtlMs=2000)
+if ret == 0:
+    store.batch_copy(gvas, buffer_ptrs, sizes, direct=SMEMB_COPY_G2L)
+```
+
 #### batch_alloc
 
 ```python
@@ -796,7 +829,11 @@ result = store.batch_copy_layers(gva_ptrs, buffer_ptrs, sizes, direct=SMEMB_COPY
 - `0`: 成功
 - 其他: 失败
 
-> 典型 GVA 流程：`batch_alloc -> batch_copy`（写入）-> `get_key_info(..., flag=1)` 或 `batch_get_key_info(..., flag=1)` -> `batch_copy` / `batch_copy_layers`（读取）
+> 典型 GVA 读取流程：
+> - `batch_alloc -> batch_copy`（写入）-> `get_key_info(..., flag=1)` 或
+>   `batch_get_key_info(..., flag=1)` -> `batch_copy` / `batch_copy_layers`（读取）
+> - `batch_alloc -> batch_copy`（写入）-> `batch_get_key_info(..., flag=0)` -> `batch_add_lease(...)` ->
+>   `batch_copy` / `batch_copy_layers`（读取）
 
 #### register_buffer
 

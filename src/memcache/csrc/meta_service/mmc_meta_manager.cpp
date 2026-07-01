@@ -762,6 +762,44 @@ Result MmcMetaManager::Query(const std::string &key, uint64_t operateId, uint32_
     return MMC_OK;
 }
 
+Result MmcMetaManager::AddLease(const std::string &key, uint64_t operateId, uint64_t leaseTtlMs,
+                                MemObjQueryInfo &queryInfo)
+{
+    MMC_VALIDATE_RETURN(leaseTtlMs > 0, "leaseTtlMs must be greater than 0", MMC_INVALID_PARAM);
+    MmcMemObjMetaPtr objMeta;
+    if (metaContainer_->Get(key, objMeta) != MMC_OK || objMeta == nullptr) {
+        MMC_LOG_WARN("Cannot find MmcMemObjMeta with key : " << key);
+        return MMC_UNMATCHED_KEY;
+    }
+
+    std::unique_lock<std::mutex> guard(objMeta->Mutex());
+    std::vector<MmcMemBlobPtr> readableCandidates = objMeta->GetBlobs();
+    constexpr size_t singleBlobCount = 1U;
+    if (readableCandidates.size() != singleBlobCount || readableCandidates[0] == nullptr ||
+        readableCandidates[0]->State() != READABLE) {
+        MMC_LOG_ERROR("AddLease requires exactly one readable blob, key:" << key
+                                                                          << ", blobNum:" << readableCandidates.size());
+        return MMC_UNMATCHED_STATE;
+    }
+
+    uint32_t opRankId = GetRankIdByOperateId(operateId);
+    uint32_t opSeq = GetSequenceByOperateId(operateId);
+    Result ret = readableCandidates[0]->ExtendLease(opRankId, opSeq, leaseTtlMs);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("AddLease failed for key:" << key << ", ret:" << ret << ", leaseTtlMs:" << leaseTtlMs);
+        return ret;
+    }
+
+    queryInfo.blobs_.clear();
+    queryInfo.blobs_.reserve(singleBlobCount);
+    queryInfo.blobs_.push_back(readableCandidates[0]->GetDesc());
+    queryInfo.numBlobs_ = static_cast<uint8_t>(queryInfo.blobs_.size());
+    queryInfo.size_ = objMeta->Size();
+    queryInfo.prot_ = objMeta->Prot();
+    queryInfo.valid_ = true;
+    return MMC_OK;
+}
+
 Result MmcMetaManager::GetAllKeys(std::vector<std::string> &keys)
 {
     MMC_VALIDATE_RETURN(metaContainer_ != nullptr, "meta container not initialized! ", MMC_NOT_INITIALIZED);

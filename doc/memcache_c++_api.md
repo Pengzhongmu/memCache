@@ -279,7 +279,7 @@ virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &key
 
 **参数**:
 - `keys`: 数据键列表（每个键长度 < 256字节）
-- `flag`: 查询标志，默认值为 `0`；在单 blob 场景下，可传入 `MMC_QUERY_FLAG_GVA_READ_START` 为后续基于 GVA 的读取流程做准备
+- `flag`: 查询标志，默认值为 `0`；可传入 `MMC_QUERY_FLAG_GVA_READ_START` 为后续基于 GVA 的读取流程做准备
 
 **返回值**:
 返回KeyInfo列表，每个KeyInfo包含：
@@ -288,6 +288,26 @@ virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &key
 - `loc_`: 数据副本所在位置列表
 - `type_`: 数据副本所在介质类型列表
 - `gva_`: 数据副本对应的 GVA 列表
+
+#### BatchAddLease
+```c++
+virtual int BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs) = 0;
+```
+**功能**: 批量为多个 key 增加读租约，并将 meta 返回的 GVA 相关信息写入本地 tracker。
+
+**参数**:
+- `keys`: 要增加读租约的 key 列表（每个键长度 < 256字节），不能为空
+- `leaseTtlMs`: 要增加的租约时间，单位为毫秒，必须大于 `0`
+
+**返回值**:
+- `0`: 成功
+- 其他: 失败
+
+**使用说明**:
+- 该接口只返回错误码，不返回 `KeyInfo`。
+- 所有 key 都必须存在；任意 key 失败时，接口会尝试回滚本次已经增加的读租约。
+- 典型用法是先通过 `BatchGetKeyInfo(keys, 0)` 获取 GVA，再调用 `BatchAddLease(keys, leaseTtlMs)`
+  为后续基于 GVA 的读取流程建立读租约和本地 tracker。
 
 #### BatchMalloc
 ```c++
@@ -322,7 +342,11 @@ virtual int BatchCopy(std::vector<void *> &gvas, std::vector<void *> &buffers, s
 - `0`: 成功
 - 其他: 失败
 
-> 典型 GVA 流程：`BatchMalloc -> BatchCopy`（写入）-> `GetKeyInfo(..., MMC_QUERY_FLAG_GVA_READ_START)` 或 `BatchGetKeyInfo(..., MMC_QUERY_FLAG_GVA_READ_START)` -> `BatchCopy`（读取）
+> 典型 GVA 读取流程：
+> - `BatchMalloc -> BatchCopy`（写入）-> `GetKeyInfo(..., MMC_QUERY_FLAG_GVA_READ_START)` 或
+>   `BatchGetKeyInfo(..., MMC_QUERY_FLAG_GVA_READ_START)` -> `BatchCopy`（读取）
+> - `BatchMalloc -> BatchCopy`（写入）-> `BatchGetKeyInfo(keys, 0)` -> `BatchAddLease(...)` ->
+>   `BatchCopy`（读取）
 
 ### 5. 分层张量操作
 

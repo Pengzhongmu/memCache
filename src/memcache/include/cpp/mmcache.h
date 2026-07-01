@@ -328,6 +328,14 @@ public:
      */
     virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &keys, uint32_t flag = 0) = 0;
 
+    /**
+     * @brief Add read leases for keys and cache returned blob infos locally
+     * @param keys Vector of keys to add lease
+     * @param leaseTtlMs Lease time to add, in milliseconds
+     * @return 0 on success, negative value on error
+     */
+    virtual int BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs) = 0;
+
     virtual std::vector<uintptr_t> BatchMalloc(const std::vector<std::string> &keys, const std::vector<size_t> &sizes,
                                                uint16_t media) = 0;
 

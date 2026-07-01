@@ -438,6 +438,24 @@ std::vector<KeyInfo> MmcacheStore::BatchGetKeyInfo(const std::vector<std::string
     return infoList;
 }
 
+int MmcacheStore::BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs)
+{
+    MMC_VALIDATE_RETURN(MmcClientDefault::GetInstance() != nullptr, "MmcClientDefault::GetInstance() is nullptr",
+                        MMC_CLIENT_NOT_INIT);
+    if (keys.empty() || leaseTtlMs == 0) {
+        MMC_LOG_ERROR("Invalid batch add lease input, key size:" << keys.size() << ", leaseTtlMs:" << leaseTtlMs);
+        return MMC_INVALID_PARAM;
+    }
+    for (const std::string &key : keys) {
+        if (key.empty() || key.length() > MAX_KEY_LEN) {
+            MMC_LOG_ERROR("Invalid param, key's len (" << key.length() << ") is not between 1 and " << MAX_KEY_LEN);
+            return MMC_INVALID_PARAM;
+        }
+    }
+    Result ret = MmcClientDefault::GetInstance()->BatchAddLease(keys, leaseTtlMs);
+    return ret;
+}
+
 std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
                                             const std::vector<size_t> &sizes, const int32_t direct,
                                             const ReplicateConfig &replicateConfig)

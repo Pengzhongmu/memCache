@@ -27,6 +27,7 @@ from memcache_hybrid import MetaService
 
 
 WORKER_DEFAULT_SHAPE = (61, 10, 1024)
+BATCH_ADD_LEASE_TTL_MS = 3000
 
 
 def start_meta_service():
@@ -147,6 +148,50 @@ def reader_worker(keys, shape, device_id, barrier, barrier_timeout_seconds, erro
             if len(gva_list) != 1:
                 raise AssertionError(f"expect a single gva for each key, got {gva_list}")
             queried_gvas.append(gva_list[0])
+
+        ret = store.batch_copy(queried_gvas, read_buffers, sizes, G2L)
+        if ret != 0:
+            raise AssertionError(f"reader batch_copy failed, ret={ret}")
+        sync_stream()
+
+        expected_sums = [idx + 1 for idx in range(len(keys))]
+        numel = torch.Size(shape).numel()
+        expected_sums = [value * numel for value in expected_sums]
+        read_sums = [tensor.sum().item() for tensor in read_tensors]
+        if read_sums != expected_sums:
+            raise AssertionError(f"read_sums={read_sums} mismatch expected_sums={expected_sums}")
+
+        wait_process_barrier(barrier, "reader_verified", barrier_timeout_seconds)
+    except AssertionError:
+        error_queue.put(f"[reader]\n{traceback.format_exc()}")
+        raise
+    finally:
+        if store is not None:
+            store.close()
+
+
+def reader_worker2(keys, shape, device_id, barrier, barrier_timeout_seconds, error_queue):
+    store = None
+    try:
+        store = init_store(device_id)
+        wait_process_barrier(barrier, "clients_ready", barrier_timeout_seconds)
+        wait_process_barrier(barrier, "writer_finished", barrier_timeout_seconds)
+
+        read_tensors, read_buffers, sizes = build_read_tensors(num_tensors=len(keys), shape=shape)
+        infos = store.batch_get_key_info(keys, 0)
+        if len(infos) != len(keys):
+            raise AssertionError(f"batch_get_key_info returned {len(infos)} infos, expect {len(keys)}")
+
+        queried_gvas = []
+        for info in infos:
+            gva_list = info.gva_list()
+            if len(gva_list) != 1:
+                raise AssertionError(f"expect a single gva for each key, got {gva_list}")
+            queried_gvas.append(gva_list[0])
+
+        ret = store.batch_add_lease(keys, BATCH_ADD_LEASE_TTL_MS)
+        if ret != 0:
+            raise AssertionError(f"batch_add_lease failed, ret={ret}")
 
         ret = store.batch_copy(queried_gvas, read_buffers, sizes, G2L)
         if ret != 0:
@@ -357,6 +402,75 @@ class TestExample(unittest.TestCase):
                         process.join(timeout=5)
 
         print("------------------------------ over two client processes -------------------------------")
+
+    def test_3_two_clients_with_batch_add_lease(self):
+        print("-------------------- start batch add lease two client processes --------------------")
+        keys = self._build_keys("batch_add_lease_key")
+        ctx = multiprocessing.get_context(self.START_METHOD)
+        barrier = ctx.Barrier(2)
+        error_queue = ctx.Queue()
+
+        processes = [
+            ctx.Process(
+                target=writer_worker,
+                name="writer-client",
+                args=(
+                    keys,
+                    self.DEFAULT_SHAPE,
+                    self.WRITER_DEVICE_ID,
+                    barrier,
+                    self.BARRIER_TIMEOUT_SECONDS,
+                    error_queue,
+                ),
+            ),
+            ctx.Process(
+                target=reader_worker2,
+                name="reader-client",
+                args=(
+                    keys,
+                    self.DEFAULT_SHAPE,
+                    self.READER_DEVICE_ID,
+                    barrier,
+                    self.BARRIER_TIMEOUT_SECONDS,
+                    error_queue,
+                ),
+            ),
+        ]
+        try:
+            for process in processes:
+                process.start()
+
+            for process in processes:
+                process.join(timeout=self.PROCESS_JOIN_TIMEOUT_SECONDS)
+
+            timed_out_processes = [process.name for process in processes if process.is_alive()]
+            if timed_out_processes:
+                for process in processes:
+                    if process.is_alive():
+                        process.terminate()
+                for process in processes:
+                    process.join(timeout=5)
+                self.fail(f"processes did not finish in time: {timed_out_processes}")
+
+            errors = []
+            while True:
+                try:
+                    errors.append(error_queue.get_nowait())
+                except queue.Empty:
+                    break
+
+            if errors:
+                self.fail("\n".join(errors))
+        finally:
+            for process in processes:
+                if process.is_alive():
+                    process.terminate()
+                    process.join(timeout=5)
+                    if process.is_alive():
+                        process.kill()
+                        process.join(timeout=5)
+
+        print("-------------------- over batch add lease two client processes ---------------------")
 
 
 if __name__ == "__main__":

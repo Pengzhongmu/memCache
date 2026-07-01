@@ -77,6 +77,8 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
                                       std::bind(&MetaNetServer::HandleQuery, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_QUERY_REQ,
                                       std::bind(&MetaNetServer::HandleBatchQuery, this, std::placeholders::_1));
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_ADD_LEASE_REQ,
+                                      std::bind(&MetaNetServer::HandleBatchAddLease, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_ALLOC_REQ,
                                       std::bind(&MetaNetServer::HandleBatchAlloc, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_UPDATE_BLOB_REQ,
@@ -407,6 +409,22 @@ Result MetaNetServer::HandleBatchQuery(const NetContextPtr &context)
     TP_TRACE_END(TP_MMC_META_BATCH_QUERY, ret);
     (void)ret;
     MMC_LOG_DEBUG("HandleBatchQuery keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
+
+    return context->Reply(req.msgId, resp);
+}
+
+Result MetaNetServer::HandleBatchAddLease(const NetContextPtr &context)
+{
+    BatchAddLeaseRequest req;
+    BatchAddLeaseResponse resp;
+    context->GetRequest<BatchAddLeaseRequest>(req);
+
+    auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
+    TP_TRACE_BEGIN(TP_MMC_META_BATCH_QUERY);
+    auto ret = metaMgrProxy->BatchAddLease(req, resp);
+    TP_TRACE_END(TP_MMC_META_BATCH_QUERY, ret);
+    (void)ret;
+    MMC_LOG_DEBUG("HandleBatchAddLease keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
     return context->Reply(req.msgId, resp);
 }
