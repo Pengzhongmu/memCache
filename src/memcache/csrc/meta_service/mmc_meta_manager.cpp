@@ -24,6 +24,8 @@
 namespace ock {
 namespace mmc {
 
+static bool s_sSsdWriteAvailable = true;
+
 constexpr int TIMEOUT_SECOND = 60;
 
 Result MmcMetaManager::RegisterGvaPendingWriteBlob(const std::string &key, uint64_t operateId,
@@ -964,6 +966,9 @@ void MmcMetaManager::AddSsdBlob(const std::string &key, uint32_t rank)
 void MmcMetaManager::TriggerPrefetch(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                      const MmcMemBlobPtr &ssdBlob)
 {
+    if (!s_sSsdWriteAvailable) {
+        return;
+    }
     MmcMemBlobDesc srcDesc = ssdBlob->GetDesc();
     MediaType srcMedia = static_cast<MediaType>(srcDesc.mediaType_);
     MediaType dstMedia = MoveUp(srcMedia);
@@ -1554,7 +1559,6 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     // DRAM 使用量超过配置水位线时，淘汰到 SSD 直接原地删除释放空间
     if (dstMedium == MEDIA_SSD) {
-        static bool s_sSsdWriteAvailable = true;
         if (!s_sSsdWriteAvailable) {
             MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=ssd_unavailable");
             PushRemoveList(key, objMeta, srcFilter);
@@ -1635,6 +1639,9 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
                                   std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
                                   MediaType dstMediaType, MmcMemBlobPtr &dstBlob)
 {
+    if (!s_sSsdWriteAvailable) {
+        return MMC_SSD_NOT_AVAILABLE;
+    }
     AllocOptions allocOpt{};
     allocOpt.blobSize_ = srcDesc.size_;
     allocOpt.numBlobs_ = 1;
