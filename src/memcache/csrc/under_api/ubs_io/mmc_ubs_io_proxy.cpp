@@ -24,7 +24,7 @@ namespace mmc {
 std::map<std::string, MmcRef<MmcUbsIoProxy>> MmcUbsIoProxyFactory::instances_;
 std::mutex MmcUbsIoProxyFactory::instanceMutex_;
 
-Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId, uint64_t ssdSize)
+Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (started_) {
@@ -34,8 +34,7 @@ Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId, uint64_t ssdSize)
 
     Result result = DlUbsioApi::LoadLibrary();
     if (result != MMC_OK) {
-        MMC_LOG_ERROR("Failed to load ubsio library, deviceId=" << deviceId << ", ssdSize=" << ssdSize
-                       << ", error: " << result);
+        MMC_LOG_ERROR("Failed to load ubsio library, deviceId=" << deviceId << ", error: " << result);
         return result;
     }
     // Register meta event callback before UbsioClientInit to avoid missing recovery events
@@ -47,16 +46,15 @@ Result MmcUbsIoProxy::InitUbsIo(int32_t deviceId, uint64_t ssdSize)
             return result;
         }
     }
-    result = DlUbsioApi::UbsioClientInit(deviceId, ssdSize);
+    result = DlUbsioApi::UbsioClientInit(deviceId);
     if (result != MMC_OK) {
-        MMC_LOG_ERROR("Failed to init ubsio, deviceId=" << deviceId << ", ssdSize=" << ssdSize
-                       << ", error: " << result);
+        MMC_LOG_ERROR("Failed to init ubsio, deviceId=" << deviceId << ", error: " << result);
         DlUbsioApi::CleanupLibrary();
         return result;
     }
 
     started_ = true;
-    MMC_LOG_INFO("InitUbsIo success, deviceId=" << deviceId << ", ssdSize=" << ssdSize);
+    MMC_LOG_INFO("InitUbsIo success, deviceId=" << deviceId);
     return MMC_OK;
 }
 

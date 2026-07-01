@@ -57,15 +57,15 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         }
     }
 
-    if (options_.localSsdSize > 0) {
-        if (InitUbsIo(config.deviceId, options_.localSsdSize) != MMC_OK) {
+    if (options_.storageEnabled) {
+        if (InitUbsIo(config.deviceId) != MMC_OK) {
             MMC_LOG_ERROR("Failed to init ubsIo of local service " << name_);
             DestroyBm();
             metaNetClient_->Stop();
             return MMC_ERROR;
         }
     } else {
-        MMC_LOG_INFO("SSD disabled (localSsdSize=0), rank=" << options_.rankId);
+        MMC_LOG_INFO("SSD storage disabled, rank=" << options_.rankId);
     }
     pid_ = getpid();
 
@@ -122,7 +122,7 @@ Result MmcLocalServiceDefault::InitBm()
                                        .storeTlsConfig = options_.configStoreTlsConfig};
 
     uint32_t createFlags = options_.flags;
-    if (options_.localSsdSize > 0 && options_.localDRAMSize > 0) {
+    if (options_.storageEnabled && options_.localDRAMSize > 0) {
         createFlags |= SMEM_BM_FLAG_DRAM_MAP_HOST_VA;
     }
     mmc_bm_create_config_t createConfig = {.id = options_.createId,
@@ -186,9 +186,8 @@ Result MmcLocalServiceDefault::RegisterBm()
         }
         type = MoveDown(type);
     }
-    if (ubsIoProxyPtr_ == nullptr && options_.localSsdSize > 0) {
-        MMC_LOG_ERROR("SSD configured (localSsdSize=" << options_.localSsdSize
-                       << ") but ubsIo proxy not initialized, rank=" << options_.rankId);
+    if (ubsIoProxyPtr_ == nullptr && options_.storageEnabled) {
+        MMC_LOG_ERROR("SSD storage enabled but ubsIo proxy not initialized, rank=" << options_.rankId);
     }
     req.blobMap_.clear();
 
@@ -250,7 +249,7 @@ Result MmcLocalServiceDefault::RegisterBm()
     return MMC_OK;
 }
 
-Result MmcLocalServiceDefault::InitUbsIo(int32_t deviceId, uint64_t ssdSize)
+Result MmcLocalServiceDefault::InitUbsIo(int32_t deviceId)
 {
     MmcUbsIoProxyPtr ubsIoProxy = MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault");
     MMC_ASSERT_LOG_AND_RETURN(ubsIoProxy != nullptr, "ubsIoProxy is nullptr", MMC_ERROR);
@@ -263,7 +262,7 @@ Result MmcLocalServiceDefault::InitUbsIo(int32_t deviceId, uint64_t ssdSize)
         HandleUbsIoMetaEvents(type, keys);
     });
 
-    return ubsIoProxy->InitUbsIo(deviceId, ssdSize);
+    return ubsIoProxy->InitUbsIo(deviceId);
 }
 
 Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops, const std::vector<std::string> &keys,
@@ -332,9 +331,9 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
     }
 
     if (src.mediaType_ == MEDIA_SSD) {
-        if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
+        if (ubsIoProxyPtr_ == nullptr) {
             MMC_LOG_ERROR("ubsIo proxy is null, src=" << src << ", dst=" << dst);
-            return MMC_ERROR;
+            return MMC_SSD_NOT_AVAILABLE;
         }
         if (src.size_ > dst.size_) {
             MMC_LOG_ERROR("src size " << src.size_ << " exceeds dst size " << dst.size_
@@ -356,9 +355,9 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
         }
         MMC_LOG_DEBUG("CopyBlob SSD->DRAM ok, key=" << key << ", size=" << src.size_);
     } else if (dst.mediaType_ == MEDIA_SSD) {
-        if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
+        if (ubsIoProxyPtr_ == nullptr) {
             MMC_LOG_ERROR("ubsIo proxy is null, src=" << src << ", dst=" << dst);
-            return MMC_ERROR;
+            return MMC_SSD_NOT_AVAILABLE;
         }
         if (src.gva_ == 0 || src.size_ == 0) {
             MMC_LOG_ERROR("key " << key << " invalid gva " << src.gva_ << " or size " << src.size_);
@@ -393,9 +392,9 @@ Result MmcLocalServiceDefault::BlobDelete(const std::string& key, const MmcMemBl
 {
     MMC_LOG_DEBUG("BlobDelete key=" << key << ", rank=" << blob.rank_);
 
-    if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
+    if (ubsIoProxyPtr_ == nullptr) {
         MMC_LOG_ERROR("ubsIo proxy is null or ssd disabled, key=" << key);
-        return MMC_ERROR;
+        return MMC_SSD_NOT_AVAILABLE;
     }
 
     if (blob.mediaType_ != MEDIA_SSD) {
@@ -443,9 +442,9 @@ std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std:
         return results;
     }
 
-    if (options_.localSsdSize == 0 || ubsIoProxyPtr_ == nullptr) {
+    if (ubsIoProxyPtr_ == nullptr) {
         MMC_LOG_ERROR("BatchCopyBlob: ubsIo proxy unavailable");
-        return results;
+        return std::vector<Result>(count, MMC_SSD_NOT_AVAILABLE);
     }
 
     BatchIoParams params;

@@ -1554,6 +1554,15 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     // DRAM 使用量超过配置水位线时，淘汰到 SSD 直接原地删除释放空间
     if (dstMedium == MEDIA_SSD) {
+        static bool s_sSsdWriteAvailable = true;
+        if (!s_sSsdWriteAvailable) {
+            MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=ssd_unavailable");
+            PushRemoveList(key, objMeta, srcFilter);
+            MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(evictRank);
+            TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
+            return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
+                       ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
+        }
         uint16_t dramWatermark = GetRewarmWatermark(MEDIA_DRAM);
         if (globalAllocator_->IsAboveUsageRatio(MEDIA_DRAM, dramWatermark)) {
             MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dram_full_skip_ssd");
@@ -1592,6 +1601,10 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
                                    uint32_t rankL) {
             auto ret = MoveBlob(keyL, srcL, dstL);
             if (ret != MMC_OK) {
+                if (ret == MMC_SSD_NOT_AVAILABLE) {
+                    s_sSsdWriteAvailable = false;
+                    MMC_LOG_WARN("SSD write unavailable for key=" << keyL << ", will skip future SSD evictions");
+                }
                 PushRemoveList(keyL, objMeta, srcFilter);
                 if (srcL.mediaType_ == MEDIA_SSD) {
                     MmcMetaMetricManager::GetInstance().IncrementEvictSsdDeleteCounter(rankL);
