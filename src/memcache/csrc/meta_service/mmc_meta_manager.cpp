@@ -967,6 +967,7 @@ void MmcMetaManager::TriggerPrefetch(const std::string &key, const MmcMemObjMeta
                                      const MmcMemBlobPtr &ssdBlob)
 {
     if (!s_sSsdWriteAvailable) {
+        MMC_LOG_WARN("Prefetch skipped for key " << key << ", SSD write unavailable");
         return;
     }
     MmcMemBlobDesc srcDesc = ssdBlob->GetDesc();
@@ -1640,6 +1641,7 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
                                   MediaType dstMediaType, MmcMemBlobPtr &dstBlob)
 {
     if (!s_sSsdWriteAvailable) {
+        MMC_LOG_WARN("Rewarm aborted for key " << key << ", SSD write unavailable");
         return MMC_SSD_NOT_AVAILABLE;
     }
     AllocOptions allocOpt{};
