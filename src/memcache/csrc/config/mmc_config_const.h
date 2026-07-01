@@ -55,7 +55,7 @@ constexpr auto OCK_MMC_CS_TLS_DECRYPTER_PATH = std::make_pair("ock.mmc.config_st
 constexpr auto OKC_MMC_LOCAL_SERVICE_WORLD_SIZE = std::make_pair("ock.mmc.local_service.world_size", 256);
 constexpr auto OKC_MMC_LOCAL_SERVICE_BM_IP_PORT =
     std::make_pair("ock.mmc.local_service.config_store_url", "tcp://127.0.0.1:6000");
-constexpr auto OKC_MMC_LOCAL_SERVICE_BACKEND_ID = std::make_pair("ock.mmc.local_service.backend_id", "");
+
 constexpr auto OKC_MMC_LOCAL_SERVICE_PROTOCOL = std::make_pair("ock.mmc.local_service.protocol", "host_rdma");
 constexpr auto OKC_MMC_LOCAL_SERVICE_DRAM_SIZE = std::make_pair("ock.mmc.local_service.dram.size", "128MB");
 constexpr auto OKC_MMC_LOCAL_SERVICE_MAX_DRAM_SIZE = std::make_pair("ock.mmc.local_service.max.dram.size", "64GB");
@@ -82,7 +82,7 @@ constexpr auto OCK_MMC_CLIENT_BATCH_CHUNK_COUNT = std::make_pair("ock.mmc.client
 
 constexpr auto OCK_MMC_LOCAL_SERVICE_SSD_SIZE = std::make_pair("ock.mmc.local_service.storage.size", "0");
 
-// RFC #1527 KV cache event publisher (opt-in, default disabled).
+// KV cache event publisher (opt-in, default disabled).
 constexpr auto OCK_MMC_KV_EVENTS_ENABLE = std::make_pair("ock.mmc.kv_events.enable", false);
 constexpr auto OCK_MMC_KV_EVENTS_ENDPOINT = std::make_pair("ock.mmc.kv_events.endpoint", "");
 constexpr auto OCK_MMC_KV_EVENTS_MODEL_NAME = std::make_pair("ock.mmc.kv_events.model_name", "");

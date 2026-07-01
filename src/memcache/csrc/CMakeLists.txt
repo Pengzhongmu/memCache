@@ -82,7 +82,7 @@ aux_source_directory(proto MMC_SRC_PROTO)
 aux_source_directory(under_api/mf_smem MMC_SRC_UNDER_API_MF_SMEM)
 aux_source_directory(under_api/ubs_io MMC_SRC_UNDER_API_UBS_IO)
 
-# RFC #1527 KV cache event publisher (opt-in). Default OFF keeps existing build untouched
+# KV cache event publisher (opt-in). Default OFF keeps existing build untouched
 # and introduces no hard dependency on system libzmq / msgpack.
 set(MMC_SRC_KV_EVENT "")
 if (MMC_ENABLE_KV_EVENTS)
