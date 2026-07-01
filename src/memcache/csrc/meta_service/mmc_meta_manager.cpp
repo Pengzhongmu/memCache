@@ -1561,7 +1561,6 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     // DRAM 使用量超过配置水位线时，淘汰到 SSD 直接原地删除释放空间
     if (dstMedium == MEDIA_SSD) {
         if (!s_sSsdWriteAvailable) {
-            MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=ssd_unavailable");
             PushRemoveList(key, objMeta, srcFilter);
             MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(evictRank);
             TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
@@ -1641,7 +1640,6 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
                                   MediaType dstMediaType, MmcMemBlobPtr &dstBlob)
 {
     if (!s_sSsdWriteAvailable) {
-        MMC_LOG_WARN("Rewarm aborted for key " << key << ", SSD write unavailable");
         return MMC_SSD_NOT_AVAILABLE;
     }
     AllocOptions allocOpt{};
