@@ -18,6 +18,7 @@
 #include <string>
 
 #include "mmc_def.h"
+#include "mmc_kv_event_publisher.h"
 
 namespace ock {
 namespace mmc {
@@ -62,8 +63,11 @@ public:
     bool Enabled() const;
     MmcKvEventStats GetStats() const;
 
+    static kv_event::KvEventConfig BuildKvEventConfig(const mmc_meta_service_config_t &meta);
+
 private:
     static std::string KvEventMediumName(uint16_t mediaType);
+    static std::string BuildTopic(const std::string &modelName);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

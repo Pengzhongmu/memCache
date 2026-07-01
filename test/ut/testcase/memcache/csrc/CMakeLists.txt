@@ -16,8 +16,7 @@ list(APPEND mmc_test_src ${CMAKE_CURRENT_SOURCE_DIR}/kv_event/test_mmc_kv_event.
 if (NOT MMC_ENABLE_KV_EVENTS)
     # OFF 时 kv_event 源未编入 mmc_static，需直接编译；ON 时由 mmc_static 提供，避免重复符号。
     list(APPEND mmc_test_src
-            ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event.cpp
-            ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event_config.cpp)
+            ${PROJECT_MMC_SRC_BASE}/csrc/kv_event/mmc_kv_event.cpp)
 endif ()
 
 ADD_UNIT_TEST(test_mmc_test

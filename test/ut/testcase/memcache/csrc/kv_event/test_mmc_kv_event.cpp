@@ -15,8 +15,8 @@
 
 #include "gtest/gtest.h"
 
-#include "kv_event/mmc_kv_event.h"
-#include "kv_event/mmc_kv_event_config.h"
+#include "mmc_kv_event.h"
+#include "mmc_kv_event_runtime.h"
 
 using namespace testing;
 using namespace ock::mmc::kv_event;
@@ -171,7 +171,7 @@ TEST(MmcKvEventConfigTest, MapsFieldsFromMetaConfig)
     meta.kvEvents.blockSize = 64;
     meta.kvEvents.queueCapacity = 1024;
 
-    const KvEventConfig config = BuildKvEventConfig(meta);
+    const KvEventConfig config = MmcKvEventRuntime::BuildKvEventConfig(meta);
     EXPECT_TRUE(config.enabled);
     EXPECT_EQ(config.bindEndpoint, "tcp://0.0.0.0:5557");
     EXPECT_EQ(config.modelName, "llama-3.1-8b");
@@ -185,7 +185,7 @@ TEST(MmcKvEventConfigTest, MapsFieldsFromMetaConfig)
 TEST(MmcKvEventConfigTest, DefaultsWhenUnset)
 {
     mmc_meta_service_config_t meta{};  // 全零初始化（disabled、空串、block_size=0、capacity=0）
-    const KvEventConfig config = BuildKvEventConfig(meta);
+    const KvEventConfig config = MmcKvEventRuntime::BuildKvEventConfig(meta);
     EXPECT_FALSE(config.enabled);
     EXPECT_EQ(config.tenantId, "default");          // 空 tenant 回退默认
     EXPECT_FALSE(config.blockSize.has_value());      // block_size=0 -> 省略

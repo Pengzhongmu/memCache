@@ -14,7 +14,6 @@
 #include "mmc_logger.h"
 
 #ifdef MMC_ENABLE_KV_EVENTS
-#include "mmc_kv_event_config.h"
 #include "mmc_kv_event_publisher.h"
 #include "mmc_kv_event_zmq_transport.h"
 #include "mmc_types.h"
@@ -56,11 +55,44 @@ std::string MmcKvEventRuntime::KvEventMediumName(uint16_t mediaType)
 #endif
 }
 
+std::string MmcKvEventRuntime::BuildTopic(const std::string &modelName)
+{
+    std::string topic = "kv";
+    if (!modelName.empty()) {
+        topic += "@";
+        topic += modelName;
+    }
+    return topic;
+}
+
+kv_event::KvEventConfig MmcKvEventRuntime::BuildKvEventConfig(const mmc_meta_service_config_t &meta)
+{
+#ifdef MMC_ENABLE_KV_EVENTS
+    kv_event::KvEventConfig config;
+    config.enabled = meta.kvEvents.enable;
+    config.bindEndpoint = meta.kvEvents.endpoint;
+    config.modelName = meta.kvEvents.modelName;
+    config.topic = BuildTopic(config.modelName);
+    config.tenantId = (meta.kvEvents.tenantId[0] != '\0') ? std::string(meta.kvEvents.tenantId) : std::string("default");
+    if (meta.kvEvents.blockSize > 0) {
+        config.blockSize = meta.kvEvents.blockSize;
+    }
+    if (meta.kvEvents.queueCapacity > 0) {
+        config.queueCapacity = meta.kvEvents.queueCapacity;
+    }
+    config.emitHashAsInt = meta.kvEvents.hashAsInt;
+    return config;
+#else
+    (void)meta;
+    return kv_event::KvEventConfig{};
+#endif
+}
+
 void MmcKvEventRuntime::Start(const mmc_meta_service_config_t &options,
                               std::function<std::string(uint32_t)> backendIdResolver)
 {
 #ifdef MMC_ENABLE_KV_EVENTS
-    kv_event::KvEventConfig kvConfig = kv_event::BuildKvEventConfig(options);
+    kv_event::KvEventConfig kvConfig = BuildKvEventConfig(options);
     if (!kvConfig.enabled) {
         return;
     }

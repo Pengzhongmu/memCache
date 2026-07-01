@@ -14,7 +14,7 @@
 
 #include <memory>
 
-#include "kv_event/mmc_kv_event_publisher.h"
+#include "mmc_kv_event_publisher.h"
 
 namespace ock {
 namespace mmc {

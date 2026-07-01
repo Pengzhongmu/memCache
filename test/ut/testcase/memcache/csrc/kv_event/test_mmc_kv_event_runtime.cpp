@@ -19,7 +19,7 @@
 
 #include <msgpack.hpp>
 
-#include "kv_event/mmc_kv_event_publisher.h"
+#include "mmc_kv_event_publisher.h"
 #include "mmc_types.h"
 
 using namespace ock::mmc;
