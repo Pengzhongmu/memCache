@@ -727,7 +727,7 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
         }
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter, false);
-        const bool removeKey = objMeta->NumBlobs() == 0;
+        const bool shouldErase = (objMeta->NumBlobs() == 0);
         std::vector<std::pair<uint32_t, uint16_t>> removedBlobs;
         if (changeCallbacks_.removed) {
             removedBlobs.reserve(blobs.size());
@@ -737,26 +737,15 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
                 }
             }
         }
-        const bool shouldErase = (objMeta->NumBlobs() == 0);
         guard.unlock();
-        if (removeKey) {
-            if (changeCallbacks_.removed) {
-                for (const auto &removedBlob : removedBlobs) {
-                    changeCallbacks_.removed(key, removedBlob.first, removedBlob.second);
-                }
-            }
-            return true;
-        }
-
-        for (auto &blob : blobs) {
-            UnregisterGvaPendingWriteBlob(blob);
-        }
         if (changeCallbacks_.removed) {
             for (const auto &removedBlob : removedBlobs) {
                 changeCallbacks_.removed(key, removedBlob.first, removedBlob.second);
             }
         }
-
+        for (auto &blob : blobs) {
+            UnregisterGvaPendingWriteBlob(blob);
+        }
         return shouldErase;
     };
 
