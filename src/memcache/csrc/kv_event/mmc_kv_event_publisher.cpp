@@ -283,11 +283,11 @@ void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint64_
             if (event.medium.empty()) {
                 continue;
             }
-            if (event.medium == "hbm") {
+            if (event.medium == "xpu") {
                 publishedHbmEvents_.fetch_add(1, std::memory_order_relaxed);
-            } else if (event.medium == "dram") {
+            } else if (event.medium == "cpu") {
                 publishedDramEvents_.fetch_add(1, std::memory_order_relaxed);
-            } else if (event.medium == "ssd") {
+            } else if (event.medium == "disk") {
                 publishedSsdEvents_.fetch_add(1, std::memory_order_relaxed);
             } else {
                 publishedUnknownMediumEvents_.fetch_add(1, std::memory_order_relaxed);

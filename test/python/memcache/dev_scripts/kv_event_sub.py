@@ -44,10 +44,14 @@ def decode_event(event_obj):
 
 def decode_batch(payload: bytes):
     obj = msgpack.unpackb(payload, raw=True)
-    if not isinstance(obj, (list, tuple)):
-        return {"raw": repr(obj)}
-    decoded_events = [decode_event(e) for e in obj]
-    return {"events": decoded_events}
+    if isinstance(obj, dict) and "events" in obj:
+        events_array = obj["events"]
+        decoded_events = [decode_event(e) for e in events_array]
+        return {"events": decoded_events}
+    if isinstance(obj, (list, tuple)):
+        decoded_events = [decode_event(e) for e in obj]
+        return {"events": decoded_events}
+    return {"raw": repr(obj)}
 
 
 def main():
