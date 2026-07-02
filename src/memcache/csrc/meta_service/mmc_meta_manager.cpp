@@ -1541,12 +1541,17 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     MediaType dstMedium = MoveDown(srcMediaType);
     MmcLocation src{UINT32_MAX, srcMediaType};
     MmcLocation dst{UINT32_MAX, dstMedium};
-    // 淘汰时仅释放 srcMediaType 的 blob，而非全部
-    MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, srcMediaType, NONE);
+    // 仅淘汰 READABLE 状态的 blob，跳过仍在写入中的 ALLOCATED blob
+    MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, srcMediaType, READABLE);
 
     std::vector<MmcMemBlobDesc> evictBlobs;
     objMeta->GetBlobsDesc(evictBlobs, srcFilter);
-    uint32_t evictRank = evictBlobs.empty() ? UINT32_MAX : evictBlobs[0].rank_;
+    if (evictBlobs.empty()) {
+        MMC_LOG_DEBUG("Evict skip key=" << key << " from " << srcMediaType << ", no READABLE blobs");
+        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
+        return EvictResult::FAIL;
+    }
+    uint32_t evictRank = evictBlobs[0].rank_;
     MmcMetaMetricManager::GetInstance().IncrementEvictCounter(evictRank);
 
     if (dstMedium == MEDIA_NONE) {
