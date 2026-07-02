@@ -35,12 +35,7 @@ MMC_API mmc_meta_service_t mmcs_meta_service_start(mmc_meta_service_config_t *co
 MMC_API void mmcs_meta_service_stop(mmc_meta_service_t handle)
 {
     MMC_VALIDATE_RETURN_VOID(handle != nullptr, "invalid param, handle is nullptr");
-    auto service_default = static_cast<MmcMetaService *>(handle);
-    if (service_default != nullptr) {
-        service_default->Stop();
-        delete service_default;
-        service_default = nullptr;
-    }
+    static_cast<MmcMetaService *>(handle)->Stop();
 }
 
 MMC_API mmc_local_service_t mmcs_local_service_start(mmc_local_service_config_t *config)
