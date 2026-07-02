@@ -372,6 +372,7 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
         return MMC_UNMATCHED_KEY;
     }
     MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(loc.rank_, loc.mediaType_, NONE);
+    std::vector<std::pair<uint32_t, uint16_t>> storedBlobs;
     {
         std::unique_lock<std::mutex> guard(metaObj->Mutex());
 
@@ -395,9 +396,18 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
                               << ", action=" << static_cast<uint32_t>(actRet)
                               << ", ret=" << ret);
                 result = MMC_ERROR;
+                continue;
             } else if (actRet == MMC_READ_START) {
                 blob->NotifyReadable();
             }
+            if (actRet == MMC_WRITE_OK && changeCallbacks_.stored) {
+                storedBlobs.emplace_back(blob->Rank(), blob->Type());
+            }
+        }
+    }
+    for (const auto &b : storedBlobs) {
+        if (changeCallbacks_.stored) {
+            changeCallbacks_.stored(key, b.first, b.second);
         }
     }
     MMC_LOG_DEBUG("UpdateState exit, key=" << key << ", loc=" << loc
@@ -454,10 +464,22 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
 
     std::unique_lock<std::mutex> metaGuard(metaObj->Mutex());
     ret = blobPtr->UpdateState(key, opRankId, opSeq, actRet);
+    uint32_t storedRank = 0;
+    uint16_t storedMedia = 0;
+    bool emitStored = false;
+    if (ret == MMC_OK && actRet == MMC_WRITE_OK && changeCallbacks_.stored && blobPtr != nullptr) {
+        storedRank = blobPtr->Rank();
+        storedMedia = blobPtr->Type();
+        emitStored = true;
+    }
     metaGuard.unlock(); // 必须释放锁，否则在 Remove 调用中会死锁
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("failed to update gva:" << gva << ", size: " << size << ", key:" << key << " with " << actRet
                                               << ", ret:" << ret);
+    } else if (emitStored) {
+        if (changeCallbacks_.stored) {
+            changeCallbacks_.stored(key, storedRank, storedMedia);
+        }
     }
 
     return ret;
@@ -474,6 +496,11 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
             for (auto &blob : blobs) {
                 UnregisterGvaPendingWriteBlob(blob);
             }
+            if (changeCallbacks_.removed) {
+                for (const auto &blob : blobs) {
+                    changeCallbacks_.removed(keyL, blob->Rank(), blob->Type());
+                }
+            }
             return MMC_OK;
         },
         key, meta, globalAllocator_, filter);
@@ -484,6 +511,11 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
         blobs = meta->FreeBlobs(key, globalAllocator_, filter);
         for (auto &blob : blobs) {
             UnregisterGvaPendingWriteBlob(blob);
+        }
+        if (changeCallbacks_.removed) {
+            for (const auto &blob : blobs) {
+                changeCallbacks_.removed(key, blob->Rank(), blob->Type());
+            }
         }
     }
 }
@@ -550,7 +582,6 @@ Result MmcMetaManager::Remove(const std::string &key)
         MMC_LOG_ERROR("Erase returned null objMeta for key: " << key);
         return MMC_ERROR;
     }
-    std::unique_lock<std::mutex> guard(objMeta->Mutex());
     PushRemoveList(key, objMeta);
     return MMC_OK;
 }
@@ -562,7 +593,6 @@ Result MmcMetaManager::RemoveAll()
             MMC_LOG_ERROR("objMeta is null in RemoveAll for key: " << key);
             return;
         }
-        std::unique_lock<std::mutex> guard(objMeta->Mutex());
         this->PushRemoveList(key, objMeta);
     };
 
@@ -698,12 +728,24 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter, false);
         const bool shouldErase = (objMeta->NumBlobs() == 0);
+        std::vector<std::pair<uint32_t, uint16_t>> removedBlobs;
+        if (changeCallbacks_.removed) {
+            removedBlobs.reserve(blobs.size());
+            for (const auto &blob : blobs) {
+                if (blob != nullptr) {
+                    removedBlobs.emplace_back(blob->Rank(), blob->Type());
+                }
+            }
+        }
         guard.unlock();
-
+        if (changeCallbacks_.removed) {
+            for (const auto &removedBlob : removedBlobs) {
+                changeCallbacks_.removed(key, removedBlob.first, removedBlob.second);
+            }
+        }
         for (auto &blob : blobs) {
             UnregisterGvaPendingWriteBlob(blob);
         }
-
         return shouldErase;
     };
 
@@ -787,6 +829,8 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
 
     std::vector<MmcMemBlobPtr> blobs;
     Result ret = MMC_OK;
+    uint32_t dstRank = UINT32_MAX;
+    uint16_t dstMedia = MEDIA_NONE;
     do {
         ret = globalAllocator_->Alloc(allocOpt, blobs);
         if (ret != MMC_OK || blobs.empty()) {
@@ -803,6 +847,8 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
             MMC_LOG_ERROR("CopyBlob: UpdateState ALLOCATED_OK failed, key=" << key << ", ret=" << ret);
             break;
         }
+        dstRank = blobDesc.rank_;
+        dstMedia = blobDesc.mediaType_;
 
         if (metaNetServer_.Get() == nullptr) {
             MMC_LOG_ERROR("metaNetServer_ is null, cannot perform RPC CopyBlob");
@@ -836,6 +882,11 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
         MMC_LOG_WARN("CopyBlob cleanup: free " << blobs.size() << " blobs for key=" << key);
         for (auto &blob : blobs) {
             globalAllocator_->Free(blob);
+        }
+    }
+    if (ret == MMC_OK) {
+        if (changeCallbacks_.stored) {
+            changeCallbacks_.stored(key, dstRank, dstMedia);
         }
     }
     return ret;
@@ -907,6 +958,13 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
 
         for (auto &blob : blobs) {
             UnregisterGvaPendingWriteBlob(blob);
+        }
+        if (changeCallbacks_.removed) {
+            for (const auto &blob : blobs) {
+                if (blob != nullptr) {
+                    changeCallbacks_.removed(key, blob->Rank(), blob->Type());
+                }
+            }
         }
     }
     metaContainer_->InsertLru(key, dst.mediaType_);

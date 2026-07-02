@@ -12,11 +12,14 @@
 #ifndef MEM_FABRIC_MMC_META_MANAGER_H
 #define MEM_FABRIC_MMC_META_MANAGER_H
 
+#include <cstdint>
 #include <functional>
-#include <thread>
 #include <list>
 #include <mutex>
 #include <atomic>
+#include <string>
+#include <thread>
+#include <utility>
 
 #include "mmc_global_allocator.h"
 #include "mmc_mem_obj_meta.h"
@@ -30,6 +33,13 @@ namespace ock {
 namespace mmc {
 
 constexpr int METAMGR_POOL_BASE = 16;
+
+struct MmcMetaChangeCallbacks {
+    using Callback = std::function<void(const std::string &key, uint32_t rank, uint16_t mediaType)>;
+
+    Callback stored;
+    Callback removed;
+};
 
 struct MmcMemMetaDesc {
     uint16_t prot_{0};
@@ -256,6 +266,11 @@ public:
         metaNetServer_ = metaNetServer;
     }
 
+    void SetChangeCallbacks(MmcMetaChangeCallbacks callbacks)
+    {
+        changeCallbacks_ = std::move(callbacks);
+    }
+
 private:
     Result FillObjMetaWithRewarm(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
                                  const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
@@ -292,6 +307,9 @@ private:
     uint16_t evictThresholdLow_;
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
+
+    MmcMetaChangeCallbacks changeCallbacks_;
+
     MmcMetaGvaIndex gvaIndex_;
 };
 using MmcMetaManagerPtr = MmcRef<MmcMetaManager>;
