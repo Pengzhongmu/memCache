@@ -420,9 +420,9 @@ Result MetaNetServer::HandleBatchAddLease(const NetContextPtr &context)
     context->GetRequest<BatchAddLeaseRequest>(req);
 
     auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
-    TP_TRACE_BEGIN(TP_MMC_META_BATCH_QUERY);
+    TP_TRACE_BEGIN(TP_MMC_META_BATCH_ADD_LEASE);
     auto ret = metaMgrProxy->BatchAddLease(req, resp);
-    TP_TRACE_END(TP_MMC_META_BATCH_QUERY, ret);
+    TP_TRACE_END(TP_MMC_META_BATCH_ADD_LEASE, ret);
     (void)ret;
     MMC_LOG_DEBUG("HandleBatchAddLease keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
