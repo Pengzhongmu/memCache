@@ -93,8 +93,6 @@ std::optional<uint64_t> ParseSeqHashFromObjectKey(const std::string &objectKey)
     return BlockHashHexToU64(hex.value());
 }
 
-namespace {
-
 class MsgpackSink {
 public:
     explicit MsgpackSink(msgpack::packer<msgpack::sbuffer> &packer) : packer_(packer) {}
@@ -158,21 +156,6 @@ public:
 private:
     msgpack::packer<msgpack::sbuffer> &packer_;
 };
-} // namespace
-
-std::string ResolveBackendId()
-{
-    static const std::string cached = [] {
-        std::string value = SafeGetEnv("MMC_LOCAL_SERVICE_BACKEND_ID");
-        if (value.empty()) {
-            MMC_LOG_WARN("MMC_LOCAL_SERVICE_BACKEND_ID is not set; backend_id will be emitted as empty string");
-        } else {
-            MMC_LOG_INFO("Resolved backend_id from MMC_LOCAL_SERVICE_BACKEND_ID: " << value);
-        }
-        return value;
-    }();
-    return cached;
-}
 
 std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitHashAsInt)
 {

@@ -61,8 +61,6 @@ std::optional<uint64_t> BlockHashHexToU64(const std::string &hashHex);
 
 std::optional<uint64_t> ParseSeqHashFromObjectKey(const std::string &objectKey);
 
-std::string ResolveBackendId();
-
 std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitHashAsInt = false);
 
 std::array<uint8_t, sizeof(uint64_t)> EncodeBigEndianU64(uint64_t value);
