@@ -81,6 +81,7 @@ typedef struct {
     uint32_t worldSize;
     char bmIpPort[DISCOVERY_URL_SIZE];
     char bmHcomUrl[DISCOVERY_URL_SIZE];
+    char backendId[DISCOVERY_URL_SIZE];  // Backend identity for kv_event (pod IP etc.)
     uint32_t createId;
     char dataOpType[PROTOCOL_SIZE];
     uint64_t localDRAMSize;
