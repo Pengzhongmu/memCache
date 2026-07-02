@@ -41,10 +41,8 @@ namespace {
 struct DecodedEvent {
     std::string eventType;
     std::string medium;
-    std::string objectKey;
     std::string backendId;
     uint64_t eventId{0};
-    uint32_t batchDpRank{0};
     uint32_t eventDpRank{0};
     bool hasEventDpRank{false};
     bool hasSeqHash{false};
@@ -54,21 +52,21 @@ struct DecodedEvent {
 struct Recorded {
     std::mutex mutex;
     std::vector<DecodedEvent> events;
-    std::vector<uint32_t> batchDpRanks;
 };
 
 void DecodeBatch(const std::string &payload, Recorded &rec)
 {
     msgpack::object_handle oh = msgpack::unpack(payload.data(), payload.size());
     const msgpack::object root = oh.get();
-    const uint32_t batchDpRank = root.via.array.ptr[2].as<uint32_t>();
-    const msgpack::object events = root.via.array.ptr[1];
+    ASSERT_EQ(root.type, msgpack::type::MAP);
+    ASSERT_EQ(root.via.map.size, 1u);
+    const std::string rootKey = root.via.map.ptr[0].key.as<std::string>();
+    ASSERT_EQ(rootKey, "events");
+    const msgpack::object events = root.via.map.ptr[0].val;
     std::lock_guard<std::mutex> lock(rec.mutex);
-    rec.batchDpRanks.push_back(batchDpRank);
     for (uint32_t i = 0; i < events.via.array.size; ++i) {
         const msgpack::object &em = events.via.array.ptr[i];
         DecodedEvent de;
-        de.batchDpRank = batchDpRank;
         for (uint32_t j = 0; j < em.via.map.size; ++j) {
             const auto &kv = em.via.map.ptr[j];
             const std::string key = kv.key.as<std::string>();
@@ -78,8 +76,6 @@ void DecodeBatch(const std::string &payload, Recorded &rec)
                 de.medium = kv.val.as<std::string>();
             } else if (key == "event_id") {
                 de.eventId = kv.val.as<uint64_t>();
-            } else if (key == "object_keys" && kv.val.via.array.size > 0) {
-                de.objectKey = kv.val.via.array.ptr[0].as<std::string>();
             } else if (key == "backend_id") {
                 de.backendId = kv.val.as<std::string>();
             } else if (key == "dp_rank" && kv.val.type != msgpack::type::NIL) {
@@ -198,7 +194,6 @@ TEST(MmcKvEventPublisherTest, ReactivatePublishesAgain)
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 1u);
     EXPECT_EQ(events[0].seqHash, 2u);
-    EXPECT_EQ(events[0].objectKey, "2");
     EXPECT_EQ(events[0].backendId, "10.0.0.1");
     EXPECT_FALSE(events[0].hasEventDpRank);
 }
@@ -218,10 +213,8 @@ TEST(MmcKvEventPublisherTest, BasicStoredRemovedDeliveredOnDrain)
     ASSERT_EQ(events.size(), 3u);
     EXPECT_EQ(events[0].eventType, "stored");
     EXPECT_EQ(events[0].seqHash, 42u);
-    EXPECT_EQ(events[0].objectKey, "0x2a");
     EXPECT_EQ(events[0].backendId, "10.0.0.1");
     EXPECT_EQ(events[1].eventType, "removed");
-    EXPECT_EQ(events[1].objectKey, "0x2a");
     EXPECT_EQ(events[1].backendId, "10.0.0.1");
     EXPECT_EQ(events[2].eventType, "cleared");
     EXPECT_EQ(events[2].backendId, "10.0.0.1");
@@ -239,17 +232,11 @@ TEST(MmcKvEventPublisherTest, BatchKeepsInternalRankOutOfPayload)
 
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 2u);
-    EXPECT_EQ(events[0].batchDpRank, 0u);
-    EXPECT_EQ(events[1].batchDpRank, 0u);
     EXPECT_FALSE(events[0].hasEventDpRank);
     EXPECT_FALSE(events[1].hasEventDpRank);
-
-    std::lock_guard<std::mutex> lock(rec->mutex);
-    ASSERT_EQ(rec->batchDpRanks.size(), 1u);
-    EXPECT_EQ(rec->batchDpRanks[0], 0u);
 }
 
-TEST(MmcKvEventPublisherTest, UnparsableKeyPublishesObjectOnlyEvent)
+TEST(MmcKvEventPublisherTest, UnparsableKeySkipsSeqHash)
 {
     auto rec = std::make_shared<Recorded>();
     KvEventStats stats;
@@ -268,7 +255,6 @@ TEST(MmcKvEventPublisherTest, UnparsableKeyPublishesObjectOnlyEvent)
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 2u);
     EXPECT_FALSE(events[0].hasSeqHash);
-    EXPECT_EQ(events[0].objectKey, "not-a-hash");
     EXPECT_EQ(events[1].seqHash, 0x100u);  // "100" 按 hex 解析 = 256
     EXPECT_EQ(stats.skippedUnparsedKeys, 1u);
 }
@@ -362,7 +348,6 @@ TEST(MmcKvEventPublisherTest, ClearedMarksSnapshotRequired)
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 1u);
     EXPECT_EQ(events[0].eventType, "cleared");
-    EXPECT_EQ(events[0].batchDpRank, 0u);
     EXPECT_FALSE(events[0].hasEventDpRank);
     EXPECT_TRUE(events[0].medium.empty());
     EXPECT_EQ(events[0].backendId, "10.0.0.1");
@@ -440,18 +425,18 @@ TEST(MmcKvEventCodecTest, StoredRemovedRoundtripNoLegacy)
     msgpack::object_handle oh = msgpack::unpack(buf.data(), buf.size());
     const msgpack::object root = oh.get();
 
-    ASSERT_EQ(root.type, msgpack::type::ARRAY);
-    ASSERT_EQ(root.via.array.size, 3u);
-    EXPECT_EQ(root.via.array.ptr[0].as<uint64_t>(), 111ULL);
+    ASSERT_EQ(root.type, msgpack::type::MAP);
+    ASSERT_EQ(root.via.map.size, 1u);
+    EXPECT_EQ(root.via.map.ptr[0].key.as<std::string>(), "events");
 
-    const msgpack::object events = root.via.array.ptr[1];
+    const msgpack::object events = root.via.map.ptr[0].val;
     ASSERT_EQ(events.via.array.size, 2u);
 
     auto storedMap = AsMap(events.via.array.ptr[0]);
-    EXPECT_EQ(storedMap.size(), 16u);
+    EXPECT_EQ(storedMap.size(), 15u);
     EXPECT_EQ(storedMap["event_type"].as<std::string>(), "stored");
     EXPECT_EQ(storedMap["seq_hashes"].via.array.ptr[0].as<std::string>(), "499602d2");
-    EXPECT_EQ(storedMap["object_keys"].via.array.ptr[0].as<std::string>(), "llama@tp_rank:0@group:0@499602d2");
+    EXPECT_EQ(storedMap.count("object_keys"), 0u);
     EXPECT_EQ(storedMap["backend_id"].as<std::string>(), "10.0.0.1");
     EXPECT_EQ(storedMap.count("local_service_rank"), 0u);
     EXPECT_EQ(storedMap["dp_rank"].as<uint32_t>(), 0u);
@@ -459,11 +444,11 @@ TEST(MmcKvEventCodecTest, StoredRemovedRoundtripNoLegacy)
     EXPECT_TRUE(storedMap["token_ids"].is_nil());
 
     auto removedMap = AsMap(events.via.array.ptr[1]);
-    EXPECT_EQ(removedMap.size(), 14u);
+    EXPECT_EQ(removedMap.size(), 13u);
     EXPECT_EQ(removedMap["event_type"].as<std::string>(), "removed");
     EXPECT_EQ(removedMap["medium"].as<std::string>(), "dram");
     EXPECT_EQ(removedMap["backend_id"].as<std::string>(), "10.0.0.1");
-    EXPECT_EQ(removedMap["object_keys"].via.array.ptr[0].as<std::string>(), "llama@tp_rank:0@group:0@499602d2");
+    EXPECT_EQ(removedMap.count("object_keys"), 0u);
     EXPECT_EQ(removedMap.count("local_service_rank"), 0u);
 }
 
@@ -473,22 +458,23 @@ TEST(MmcKvEventCodecTest, StoredRoundtrip)
     msgpack::object_handle oh = msgpack::unpack(buf.data(), buf.size());
     const msgpack::object root = oh.get();
 
-    EXPECT_EQ(root.via.array.ptr[2].as<uint32_t>(), 7u);
-    auto map = AsMap(root.via.array.ptr[1].via.array.ptr[0]);
-    EXPECT_EQ(map.size(), 16u);
+    ASSERT_EQ(root.type, msgpack::type::MAP);
+    ASSERT_EQ(root.via.map.size, 1u);
+    auto map = AsMap(root.via.map.ptr[0].val.via.array.ptr[0]);
+    EXPECT_EQ(map.size(), 15u);
     EXPECT_EQ(map["backend_id"].as<std::string>(), "10.0.0.1");
-    EXPECT_EQ(map["object_keys"].via.array.ptr[0].as<std::string>(), "llama@tp_rank:0@group:0@499602d2");
+    EXPECT_EQ(map.count("object_keys"), 0u);
 }
 
 TEST(MmcKvEventCodecTest, HashAsIntEmitsUint64)
 {
     const std::string buf = SerializeEventBatch({MakeCodecStored()}, true);
     msgpack::object_handle oh = msgpack::unpack(buf.data(), buf.size());
-    auto map = AsMap(oh.get().via.array.ptr[1].via.array.ptr[0]);
+    auto map = AsMap(oh.get().via.map.ptr[0].val.via.array.ptr[0]);
     EXPECT_EQ(map["seq_hashes"].via.array.ptr[0].as<uint64_t>(), 1234567890ULL);
 }
 
-TEST(MmcKvEventCodecTest, ObjectOnlyEventKeepsNativeFieldsWhenHashMissing)
+TEST(MmcKvEventCodecTest, HashMissingEmitsEmptySeqHashes)
 {
     KvEvent event = MakeCodecStored();
     event.objectKeys = {"tenant@model@opaque-key"};
@@ -496,8 +482,8 @@ TEST(MmcKvEventCodecTest, ObjectOnlyEventKeepsNativeFieldsWhenHashMissing)
 
     const std::string buf = SerializeEventBatch({event});
     msgpack::object_handle oh = msgpack::unpack(buf.data(), buf.size());
-    auto map = AsMap(oh.get().via.array.ptr[1].via.array.ptr[0]);
-    EXPECT_EQ(map["object_keys"].via.array.ptr[0].as<std::string>(), "tenant@model@opaque-key");
+    auto map = AsMap(oh.get().via.map.ptr[0].val.via.array.ptr[0]);
+    EXPECT_EQ(map.count("object_keys"), 0u);
     EXPECT_EQ(map.count("local_service_rank"), 0u);
     EXPECT_EQ(map["seq_hashes"].via.array.size, 0u);
 }

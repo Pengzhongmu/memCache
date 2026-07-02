@@ -147,7 +147,7 @@ TEST(MmcKvEventFieldTest, StoredKeyOrderMatchesRfc)
     EmitEventMapFields(MakeStoredEvent(), /*emitHashAsInt=*/false, sink);
     const std::vector<std::string> expected = {
         "event_id", "timestamp", "event_type", "model_name", "block_size", "additional_salt", "lora_name",
-        "tenant_id", "medium", "backend_id", "dp_rank", "seq_hashes", "object_keys", "base_block_idx",
+        "tenant_id", "medium", "backend_id", "dp_rank", "seq_hashes", "base_block_idx",
         "parent_hash", "token_ids"};
     EXPECT_EQ(sink.Keys(), expected);
 }

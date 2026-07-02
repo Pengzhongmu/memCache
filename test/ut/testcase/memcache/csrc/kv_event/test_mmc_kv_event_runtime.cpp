@@ -32,7 +32,6 @@ struct Recorded {
     std::mutex mutex;
     std::vector<std::string> eventTypes;
     std::vector<std::string> media;
-    std::vector<std::string> objectKeys;
     std::vector<std::string> backendIds;
     std::vector<uint32_t> dpRanks;
     uint32_t nilDpRankCount{0};
@@ -45,7 +44,10 @@ public:
     bool Send(uint64_t, const std::string &payload) override
     {
         msgpack::object_handle oh = msgpack::unpack(payload.data(), payload.size());
-        const msgpack::object events = oh.get().via.array.ptr[1];
+        const msgpack::object root = oh.get();
+        ASSERT_EQ(root.type, msgpack::type::MAP);
+        ASSERT_EQ(root.via.map.size, 1u);
+        const msgpack::object events = root.via.map.ptr[0].val;
         std::lock_guard<std::mutex> lock(rec_->mutex);
         for (uint32_t i = 0; i < events.via.array.size; ++i) {
             const msgpack::object &event = events.via.array.ptr[i];
@@ -56,8 +58,6 @@ public:
                     rec_->eventTypes.push_back(kv.val.as<std::string>());
                 } else if (key == "medium") {
                     rec_->media.push_back(kv.val.as<std::string>());
-                } else if (key == "object_keys" && kv.val.via.array.size > 0) {
-                    rec_->objectKeys.push_back(kv.val.via.array.ptr[0].as<std::string>());
                 } else if (key == "backend_id") {
                     rec_->backendIds.push_back(kv.val.as<std::string>());
                 } else if (key == "dp_rank" && kv.val.type == msgpack::type::NIL) {
@@ -121,11 +121,8 @@ TEST(MmcKvEventRuntimeConversionTest, ConvertsMetaObserverEvents)
     EXPECT_EQ(rec->eventTypes[0], "stored");
     EXPECT_EQ(rec->eventTypes[1], "removed");
     ASSERT_EQ(rec->media.size(), 2u);
-    EXPECT_EQ(rec->media[0], "hbm");
-    EXPECT_EQ(rec->media[1], "dram");
-    ASSERT_EQ(rec->objectKeys.size(), 2u);
-    EXPECT_EQ(rec->objectKeys[0], "0x2a");
-    EXPECT_EQ(rec->objectKeys[1], "0x2a");
+    EXPECT_EQ(rec->media[0], "xpu");
+    EXPECT_EQ(rec->media[1], "cpu");
     ASSERT_EQ(rec->backendIds.size(), 2u);
     EXPECT_EQ(rec->backendIds[0], "10.0.0.1");
     EXPECT_EQ(rec->backendIds[1], "10.0.0.1");
