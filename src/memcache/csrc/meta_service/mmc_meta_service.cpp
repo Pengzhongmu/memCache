@@ -240,9 +240,6 @@ void MmcMetaService::Stop()
     StopPeriodicTask();
     PublishClearedForRanks(CollectRanks(rankMediaTypeMap_));
     kvEventsPublishActive_ = false;
-    metaBackUpMgrPtr_->Stop();
-    metaMgrProxy_->Stop();
-    metaNetServer_->Stop();
     MmcMetaManager *metaManager = nullptr;
     if (metaMgrProxy_ != nullptr && metaMgrProxy_->GetMetaManager() != nullptr) {
         metaManager = metaMgrProxy_->GetMetaManager().Get();
@@ -250,6 +247,9 @@ void MmcMetaService::Stop()
     if (metaManager != nullptr) {
         metaManager->SetChangeCallbacks({});
     }
+    metaBackUpMgrPtr_->Stop();
+    metaMgrProxy_->Stop();
+    metaNetServer_->Stop();
     kvEvents_.Shutdown();
     confStore_ = nullptr;
     metadata_.clear();
