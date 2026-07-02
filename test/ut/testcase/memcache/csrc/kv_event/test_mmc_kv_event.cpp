@@ -111,14 +111,14 @@ TEST(MmcKvEventParseTest, ParseSeqHashFromCompositeKey)
 
 TEST(MmcKvEventFieldTest, StoredFieldCount)
 {
-    EXPECT_EQ(CountEventMapFields(MakeStoredEvent()), 16u);
+    EXPECT_EQ(CountEventMapFields(MakeStoredEvent()), 15u);
 }
 
 TEST(MmcKvEventFieldTest, RemovedFieldCount)
 {
     KvEvent event = MakeStoredEvent();
     event.type = KvEventType::REMOVED;
-    EXPECT_EQ(CountEventMapFields(event), 14u);
+    EXPECT_EQ(CountEventMapFields(event), 13u);
 }
 
 TEST(MmcKvEventFieldTest, ClearedHasEnvelopeOnly)

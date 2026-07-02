@@ -100,7 +100,7 @@ TEST_F(TestMetaManagerKvEvents, UpdateStateEmitsStored)
 {
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
-    auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -132,7 +132,7 @@ TEST_F(TestMetaManagerKvEvents, RemoveEmitsRemoved)
 {
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
-    auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -166,7 +166,7 @@ TEST_F(TestMetaManagerKvEvents, NoSinkIsNoop)
 {
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 1000000};
-    auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
@@ -186,7 +186,7 @@ TEST_F(TestMetaManagerKvEvents, RemoveAllEmitsRemovedPerKey)
 {
     MmcLocation loc{0, MEDIA_DRAM};
     MmcLocalMemlInitInfo locInfo{0, 4000000};
-    auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60, false);
+    auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::map<std::string, MmcMemBlobDesc> blobMap;
     metaMng->Mount(loc, locInfo, blobMap);
