@@ -31,8 +31,8 @@
 
 #include <msgpack.hpp>
 
-#include "mmc_kv_event.h"
-#include "mmc_kv_event_publisher.h"
+#include "kv_event/mmc_kv_event.h"
+#include "kv_event/mmc_kv_event_publisher.h"
 
 using namespace ock::mmc::kv_event;
 
@@ -436,7 +436,7 @@ TEST(MmcKvEventCodecTest, StoredRemovedRoundtripNoLegacy)
     removed.eventId = 43;
     removed.medium = "dram";
 
-    const std::string buf = SerializeEventBatch({stored, removed}, 111ULL, 0);
+    const std::string buf = SerializeEventBatch({stored, removed});
     msgpack::object_handle oh = msgpack::unpack(buf.data(), buf.size());
     const msgpack::object root = oh.get();
 
@@ -469,7 +469,7 @@ TEST(MmcKvEventCodecTest, StoredRemovedRoundtripNoLegacy)
 
 TEST(MmcKvEventCodecTest, StoredRoundtrip)
 {
-    const std::string buf = SerializeEventBatch({MakeCodecStored()}, 222ULL, 7);
+    const std::string buf = SerializeEventBatch({MakeCodecStored()});
     msgpack::object_handle oh = msgpack::unpack(buf.data(), buf.size());
     const msgpack::object root = oh.get();
 
@@ -482,7 +482,7 @@ TEST(MmcKvEventCodecTest, StoredRoundtrip)
 
 TEST(MmcKvEventCodecTest, HashAsIntEmitsUint64)
 {
-    const std::string buf = SerializeEventBatch({MakeCodecStored()}, 333ULL, 0, /*emitHashAsInt=*/true);
+    const std::string buf = SerializeEventBatch({MakeCodecStored()}, true);
     msgpack::object_handle oh = msgpack::unpack(buf.data(), buf.size());
     auto map = AsMap(oh.get().via.array.ptr[1].via.array.ptr[0]);
     EXPECT_EQ(map["seq_hashes"].via.array.ptr[0].as<uint64_t>(), 1234567890ULL);
@@ -494,7 +494,7 @@ TEST(MmcKvEventCodecTest, ObjectOnlyEventKeepsNativeFieldsWhenHashMissing)
     event.objectKeys = {"tenant@model@opaque-key"};
     event.blockHashes.clear();
 
-    const std::string buf = SerializeEventBatch({event}, 444ULL, 9);
+    const std::string buf = SerializeEventBatch({event});
     msgpack::object_handle oh = msgpack::unpack(buf.data(), buf.size());
     auto map = AsMap(oh.get().via.array.ptr[1].via.array.ptr[0]);
     EXPECT_EQ(map["object_keys"].via.array.ptr[0].as<std::string>(), "tenant@model@opaque-key");
