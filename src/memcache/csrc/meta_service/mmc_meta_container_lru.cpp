@@ -103,13 +103,15 @@ public:
         }
         auto valueItem = iter->second;
         value = valueItem.value_;
-        if (metaMap_.erase(key) > 0 && valueItem.mediaType_ != MEDIA_NONE) {
+        if (metaMap_.erase(key) == 0) {
+            MMC_LOG_ERROR("Fail to erase " << key << " from MmcMetaContainer map. ErrCode: " << MMC_ERROR);
+            return MMC_ERROR;
+        }
+        if (valueItem.mediaType_ != MEDIA_NONE) {
             ock::mf::WriteGuard lruLockGuard(lruLock_);
             lruLists_[valueItem.mediaType_].erase(valueItem.lruIter_);
-            return MMC_OK;
         }
-        MMC_LOG_ERROR("Fail to erase " << key << " from MmcMetaContainer. ErrCode: " << MMC_ERROR);
-        return MMC_ERROR;
+        return MMC_OK;
     }
 
     Result EraseAll(std::function<void(const Key &, const Value &)> removeFunc) override
