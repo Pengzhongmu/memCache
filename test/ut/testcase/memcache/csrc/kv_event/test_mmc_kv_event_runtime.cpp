@@ -45,8 +45,8 @@ public:
     {
         msgpack::object_handle oh = msgpack::unpack(payload.data(), payload.size());
         const msgpack::object root = oh.get();
-        ASSERT_EQ(root.type, msgpack::type::MAP);
-        ASSERT_EQ(root.via.map.size, 1u);
+        EXPECT_EQ(root.type, msgpack::type::MAP);
+        EXPECT_EQ(root.via.map.size, 1u);
         const msgpack::object events = root.via.map.ptr[0].val;
         std::lock_guard<std::mutex> lock(rec_->mutex);
         for (uint32_t i = 0; i < events.via.array.size; ++i) {
