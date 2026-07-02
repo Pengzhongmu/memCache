@@ -189,9 +189,9 @@ def reader_worker2(keys, shape, device_id, barrier, barrier_timeout_seconds, err
                 raise AssertionError(f"expect a single gva for each key, got {gva_list}")
             queried_gvas.append(gva_list[0])
 
-        ret = store.batch_add_lease(keys, BATCH_ADD_LEASE_TTL_MS)
-        if ret != 0:
-            raise AssertionError(f"batch_add_lease failed, ret={ret}")
+        results = store.batch_add_lease(keys, BATCH_ADD_LEASE_TTL_MS)
+        if results != [0] * len(keys):
+            raise AssertionError(f"batch_add_lease failed, results={results}")
 
         ret = store.batch_copy(queried_gvas, read_buffers, sizes, G2L)
         if ret != 0:

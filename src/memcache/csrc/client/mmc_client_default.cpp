@@ -692,101 +692,86 @@ Result MmcClientDefault::BatchQuery(const std::vector<std::string> &keys, std::v
     return MMC_OK;
 }
 
-Result MmcClientDefault::RollbackBatchAddLease(const std::vector<std::string> &keys,
-                                               const std::vector<MemObjQueryInfo> &queryInfos, uint64_t operateId)
+Result MmcClientDefault::BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs,
+                                       std::vector<int> &results)
 {
+    results.assign(keys.size(), MMC_INVALID_PARAM);
+    if (metaNetClient_ == nullptr) {
+        results.assign(keys.size(), MMC_CLIENT_NOT_INIT);
+    }
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
-    BatchUpdateRequest updateRequest{};
-    updateRequest.operateId_ = operateId;
-    const size_t rollbackCount = std::min(keys.size(), queryInfos.size());
-    for (size_t i = 0; i < rollbackCount; ++i) {
-        const auto &queryInfo = queryInfos[i];
-        if (queryInfo.blobs_.empty()) {
+    if (keys.empty()) {
+        MMC_LOG_ERROR("client " << name_ << " batch add lease invalid input, key size:" << keys.size());
+        results.assign(keys.size(), MMC_INVALID_PARAM);
+        return MMC_INVALID_PARAM;
+    }
+    std::vector<std::string> validKeys;
+    std::vector<size_t> validIndices;
+    validKeys.reserve(keys.size());
+    validIndices.reserve(keys.size());
+    for (size_t i = 0; i < keys.size(); ++i) {
+        const std::string &key = keys[i];
+        if (key.empty() || key.length() > MAX_KEY_LEN) {
+            MMC_LOG_ERROR("client " << name_ << " batch add lease invalid key length:" << key.length());
             continue;
         }
-        const auto &blob = queryInfo.blobs_[0];
-        updateRequest.keys_.push_back(keys[i]);
-        updateRequest.ranks_.push_back(blob.rank_);
-        updateRequest.mediaTypes_.push_back(blob.mediaType_);
-        updateRequest.actionResults_.push_back(MMC_READ_FINISH);
+        validKeys.push_back(key);
+        validIndices.push_back(i);
+        results[i] = MMC_ERROR;
     }
-
-    if (updateRequest.keys_.empty()) {
-        return MMC_OK;
-    }
-
-    BatchUpdateResponse updateResponse;
-    Result updateResult = metaNetClient_->SyncCall(updateRequest, updateResponse, rpcRetryTimeOut_);
-    if (updateResult != MMC_OK || updateResponse.results_.size() != updateRequest.keys_.size()) {
-        MMC_LOG_ERROR("client " << name_ << " rollback batch add lease failed:" << updateResult
-                                << ", key size:" << updateRequest.keys_.size()
-                                << ", ret size:" << updateResponse.results_.size());
-        return updateResult != MMC_OK ? updateResult : MMC_ERROR;
-    }
-
-    Result finalResult = MMC_OK;
-    for (size_t i = 0; i < updateResponse.results_.size(); ++i) {
-        if (updateResponse.results_[i] != MMC_OK) {
-            MMC_LOG_ERROR("client " << name_ << " rollback batch add lease for key " << updateRequest.keys_[i]
-                                    << " failed:" << updateResponse.results_[i]);
-            if (finalResult == MMC_OK) {
-                finalResult = updateResponse.results_[i];
-            }
-        }
-    }
-    return finalResult;
-}
-
-Result MmcClientDefault::BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs)
-{
-    MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
-    if (keys.empty() || leaseTtlMs == 0) {
-        MMC_LOG_ERROR("client " << name_ << " batch add lease invalid input, key size:" << keys.size()
-                                << ", leaseTtlMs:" << leaseTtlMs);
+    if (validKeys.empty()) {
         return MMC_INVALID_PARAM;
     }
 
     const uint64_t operateId = GenerateOperateId(rankId_);
-    BatchAddLeaseRequest request{keys, operateId, leaseTtlMs};
+    BatchAddLeaseRequest request{validKeys, operateId, leaseTtlMs};
     BatchAddLeaseResponse response;
-    MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
-                     "client " << name_ << " batch add lease failed");
+    Result rpcRet = metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_);
+    if (rpcRet != MMC_OK) {
+        MMC_LOG_ERROR("client " << name_ << " batch add lease failed");
+        for (size_t index : validIndices) {
+            results[index] = rpcRet;
+        }
+        return rpcRet;
+    }
     if (response.ret_ != MMC_OK) {
+        for (size_t index : validIndices) {
+            results[index] = response.ret_;
+        }
         return response.ret_;
     }
 
-    if (response.batchQueryInfos_.size() != keys.size()) {
-        MMC_LOG_ERROR("client " << name_ << " batch add lease response size mismatch: expected " << keys.size()
-                                << ", got " << response.batchQueryInfos_.size());
-        Result rollbackRet = RollbackBatchAddLease(keys, response.batchQueryInfos_, operateId);
-        return rollbackRet == MMC_OK ? MMC_ERROR : rollbackRet;
+    if (response.results_.size() != validKeys.size() || response.batchQueryInfos_.size() != validKeys.size()) {
+        MMC_LOG_ERROR("client " << name_ << " batch add lease response size mismatch: expected " << validKeys.size()
+                                << ", result size:" << response.results_.size()
+                                << ", info size:" << response.batchQueryInfos_.size());
+        for (size_t index : validIndices) {
+            results[index] = MMC_ERROR;
+        }
+        return MMC_ERROR;
     }
 
     for (size_t i = 0; i < response.batchQueryInfos_.size(); ++i) {
+        const size_t keyIndex = validIndices[i];
+        results[keyIndex] = response.results_[i];
+        if (results[keyIndex] != MMC_OK) {
+            continue;
+        }
         const auto &queryInfo = response.batchQueryInfos_[i];
         if (!queryInfo.valid_ || queryInfo.numBlobs_ != 1U || queryInfo.blobs_.size() != 1U) {
-            MMC_LOG_ERROR("client " << name_ << " batch add lease got invalid query info for key " << keys[i]);
-            Result rollbackRet = RollbackBatchAddLease(keys, response.batchQueryInfos_, operateId);
-            return rollbackRet == MMC_OK ? MMC_ERROR : rollbackRet;
+            MMC_LOG_ERROR("client " << name_ << " batch add lease got invalid query info for key " << keys[keyIndex]);
+            results[keyIndex] = MMC_ERROR;
+            continue;
         }
-    }
 
-    std::vector<uint64_t> trackedGvas;
-    trackedGvas.reserve(response.batchQueryInfos_.size());
-    for (size_t i = 0; i < response.batchQueryInfos_.size(); ++i) {
-        const auto &queryInfo = response.batchQueryInfos_[i];
         const auto &blob = queryInfo.blobs_[0];
-        Result trackRet = gvaBlobTracker_.UpdateFromQuery(keys[i], blob, operateId, ToLocalLeaseDeadlineMs(blob));
+        Result trackRet = gvaBlobTracker_.UpdateFromQuery(keys[keyIndex], blob, operateId,
+                                                           ToLocalLeaseDeadlineMs(blob));
         if (trackRet != MMC_OK) {
-            MMC_LOG_ERROR("client " << name_ << " batch add lease track failed for key " << keys[i]
+            MMC_LOG_ERROR("client " << name_ << " batch add lease track failed for key " << keys[keyIndex]
                                     << ", ret:" << trackRet);
-            for (uint64_t gva : trackedGvas) {
-                gvaBlobTracker_.Remove(gva);
-            }
-            Result rollbackRet = RollbackBatchAddLease(keys, response.batchQueryInfos_, operateId);
-            return rollbackRet == MMC_OK ? trackRet : rollbackRet;
+            results[keyIndex] = trackRet;
         }
-        trackedGvas.push_back(blob.gva_);
     }
     return MMC_OK;
 }

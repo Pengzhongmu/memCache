@@ -291,22 +291,25 @@ virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &key
 
 #### BatchAddLease
 ```c++
-virtual int BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs) = 0;
+virtual std::vector<int> BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs = 0) = 0;
 ```
 **功能**: 批量为多个 key 增加读租约，并将 meta 返回的 GVA 相关信息写入本地 tracker。
 
 **参数**:
 - `keys`: 要增加读租约的 key 列表（每个键长度 < 256字节），不能为空
-- `leaseTtlMs`: 要增加的租约时间，单位为毫秒，必须大于 `0`
+- `leaseTtlMs`: 要增加的租约时间，单位为毫秒，默认为 `0`。为 `0` 时使用 meta 侧配置项
+  `ock.mmc.meta.lease_ttl_ms`
 
 **返回值**:
-- `0`: 成功
-- 其他: 失败
+- `std::vector<int>`: 每个元素表示对应 key 的处理结果，`0` 表示成功，其他值表示失败
+  返回列表长度与 `keys` 一致。
 
 **使用说明**:
-- 该接口只返回错误码，不返回 `KeyInfo`。
-- 所有 key 都必须存在；任意 key 失败时，接口会尝试回滚本次已经增加的读租约。
-- 典型用法是先通过 `BatchGetKeyInfo(keys, 0)` 获取 GVA，再调用 `BatchAddLease(keys, leaseTtlMs)`
+- 该接口返回每个 key 的错误码，不返回 `KeyInfo`。
+- 该接口为非事务接口；某个 key 失败不会回滚其他 key 已经成功增加的读租约。
+- `leaseTtlMs` 为 `0` 时，meta 侧使用配置项 `ock.mmc.meta.lease_ttl_ms` 的值增加租约。
+- 调用方应只对返回值为 `0` 的 key 继续执行后续基于 GVA 的读取流程。
+- 典型用法是先通过 `BatchGetKeyInfo(keys, 0)` 获取 GVA，再调用 `BatchAddLease(keys)`
   为后续基于 GVA 的读取流程建立读租约和本地 tracker。
 
 #### BatchMalloc

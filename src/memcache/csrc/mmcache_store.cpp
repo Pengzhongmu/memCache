@@ -438,22 +438,26 @@ std::vector<KeyInfo> MmcacheStore::BatchGetKeyInfo(const std::vector<std::string
     return infoList;
 }
 
-int MmcacheStore::BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs)
+std::vector<int> MmcacheStore::BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs)
 {
-    MMC_VALIDATE_RETURN(MmcClientDefault::GetInstance() != nullptr, "MmcClientDefault::GetInstance() is nullptr",
-                        MMC_CLIENT_NOT_INIT);
-    if (keys.empty() || leaseTtlMs == 0) {
-        MMC_LOG_ERROR("Invalid batch add lease input, key size:" << keys.size() << ", leaseTtlMs:" << leaseTtlMs);
-        return MMC_INVALID_PARAM;
+    if (keys.empty()) {
+        MMC_LOG_ERROR("Invalid batch add lease input, key size:" << keys.size());
+        return {};
     }
-    for (const std::string &key : keys) {
-        if (key.empty() || key.length() > MAX_KEY_LEN) {
-            MMC_LOG_ERROR("Invalid param, key's len (" << key.length() << ") is not between 1 and " << MAX_KEY_LEN);
-            return MMC_INVALID_PARAM;
-        }
+    std::vector<int> results(keys.size(), MMC_INVALID_PARAM);
+    MmcClientDefault *client = MmcClientDefault::GetInstance();
+    if (client == nullptr) {
+        MMC_LOG_ERROR("MmcClientDefault::GetInstance() is nullptr");
+        results.assign(keys.size(), MMC_CLIENT_NOT_INIT);
+        return results;
     }
-    Result ret = MmcClientDefault::GetInstance()->BatchAddLease(keys, leaseTtlMs);
-    return ret;
+    TP_TRACE_BEGIN(TP_MMC_PY_BATCH_QUERY);
+    Result ret = client->BatchAddLease(keys, leaseTtlMs, results);
+    TP_TRACE_END(TP_MMC_PY_BATCH_QUERY, ret);
+    if (results.size() != keys.size()) {
+        results.assign(keys.size(), ret == MMC_OK ? MMC_ERROR : ret);
+    }
+    return results;
 }
 
 std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys, const std::vector<void *> &buffers,

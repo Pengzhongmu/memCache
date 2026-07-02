@@ -76,7 +76,7 @@ public:
     Result BatchQuery(const std::vector<std::string> &keys, std::vector<mmc_data_info> &query_infos,
                       uint32_t flags);
 
-    Result BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs);
+    Result BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs, std::vector<int> &results);
 
     Result BatchMalloc(const std::vector<std::string> &keys, const std::vector<size_t> &sizes,
                        const mmc_put_options &options, std::vector<uintptr_t> &gvas);
@@ -156,8 +156,6 @@ private:
                              std::vector<size_t> &sizes, int32_t direct);
     Result NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
                                   const std::vector<BlobActionResult> &actions);
-    Result RollbackBatchAddLease(const std::vector<std::string> &keys,
-                                 const std::vector<MemObjQueryInfo> &queryInfos, uint64_t operateId);
     Result RegisterPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void ProcessExpiredReadLeases();
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,

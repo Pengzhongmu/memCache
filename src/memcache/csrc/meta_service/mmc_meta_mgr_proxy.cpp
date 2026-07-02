@@ -46,26 +46,6 @@ static bool HasSsdBlob(const MmcMemMetaDesc &objMeta, const std::string &key, co
     return false;
 }
 
-static Result RollbackBatchAddLease(const MmcMetaManagerPtr &metaManager,
-                                    const std::vector<std::pair<std::string, MmcLocation>> &rollbackInfos,
-                                    uint64_t operateId)
-{
-    Result finalResult = MMC_OK;
-    for (const auto &rollbackInfo : rollbackInfos) {
-        const std::string &key = rollbackInfo.first;
-        const MmcLocation &loc = rollbackInfo.second;
-        Result ret = metaManager->UpdateState(key, loc, MMC_READ_FINISH, operateId);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("rollback batch add lease failed, key:" << key << ", loc:" << loc
-                                                                  << ", operateId:" << operateId << ", ret:" << ret);
-            if (finalResult == MMC_OK) {
-                finalResult = ret;
-            }
-        }
-    }
-    return finalResult;
-}
-
 Result MmcMetaMgrProxy::Alloc(const AllocRequest &req, AllocResponse &resp)
 {
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
@@ -213,47 +193,34 @@ Result MmcMetaMgrProxy::BatchUpdateBlobState(const BatchUpdateBlobRequest &req, 
 Result MmcMetaMgrProxy::BatchAddLease(const BatchAddLeaseRequest &req, BatchAddLeaseResponse &resp)
 {
     resp.ret_ = MMC_OK;
+    resp.results_.clear();
     resp.batchQueryInfos_.clear();
-    if (req.keys_.empty() || req.leaseTtlMs_ == 0) {
-        MMC_LOG_ERROR("BatchAddLease invalid input, key count:" << req.keys_.size()
-                                                               << ", leaseTtlMs:" << req.leaseTtlMs_);
+    if (req.keys_.empty()) {
+        MMC_LOG_ERROR("BatchAddLease invalid input, key count:" << req.keys_.size());
         resp.ret_ = MMC_INVALID_PARAM;
         return MMC_OK;
     }
 
-    std::vector<std::pair<std::string, MmcLocation>> rollbackInfos;
-    rollbackInfos.reserve(req.keys_.size());
-    resp.batchQueryInfos_.reserve(req.keys_.size());
+    resp.results_.resize(req.keys_.size(), MMC_ERROR);
+    resp.batchQueryInfos_.resize(req.keys_.size());
     constexpr size_t singleBlobCount = 1U;
-    for (const auto &key : req.keys_) {
+    for (size_t i = 0; i < req.keys_.size(); ++i) {
+        const auto &key = req.keys_[i];
         MemObjQueryInfo queryInfo;
         Result ret = metaMangerPtr_->AddLease(key, req.operateId_, req.leaseTtlMs_, queryInfo);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("BatchAddLease failed for key:" << key << ", ret:" << ret);
-            Result rollbackRet = RollbackBatchAddLease(metaMangerPtr_, rollbackInfos, req.operateId_);
-            resp.ret_ = rollbackRet == MMC_OK ? ret : rollbackRet;
-            resp.batchQueryInfos_.clear();
-            return MMC_OK;
+            resp.results_[i] = ret;
+            continue;
         }
 
-        if (queryInfo.blobs_.empty()) {
-            MMC_LOG_ERROR("BatchAddLease got invalid query info for key:" << key);
-            Result rollbackRet = RollbackBatchAddLease(metaMangerPtr_, rollbackInfos, req.operateId_);
-            resp.ret_ = rollbackRet == MMC_OK ? MMC_ERROR : rollbackRet;
-            resp.batchQueryInfos_.clear();
-            return MMC_OK;
-        }
-
-        const auto &blob = queryInfo.blobs_[0];
-        rollbackInfos.push_back({key, MmcLocation{blob.rank_, static_cast<MediaType>(blob.mediaType_)}});
         if (!queryInfo.valid_ || queryInfo.numBlobs_ != singleBlobCount || queryInfo.blobs_.size() != singleBlobCount) {
             MMC_LOG_ERROR("BatchAddLease got invalid query info for key:" << key);
-            Result rollbackRet = RollbackBatchAddLease(metaMangerPtr_, rollbackInfos, req.operateId_);
-            resp.ret_ = rollbackRet == MMC_OK ? MMC_ERROR : rollbackRet;
-            resp.batchQueryInfos_.clear();
-            return MMC_OK;
+            resp.results_[i] = MMC_ERROR;
+            continue;
         }
-        resp.batchQueryInfos_.push_back(std::move(queryInfo));
+        resp.results_[i] = MMC_OK;
+        resp.batchQueryInfos_[i] = std::move(queryInfo);
     }
     return MMC_OK;
 }

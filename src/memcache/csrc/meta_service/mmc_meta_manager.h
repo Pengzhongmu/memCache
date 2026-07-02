@@ -228,7 +228,7 @@ public:
       * @brief Add a read lease for a readable single-blob key and fill query info
       * @param key            [in] key of the meta object
       * @param operateId      [in] operateId of the lease
-      * @param leaseTtlMs     [in] lease time to add, in milliseconds
+      * @param leaseTtlMs     [in] lease time to add, in milliseconds. If 0, use configured default TTL
       * @param queryInfo      [out] the query info of the meta object
       */
     Result AddLease(const std::string &key, uint64_t operateId, uint64_t leaseTtlMs, MemObjQueryInfo &queryInfo);

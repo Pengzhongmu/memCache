@@ -1005,11 +1005,13 @@ struct BatchAddLeaseRequest : MsgBase {
 
 struct BatchAddLeaseResponse : MsgBase {
     Result ret_{MMC_OK};
+    std::vector<Result> results_;
     std::vector<MemObjQueryInfo> batchQueryInfos_;
 
     BatchAddLeaseResponse() : MsgBase{0, ML_BATCH_ADD_LEASE_RESP, 0} {}
-    explicit BatchAddLeaseResponse(Result ret, const std::vector<MemObjQueryInfo> &batchQueryInfos)
-        : MsgBase{0, ML_BATCH_ADD_LEASE_RESP, 0}, ret_(ret), batchQueryInfos_(batchQueryInfos)
+    explicit BatchAddLeaseResponse(Result ret, const std::vector<Result> &results,
+                                   const std::vector<MemObjQueryInfo> &batchQueryInfos)
+        : MsgBase{0, ML_BATCH_ADD_LEASE_RESP, 0}, ret_(ret), results_(results), batchQueryInfos_(batchQueryInfos)
     {}
 
     Result Serialize(NetMsgPacker &packer) const override
@@ -1018,6 +1020,7 @@ struct BatchAddLeaseResponse : MsgBase {
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
         packer.Serialize(ret_);
+        packer.Serialize(results_);
         const std::size_t size = batchQueryInfos_.size();
         packer.Serialize(size);
         for (const auto &queryInfo : batchQueryInfos_) {
@@ -1032,6 +1035,7 @@ struct BatchAddLeaseResponse : MsgBase {
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
         packer.Deserialize(ret_);
+        packer.Deserialize(results_);
         std::size_t size = 0;
         packer.Deserialize(size);
         if (size > MAX_CONTAINER_SIZE) {
