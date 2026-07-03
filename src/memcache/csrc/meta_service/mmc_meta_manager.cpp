@@ -24,8 +24,6 @@
 namespace ock {
 namespace mmc {
 
-static bool s_sSsdWriteAvailable = true;
-
 constexpr int TIMEOUT_SECOND = 60;
 
 Result MmcMetaManager::RegisterGvaPendingWriteBlob(const std::string &key, uint64_t operateId,
@@ -966,11 +964,11 @@ void MmcMetaManager::AddSsdBlob(const std::string &key, uint32_t rank)
 void MmcMetaManager::TriggerPrefetch(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                      const MmcMemBlobPtr &ssdBlob)
 {
-    if (!s_sSsdWriteAvailable) {
-        MMC_LOG_WARN("Prefetch skipped for key " << key << ", SSD write unavailable");
+    MmcMemBlobDesc srcDesc = ssdBlob->GetDesc();
+    if (!IsSsdAvailable(srcDesc.rank_)) {
+        MMC_LOG_WARN("Prefetch skipped for key " << key << ", SSD not available for rank=" << srcDesc.rank_);
         return;
     }
-    MmcMemBlobDesc srcDesc = ssdBlob->GetDesc();
     MediaType srcMedia = static_cast<MediaType>(srcDesc.mediaType_);
     MediaType dstMedia = MoveUp(srcMedia);
     if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
@@ -1039,7 +1037,7 @@ Result MmcMetaManager::RemoveAll()
 }
 
 Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo,
-                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
+                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap, bool storageEnabled)
 {
     Result ret = globalAllocator_->Mount(loc, localMemInitInfo);
     if (ret != MMC_OK) {
@@ -1050,6 +1048,11 @@ Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo 
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("register segment failed, loc rank: " << loc.rank_ << " mediaType_: " << loc.mediaType_);
         return ret;
+    }
+    if (storageEnabled) {
+        std::lock_guard<std::mutex> guard(ssdMutex_);
+        ssdEnabledRanks_.insert(loc.rank_);
+        MMC_LOG_INFO("SSD storage enabled for rank=" << loc.rank_);
     }
     if (blobMap.empty()) {
         ret = globalAllocator_->Start(loc);
@@ -1078,7 +1081,7 @@ Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo 
 
 Result MmcMetaManager::Mount(const std::vector<MmcLocation> &locs,
                              const std::vector<MmcLocalMemlInitInfo> &localMemInitInfos,
-                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
+                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap, bool storageEnabled)
 {
     if (locs.size() != localMemInitInfos.size()) {
         MMC_LOG_ERROR("Mount: loc size:" << locs.size() << " != localMemInitInfo size:" << localMemInitInfos.size());
@@ -1087,7 +1090,7 @@ Result MmcMetaManager::Mount(const std::vector<MmcLocation> &locs,
     Result ret = MMC_OK;
     uint32_t i = 0;
     for (; i < locs.size(); i++) {
-        ret = Mount(locs[i], localMemInitInfos[i], blobMap);
+        ret = Mount(locs[i], localMemInitInfos[i], blobMap, storageEnabled);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("Mount failed ret:" << ret << " loc rank:" << locs[i].rank_
                                               << " mediaType_: " << locs[i].mediaType_);
@@ -1179,6 +1182,8 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
     ret = globalAllocator_->Unmount(loc);
     if (ret == MMC_OK) {
         gvaIndex_.UnregisterSegment(loc);
+        std::lock_guard<std::mutex> guard(ssdMutex_);
+        ssdEnabledRanks_.erase(loc.rank_);
     }
     return ret;
 }
@@ -1524,95 +1529,61 @@ bool MmcMetaManager::HasBlobAtOrAbove(const MmcMemObjMetaPtr &objMeta, MediaType
     return false;
 }
 
-EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                                  MediaType srcMediaType)
+EvictResult MmcMetaManager::EvictRemoveSrc(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                           const MmcBlobFilterPtr &srcFilter, uint32_t evictRank,
+                                           MediaType srcMediaType, MediaType dstMedium, bool isSsdDelete)
 {
-    if (objMeta == nullptr) {
-        MMC_LOG_ERROR("objMeta is null");
-        return EvictResult::FAIL;
-    }
-
-    MMC_LOG_INFO("Evict key=" << key << " from " << srcMediaType);
-
-    TP_TRACE_BEGIN(TP_MMC_META_EVICT);
-
-    std::unique_lock<std::mutex> guard(objMeta->Mutex());
-
-    MediaType dstMedium = MoveDown(srcMediaType);
-    MmcLocation src{UINT32_MAX, srcMediaType};
-    MmcLocation dst{UINT32_MAX, dstMedium};
-    // 仅淘汰 READABLE 状态的 blob，跳过仍在写入中的 ALLOCATED blob
-    MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, srcMediaType, READABLE);
-
-    std::vector<MmcMemBlobDesc> evictBlobs;
-    objMeta->GetBlobsDesc(evictBlobs, srcFilter);
-    if (evictBlobs.empty()) {
-        MMC_LOG_DEBUG("Evict skip key=" << key << " from " << srcMediaType << ", no READABLE blobs");
-        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
-        return EvictResult::FAIL;
-    }
-    uint32_t evictRank = evictBlobs[0].rank_;
-    MmcMetaMetricManager::GetInstance().IncrementEvictCounter(evictRank);
-
-    if (dstMedium == MEDIA_NONE) {
-        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
-        PushRemoveList(key, objMeta, srcFilter, false);
+    PushRemoveList(key, objMeta, srcFilter);
+    if (isSsdDelete) {
         MmcMetaMetricManager::GetInstance().IncrementEvictSsdDeleteCounter(evictRank);
-        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
-        return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
-                   ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
+    } else {
+        MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(evictRank);
     }
+    TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
+    return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
+               ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
+}
 
-    // DRAM 使用量超过配置水位线时，淘汰到 SSD 直接原地删除释放空间
-    if (dstMedium == MEDIA_SSD) {
-        if (!s_sSsdWriteAvailable) {
-            PushRemoveList(key, objMeta, srcFilter);
-            MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(evictRank);
-            TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
-            return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
-                       ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
-        }
-        uint16_t dramWatermark = GetRewarmWatermark(MEDIA_DRAM);
-        if (globalAllocator_->IsAboveUsageRatio(MEDIA_DRAM, dramWatermark)) {
-            MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dram_full_skip_ssd");
-            // 若已有 SSD blob，先 Backup ADD 切到 SSD_desc，防止后续 FreeBlobs 的 BackupRemove(DRAM) 误删
-            if (evictRank != UINT32_MAX) {
-                MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(evictRank, MEDIA_SSD, NONE);
-                if (ssdFilter != nullptr) {
-                    auto ssdBlobs = objMeta->GetBlobs(ssdFilter);
-                    if (!ssdBlobs.empty()) {
-                        ssdBlobs[0]->Backup(key);
-                    }
+bool MmcMetaManager::HandleEvictSsdBranch(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                          const MmcBlobFilterPtr &srcFilter, uint32_t evictRank,
+                                          MediaType srcMediaType, EvictResult &outResult)
+{
+    if (!IsSsdAvailable(evictRank)) {
+        outResult = EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, MEDIA_SSD, false);
+        return true;
+    }
+    uint16_t dramWatermark = GetRewarmWatermark(MEDIA_DRAM);
+    if (globalAllocator_->IsAboveUsageRatio(MEDIA_DRAM, dramWatermark)) {
+        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dram_full_skip_ssd");
+        if (evictRank != UINT32_MAX) {
+            MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(evictRank, MEDIA_SSD, NONE);
+            if (ssdFilter != nullptr) {
+                auto ssdBlobs = objMeta->GetBlobs(ssdFilter);
+                if (!ssdBlobs.empty()) {
+                    ssdBlobs[0]->Backup(key);
                 }
             }
-            PushRemoveList(key, objMeta, srcFilter);
-            MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(evictRank);
-            TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
-            return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
-                   ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
         }
+        outResult = EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, MEDIA_SSD, false);
+        return true;
     }
+    return false;
+}
 
-    uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
-    // SSD is managed by UBS IO, skip capacity check
-    if (dstMedium != MEDIA_SSD && freeSize < objMeta->Size()) {
-        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_space, freeSize="
-                       << freeSize << ", need=" << objMeta->Size());
-        PushRemoveList(key, objMeta, srcFilter);
-        MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(evictRank);
-        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
-        return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
-                   ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
-    }
-
+EvictResult MmcMetaManager::DispatchMoveBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                             const MmcBlobFilterPtr &srcFilter, uint32_t evictRank,
+                                             const MmcLocation &src, const MmcLocation &dst,
+                                             MediaType srcMediaType, MediaType dstMedium)
+{
     auto future = threadPool_->Enqueue(
         [this, objMeta, srcFilter](const std::string keyL, const MmcLocation srcL, const MmcLocation dstL,
                                    uint32_t rankL) {
             auto ret = MoveBlob(keyL, srcL, dstL);
             if (ret != MMC_OK) {
                 if (ret == MMC_SSD_NOT_AVAILABLE) {
-                    s_sSsdWriteAvailable = false;
-                    MMC_LOG_WARN("SSD write unavailable for key=" << keyL << ", will skip future SSD evictions");
+                    std::lock_guard<std::mutex> guard(ssdMutex_);
+                    ssdEnabledRanks_.erase(rankL);
+                    MMC_LOG_WARN("SSD write unavailable for key=" << keyL << ", rank=" << rankL);
                 }
                 PushRemoveList(keyL, objMeta, srcFilter);
                 if (srcL.mediaType_ == MEDIA_SSD) {
@@ -1630,21 +1601,68 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         key, src, dst, evictRank);
     if (!future.valid()) {
         MMC_LOG_WARN("key: " << key << " move blob from " << src << " to " << dst << " failed");
-        PushRemoveList(key, objMeta, srcFilter);
-        MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(evictRank);
-        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
-        return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
-                   ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
+        return EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, dstMedium, false);
     }
     TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
     return EvictResult::MOVE_DOWN;
+}
+
+EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                                  MediaType srcMediaType)
+{
+    if (objMeta == nullptr) {
+        MMC_LOG_ERROR("objMeta is null");
+        return EvictResult::FAIL;
+    }
+
+    MMC_LOG_INFO("Evict key=" << key << " from " << srcMediaType);
+
+    TP_TRACE_BEGIN(TP_MMC_META_EVICT);
+
+    std::unique_lock<std::mutex> guard(objMeta->Mutex());
+
+    MediaType dstMedium = MoveDown(srcMediaType);
+    MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, srcMediaType, READABLE);
+
+    std::vector<MmcMemBlobDesc> evictBlobs;
+    objMeta->GetBlobsDesc(evictBlobs, srcFilter);
+    if (evictBlobs.empty()) {
+        MMC_LOG_DEBUG("Evict skip key=" << key << " from " << srcMediaType << ", no READABLE blobs");
+        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
+        return EvictResult::FAIL;
+    }
+    uint32_t evictRank = evictBlobs[0].rank_;
+    MmcMetaMetricManager::GetInstance().IncrementEvictCounter(evictRank);
+
+    if (dstMedium == MEDIA_NONE) {
+        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
+        return EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, dstMedium, true);
+    }
+
+    if (dstMedium == MEDIA_SSD) {
+        EvictResult outResult;
+        if (HandleEvictSsdBranch(key, objMeta, srcFilter, evictRank, srcMediaType, outResult)) {
+            return outResult;
+        }
+    }
+
+    uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
+    if (dstMedium != MEDIA_SSD && freeSize < objMeta->Size()) {
+        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_space, freeSize="
+                       << freeSize << ", need=" << objMeta->Size());
+        return EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, dstMedium, false);
+    }
+
+    MmcLocation src{UINT32_MAX, srcMediaType};
+    MmcLocation dst{UINT32_MAX, dstMedium};
+    return DispatchMoveBlob(key, objMeta, srcFilter, evictRank, src, dst, srcMediaType, dstMedium);
 }
 
 Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                   std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
                                   MediaType dstMediaType, MmcMemBlobPtr &dstBlob)
 {
-    if (!s_sSsdWriteAvailable) {
+    if (!IsSsdAvailable(srcDesc.rank_)) {
         return MMC_SSD_NOT_AVAILABLE;
     }
     AllocOptions allocOpt{};

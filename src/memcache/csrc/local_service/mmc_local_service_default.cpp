@@ -57,9 +57,14 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         }
     }
 
+    ubsioEventPool_ = MmcMakeRef<MmcThreadPool>("ubsio_event_pool", UBSIO_EVENT_POOL_SIZE);
+    MMC_ASSERT_LOG_AND_RETURN(ubsioEventPool_ != nullptr, "ubsioEventPool_ is nullptr", MMC_MALLOC_FAILED);
+    MMC_RETURN_ERROR(ubsioEventPool_->Start(), "ubsio event pool start failed");
+
     if (options_.storageEnabled) {
         if (InitUbsIo(config.deviceId) != MMC_OK) {
             MMC_LOG_ERROR("Failed to init ubsIo of local service " << name_);
+            ubsioEventPool_->Destroy();
             DestroyBm();
             metaNetClient_->Stop();
             return MMC_ERROR;
@@ -71,6 +76,7 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
 
     if (RegisterBm() != MMC_OK) {
         MMC_LOG_ERROR("Failed to register bm, name=" << name_ << ", bmRankId=" << options_.rankId);
+        ubsioEventPool_->Destroy();
         DestroyBm();
         metaNetClient_->Stop();
         return MMC_ERROR;
@@ -101,6 +107,9 @@ void MmcLocalServiceDefault::Stop()
     if (metaNetClient_ != nullptr) {
         metaNetClient_->Stop();
         metaNetClient_ = nullptr;
+    }
+    if (ubsioEventPool_ != nullptr) {
+        ubsioEventPool_->Destroy();
     }
     std::lock_guard<std::mutex> guardBlob(blobMutex_);
     blobMap_.clear();
@@ -175,6 +184,7 @@ Result MmcLocalServiceDefault::RegisterBm()
 
     BmRegisterRequest req;
     req.rank_ = options_.rankId;
+    req.storageEnabled_ = options_.storageEnabled;
     for (MediaType type = MEDIA_HBM; type != MEDIA_NONE;) {
         uint64_t gva = bmProxyPtr_->GetGva(type);
         uint64_t capacity = bmProxyPtr_->GetCapacity(type);
@@ -259,7 +269,9 @@ Result MmcLocalServiceDefault::InitUbsIo(int32_t deviceId)
 
     // Register UBS IO metadata event callback (before InitUbsIo to avoid missing recovery events)
     ubsIoProxy->SetMetaEventCallback([this](int type, const std::vector<std::string> &keys) {
-        HandleUbsIoMetaEvents(type, keys);
+        ubsioEventPool_->Enqueue([this, type, keys]() {
+            HandleUbsIoMetaEvents(type, keys);
+        });
     });
 
     return ubsIoProxy->InitUbsIo(deviceId);

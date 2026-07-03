@@ -574,6 +574,7 @@ struct BmRegisterRequest : MsgBase {
     std::vector<uint64_t> addr_{};
     std::vector<uint64_t> capacity_{};
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap_;
+    bool storageEnabled_{false};
 
     BmRegisterRequest() : MsgBase{0, ML_BM_REGISTER_REQ, 0} {}
 
@@ -587,6 +588,7 @@ struct BmRegisterRequest : MsgBase {
         packer.Serialize(addr_);
         packer.Serialize(capacity_);
         packer.Serialize(blobMap_);
+        packer.Serialize(storageEnabled_);
         return MMC_OK;
     }
 
@@ -600,6 +602,7 @@ struct BmRegisterRequest : MsgBase {
         packer.Deserialize(addr_);
         packer.Deserialize(capacity_);
         packer.Deserialize(blobMap_);
+        packer.Deserialize(storageEnabled_);
         return MMC_OK;
     }
 };

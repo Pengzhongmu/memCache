@@ -18,10 +18,12 @@
 #include "mmc_ubs_io_proxy.h"
 #include "mmc_blob_common.h"
 #include "mmc_def.h"
+#include "mmc_thread_pool.h"
 
 namespace ock {
 namespace mmc {
 constexpr int TIMEOUT_THOUSAND = 1000;
+constexpr int UBSIO_EVENT_POOL_SIZE = 2;
 class MmcLocalServiceDefault : public MmcLocalService {
 public:
     explicit MmcLocalServiceDefault(const std::string &name) : name_(name), options_() {}
@@ -93,6 +95,7 @@ private:
     mmc_local_service_config_t options_;
     std::map<std::string, std::vector<MmcMemBlobDesc>> blobMap_;
     const int32_t blobRebuildSendMaxCount = 10240;
+    MmcThreadPoolPtr ubsioEventPool_;
 };
 
 inline const std::string &MmcLocalServiceDefault::Name() const

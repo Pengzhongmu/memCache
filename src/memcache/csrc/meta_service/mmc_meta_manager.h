@@ -205,10 +205,10 @@ public:
      * @param blobMap           [in] if not empty, the allocator will be rebuild from blobMap
      */
     Result Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo,
-                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
+                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap, bool storageEnabled);
 
     Result Mount(const std::vector<MmcLocation> &locs, const std::vector<MmcLocalMemlInitInfo> &localMemInitInfos,
-                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
+                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap, bool storageEnabled);
     /**
      * @brief unmount the mempool contributor at given location
      * @param loc          [in] location of the mem pool contributor to be unmounted
@@ -327,6 +327,19 @@ private:
 
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType);
 
+    EvictResult EvictRemoveSrc(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                               const MmcBlobFilterPtr &srcFilter, uint32_t evictRank,
+                               MediaType srcMediaType, MediaType dstMedium, bool isSsdDelete);
+
+    bool HandleEvictSsdBranch(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                              const MmcBlobFilterPtr &srcFilter, uint32_t evictRank,
+                              MediaType srcMediaType, EvictResult &outResult);
+
+    EvictResult DispatchMoveBlob(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                 const MmcBlobFilterPtr &srcFilter, uint32_t evictRank,
+                                 const MmcLocation &src, const MmcLocation &dst,
+                                 MediaType srcMediaType, MediaType dstMedium);
+
     bool HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta,
                                      uint32_t srcRank, MediaType srcMedia, MediaType dstMedia) const;
 
@@ -338,6 +351,12 @@ public:
     // UBS IO metadata event handlers
     void RemoveSsdBlob(const std::string &key, uint32_t rank);
     void AddSsdBlob(const std::string &key, uint32_t rank);
+
+    bool IsSsdAvailable(uint32_t rank) const
+    {
+        std::lock_guard<std::mutex> guard(ssdMutex_);
+        return ssdEnabledRanks_.count(rank) > 0;
+    }
 
 private:
 
@@ -434,6 +453,8 @@ private:
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
     MmcThreadPoolPtr rewarmThreadPool_;
+    std::unordered_set<uint32_t> ssdEnabledRanks_;
+    mutable std::mutex ssdMutex_;
 
     MmcMetaGvaIndex gvaIndex_;
 };

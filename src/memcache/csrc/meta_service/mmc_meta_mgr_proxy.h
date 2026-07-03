@@ -122,12 +122,12 @@ public:
     }
 
     Result Mount(const std::vector<MmcLocation> &loc, const std::vector<MmcLocalMemlInitInfo> &localMemInitInfo,
-                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
+                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap, bool storageEnabled)
     {
         const uint32_t rank = loc.empty() ? UINT32_MAX : loc[0].rank_;
         MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
         metricManager.IncrementRequestCounter(RestMetricType::MOUNT, rank);
-        Result ret = metaMangerPtr_->Mount(loc, localMemInitInfo, blobMap);
+        Result ret = metaMangerPtr_->Mount(loc, localMemInitInfo, blobMap, storageEnabled);
         IncrementResultCounter(metricManager, RestMetricType::MOUNT, ret, rank);
         return ret;
     }
