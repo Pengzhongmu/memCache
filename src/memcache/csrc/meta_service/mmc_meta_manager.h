@@ -323,7 +323,7 @@ private:
     Result RebuildMeta(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
 
     void PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta,
-                        const MmcBlobFilterPtr &filter = nullptr);
+                        const MmcBlobFilterPtr &filter = nullptr, bool triggerSsdPreFree = false);
 
     EvictResult EvictCallBackFunction(const std::string &key, const MmcMemObjMetaPtr &objMeta, MediaType srcMediaType);
 

@@ -70,6 +70,7 @@ if (BUILD_UBSIO)
     file(GLOB UBSIO_SO_FILES
         ${ubs-io_SOURCE_DIR}/ubsio-boostio/dist/boostio/lib/*.so*
         ${ubs-io_SOURCE_DIR}/ubsio-boostio/dist/3rdparty/libboundscheck/lib/*.so*
+        ${ubs-io_SOURCE_DIR}/ubsio-boostio/dist/3rdparty/libaio/lib/*.so*
         ${ubs-io_SOURCE_DIR}/ubsio-kv/dist/lib/*.so*)
     file(COPY ${UBSIO_SO_FILES} DESTINATION ${UBSIO_OUTPUT_DIR}/lib)
     message(STATUS "ubs-io lib installed to ${UBSIO_OUTPUT_DIR}/lib")

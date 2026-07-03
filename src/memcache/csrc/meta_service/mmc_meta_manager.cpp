@@ -865,24 +865,24 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
 }
 
 void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta,
-                                    const MmcBlobFilterPtr &filter)
+                                    const MmcBlobFilterPtr &filter, bool triggerSsdPreFree)
 {
     auto future = threadPool_->Enqueue(
         [&](const std::string keyL, const MmcMemObjMetaPtr metaL, MmcGlobalAllocatorPtr allocator,
-            MmcBlobFilterPtr filterL) {
+            MmcBlobFilterPtr filterL, bool triggerSsdPreFreeL) {
             std::unique_lock<std::mutex> guard(metaL->Mutex());
-            auto blobs = metaL->FreeBlobs(keyL, allocator, filterL);
+            auto blobs = metaL->FreeBlobs(keyL, allocator, filterL, true, triggerSsdPreFreeL);
             for (auto &blob : blobs) {
                 UnregisterGvaPendingWriteBlob(blob);
             }
             return MMC_OK;
         },
-        key, meta, globalAllocator_, filter);
+        key, meta, globalAllocator_, filter, triggerSsdPreFree);
 
     std::vector<MmcMemBlobPtr> blobs;
     if (!future.valid()) {
         // already locked when call, no need lock again
-        blobs = meta->FreeBlobs(key, globalAllocator_, filter);
+        blobs = meta->FreeBlobs(key, globalAllocator_, filter, true, triggerSsdPreFree);
         for (auto &blob : blobs) {
             UnregisterGvaPendingWriteBlob(blob);
         }
@@ -916,7 +916,7 @@ void MmcMetaManager::RemoveSsdBlob(const std::string &key, uint32_t rank)
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(rank, MEDIA_SSD, NONE);
     if (ssdFilter != nullptr) {
-        objMeta->FreeBlobs(key, globalAllocator_, ssdFilter, true);
+        objMeta->FreeBlobs(key, globalAllocator_, ssdFilter, false, false);
         MMC_LOG_DEBUG("RemoveSsdBlob: key=" << key << ", rank=" << rank);
     }
     if (objMeta->NumBlobs() == 0) {
@@ -1017,7 +1017,7 @@ Result MmcMetaManager::Remove(const std::string &key)
         return MMC_ERROR;
     }
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
-    PushRemoveList(key, objMeta);
+    PushRemoveList(key, objMeta, nullptr, true);
     return MMC_OK;
 }
 
@@ -1029,7 +1029,7 @@ Result MmcMetaManager::RemoveAll()
             return;
         }
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
-        this->PushRemoveList(key, objMeta);
+        this->PushRemoveList(key, objMeta, nullptr, true);
     };
 
     MMC_RETURN_ERROR(metaContainer_->EraseAll(removeFunc), "RemoveAll: Fail to erase all from container!");
@@ -1163,7 +1163,7 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
             return false;
         }
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
-        auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter, false);
+        auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter, false, false);
         const bool shouldErase = (objMeta->NumBlobs() == 0);
         guard.unlock();
 
@@ -1556,7 +1556,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     if (dstMedium == MEDIA_NONE) {
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
-        PushRemoveList(key, objMeta, srcFilter);
+        PushRemoveList(key, objMeta, srcFilter, false);
         MmcMetaMetricManager::GetInstance().IncrementEvictSsdDeleteCounter(evictRank);
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
@@ -1711,6 +1711,9 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     ret = newBlobs[0]->UpdateState(key, srcDesc.rank_, 0, MMC_WRITE_OK);
     if (ret != MMC_OK) {
         MMC_LOG_WARN("UpdateState WRITE_OK failed for rewarm, key=" << key << ", ret=" << ret);
+        MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(newBlobs[0]->GetDesc().rank_, dstMediaType, NONE);
+        objMeta->FreeBlobs(key, globalAllocator_, rbFilter, false);
+        return MMC_ERROR;
     }
     dstBlob = newBlobs[0];
     guard.unlock();

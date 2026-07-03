@@ -60,7 +60,8 @@ Result MmcMemObjMeta::RemoveBlobs(const MmcBlobFilterPtr &filter, bool revert)
 }
 
 std::vector<MmcMemBlobPtr> MmcMemObjMeta::FreeBlobs(const std::string &key, MmcGlobalAllocatorPtr &allocator,
-                                                    const MmcBlobFilterPtr &filter, bool doBackupRemove)
+                                                    const MmcBlobFilterPtr &filter, bool doBackupRemove,
+                                                    bool triggerSsdPreFree)
 {
     if (NumBlobs() == 0) {
         return {};
@@ -83,8 +84,9 @@ std::vector<MmcMemBlobPtr> MmcMemObjMeta::FreeBlobs(const std::string &key, MmcG
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("remove op, meta update failed:" << ret);
         }
-        // P4: 释放 SSD blob 前异步通过 RPC 删除远端数据
-        MmcMemBlob::SsdPreFree(key, blobs[i]->GetDesc());
+        if (triggerSsdPreFree) {
+            MmcMemBlob::SsdPreFree(key, blobs[i]->GetDesc());
+        }
         if (blobs[i]->IsRewarmOrigin()) {
             MmcMetaMetricManager::GetInstance().DecrementRewarmBytesCurrent(blobs[i]->Size(),
                                                                             blobs[i]->GetDesc().rank_);
