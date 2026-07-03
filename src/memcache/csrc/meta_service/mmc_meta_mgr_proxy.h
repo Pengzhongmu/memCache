@@ -72,7 +72,7 @@ public:
 
     Result BatchUpdateBlobState(const BatchUpdateBlobRequest &req, BatchUpdateResponse &resp);
 
-    Result BatchAddLease(const BatchAddLeaseRequest &req, BatchAddLeaseResponse &resp);
+    Result BatchUpdateLease(const BatchUpdateLeaseRequest &req, BatchUpdateLeaseResponse &resp);
 
     Result Get(const GetRequest &req, AllocResponse &resp);
 

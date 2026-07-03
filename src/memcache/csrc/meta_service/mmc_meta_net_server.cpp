@@ -77,8 +77,8 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
                                       std::bind(&MetaNetServer::HandleQuery, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_QUERY_REQ,
                                       std::bind(&MetaNetServer::HandleBatchQuery, this, std::placeholders::_1));
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_ADD_LEASE_REQ,
-                                      std::bind(&MetaNetServer::HandleBatchAddLease, this, std::placeholders::_1));
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_UPDATE_LEASE_REQ,
+                                      std::bind(&MetaNetServer::HandleBatchUpdateLease, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_ALLOC_REQ,
                                       std::bind(&MetaNetServer::HandleBatchAlloc, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_UPDATE_BLOB_REQ,
@@ -413,18 +413,18 @@ Result MetaNetServer::HandleBatchQuery(const NetContextPtr &context)
     return context->Reply(req.msgId, resp);
 }
 
-Result MetaNetServer::HandleBatchAddLease(const NetContextPtr &context)
+Result MetaNetServer::HandleBatchUpdateLease(const NetContextPtr &context)
 {
-    BatchAddLeaseRequest req;
-    BatchAddLeaseResponse resp;
-    context->GetRequest<BatchAddLeaseRequest>(req);
+    BatchUpdateLeaseRequest req;
+    BatchUpdateLeaseResponse resp;
+    context->GetRequest<BatchUpdateLeaseRequest>(req);
 
     auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
-    TP_TRACE_BEGIN(TP_MMC_META_BATCH_ADD_LEASE);
-    auto ret = metaMgrProxy->BatchAddLease(req, resp);
-    TP_TRACE_END(TP_MMC_META_BATCH_ADD_LEASE, ret);
+    TP_TRACE_BEGIN(TP_MMC_META_BATCH_UPDATE_LEASE);
+    auto ret = metaMgrProxy->BatchUpdateLease(req, resp);
+    TP_TRACE_END(TP_MMC_META_BATCH_UPDATE_LEASE, ret);
     (void)ret;
-    MMC_LOG_DEBUG("HandleBatchAddLease keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
+    MMC_LOG_DEBUG("HandleBatchUpdateLease keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
     return context->Reply(req.msgId, resp);
 }

@@ -70,7 +70,7 @@ private:
 
     Result HandleBatchQuery(const NetContextPtr &context);
 
-    Result HandleBatchAddLease(const NetContextPtr &context);
+    Result HandleBatchUpdateLease(const NetContextPtr &context);
 
     Result HandleBatchUpdateBlob(const NetContextPtr &context);
 

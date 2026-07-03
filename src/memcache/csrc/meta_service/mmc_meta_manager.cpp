@@ -783,6 +783,8 @@ nlohmann::json MmcMetaManager::GetAllSegmentInfo() const
 
 Result MmcMetaManager::Query(const std::string &key, uint64_t operateId, uint32_t flags, MemObjQueryInfo &queryInfo)
 {
+    (void)operateId;
+    (void)flags;
     MmcMemObjMetaPtr objMeta;
     if (metaContainer_->Get(key, objMeta) != MMC_OK || objMeta == nullptr) {
         MMC_LOG_WARN("Cannot find MmcMemObjMeta with key : " << key);
@@ -790,26 +792,6 @@ Result MmcMetaManager::Query(const std::string &key, uint64_t operateId, uint32_
     }
 
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
-    if ((flags & MMC_QUERY_FLAG_GVA_READ_START) != 0) {
-        std::vector<MmcMemBlobPtr> blobs = objMeta->GetBlobs();
-        MmcMemBlobPtr selectedBlob = nullptr;
-        Result ret = SelectReadableGvaBlob(blobs, selectedBlob);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("Query requires one readable GVA blob, optionally with one SSD blob, key:"
-                          << key << ", blobNum:" << blobs.size());
-            return ret;
-        }
-
-        uint32_t opRankId = GetRankIdByOperateId(operateId);
-        uint32_t opSeq = GetSequenceByOperateId(operateId);
-        ret = selectedBlob->UpdateState(key, opRankId, opSeq, MMC_READ_START);
-        if (ret != MMC_OK) {
-            MMC_LOG_ERROR("Query update state to READ_START failed for key:" << key << ", ret:" << ret);
-            return ret;
-        }
-        FillSingleBlobQueryInfo(objMeta, selectedBlob, queryInfo);
-        return MMC_OK;
-    }
     std::vector<MmcMemBlobDesc> blobs;
     objMeta->GetBlobsDesc(blobs);
     queryInfo.blobs_.clear();
@@ -859,6 +841,34 @@ Result MmcMetaManager::AddLease(const std::string &key, uint64_t operateId, uint
     }
 
     FillSingleBlobQueryInfo(objMeta, selectedBlob, queryInfo);
+    return MMC_OK;
+}
+
+Result MmcMetaManager::RemoveLease(const std::string &key, uint64_t operateId)
+{
+    MmcMemObjMetaPtr objMeta;
+    if (metaContainer_->Get(key, objMeta) != MMC_OK || objMeta == nullptr) {
+        MMC_LOG_WARN("Cannot find MmcMemObjMeta with key : " << key);
+        return MMC_UNMATCHED_KEY;
+    }
+
+    std::unique_lock<std::mutex> guard(objMeta->Mutex());
+    std::vector<MmcMemBlobPtr> blobs = objMeta->GetBlobs();
+    MmcMemBlobPtr selectedBlob = nullptr;
+    Result ret = SelectReadableGvaBlob(blobs, selectedBlob);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("RemoveLease requires one readable GVA blob, optionally with one SSD blob, key:"
+                      << key << ", blobNum:" << blobs.size());
+        return ret;
+    }
+
+    uint32_t opRankId = GetRankIdByOperateId(operateId);
+    uint32_t opSeq = GetSequenceByOperateId(operateId);
+    ret = selectedBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("RemoveLease failed for key:" << key << ", ret:" << ret);
+        return ret;
+    }
     return MMC_OK;
 }
 

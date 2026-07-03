@@ -969,15 +969,18 @@ struct BatchQueryResponse : MsgBase {
     }
 };
 
-struct BatchAddLeaseRequest : MsgBase {
-    uint64_t operateId_{0};
+struct BatchUpdateLeaseRequest : MsgBase {
+    std::vector<uint64_t> operateIds_;
     uint64_t leaseTtlMs_{0};
+    uint32_t flag_{0};
     std::vector<std::string> keys_;
 
-    BatchAddLeaseRequest() : MsgBase{0, ML_BATCH_ADD_LEASE_REQ, 0} {}
-    explicit BatchAddLeaseRequest(const std::vector<std::string> &keys, uint64_t operateId = 0,
-                                  uint64_t leaseTtlMs = 0)
-        : MsgBase{0, ML_BATCH_ADD_LEASE_REQ, 0}, operateId_(operateId), leaseTtlMs_(leaseTtlMs), keys_(keys)
+    BatchUpdateLeaseRequest() : MsgBase{0, ML_BATCH_UPDATE_LEASE_REQ, 0} {}
+    explicit BatchUpdateLeaseRequest(const std::vector<std::string> &keys,
+                                     const std::vector<uint64_t> &operateIds = {}, uint64_t leaseTtlMs = 0,
+                                     uint32_t flag = 0)
+        : MsgBase{0, ML_BATCH_UPDATE_LEASE_REQ, 0}, operateIds_(operateIds), leaseTtlMs_(leaseTtlMs), flag_(flag),
+          keys_(keys)
     {}
 
     Result Serialize(NetMsgPacker &packer) const override
@@ -985,8 +988,9 @@ struct BatchAddLeaseRequest : MsgBase {
         packer.Serialize(msgVer);
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
-        packer.Serialize(operateId_);
+        packer.Serialize(operateIds_);
         packer.Serialize(leaseTtlMs_);
+        packer.Serialize(flag_);
         packer.Serialize(keys_);
         return MMC_OK;
     }
@@ -996,22 +1000,23 @@ struct BatchAddLeaseRequest : MsgBase {
         packer.Deserialize(msgVer);
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
-        packer.Deserialize(operateId_);
+        packer.Deserialize(operateIds_);
         packer.Deserialize(leaseTtlMs_);
+        packer.Deserialize(flag_);
         packer.Deserialize(keys_);
         return MMC_OK;
     }
 };
 
-struct BatchAddLeaseResponse : MsgBase {
+struct BatchUpdateLeaseResponse : MsgBase {
     Result ret_{MMC_OK};
     std::vector<Result> results_;
     std::vector<MemObjQueryInfo> batchQueryInfos_;
 
-    BatchAddLeaseResponse() : MsgBase{0, ML_BATCH_ADD_LEASE_RESP, 0} {}
-    explicit BatchAddLeaseResponse(Result ret, const std::vector<Result> &results,
-                                   const std::vector<MemObjQueryInfo> &batchQueryInfos)
-        : MsgBase{0, ML_BATCH_ADD_LEASE_RESP, 0}, ret_(ret), results_(results), batchQueryInfos_(batchQueryInfos)
+    BatchUpdateLeaseResponse() : MsgBase{0, ML_BATCH_UPDATE_LEASE_RESP, 0} {}
+    explicit BatchUpdateLeaseResponse(Result ret, const std::vector<Result> &results,
+                                      const std::vector<MemObjQueryInfo> &batchQueryInfos)
+        : MsgBase{0, ML_BATCH_UPDATE_LEASE_RESP, 0}, ret_(ret), results_(results), batchQueryInfos_(batchQueryInfos)
     {}
 
     Result Serialize(NetMsgPacker &packer) const override

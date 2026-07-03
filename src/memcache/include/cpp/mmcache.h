@@ -336,6 +336,13 @@ public:
      */
     virtual std::vector<int> BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs = 0) = 0;
 
+    /**
+     * @brief Remove read leases for keys and clear cached blob infos locally
+     * @param keys Vector of keys to remove lease
+     * @return Vector of remove-lease results for each key, 0 if success, negative value on error
+     */
+    virtual std::vector<int> BatchRemoveLease(const std::vector<std::string> &keys) = 0;
+
     virtual std::vector<uintptr_t> BatchMalloc(const std::vector<std::string> &keys, const std::vector<size_t> &sizes,
                                                uint16_t media) = 0;
 

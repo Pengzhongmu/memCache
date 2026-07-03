@@ -460,6 +460,28 @@ std::vector<int> MmcacheStore::BatchAddLease(const std::vector<std::string> &key
     return results;
 }
 
+std::vector<int> MmcacheStore::BatchRemoveLease(const std::vector<std::string> &keys)
+{
+    if (keys.empty()) {
+        MMC_LOG_ERROR("Invalid batch remove lease input, key size:" << keys.size());
+        return {};
+    }
+    std::vector<int> results(keys.size(), MMC_INVALID_PARAM);
+    MmcClientDefault *client = MmcClientDefault::GetInstance();
+    if (client == nullptr) {
+        MMC_LOG_ERROR("MmcClientDefault::GetInstance() is nullptr");
+        results.assign(keys.size(), MMC_CLIENT_NOT_INIT);
+        return results;
+    }
+    TP_TRACE_BEGIN(TP_MMC_PY_BATCH_QUERY);
+    Result ret = client->BatchRemoveLease(keys, results);
+    TP_TRACE_END(TP_MMC_PY_BATCH_QUERY, ret);
+    if (results.size() != keys.size()) {
+        results.assign(keys.size(), ret == MMC_OK ? MMC_ERROR : ret);
+    }
+    return results;
+}
+
 std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys, const std::vector<void *> &buffers,
                                             const std::vector<size_t> &sizes, const int32_t direct,
                                             const ReplicateConfig &replicateConfig)
