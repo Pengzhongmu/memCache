@@ -134,7 +134,7 @@ public:
 
     std::vector<int> BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs = 0) override;
 
-    std::vector<int> BatchRemoveLease(const std::vector<std::string> &keys) override;
+    int BatchRemoveLease(const std::vector<std::string> &keys) override;
 
     std::vector<uintptr_t> BatchMalloc(const std::vector<std::string> &keys, const std::vector<size_t> &sizes,
                                        uint16_t media) override;

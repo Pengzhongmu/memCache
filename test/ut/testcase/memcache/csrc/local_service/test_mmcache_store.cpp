@@ -398,8 +398,8 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     for (auto i = 0; i < sizes.size(); ++i) {
         ret = memcmp(buffer1[i], buffer2[i], sizes[i]);
     }
-    auto removeLeaseResults = store->BatchRemoveLease(keys);
-    EXPECT_EQ(removeLeaseResults, std::vector<int>(keys.size(), MMC_OK));
+    auto removeLeaseRet = store->BatchRemoveLease(keys);
+    EXPECT_EQ(removeLeaseRet, MMC_OK);
     leaseResults = store->BatchAddLease(keys);
     EXPECT_EQ(leaseResults, std::vector<int>(keys.size(), MMC_OK));
     std::this_thread::sleep_for(std::chrono::milliseconds(200));

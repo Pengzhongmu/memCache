@@ -165,9 +165,9 @@ def reader_worker(keys, shape, device_id, barrier, barrier_timeout_seconds, erro
         if read_sums != expected_sums:
             raise AssertionError(f"read_sums={read_sums} mismatch expected_sums={expected_sums}")
 
-        results = store.batch_remove_lease(keys)
-        if results != [0] * len(keys):
-            raise AssertionError(f"batch_remove_lease failed, results={results}")
+        ret = store.batch_remove_lease(keys)
+        if ret != 0:
+            raise AssertionError(f"batch_remove_lease failed, ret={ret}")
 
         wait_process_barrier(barrier, "reader_verified", barrier_timeout_seconds)
     except AssertionError:
@@ -289,8 +289,8 @@ class TestExample(unittest.TestCase):
             for read_tensor, write_tensor in zip(read_tensors, write_tensors):
                 self.assertEqual(read_tensor.sum().item(), write_tensor.sum().item())
 
-            remove_lease_results = store.batch_remove_lease(keys)
-            self.assertEqual(remove_lease_results, [0] * len(keys))
+            remove_lease_ret = store.batch_remove_lease(keys)
+            self.assertEqual(remove_lease_ret, 0)
 
             ret = store.batch_get_into(keys, read2_buffers, sizes, G2L)
             self.assertEqual(ret, [0] * len(keys))

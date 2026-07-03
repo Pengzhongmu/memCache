@@ -316,7 +316,7 @@ virtual std::vector<int> BatchAddLease(const std::vector<std::string> &keys, uin
 
 #### BatchRemoveLease
 ```c++
-virtual std::vector<int> BatchRemoveLease(const std::vector<std::string> &keys) = 0;
+virtual int BatchRemoveLease(const std::vector<std::string> &keys) = 0;
 ```
 **功能**: 批量移除多个 key 的读租约，并清理本地 tracker 中对应的 GVA 读租约信息。
 
@@ -324,14 +324,13 @@ virtual std::vector<int> BatchRemoveLease(const std::vector<std::string> &keys) 
 - `keys`: 要移除读租约的 key 列表（每个键长度 < 256字节），不能为空
 
 **返回值**:
-- `std::vector<int>`: 每个元素表示对应 key 的处理结果，`0` 表示成功，其他值表示失败
-  返回列表长度与 `keys` 一致。
+- `int`: `0` 表示异步移除租约任务提交成功，其他值表示失败。
 
 **使用说明**:
 - 调用方完成基于 GVA 的读取后，应调用该接口显式释放由 `BatchAddLease` 建立的读租约。
-- 该接口会异步向 meta 发送移除读租约请求，并立即清理本地 tracker；返回值表示本地提交结果，
+- 该接口会在本地检查所有 key 的读租约；检查通过后异步向 meta 发送移除读租约请求，并立即清理本地 tracker；返回值表示本地提交结果，
   不表示 meta 已同步完成释放。
-- 该接口依赖本地 tracker 中 `BatchAddLease` 缓存的租约信息；未成功增加租约的 key 会返回错误码。
+- 该接口依赖本地 tracker 中 `BatchAddLease` 缓存的租约信息；若任一 key 没有本地读租约，接口会返回错误码。
 
 #### BatchMalloc
 ```c++

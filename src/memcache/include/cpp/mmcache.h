@@ -339,9 +339,9 @@ public:
     /**
      * @brief Remove read leases for keys and clear cached blob infos locally
      * @param keys Vector of keys to remove lease
-     * @return Vector of remove-lease results for each key, 0 if success, negative value on error
+     * @return 0 if async remove-lease task is submitted successfully, negative value on error
      */
-    virtual std::vector<int> BatchRemoveLease(const std::vector<std::string> &keys) = 0;
+    virtual int BatchRemoveLease(const std::vector<std::string> &keys) = 0;
 
     virtual std::vector<uintptr_t> BatchMalloc(const std::vector<std::string> &keys, const std::vector<size_t> &sizes,
                                                uint16_t media) = 0;
