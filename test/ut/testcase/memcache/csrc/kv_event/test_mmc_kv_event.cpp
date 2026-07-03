@@ -135,7 +135,7 @@ TEST(MmcKvEventFieldTest, CountMatchesEmittedKeys)
         KvEvent event = MakeStoredEvent();
         event.type = type;
         RecordingSink sink;
-        EmitEventMapFields(event, /*emitHashAsInt=*/false, sink);
+        EmitEventMapFields(event, false, sink);
         EXPECT_EQ(sink.Keys().size(), CountEventMapFields(event)) << "type=" << static_cast<int>(type);
     }
 }
@@ -144,7 +144,7 @@ TEST(MmcKvEventFieldTest, CountMatchesEmittedKeys)
 TEST(MmcKvEventFieldTest, StoredKeyOrderMatchesRfc)
 {
     RecordingSink sink;
-    EmitEventMapFields(MakeStoredEvent(), /*emitHashAsInt=*/false, sink);
+    EmitEventMapFields(MakeStoredEvent(), false, sink);
     const std::vector<std::string> expected = {
         "event_id", "timestamp", "event_type", "model_name", "block_size", "additional_salt", "lora_name",
         "tenant_id", "medium", "backend_id", "dp_rank", "seq_hashes", "base_block_idx",

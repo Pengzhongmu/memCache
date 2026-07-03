@@ -45,7 +45,6 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
 
     MMC_ASSERT_LOG_AND_RETURN(metaService_ != nullptr, "metaService_.Get() is nullptr", MMC_INVALID_PARAM);
 
-
     NetEnginePtr server = NetEngine::Create();
     MMC_ASSERT_LOG_AND_RETURN(server != nullptr, "server is nullptr", MMC_MALLOC_FAILED);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_ALLOC_REQ,

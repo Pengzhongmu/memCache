@@ -73,7 +73,9 @@ kv_event::KvEventConfig MmcKvEventRuntime::BuildKvEventConfig(const mmc_meta_ser
     config.bindEndpoint = meta.kvEvents.endpoint;
     config.modelName = meta.kvEvents.modelName;
     config.topic = BuildTopic(config.modelName);
-    config.tenantId = (meta.kvEvents.tenantId[0] != '\0') ? std::string(meta.kvEvents.tenantId) : std::string("default");
+    config.tenantId = (meta.kvEvents.tenantId[0] != '\0')
+        ? std::string(meta.kvEvents.tenantId)
+        : std::string("default");
     if (meta.kvEvents.blockSize > 0) {
         config.blockSize = meta.kvEvents.blockSize;
     }
