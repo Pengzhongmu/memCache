@@ -935,48 +935,6 @@ Result MmcMetaManager::RemoveSsdBlob(const std::string &key, uint32_t rank)
     return MMC_OK;
 }
 
-Result MmcMetaManager::AddSsdBlob(const std::string &key, uint32_t rank)
-{
-    MmcMemObjMetaPtr objMeta;
-    Result getRet = metaContainer_->Get(key, objMeta);
-    if (getRet == MMC_OK && objMeta != nullptr) {
-        // Key already exists, check if SSD blob for this rank already present
-        std::unique_lock<std::mutex> guard(objMeta->Mutex());
-        MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(rank, MEDIA_SSD, NONE);
-        if (ssdFilter != nullptr && !objMeta->GetBlobs(ssdFilter).empty()) {
-            return MMC_OK; // SSD blob already exists
-        }
-        // Create SSD blob descriptor (size unknown from ADD event, use 0 as placeholder)
-        auto ssdBlob = MmcMakeRef<MmcMemBlob>(rank, 0, 0, MEDIA_SSD, READABLE);
-        if (ssdBlob == nullptr) {
-            MMC_LOG_ERROR("AddSsdBlob: create SSD blob failed for existing key=" << key);
-            return MMC_MALLOC_FAILED;
-        }
-        objMeta->AddBlob(ssdBlob);
-        MMC_LOG_INFO("AddSsdBlob: added SSD blob for existing key=" << key << ", rank=" << rank);
-        return MMC_OK;
-    }
-    // Key doesn't exist, create a new objMeta with just SSD blob
-    auto newObjMeta = MmcMakeRef<MmcMemObjMeta>();
-    if (newObjMeta == nullptr) {
-        MMC_LOG_ERROR("AddSsdBlob: create objMeta failed for new key=" << key);
-        return MMC_MALLOC_FAILED;
-    }
-    auto ssdBlob = MmcMakeRef<MmcMemBlob>(rank, 0, 0, MEDIA_SSD, READABLE);
-    if (ssdBlob == nullptr) {
-        MMC_LOG_ERROR("AddSsdBlob: create SSD blob failed for new key=" << key);
-        return MMC_MALLOC_FAILED;
-    }
-    newObjMeta->AddBlob(ssdBlob);
-    Result ret = metaContainer_->Insert(key, newObjMeta);
-    if (ret != MMC_OK) {
-        MMC_LOG_ERROR("AddSsdBlob: insert failed for new key=" << key << ", ret=" << ret);
-        return ret;
-    }
-    MMC_LOG_INFO("AddSsdBlob: created new entry for key=" << key << ", rank=" << rank);
-    return MMC_OK;
-}
-
 namespace {
 
 bool HasBlobAtOrAbove(const MmcMemObjMetaPtr &objMeta, MediaType maxTier)

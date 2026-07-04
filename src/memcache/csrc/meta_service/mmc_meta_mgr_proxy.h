@@ -84,7 +84,6 @@ public:
 
     Result QuerySegment(const std::string &segmentId, nlohmann::json &segment);
 
-    Result HandleUbsIoMetaRecover(const UbsIoMetaRecoverRequest &req);
     Result HandleUbsIoMetaDelete(const UbsIoMetaDeleteRequest &req);
 
     Result Remove(const RemoveRequest &req, Response &resp)

@@ -371,7 +371,6 @@ private:
 public:
     // UBS IO metadata event handlers
     Result RemoveSsdBlob(const std::string &key, uint32_t rank);
-    Result AddSsdBlob(const std::string &key, uint32_t rank);
 
     bool IsSsdAvailable(uint32_t rank) const
     {

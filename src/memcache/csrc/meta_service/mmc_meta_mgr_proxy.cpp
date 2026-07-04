@@ -338,17 +338,6 @@ Result MmcMetaMgrProxy::BatchExistKey(const BatchIsExistRequest &req, BatchIsExi
     return MMC_OK;
 }
 
-Result MmcMetaMgrProxy::HandleUbsIoMetaRecover(const UbsIoMetaRecoverRequest &req)
-{
-    MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
-    metricManager.IncrementRequestCounter(RestMetricType::UBSIO_META_RECOVER, req.rank_);
-    for (const auto &key : req.keys_) {
-        Result ret = metaMangerPtr_->AddSsdBlob(key, req.rank_);
-        IncrementResultCounter(metricManager, RestMetricType::UBSIO_META_RECOVER, ret, req.rank_);
-    }
-    return MMC_OK;
-}
-
 Result MmcMetaMgrProxy::HandleUbsIoMetaDelete(const UbsIoMetaDeleteRequest &req)
 {
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();

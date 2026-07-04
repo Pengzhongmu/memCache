@@ -76,17 +76,11 @@ void MmcUbsIoProxy::StaticMetaEventCallback(void *context, const UbsioMetaEventC
     if (proxy->metaEventCallback_ == nullptr) {
         return;
     }
-    std::vector<std::string> addKeys;
     std::vector<std::string> deleteKeys;
     for (uint32_t i = 0; i < count; ++i) {
-        if (events[i].type == UBSIO_META_RECOVER_C) {
-            addKeys.emplace_back(events[i].key, events[i].keyLen);
-        } else if (events[i].type == UBSIO_META_DELETE_C) {
+        if (events[i].type == UBSIO_META_DELETE_C) {
             deleteKeys.emplace_back(events[i].key, events[i].keyLen);
         }
-    }
-    if (!addKeys.empty()) {
-        proxy->metaEventCallback_(UBSIO_META_RECOVER_C, addKeys);
     }
     if (!deleteKeys.empty()) {
         proxy->metaEventCallback_(UBSIO_META_DELETE_C, deleteKeys);

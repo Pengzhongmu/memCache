@@ -72,7 +72,6 @@ private:
 
     Result HandleBatchUpdateBlob(const NetContextPtr &context);
 
-    Result HandleUbsIoMetaRecover(const NetContextPtr &context);
     Result HandleUbsIoMetaDelete(const NetContextPtr &context);
 
 private:

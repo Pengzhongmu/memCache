@@ -561,17 +561,7 @@ void MmcLocalServiceDefault::HandleUbsIoMetaEvents(int type, const std::vector<s
         return;
     }
 
-    if (type == UBSIO_META_RECOVER) {
-        UbsIoMetaRecoverRequest request;
-        request.rank_ = options_.rankId;
-        request.keys_ = keys;
-        UbsIoMetaRecoverResponse response;
-        Result ret = SyncCallMeta(request, response, TIMEOUT_THIRTY);
-        if (ret != MMC_OK || response.ret_ != MMC_OK) {
-            MMC_LOG_WARN("HandleUbsIoMetaEvents RECOVER RPC failed, ret=" << ret << ", resp=" << response.ret_
-                                                                      << ", keyCount=" << keys.size());
-        }
-    } else if (type == UBSIO_META_DELETE) {
+    if (type == UBSIO_META_DELETE) {
         UbsIoMetaDeleteRequest request;
         request.rank_ = options_.rankId;
         request.keys_ = keys;
