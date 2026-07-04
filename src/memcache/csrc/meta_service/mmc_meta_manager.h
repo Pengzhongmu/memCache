@@ -236,6 +236,12 @@ public:
                       std::unique_lock<std::mutex> &guard, const MmcMemBlobDesc &srcDesc,
                       MediaType dstMediaType, MmcMemBlobPtr &dstBlob);
 
+    Result RewarmAllocBlob(const std::string &key, const MmcMemBlobDesc &srcDesc,
+                           MediaType dstMediaType, const MmcMemObjMetaPtr &objMeta,
+                           MmcMemBlobPtr &outBlob, MmcMemBlobDesc &outDesc);
+    void RewarmFinalize(const std::string &key, const MmcMemBlobPtr &blob,
+                        MediaType dstMediaType, uint32_t srcRank);
+
     void TriggerPrefetch(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                             const MmcMemBlobPtr &ssdBlob);
 
@@ -315,10 +321,36 @@ public:
 private:
     Result ResolveAndFillMetaDesc(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
                                   const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
+    Result TryRewarmForGet(const std::string &key, uint64_t operateId, const MmcMemObjMetaPtr &memObj,
+                            MmcMemBlobPtr &lowerBlob, std::unique_lock<std::mutex> &guard,
+                            MmcMemBlobPtr &selectedBlob);
 
     Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
                     std::unique_lock<std::mutex> &guard,
                     const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
+
+    Result CopyBlobToSsd(const std::string& key, const MmcMemObjMetaPtr &objMeta,
+                         std::unique_lock<std::mutex> &guard,
+                         const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
+
+    Result CopyBlobAlloc(const std::string& key, const MmcMemObjMetaPtr &objMeta,
+                         const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc,
+                         MmcMemBlobPtr &outBlob, MmcMemBlobDesc &outDesc);
+
+    Result CopyBlobToDram(const std::string& key, const MmcMemObjMetaPtr &objMeta,
+                          std::unique_lock<std::mutex> &guard,
+                          const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
+
+    bool HandleMoveBlobExistingDst(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                                    const MmcLocation &src, const MmcLocation &dst,
+                                    uint32_t srcRank, std::unique_lock<std::mutex> &guard);
+
+    struct MoveSrcInfo {
+        uint32_t srcRank = 0;
+        MmcMemBlobDesc blobDesc;
+    };
+    Result GetMoveBlobSrcDesc(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                               const MmcLocation &src, MoveSrcInfo &outInfo);
 
     Result RebuildMeta(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
 

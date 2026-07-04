@@ -177,7 +177,7 @@ public:
             return MMC_UNMATCHED_KEY;
         }
         if (iter->second.mediaType_ == MEDIA_NONE) {
-            MMC_LOG_WARN("Skipped promotion for key=" << key << ", mediaType is NONE (key in transition)");
+            MMC_LOG_INFO("Skipped promotion for key=" << key << ", mediaType is NONE (key in transition)");
             return MMC_OK;
         }
         UpdateLRU(iter->first, iter->second);
