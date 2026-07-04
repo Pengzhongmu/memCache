@@ -977,6 +977,28 @@ Result MmcMetaManager::AddSsdBlob(const std::string &key, uint32_t rank)
     return MMC_OK;
 }
 
+namespace {
+
+bool HasBlobAtOrAbove(const MmcMemObjMetaPtr &objMeta, MediaType maxTier)
+{
+    for (auto &blob : objMeta->GetBlobs()) {
+        if (blob == nullptr) {
+            continue;
+        }
+        MediaType type = static_cast<MediaType>(blob->Type());
+        if (type == MEDIA_NONE || type > maxTier) {
+            continue;
+        }
+        BlobState state = static_cast<BlobState>(blob->State());
+        if (state == READABLE || state == ALLOCATED) {
+            return true;
+        }
+    }
+    return false;
+}
+
+} // namespace
+
 void MmcMetaManager::TriggerPrefetch(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                      const MmcMemBlobPtr &ssdBlob)
 {
@@ -1259,8 +1281,8 @@ Result MmcMetaManager::GetAllKeys(std::vector<std::string> &keys)
 }
 
 Result MmcMetaManager::CopyBlobToSsd(const std::string& key, const MmcMemObjMetaPtr &objMeta,
-                                       std::unique_lock<std::mutex> &guard,
-                                       const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc)
+                                     std::unique_lock<std::mutex> &guard,
+                                     const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc)
 {
     if (metaNetServer_.Get() == nullptr) {
         MMC_LOG_ERROR("CopyBlobToSsd: metaNetServer_ is null, key=" << key);
@@ -1324,8 +1346,8 @@ Result MmcMetaManager::CopyBlob(const std::string& key, const MmcMemObjMetaPtr &
 }
 
 Result MmcMetaManager::CopyBlobAlloc(const std::string& key, const MmcMemObjMetaPtr &objMeta,
-                                        const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc,
-                                        MmcMemBlobPtr &outBlob, MmcMemBlobDesc &outDesc)
+                                     const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc,
+                                     MmcMemBlobPtr &outBlob, MmcMemBlobDesc &outDesc)
 {
     std::vector<MmcMemBlobPtr> blobs;
     AllocOptions allocOpt{};
@@ -1365,8 +1387,8 @@ Result MmcMetaManager::CopyBlobAlloc(const std::string& key, const MmcMemObjMeta
 }
 
 Result MmcMetaManager::CopyBlobToDram(const std::string& key, const MmcMemObjMetaPtr &objMeta,
-                                       std::unique_lock<std::mutex> &guard,
-                                       const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc)
+                                      std::unique_lock<std::mutex> &guard,
+                                      const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc)
 {
     MmcMemBlobPtr blob;
     MmcMemBlobDesc blobDesc;
@@ -1413,8 +1435,8 @@ Result MmcMetaManager::CopyBlobToDram(const std::string& key, const MmcMemObjMet
 }
 
 bool MmcMetaManager::HandleMoveBlobExistingDst(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                                  const MmcLocation &src, const MmcLocation &dst,
-                                                  uint32_t srcRank, std::unique_lock<std::mutex> &guard)
+                                               const MmcLocation &src, const MmcLocation &dst,
+                                               uint32_t srcRank, std::unique_lock<std::mutex> &guard)
 {
     MmcBlobFilterPtr dstFilter = MmcMakeRef<MmcBlobFilter>(srcRank, dst.mediaType_, NONE);
     if (dstFilter == nullptr) {
@@ -1445,8 +1467,15 @@ bool MmcMetaManager::HandleMoveBlobExistingDst(const std::string &key, const Mmc
     return true;
 }
 
-Result MmcMetaManager::GetMoveBlobSrcDesc(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                            const MmcLocation &src, MoveSrcInfo &outInfo)
+namespace {
+
+struct MoveSrcInfo {
+    uint32_t srcRank = 0;
+    MmcMemBlobDesc blobDesc;
+};
+
+Result GetMoveBlobSrcDesc(const std::string &key, const MmcMemObjMetaPtr &objMeta,
+                          const MmcLocation &src, MoveSrcInfo &outInfo)
 {
     MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, READABLE);
     if (filter == nullptr) {
@@ -1463,6 +1492,8 @@ Result MmcMetaManager::GetMoveBlobSrcDesc(const std::string &key, const MmcMemOb
     outInfo.blobDesc = blobsDesc[0];
     return MMC_OK;
 }
+
+} // namespace
 
 Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, const MmcLocation &dst)
 {
@@ -1547,8 +1578,10 @@ Result MmcMetaManager::ReplicateBlob(const std::string &key, const MmcLocation &
     return CopyBlob(key, objMeta, guard, blobsDesc[0], loc);
 }
 
-bool MmcMetaManager::HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta,
-                                                 uint32_t srcRank, MediaType srcMedia, MediaType dstMedia) const
+namespace {
+
+bool HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta,
+                                 uint32_t srcRank, MediaType srcMedia, MediaType dstMedia)
 {
     bool removeAllRanks = (srcRank == UINT32_MAX);
     auto blobs = objMeta->GetBlobs();
@@ -1571,23 +1604,7 @@ bool MmcMetaManager::HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta
     return false;
 }
 
-bool MmcMetaManager::HasBlobAtOrAbove(const MmcMemObjMetaPtr &objMeta, MediaType maxTier)
-{
-    for (auto &blob : objMeta->GetBlobs()) {
-        if (blob == nullptr) {
-            continue;
-        }
-        MediaType type = static_cast<MediaType>(blob->Type());
-        if (type == MEDIA_NONE || type > maxTier) {
-            continue;
-        }
-        BlobState state = static_cast<BlobState>(blob->State());
-        if (state == READABLE || state == ALLOCATED) {
-            return true;
-        }
-    }
-    return false;
-}
+} // namespace
 
 EvictResult MmcMetaManager::EvictRemoveSrc(const std::string &key, const MmcMemObjMetaPtr &objMeta,
                                            const MmcBlobFilterPtr &srcFilter, uint32_t evictRank,
@@ -1721,8 +1738,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 }
 
 Result MmcMetaManager::RewarmAllocBlob(const std::string &key, const MmcMemBlobDesc &srcDesc,
-                                        MediaType dstMediaType, const MmcMemObjMetaPtr &objMeta,
-                                        MmcMemBlobPtr &outBlob, MmcMemBlobDesc &outDesc)
+                                       MediaType dstMediaType, const MmcMemObjMetaPtr &objMeta,
+                                       MmcMemBlobPtr &outBlob, MmcMemBlobDesc &outDesc)
 {
     AllocOptions allocOpt{};
     allocOpt.blobSize_ = srcDesc.size_;
@@ -1757,7 +1774,7 @@ Result MmcMetaManager::RewarmAllocBlob(const std::string &key, const MmcMemBlobD
 }
 
 void MmcMetaManager::RewarmFinalize(const std::string &key, const MmcMemBlobPtr &blob,
-                                     MediaType dstMediaType, uint32_t srcRank)
+                                    MediaType dstMediaType, uint32_t srcRank)
 {
     Result ret = blob->Backup(key);
     if (ret != MMC_OK) {

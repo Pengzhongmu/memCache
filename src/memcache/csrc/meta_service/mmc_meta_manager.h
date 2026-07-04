@@ -321,9 +321,10 @@ public:
 private:
     Result ResolveAndFillMetaDesc(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
                                   const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
+
     Result TryRewarmForGet(const std::string &key, uint64_t operateId, const MmcMemObjMetaPtr &memObj,
-                            MmcMemBlobPtr &lowerBlob, std::unique_lock<std::mutex> &guard,
-                            MmcMemBlobPtr &selectedBlob);
+                           MmcMemBlobPtr &lowerBlob, std::unique_lock<std::mutex> &guard,
+                           MmcMemBlobPtr &selectedBlob);
 
     Result CopyBlob(const std::string& key, const MmcMemObjMetaPtr &objMeta,
                     std::unique_lock<std::mutex> &guard,
@@ -342,15 +343,8 @@ private:
                           const MmcMemBlobDesc &srcBlob, const MmcLocation &dstLoc);
 
     bool HandleMoveBlobExistingDst(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                                    const MmcLocation &src, const MmcLocation &dst,
-                                    uint32_t srcRank, std::unique_lock<std::mutex> &guard);
-
-    struct MoveSrcInfo {
-        uint32_t srcRank = 0;
-        MmcMemBlobDesc blobDesc;
-    };
-    Result GetMoveBlobSrcDesc(const std::string &key, const MmcMemObjMetaPtr &objMeta,
-                               const MmcLocation &src, MoveSrcInfo &outInfo);
+                                   const MmcLocation &src, const MmcLocation &dst,
+                                   uint32_t srcRank, std::unique_lock<std::mutex> &guard);
 
     Result RebuildMeta(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
 
@@ -371,11 +365,6 @@ private:
                                  const MmcBlobFilterPtr &srcFilter, uint32_t evictRank,
                                  const MmcLocation &src, const MmcLocation &dst,
                                  MediaType srcMediaType, MediaType dstMedium);
-
-    bool HasRemainingBlobsAfterEvict(const MmcMemObjMetaPtr &objMeta,
-                                     uint32_t srcRank, MediaType srcMedia, MediaType dstMedia) const;
-
-    static bool HasBlobAtOrAbove(const MmcMemObjMetaPtr &objMeta, MediaType maxTier);
 
     Result BlobDeleteRpc(const std::string &key, const MmcMemBlobDesc &blob);
 

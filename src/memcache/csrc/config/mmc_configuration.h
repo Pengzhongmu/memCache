@@ -462,7 +462,6 @@ public:
 
         return MMC_OK;
     }
-
 };
 
 } // namespace mmc
