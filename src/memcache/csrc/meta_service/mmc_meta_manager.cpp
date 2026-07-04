@@ -1433,7 +1433,6 @@ bool MmcMetaManager::HandleMoveBlobExistingDst(const std::string &key, const Mmc
         UnregisterGvaPendingWriteBlob(blob);
     }
     metaContainer_->InsertLru(key, dst.mediaType_);
-    TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_OK);
     return true;
 }
 
@@ -1477,6 +1476,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         srcRank = srcInfo.srcRank;
 
         if (HandleMoveBlobExistingDst(key, objMeta, src, dst, srcRank, guard)) {
+            TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_OK);
             return MMC_OK;
         }
 
@@ -1590,7 +1590,6 @@ EvictResult MmcMetaManager::EvictRemoveSrc(const std::string &key, const MmcMemO
     } else {
         MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(evictRank);
     }
-    TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
     return HasRemainingBlobsAfterEvict(objMeta, UINT32_MAX, srcMediaType, dstMedium)
                ? EvictResult::MOVE_DOWN : EvictResult::REMOVE;
 }
@@ -1654,7 +1653,6 @@ EvictResult MmcMetaManager::DispatchMoveBlob(const std::string &key, const MmcMe
         MMC_LOG_WARN("key: " << key << " move blob from " << src << " to " << dst << " failed");
         return EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, dstMedium, false);
     }
-    TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
     return EvictResult::MOVE_DOWN;
 }
 
@@ -1687,12 +1685,14 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     if (dstMedium == MEDIA_NONE) {
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
+        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, dstMedium, true);
     }
 
     if (dstMedium == MEDIA_SSD) {
         EvictResult outResult;
         if (HandleEvictSsdBranch(key, objMeta, srcFilter, evictRank, srcMediaType, outResult)) {
+            TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
             return outResult;
         }
     }
@@ -1701,11 +1701,13 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     if (dstMedium != MEDIA_SSD && freeSize < objMeta->Size()) {
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_space, freeSize="
                        << freeSize << ", need=" << objMeta->Size());
+        TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, dstMedium, false);
     }
 
     MmcLocation src{UINT32_MAX, srcMediaType};
     MmcLocation dst{UINT32_MAX, dstMedium};
+    TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
     return DispatchMoveBlob(key, objMeta, srcFilter, evictRank, src, dst, srcMediaType, dstMedium);
 }
 
