@@ -912,26 +912,30 @@ Result MmcMetaManager::BlobDeleteRpc(const std::string &key, const MmcMemBlobDes
     return MMC_OK;
 }
 
-void MmcMetaManager::RemoveSsdBlob(const std::string &key, uint32_t rank)
+Result MmcMetaManager::RemoveSsdBlob(const std::string &key, uint32_t rank)
 {
     MmcMemObjMetaPtr objMeta;
     if (metaContainer_->Get(key, objMeta) != MMC_OK || objMeta == nullptr) {
-        return;
+        MMC_LOG_DEBUG("RemoveSsdBlob: key=" << key << " not found");
+        return MMC_UNMATCHED_KEY;
     }
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(rank, MEDIA_SSD, NONE);
-    if (ssdFilter != nullptr) {
-        objMeta->FreeBlobs(key, globalAllocator_, ssdFilter, false, false);
-        MMC_LOG_DEBUG("RemoveSsdBlob: key=" << key << ", rank=" << rank);
+    if (ssdFilter == nullptr) {
+        MMC_LOG_ERROR("RemoveSsdBlob: create filter failed for key=" << key);
+        return MMC_MALLOC_FAILED;
     }
+    objMeta->FreeBlobs(key, globalAllocator_, ssdFilter, false, false);
+    MMC_LOG_DEBUG("RemoveSsdBlob: key=" << key << ", rank=" << rank);
     if (objMeta->NumBlobs() == 0) {
         guard.unlock();
         metaContainer_->Erase(key);
         MMC_LOG_INFO("RemoveSsdBlob: key=" << key << " fully removed (no remaining blobs)");
     }
+    return MMC_OK;
 }
 
-void MmcMetaManager::AddSsdBlob(const std::string &key, uint32_t rank)
+Result MmcMetaManager::AddSsdBlob(const std::string &key, uint32_t rank)
 {
     MmcMemObjMetaPtr objMeta;
     Result getRet = metaContainer_->Get(key, objMeta);
@@ -940,32 +944,37 @@ void MmcMetaManager::AddSsdBlob(const std::string &key, uint32_t rank)
         std::unique_lock<std::mutex> guard(objMeta->Mutex());
         MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(rank, MEDIA_SSD, NONE);
         if (ssdFilter != nullptr && !objMeta->GetBlobs(ssdFilter).empty()) {
-            return; // SSD blob already exists
+            return MMC_OK; // SSD blob already exists
         }
         // Create SSD blob descriptor (size unknown from ADD event, use 0 as placeholder)
         auto ssdBlob = MmcMakeRef<MmcMemBlob>(rank, 0, 0, MEDIA_SSD, READABLE);
         if (ssdBlob == nullptr) {
             MMC_LOG_ERROR("AddSsdBlob: create SSD blob failed for existing key=" << key);
-            return;
+            return MMC_MALLOC_FAILED;
         }
         objMeta->AddBlob(ssdBlob);
         MMC_LOG_INFO("AddSsdBlob: added SSD blob for existing key=" << key << ", rank=" << rank);
-        return;
+        return MMC_OK;
     }
     // Key doesn't exist, create a new objMeta with just SSD blob
     auto newObjMeta = MmcMakeRef<MmcMemObjMeta>();
     if (newObjMeta == nullptr) {
         MMC_LOG_ERROR("AddSsdBlob: create objMeta failed for new key=" << key);
-        return;
+        return MMC_MALLOC_FAILED;
     }
     auto ssdBlob = MmcMakeRef<MmcMemBlob>(rank, 0, 0, MEDIA_SSD, READABLE);
     if (ssdBlob == nullptr) {
         MMC_LOG_ERROR("AddSsdBlob: create SSD blob failed for new key=" << key);
-        return;
+        return MMC_MALLOC_FAILED;
     }
     newObjMeta->AddBlob(ssdBlob);
-    metaContainer_->Insert(key, newObjMeta);
+    Result ret = metaContainer_->Insert(key, newObjMeta);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("AddSsdBlob: insert failed for new key=" << key << ", ret=" << ret);
+        return ret;
+    }
     MMC_LOG_INFO("AddSsdBlob: created new entry for key=" << key << ", rank=" << rank);
+    return MMC_OK;
 }
 
 void MmcMetaManager::TriggerPrefetch(const std::string &key, const MmcMemObjMetaPtr &objMeta,

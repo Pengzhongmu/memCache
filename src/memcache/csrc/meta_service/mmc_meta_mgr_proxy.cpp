@@ -343,7 +343,8 @@ Result MmcMetaMgrProxy::HandleUbsIoMetaRecover(const UbsIoMetaRecoverRequest &re
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
     metricManager.IncrementRequestCounter(RestMetricType::UBSIO_META_RECOVER, req.rank_);
     for (const auto &key : req.keys_) {
-        metaMangerPtr_->AddSsdBlob(key, req.rank_);
+        Result ret = metaMangerPtr_->AddSsdBlob(key, req.rank_);
+        IncrementResultCounter(metricManager, RestMetricType::UBSIO_META_RECOVER, ret, req.rank_);
     }
     return MMC_OK;
 }
@@ -353,7 +354,8 @@ Result MmcMetaMgrProxy::HandleUbsIoMetaDelete(const UbsIoMetaDeleteRequest &req)
     MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
     metricManager.IncrementRequestCounter(RestMetricType::UBSIO_META_DELETE, req.rank_);
     for (const auto &key : req.keys_) {
-        metaMangerPtr_->RemoveSsdBlob(key, req.rank_);
+        Result ret = metaMangerPtr_->RemoveSsdBlob(key, req.rank_);
+        IncrementResultCounter(metricManager, RestMetricType::UBSIO_META_DELETE, ret, req.rank_);
     }
     return MMC_OK;
 }
