@@ -70,9 +70,6 @@ RUN mkdir -p /etc/pip && \
 
 COPY .devcontainer/requirements.txt /tmp/requirements.txt
 
-RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements.txt \
-    && rm -f /tmp/requirements.txt
-
 # ---------------------------------------------------------------------------
 # Set working directory — the repo root will be mounted here by VS Code
 # ---------------------------------------------------------------------------
