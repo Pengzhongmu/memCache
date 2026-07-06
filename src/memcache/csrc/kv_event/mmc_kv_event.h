@@ -65,20 +65,25 @@ std::string SerializeEventBatch(const std::vector<KvEvent> &events, bool emitHas
 
 std::array<uint8_t, sizeof(uint64_t)> EncodeBigEndianU64(uint64_t value);
 
+inline std::optional<std::string> ToOpt(const std::string &s)
+{
+    return s.empty() ? std::optional<std::string>() : s;
+}
+
 template <typename Sink>
 void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
 {
-    sink.U64("event_id", event.eventId);
-    sink.U64("timestamp", event.timestampMs);
-    sink.Str("event_type", KvEventTypeName(event.type));
-    sink.OptStr("model_name", event.modelName);
-    sink.OptU32("block_size", event.blockSize);
-    sink.OptStr("additional_salt", event.additionalSalt);
-    sink.OptStr("lora_name", event.loraName);
-    sink.Str("tenant_id", event.tenantId);
-    sink.OptStr("medium", event.medium);
-    sink.Str("backend_id", event.backendId);
-    sink.OptU32("dp_rank", event.dpRank);
+    sink.Pack("event_id", event.eventId);
+    sink.Pack("timestamp", event.timestampMs);
+    sink.Pack("event_type", KvEventTypeName(event.type));
+    sink.PackOpt("model_name", ToOpt(event.modelName));
+    sink.PackOpt("block_size", event.blockSize);
+    sink.PackOpt("additional_salt", ToOpt(event.additionalSalt));
+    sink.PackOpt("lora_name", ToOpt(event.loraName));
+    sink.Pack("tenant_id", event.tenantId);
+    sink.PackOpt("medium", ToOpt(event.medium));
+    sink.Pack("backend_id", event.backendId);
+    sink.PackOpt("dp_rank", event.dpRank);
 
     if (event.type == KvEventType::CLEARED) {
         return;
@@ -90,9 +95,9 @@ void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
         for (const auto &hex : event.blockHashes) {
             ints.push_back(BlockHashHexToU64(hex).value_or(0));
         }
-        sink.U64Array("seq_hashes", ints);
+        sink.PackArray("seq_hashes", ints);
     } else {
-        sink.StrArray("seq_hashes", event.blockHashes);
+        sink.PackArray("seq_hashes", event.blockHashes);
     }
 
     if (event.type == KvEventType::STORED) {
@@ -106,13 +111,16 @@ void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
 
 class CountingSink {
 public:
-    void U64(const char *, uint64_t) { ++count_; }
-    void Str(const char *, const std::string &) { ++count_; }
-    void OptStr(const char *, const std::string &) { ++count_; }
-    void OptU32(const char *, const std::optional<uint32_t> &) { ++count_; }
+    template <typename T>
+    void Pack(const char *, const T &) { ++count_; }
+
+    template <typename T>
+    void PackOpt(const char *, const std::optional<T> &) { ++count_; }
+
     void NilField(const char *) { ++count_; }
-    void U64Array(const char *, const std::vector<uint64_t> &) { ++count_; }
-    void StrArray(const char *, const std::vector<std::string> &) { ++count_; }
+
+    template <typename T>
+    void PackArray(const char *, const std::vector<T> &) { ++count_; }
 
     uint32_t Count() const { return count_; }
 

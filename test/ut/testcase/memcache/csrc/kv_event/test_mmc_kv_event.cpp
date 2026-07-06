@@ -33,13 +33,16 @@ void SafeCopyForTest(char (&dst)[N], const char *src)
 // 记录 EmitEventMapFields 发射的键名与顺序，用于校验线格式与KV事件定义对齐。
 class RecordingSink {
 public:
-    void U64(const char *key, uint64_t) { keys_.emplace_back(key); }
-    void Str(const char *key, const std::string &) { keys_.emplace_back(key); }
-    void OptStr(const char *key, const std::string &) { keys_.emplace_back(key); }
-    void OptU32(const char *key, const std::optional<uint32_t> &) { keys_.emplace_back(key); }
+    template <typename T>
+    void Pack(const char *key, const T &) { keys_.emplace_back(key); }
+
+    template <typename T>
+    void PackOpt(const char *key, const std::optional<T> &) { keys_.emplace_back(key); }
+
     void NilField(const char *key) { keys_.emplace_back(key); }
-    void U64Array(const char *key, const std::vector<uint64_t> &) { keys_.emplace_back(key); }
-    void StrArray(const char *key, const std::vector<std::string> &) { keys_.emplace_back(key); }
+
+    template <typename T>
+    void PackArray(const char *key, const std::vector<T> &) { keys_.emplace_back(key); }
 
     const std::vector<std::string> &Keys() const { return keys_; }
 

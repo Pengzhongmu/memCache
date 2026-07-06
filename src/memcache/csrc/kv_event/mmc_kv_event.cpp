@@ -97,29 +97,15 @@ class MsgpackSink {
 public:
     explicit MsgpackSink(msgpack::packer<msgpack::sbuffer> &packer) : packer_(packer) {}
 
-    void U64(const char *key, uint64_t v)
+    template <typename T>
+    void Pack(const char *key, const T &v)
     {
         packer_.pack(key);
         packer_.pack(v);
     }
 
-    void Str(const char *key, const std::string &v)
-    {
-        packer_.pack(key);
-        packer_.pack(v);
-    }
-
-    void OptStr(const char *key, const std::string &v)
-    {
-        packer_.pack(key);
-        if (v.empty()) {
-            packer_.pack_nil();
-        } else {
-            packer_.pack(v);
-        }
-    }
-
-    void OptU32(const char *key, const std::optional<uint32_t> &v)
+    template <typename T>
+    void PackOpt(const char *key, const std::optional<T> &v)
     {
         packer_.pack(key);
         if (v.has_value()) {
@@ -135,16 +121,8 @@ public:
         packer_.pack_nil();
     }
 
-    void U64Array(const char *key, const std::vector<uint64_t> &v)
-    {
-        packer_.pack(key);
-        packer_.pack_array(static_cast<uint32_t>(v.size()));
-        for (const uint64_t item : v) {
-            packer_.pack(item);
-        }
-    }
-
-    void StrArray(const char *key, const std::vector<std::string> &v)
+    template <typename T>
+    void PackArray(const char *key, const std::vector<T> &v)
     {
         packer_.pack(key);
         packer_.pack_array(static_cast<uint32_t>(v.size()));
