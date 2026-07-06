@@ -52,7 +52,8 @@ typedef struct {
     // Data transfer protocol:
     // 'host_rdma': rdma over host; 'host_urma': rdma over host_ub;
     // 'host_tcp': tcp over host; 'host_shm': shared memory over host;
-    // 'device_rdma': rdma over device; 'device_urma': urma over device; 'device_uboe': uboe over device; 'device_sdma': sdma over device
+    // 'device_rdma': rdma over device; 'device_urma': urma over device; 'device_uboe': uboe over device;
+    // 'device_sdma': sdma over device
     // host_rdma, host_urma and host_tcp need hcom; host_shm does not need hcom
     char protocol[PROTOCOL_SIZE];
 

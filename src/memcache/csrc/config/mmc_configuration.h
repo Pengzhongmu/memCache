@@ -381,7 +381,8 @@ public:
         uint64_t alignment = DRAM_SIZE_ALIGNMENT;          // 默认 2MB 对齐
         std::string protocol(config.dataOpType);
 
-        if (protocol == "device_rdma" || protocol == "device_urma" || protocol == "device_uboe" || protocol == "device_sdma") {
+        if (protocol == "device_rdma" || protocol == "device_urma" || protocol == "device_uboe"
+            || protocol == "device_sdma") {
             alignment = GB_SIZE_ALIGNMENT;
         }
 
