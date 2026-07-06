@@ -293,7 +293,7 @@ virtual std::vector<KeyInfo> BatchGetKeyInfo(const std::vector<std::string> &key
 ```c++
 virtual std::vector<int> BatchAddLease(const std::vector<std::string> &keys, uint64_t leaseTtlMs = 0) = 0;
 ```
-**功能**: 批量为多个 key 增加读租约，并将 meta 返回的 GVA 相关信息写入本地 tracker。
+**功能**: 批量为多个 key 增加读租约，并记录后续 GVA 读取所需的读租约状态。
 
 **参数**:
 - `keys`: 要增加读租约的 key 列表（每个键长度 < 256字节），不能为空
@@ -309,28 +309,25 @@ virtual std::vector<int> BatchAddLease(const std::vector<std::string> &keys, uin
 - 该接口为非事务接口；某个 key 失败不会回滚其他 key 已经成功增加的读租约。
 - `leaseTtlMs` 为 `0` 时，meta 侧使用配置项 `ock.mmc.meta.lease_ttl_ms` 的值增加租约。
 - 调用方应只对返回值为 `0` 的 key 继续执行后续基于 GVA 的读取流程。
-- 典型用法是先通过 `BatchGetKeyInfo(keys, 0)` 获取 GVA，再调用 `BatchAddLease(keys)`
-  为后续基于 GVA 的读取流程建立读租约和本地 tracker。
-- 同一进程对同一 key 重复调用时，会复用本地 tracker 中已有的读租约并在 meta 侧续租；
+- 典型用法是先通过 `BatchGetKeyInfo(keys)` 获取 GVA，再调用 `BatchAddLease(keys)`
+  为后续基于 GVA 的读取流程建立读租约状态。
+- 同一进程对同一 key 重复调用时，会复用当前进程中已有的读租约并在 meta 侧续租；
   完成读取后调用一次 `BatchRemoveLease` 即可释放。
 
 #### BatchRemoveLease
 ```c++
 virtual int BatchRemoveLease(const std::vector<std::string> &keys) = 0;
 ```
-**功能**: 批量移除多个 key 的读租约，并清理本地 tracker 中对应的 GVA 读租约信息。
+**功能**: 批量移除多个 key 的读租约，并清理当前进程中对应的 GVA 读取状态。
 
 **参数**:
 - `keys`: 要移除读租约的 key 列表（每个键长度 < 256字节），不能为空
 
 **返回值**:
-- `int`: `0` 表示异步移除租约任务提交成功，其他值表示失败。
+- `int`: `0` 表示本地读租约检查通过并已触发移除租约请求发送流程；其他值表示失败。
 
 **使用说明**:
 - 调用方完成基于 GVA 的读取后，应调用该接口显式释放由 `BatchAddLease` 建立的读租约。
-- 该接口会在本地检查所有 key 的读租约；检查通过后异步向 meta 发送移除读租约请求，并立即清理本地 tracker；返回值表示本地提交结果，
-  不表示 meta 已同步完成释放。
-- 该接口依赖本地 tracker 中 `BatchAddLease` 缓存的租约信息；若任一 key 没有本地读租约，接口会返回错误码。
 
 #### BatchMalloc
 ```c++
@@ -366,8 +363,8 @@ virtual int BatchCopy(std::vector<void *> &gvas, std::vector<void *> &buffers, s
 - 其他: 失败
 
 > 典型 GVA 跨进程读取流程：
-> - 写进程：`BatchMalloc -> BatchCopy`（写入），完成数据写入并使 GVA 对应 blob 进入可读状态。
-> - 读进程：`BatchGetKeyInfo(keys, 0)` 获取 GVA -> `BatchAddLease(...)` 增加读租约并缓存本地 tracker ->
+> - 写进程：`BatchMalloc -> BatchCopy`（写入），完成数据写入并使 GVA 进入可读状态。
+> - 读进程：`BatchGetKeyInfo(keys, 0)` 获取 GVA -> `BatchAddLease(...)` 增加读租约并准备 GVA 读取状态 ->
 >   `BatchCopy`（读取）-> `BatchRemoveLease(...)` 显式释放读租约。
 
 ### 5. 分层张量操作

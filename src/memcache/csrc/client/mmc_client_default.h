@@ -148,7 +148,7 @@ private:
     void SyncUpdateState(BatchUpdateRequest &updateRequest);
     void AsyncUpdateState(BatchUpdateRequest &updateRequest);
     void SyncUpdateLease(BatchUpdateLeaseRequest &request);
-    Result AsyncUpdateLease(BatchUpdateLeaseRequest &request);
+    void AsyncUpdateLease(BatchUpdateLeaseRequest &request);
     Result SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
     std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);

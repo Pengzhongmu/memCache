@@ -766,11 +766,7 @@ Result MmcClientDefault::BatchRemoveLease(const std::vector<std::string> &keys)
     }
 
     BatchUpdateLeaseRequest request{keys, operateIds, 0, 1};
-    Result submitRet = AsyncUpdateLease(request);
-    if (submitRet != MMC_OK) {
-        MMC_LOG_ERROR("client " << name_ << " batch remove lease submit async task failed, ret:" << submitRet);
-        return submitRet;
-    }
+    AsyncUpdateLease(request);
     for (const auto &key : keys) {
         gvaBlobTracker_.RemoveByKey(key);
     }
@@ -902,18 +898,12 @@ void MmcClientDefault::SyncUpdateLease(BatchUpdateLeaseRequest &request)
     }
 }
 
-Result MmcClientDefault::AsyncUpdateLease(BatchUpdateLeaseRequest &request)
+void MmcClientDefault::AsyncUpdateLease(BatchUpdateLeaseRequest &request)
 {
-    if (threadPool_ == nullptr) {
-        MMC_LOG_ERROR("client " << name_ << " batch update lease async submit failed, thread pool is null");
-        return MMC_NOT_INITIALIZED;
-    }
     auto future = threadPool_->Enqueue([&](BatchUpdateLeaseRequest requestL) { SyncUpdateLease(requestL); }, request);
     if (!future.valid()) {
-        MMC_LOG_ERROR("client " << name_ << " batch update lease async submit failed, invalid future");
-        return MMC_ERROR;
+        SyncUpdateLease(request);
     }
-    return MMC_OK;
 }
 
 Result MmcClientDefault::SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest)
