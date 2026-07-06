@@ -18,6 +18,3 @@ __pycache__
 *.whl
 *.egg-info
 .DS_Store
-.agents/skills/remote-memcache-e2e/assets/
-assets/configs/
-doc/ubsio_adaptation_design.md
