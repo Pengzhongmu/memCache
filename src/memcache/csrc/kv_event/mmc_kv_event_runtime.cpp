@@ -179,33 +179,14 @@ bool MmcKvEventRuntime::Enabled() const
 #endif
 }
 
-MmcKvEventStats MmcKvEventRuntime::GetStats() const
+kv_event::KvEventStats MmcKvEventRuntime::GetStats() const
 {
-    MmcKvEventStats stats;
 #ifdef MMC_ENABLE_KV_EVENTS
     if (impl_ != nullptr && impl_->publisher != nullptr) {
-        const kv_event::KvEventStats kvStats = impl_->publisher->GetStats();
-        stats.publishedBatches = kvStats.publishedBatches;
-        stats.publishedEvents = kvStats.publishedEvents;
-        stats.publishedStoredEvents = kvStats.publishedStoredEvents;
-        stats.publishedRemovedEvents = kvStats.publishedRemovedEvents;
-        stats.publishedClearedEvents = kvStats.publishedClearedEvents;
-        stats.publishedHbmEvents = kvStats.publishedHbmEvents;
-        stats.publishedDramEvents = kvStats.publishedDramEvents;
-        stats.publishedSsdEvents = kvStats.publishedSsdEvents;
-        stats.publishedUnknownMediumEvents = kvStats.publishedUnknownMediumEvents;
-        stats.droppedEvents = kvStats.droppedEvents;
-        stats.droppedStoredEvents = kvStats.droppedStoredEvents;
-        stats.droppedHighPriorityEvents = kvStats.droppedHighPriorityEvents;
-        stats.skippedUnparsedKeys = kvStats.skippedUnparsedKeys;
-        stats.queueSize = kvStats.queueSize;
-        stats.queueCapacity = kvStats.queueCapacity;
-        stats.lastSequence = kvStats.lastSequence;
-        stats.publisherActive = kvStats.publisherActive;
-        stats.snapshotRequired = kvStats.snapshotRequired;
+        return impl_->publisher->GetStats();
     }
 #endif
-    return stats;
+    return kv_event::KvEventStats{};
 }
 
 } // namespace mmc

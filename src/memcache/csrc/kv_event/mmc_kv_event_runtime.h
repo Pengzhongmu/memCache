@@ -23,27 +23,6 @@
 namespace ock {
 namespace mmc {
 
-struct MmcKvEventStats {
-    uint64_t publishedBatches{0};
-    uint64_t publishedEvents{0};
-    uint64_t publishedStoredEvents{0};
-    uint64_t publishedRemovedEvents{0};
-    uint64_t publishedClearedEvents{0};
-    uint64_t publishedHbmEvents{0};
-    uint64_t publishedDramEvents{0};
-    uint64_t publishedSsdEvents{0};
-    uint64_t publishedUnknownMediumEvents{0};
-    uint64_t droppedEvents{0};
-    uint64_t droppedStoredEvents{0};
-    uint64_t droppedHighPriorityEvents{0};
-    uint64_t skippedUnparsedKeys{0};
-    uint64_t queueSize{0};
-    uint64_t queueCapacity{0};
-    uint64_t lastSequence{0};
-    bool publisherActive{false};
-    bool snapshotRequired{false};
-};
-
 class MmcKvEventRuntime {
 public:
     MmcKvEventRuntime();
@@ -61,7 +40,7 @@ public:
     void OnMetaStored(const std::string &key, uint32_t rank, uint16_t mediaType);
     void OnMetaRemoved(const std::string &key, uint32_t rank, uint16_t mediaType);
     bool Enabled() const;
-    MmcKvEventStats GetStats() const;
+    kv_event::KvEventStats GetStats() const;
 
     static kv_event::KvEventConfig BuildKvEventConfig(const mmc_meta_service_config_t &meta);
 

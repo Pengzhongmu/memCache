@@ -225,7 +225,7 @@ bool MmcMetaService::KvEventsEnabled() const
     return kvEvents_.Enabled();
 }
 
-MmcKvEventStats MmcMetaService::GetKvEventStats() const
+kv_event::KvEventStats MmcMetaService::GetKvEventStats() const
 {
     return kvEvents_.GetStats();
 }

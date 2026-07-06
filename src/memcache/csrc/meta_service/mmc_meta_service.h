@@ -62,7 +62,7 @@ public:
 
     void SetPublishActive(bool active);
     bool KvEventsEnabled() const;
-    MmcKvEventStats GetKvEventStats() const;
+    kv_event::KvEventStats GetKvEventStats() const;
 
 private:
     void PublishClearedForRanks(const std::vector<uint32_t> &ranks);
