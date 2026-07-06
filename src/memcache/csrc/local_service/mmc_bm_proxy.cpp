@@ -97,7 +97,7 @@ Result MmcBmProxy::InternalCreateBm(const mmc_bm_create_config_t &createConfig, 
     }
     MMC_LOG_INFO("qzx createConfig.dataOpType is " << createConfig.dataOpType);
     smem_bm_data_op_type opType = MmcSmemBmHelper::TransSmemBmDataOpType(createConfig.dataOpType);
-    MMC_LOG_INFO("qzx opType is " << opType);
+    MMC_LOG_INFO("qzx opType is " << opType << "SMEMB_DATA_OP_BUTT is ", SMEMB_DATA_OP_BUTT);
     if (opType == SMEMB_DATA_OP_BUTT) {
         MMC_LOG_ERROR("MmcBmProxy unknown data op type " << createConfig.dataOpType);
         return MMC_ERROR;
