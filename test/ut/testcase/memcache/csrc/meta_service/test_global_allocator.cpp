@@ -704,16 +704,4 @@ TEST_F(TestMmcGlobalAllocator, SsdCanUnmountWhenEmpty)
     EXPECT_EQ(ret, MMC_OK);
 }
 
-TEST_F(TestMmcGlobalAllocator, SsdCannotUnmountWhenInUse)
-{
-    MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    MmcLocation loc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo info{0, SIZE_32K * 100};
-    allocator->Mount(loc, info);
-    allocator->Start(loc);
-
-    // SSD unmount always succeeds (UBS IO managed, no allocator state to check)
-    auto ret = allocator->Unmount(loc);
-    EXPECT_EQ(ret, MMC_OK);
-}
 
