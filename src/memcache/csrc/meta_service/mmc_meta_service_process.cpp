@@ -41,7 +41,6 @@ namespace ock {
 namespace mmc {
 static volatile sig_atomic_t g_processExitRequested = 0;
 static volatile sig_atomic_t g_receivedExitSignal = 0;
-const std::string PROTOCOL_HTTP = "http://";
 constexpr std::chrono::milliseconds PROCESS_EXIT_POLL_INTERVAL{100u};
 
 int MmcMetaServiceProcess::MainForExecutable()
@@ -289,19 +288,18 @@ int MmcMetaServiceProcess::InitLogger(const mmc_meta_service_config_t &options)
 
 int MmcMetaServiceProcess::ExtractIpPortFromUrl(const std::string &url, std::string &ip, uint16_t &port)
 {
-    std::string hostPortStr = url;
+    std::string hostPortStr;
     const size_t protocolPos = url.find("://");
-    /* config protocol header */
     if (protocolPos != std::string::npos) {
-        const size_t httpPos = url.find(PROTOCOL_HTTP);
-        /* config protocol header, but not http, return error code */
-        if (httpPos == std::string::npos) {
-            MMC_LOG_ERROR("http URL: protol " << PROTOCOL_HTTP << " not found.");
+        const std::string scheme = url.substr(0, protocolPos);
+        if (scheme != "http" && scheme != "https") {
+            MMC_LOG_ERROR("http URL: unsupported protocol " << scheme);
             return MMC_INVALID_PARAM;
         }
-        hostPortStr = url.substr(PROTOCOL_HTTP.length());
+        hostPortStr = url.substr(protocolPos + 3);
     } else {
         MMC_LOG_WARN("metrics URL: protocol not found, use http.");
+        hostPortStr = url;
     }
 
     /* verify ip and port using IpAddressParserMgr to support both IPv4 and IPv6 */
