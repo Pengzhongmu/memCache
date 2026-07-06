@@ -181,36 +181,10 @@ function uninstall_process()
     print "INFO" "memcache_hybrid $(basename $1) uninstall success!"
 }
 
-function uninstall_ubsio()
-{
-    if [ ! -f /usr/lib64/libubsio_kvc.so ]; then
-        return
-    fi
-
-    print "INFO" "Removing ubs-io libraries..."
-    local ubsio_so_list=(
-        /usr/lib64/libbio_common.so
-        /usr/lib64/libbio_interceptor_server.so
-        /usr/lib64/libbio_sdk.so /usr/lib64/libbio_sdk.so.1 /usr/lib64/libbio_sdk.so.1.0.0
-        /usr/lib64/libbio_security.so
-        /usr/lib64/libbio_server.so
-        /usr/lib64/libbio_underfs.so
-        /usr/lib64/libboundscheck.so
-        /usr/lib64/libhtracer.so
-        /usr/lib64/libock_interceptor.so
-        /usr/lib64/libock_iofwd_proxy.so
-        /usr/lib64/libubsio_kvc.so /usr/lib64/libubsio_kvc.so.1 /usr/lib64/libubsio_kvc.so.1.0.0
-    )
-    for so in "${ubsio_so_list[@]}"; do
-        [ -f "$so" ] && rm -f "$so"
-    done
-}
-
 function uninstall()
 {
     install_dir=${default_install_dir}/${version1}
     uninstall_process ${install_dir} y
-    uninstall_ubsio
 }
 
 function check_arch()
