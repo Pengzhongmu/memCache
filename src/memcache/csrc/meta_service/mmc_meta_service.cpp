@@ -149,6 +149,7 @@ Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType
         rankMediaTypeMap_.insert({rank, {}});
     }
     if (!backendId.empty()) {
+        std::lock_guard<std::mutex> backendLock(rankBackendIdMapLock_);
         rankBackendIdMap_[rank] = backendId;
     }
 
@@ -177,6 +178,7 @@ Result MmcMetaService::BmUnregister(uint32_t rank, uint16_t mediaType)
         rankMediaTypeMap_.erase(rank);
     }
     if (rankMediaTypeMap_.find(rank) == rankMediaTypeMap_.end()) {
+        std::lock_guard<std::mutex> backendLock(rankBackendIdMapLock_);
         rankBackendIdMap_.erase(rank);
     }
     return MMC_OK;
@@ -267,7 +269,7 @@ void MmcMetaService::PublishClearedForRanks(const std::vector<uint32_t> &ranks)
 
 std::string MmcMetaService::GetBackendIdForRank(uint32_t rank)
 {
-    std::lock_guard<std::mutex> guard(mutex_);
+    std::lock_guard<std::mutex> backendLock(rankBackendIdMapLock_);
     const auto it = rankBackendIdMap_.find(rank);
     return (it != rankBackendIdMap_.end()) ? it->second : std::string();
 }

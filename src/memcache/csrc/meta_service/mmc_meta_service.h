@@ -77,6 +77,7 @@ private:
     std::string name_;
     mmc_meta_service_config_t options_;
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
+    std::mutex rankBackendIdMapLock_;
     std::unordered_map<uint32_t, std::string> rankBackendIdMap_;
     std::unordered_map<std::string, std::string> metadata_;
     ock::smem::StorePtr confStore_ = nullptr;
