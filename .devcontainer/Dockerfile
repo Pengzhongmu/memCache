@@ -32,7 +32,10 @@
 #     to postCreateCommand because it depends on the working tree state.
 # =============================================================================
 
-FROM quay.nju.edu.cn/ascend/vllm-ascend:v0.20.2rc1
+# This image supports a3. If you use it on other models,
+# you'll need to replace it with the corresponding image.
+# eg a2: quay.nju.edu.cn/ascend/vllm-ascend:v0.20.2rc1
+FROM quay.nju.edu.cn/ascend/vllm-ascend:v0.20.2rc1-a3
 
 LABEL maintainer="MemCache Team"
 LABEL description="MemCache development container (Ascend NPU)"
@@ -45,8 +48,8 @@ LABEL version="1.0.0"
 #   Only doxygen (docs), graphviz are added.
 # ---------------------------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
-        doxygen \
-        graphviz \
+    doxygen \
+    graphviz \
     && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
