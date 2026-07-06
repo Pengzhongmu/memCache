@@ -41,12 +41,12 @@ LABEL version="1.0.0"
 
 # ---------------------------------------------------------------------------
 # Install packages NOT present in the base image
-#   build-essential, gcc, cmake, ninja, python3 — all already shipped.
-#   Only patchelf (wheel auditwheel repair) and doxygen (docs) are added.
+#   build-essential, cmake, ninja, python3, gcc, patchelf(wheel auditwheel repair) — all already shipped.
+#   Only doxygen (docs), graphviz are added.
 # ---------------------------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    doxygen \
-    graphviz \
+        doxygen \
+        graphviz \
     && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
