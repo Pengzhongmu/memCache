@@ -64,7 +64,6 @@ struct KvEventStats {
     uint64_t queueCapacity{0};
     uint64_t lastSequence{0};
     bool publisherActive{false};
-    bool snapshotRequired{false};
 };
 
 class IKvEventTransport {
@@ -137,7 +136,6 @@ private:
     std::atomic<uint64_t> droppedStoredEvents_{0};
     std::atomic<uint64_t> droppedHighPriorityEvents_{0};
     std::atomic<uint64_t> skippedUnparsedKeys_{0};
-    std::atomic<bool> snapshotRequired_{false};
 };
 
 }  // namespace kv_event

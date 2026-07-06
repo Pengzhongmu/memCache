@@ -164,7 +164,6 @@ TEST(MmcKvEventPublisherTest, DisabledWhenTransportNull)
     const auto stats = publisher.GetStats();
     EXPECT_EQ(stats.publishedEvents, 0u);
     EXPECT_EQ(stats.droppedEvents, 0u);
-    EXPECT_FALSE(stats.snapshotRequired);
 }
 
 TEST(MmcKvEventPublisherTest, InactiveDropsAllEvents)
@@ -344,7 +343,6 @@ TEST(MmcKvEventPublisherTest, ClearedMarksSnapshotRequired)
         stats = publisher.GetStats();
     }
 
-    EXPECT_TRUE(stats.snapshotRequired);
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 1u);
     EXPECT_EQ(events[0].eventType, "cleared");
@@ -371,7 +369,6 @@ TEST(MmcKvEventPublisherTest, HighPriorityQueuePressureIsBounded)
             publisher.PublishRemoved(std::to_string(2000 + i), "hbm", "10.0.0.1");
         }
         midStats = publisher.GetStats();
-        EXPECT_TRUE(midStats.snapshotRequired);
         EXPECT_GT(midStats.droppedHighPriorityEvents, 0u);
         EXPECT_LE(midStats.queueSize, config.queueCapacity * 2);
 

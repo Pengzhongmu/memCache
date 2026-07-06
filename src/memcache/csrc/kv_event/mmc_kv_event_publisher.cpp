@@ -114,7 +114,6 @@ void KvEventPublisher::PublishCleared(const std::string &backendId)
     if (!IsAcceptingEvents()) {
         return;
     }
-    snapshotRequired_.store(true, std::memory_order_relaxed);
     Enqueue(PendingEvent{KvEventType::CLEARED, std::string(), std::string(), backendId});
 }
 
@@ -137,7 +136,6 @@ KvEventStats KvEventPublisher::GetStats() const
     stats.queueCapacity = config_.queueCapacity;
     stats.lastSequence = nextZmqSequence_.load(std::memory_order_relaxed) - 1;
     stats.publisherActive = active_.load(std::memory_order_relaxed);
-    stats.snapshotRequired = snapshotRequired_.load(std::memory_order_relaxed);
     {
         std::lock_guard<std::mutex> lock(queueMutex_);
         stats.queueSize = queue_.size();
@@ -160,7 +158,6 @@ void KvEventPublisher::Enqueue(PendingEvent event)
             if (queue_.size() >= HardQueueCapacity()) {
                 droppedEvents_.fetch_add(1, std::memory_order_relaxed);
                 droppedHighPriorityEvents_.fetch_add(1, std::memory_order_relaxed);
-                snapshotRequired_.store(true, std::memory_order_relaxed);
                 return;
             }
         }

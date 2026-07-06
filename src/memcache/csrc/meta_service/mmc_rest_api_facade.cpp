@@ -674,10 +674,6 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
     AppendMetricValue(oss, "memcache_kv_events_publisher_active", kvStats.publisherActive ? 1 : 0);
     AppendMetricHeader(oss, "memcache_kv_events_last_sequence", "Last published KV event ZMQ sequence", "gauge");
     AppendMetricValue(oss, "memcache_kv_events_last_sequence", kvStats.lastSequence);
-    AppendMetricHeader(oss, "memcache_kv_events_snapshot_required",
-                       "Whether consumers must rebuild state from snapshot after cleared or queue degradation",
-                       "gauge");
-    AppendMetricValue(oss, "memcache_kv_events_snapshot_required", kvStats.snapshotRequired ? 1 : 0);
 
     result = oss.str();
     return MMC_OK;
@@ -700,7 +696,6 @@ nlohmann::json MmcRestApiFacade::BuildKvEventsStatus() const
     body["queue_capacity"] = stats.queueCapacity;
     body["publisher_active"] = stats.publisherActive;
     body["last_sequence"] = stats.lastSequence;
-    body["snapshot_required"] = stats.snapshotRequired;
     body["published_by_type"] = {
         {"stored", stats.publishedStoredEvents},
         {"removed", stats.publishedRemovedEvents},

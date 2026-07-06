@@ -1592,8 +1592,7 @@ curl "http://127.0.0.1:8000/kv_events/status"
    "publisher_active":true,
    "queue_capacity":65536,
    "queue_size":0,
-   "skipped_unparsed_keys":0,
-   "snapshot_required":false
+   "skipped_unparsed_keys":0
 }
 
 ```
@@ -1604,7 +1603,6 @@ curl "http://127.0.0.1:8000/kv_events/status"
 |---|---|---|
 | `enabled` | KV Event 功能是否启用（配置 + 构建开关） | 运行时状态 |
 | `publisher_active` | 发布线程是否正常运行 | 实时状态 |
-| `snapshot_required` | 是否需要消费者重建快照（队列压力或 cleared 降级信号） | 实时状态 |
 | `published_batches` | 已发布的批次总数 | 累计统计 |
 | `published_events` | 已发布的事件总数 | 累计统计 |
 | `published_by_type` | 按事件类型（stored / removed / cleared）分组的发布统计 | 累计统计 |
