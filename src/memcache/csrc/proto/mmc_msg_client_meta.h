@@ -637,8 +637,6 @@ struct BmUnregisterRequest : public MsgBase {
     }
 };
 
-enum BackUpOperate { META_BACKUP_ADD = 0, META_BACKUP_REMOVE = 1 };
-
 struct MetaReplicateRequest : public MsgBase {
     std::vector<uint32_t> ops_;
     std::vector<std::string> keys_;

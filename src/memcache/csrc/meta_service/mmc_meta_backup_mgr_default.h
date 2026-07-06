@@ -24,7 +24,6 @@
 #include "mmc_blob_common.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_meta_backup_mgr.h"
-#include "mmc_msg_client_meta.h"
 
 namespace ock {
 namespace mmc {
