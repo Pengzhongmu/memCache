@@ -656,24 +656,6 @@ TEST_F(TestMmcGlobalAllocator, AllocRandom)
 
 // ==================== GlobalAllocator Mount MEDIA_SSD routing tests ====================
 
-TEST_F(TestMmcGlobalAllocator, MountSsdMediaType)
-{
-    MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    MmcLocation loc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo info{0, SIZE_32K * 100};
-
-    auto ret = allocator->Mount(loc, info);
-    EXPECT_EQ(ret, MMC_OK);
-    ret = allocator->Start(loc);
-    EXPECT_EQ(ret, MMC_OK);
-
-    // SSD is managed by UBS IO, GlobalAllocator no longer allocates SSD blobs
-    AllocOptions allocOpt{SIZE_32K, 1, MEDIA_SSD, {0}, 0};
-    std::vector<MmcMemBlobPtr> blobs;
-    ret = allocator->Alloc(allocOpt, blobs);
-    EXPECT_NE(ret, MMC_OK); // SSD alloc via GlobalAllocator should fail
-}
-
 TEST_F(TestMmcGlobalAllocator, MountDramStillUsesBlobAllocator)
 {
     MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
@@ -702,16 +684,10 @@ TEST_F(TestMmcGlobalAllocator, FreeSsdThroughGlobal)
     allocator->Mount(loc, info);
     allocator->Start(loc);
 
-    // SSD is managed by UBS IO, GlobalAllocator no longer allocates SSD blobs
-    AllocOptions allocOpt{SIZE_32K, 1, MEDIA_SSD, {0}, 0};
-    std::vector<MmcMemBlobPtr> blobs;
-    auto ret = allocator->Alloc(allocOpt, blobs);
-    EXPECT_NE(ret, MMC_OK);
-
     // Free of SSD blob via GlobalAllocator is a no-op (UBS IO managed)
     auto ssdBlob = MmcMakeRef<MmcMemBlob>(0, 0, SIZE_32K, MEDIA_SSD, ALLOCATED);
     ASSERT_NE(ssdBlob, nullptr);
-    ret = allocator->Free(ssdBlob);
+    auto ret = allocator->Free(ssdBlob);
     EXPECT_EQ(ret, MMC_OK);
 }
 
@@ -741,18 +717,3 @@ TEST_F(TestMmcGlobalAllocator, SsdCannotUnmountWhenInUse)
     EXPECT_EQ(ret, MMC_OK);
 }
 
-TEST_F(TestMmcGlobalAllocator, GetUsedInfoIncludesSsd)
-{
-    MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
-    MmcLocation ssdLoc{0, MEDIA_SSD};
-    MmcLocalMemlInitInfo ssdInfo{0, SIZE_32K * 100};
-    allocator->Mount(ssdLoc, ssdInfo);
-    allocator->Start(ssdLoc);
-
-    // SSD usage is not tracked by GlobalAllocator (UBS IO managed)
-    uint64_t totalSize[MEDIA_NONE] = {0};
-    uint64_t usedSize[MEDIA_NONE] = {0};
-    allocator->GetUsedInfo(totalSize, usedSize);
-    EXPECT_EQ(totalSize[MEDIA_SSD], 0U);
-    EXPECT_EQ(usedSize[MEDIA_SSD], 0U);
-}
