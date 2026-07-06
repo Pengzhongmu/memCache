@@ -1250,13 +1250,9 @@ Result MmcMetaManager::CopyBlobToSsd(const std::string& key, const MmcMemObjMeta
     MmcMemBlobDesc dstDesc{srcBlob.rank_, 0, srcBlob.size_, MEDIA_SSD, READABLE};
     BlobCopyRequest request{key, srcBlob, dstDesc};
     Response response;
-    guard.unlock();
-
     TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_RPC);
     Result ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
     TP_TRACE_END(TP_MMC_META_MOVEBLOB_RPC, ret);
-
-    guard.lock();
 
     if (ret != MMC_OK || response.ret_ != MMC_OK) {
         MMC_LOG_ERROR("CopyBlobToSsd: RPC failed, key=" << key
@@ -1364,13 +1360,9 @@ Result MmcMetaManager::CopyBlobToDram(const std::string& key, const MmcMemObjMet
 
     BlobCopyRequest request{key, srcBlob, blobDesc};
     Response response;
-    guard.unlock();
-
     TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_RPC);
     ret = metaNetServer_->SyncCall(request.dstBlob_.rank_, request, response, TIMEOUT_SECOND);
     TP_TRACE_END(TP_MMC_META_MOVEBLOB_RPC, ret);
-
-    guard.lock();
 
     if (ret != MMC_OK || response.ret_ != MMC_OK) {
         MMC_LOG_ERROR("CopyBlobToDram: RPC failed, key=" << key
@@ -1409,7 +1401,7 @@ bool MmcMetaManager::HandleMoveBlobExistingDst(const std::string &key, const Mmc
     MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
     auto blobs = objMeta->FreeBlobs(key, globalAllocator_, srcFilter);
     MmcLocation dstSameRank{srcRank, dst.mediaType_};
-    MMC_LOG_WARN("move " << key << " from " << src << " skipped, dst already exists on " << dstSameRank
+    MMC_LOG_DEBUG("move " << key << " from " << src << " skipped, dst already exists on " << dstSameRank
                  << ", freed " << blobs.size() << " src blobs");
     if (src.mediaType_ == MEDIA_SSD) {
         MmcMetaMetricManager::GetInstance().IncrementEvictSsdDeleteCounter(srcRank);
@@ -1756,11 +1748,8 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     if (ret != MMC_OK) {
         return ret;
     }
-    guard.unlock();
-
     auto rollback = [&, rollbackRank = dstDesc.rank_]() -> void {
         MMC_LOG_WARN("rolling back rewarm, key=" << key);
-        std::unique_lock<std::mutex> rbGuard(objMeta->Mutex());
         MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(rollbackRank, dstMediaType, NONE);
         objMeta->FreeBlobs(key, globalAllocator_, rbFilter, false);
     };
@@ -1768,7 +1757,6 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
     if (metaNetServer_.Get() == nullptr) {
         MMC_LOG_WARN("metaNetServer_ is null, cannot copy blob for rewarm, key=" << key);
         rollback();
-        guard.lock();
         return MMC_ERROR;
     }
 
@@ -1781,11 +1769,8 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
         MMC_LOG_ERROR("CopyBlob RPC failed for rewarm, key=" << key << ", ret=" << ret
                                                                   << ", resp=" << response.ret_);
         rollback();
-        guard.lock();
         return MMC_ERROR;
     }
-
-    guard.lock();
 
     ret = newBlob->UpdateState(key, srcDesc.rank_, 0, MMC_WRITE_OK);
     if (ret != MMC_OK) {
@@ -1795,11 +1780,9 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
         return MMC_ERROR;
     }
     dstBlob = newBlob;
-    guard.unlock();
 
     RewarmFinalize(key, newBlob, dstMediaType, srcDesc.rank_);
 
-    guard.lock();
     return MMC_OK;
 }
 
