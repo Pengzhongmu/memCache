@@ -56,7 +56,6 @@ static local_config CreateLocalConfigWithCurrentDefaults()
     config.write_thread_pool_size = 4UL;
     config.aggregate_io = true;
     config.aggregate_num = 122UL;
-    config.local_ssd_size = 0;
     config.tls_enable = false;
     config.config_store_tls_enable = false;
     config.hcom_tls_enable = false;
@@ -331,7 +330,6 @@ TEST_F(TestMmcConfiguration, SetupWithFullConfigTest)
     config.write_thread_pool_size = 8UL;
     config.aggregate_io = true;
     config.aggregate_num = 256UL;
-    config.local_ssd_size = 1;
 
     config.tls_enable = true;
     SafeCopy("/etc/ssl/ca.pem", config.tls_ca_path, sizeof(config.tls_ca_path));

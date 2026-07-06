@@ -49,7 +49,6 @@ TEST_F(TestLocalConfigUtils, CreateDefaultLocalConfigReturnsExpectedDefaults)
     EXPECT_EQ(config.write_thread_pool_size, 4u);
     EXPECT_TRUE(config.aggregate_io);
     EXPECT_EQ(config.aggregate_num, 122u);
-    EXPECT_EQ(config.local_ssd_size, 0);
 
     EXPECT_FALSE(config.tls_enable);
     EXPECT_STREQ(config.tls_ca_path, "");
@@ -98,7 +97,6 @@ TEST_F(TestLocalConfigUtils, LocalConfigToStringReturnsExpectedFormat)
     config.write_thread_pool_size = 34UL;
     config.aggregate_io = false;
     config.aggregate_num = 78UL;
-    config.local_ssd_size = 1;
     config.tls_enable = true;
     SafeCopy("/tls/ca.pem", config.tls_ca_path, sizeof(config.tls_ca_path));
     SafeCopy("/tls/ca.crl", config.tls_ca_crl_path, sizeof(config.tls_ca_crl_path));

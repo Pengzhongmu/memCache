@@ -59,7 +59,7 @@ TEST_F(TestMmcMetaManager, Init)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
     ASSERT_TRUE(metaMng != nullptr);
     metaMng->Stop();
 }
@@ -73,7 +73,7 @@ TEST_F(TestMmcMetaManager, AllocAndFree)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0}; // blobSize, numBlobs, mediaType, preferredRank, flags
     MmcMemMetaDesc objMeta;
@@ -98,7 +98,7 @@ TEST_F(TestMmcMetaManager, AllocAndFreeMulti)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
 
     uint16_t numKeys = 10U;
     std::vector<std::string> keys;
@@ -132,7 +132,7 @@ TEST_F(TestMmcMetaManager, GetAndUpdate)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
 
     uint16_t numKeys = 20U;
     std::vector<std::string> keys;
@@ -170,7 +170,7 @@ TEST_F(TestMmcMetaManager, LRU)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
 
     uint16_t numKeys = 8U;
     std::vector<std::string> keys;
@@ -215,7 +215,7 @@ TEST_F(TestMmcMetaManager, AllocAndExistKey)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -238,7 +238,7 @@ TEST_F(TestMmcMetaManager, AllocAndBatchExistKey)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
 
     uint16_t numKeys = 5U;
     std::vector<std::string> keys;
@@ -295,7 +295,7 @@ TEST_F(TestMmcMetaManager, Remove)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -325,7 +325,7 @@ TEST_F(TestMmcMetaManager, Get_NotAllBlobsReady)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -349,7 +349,7 @@ TEST_F(TestMmcMetaManager, Alloc_ThresholdEviction)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
 
     std::vector<std::string> keys = {"key1", "key2"};
     for (const auto &key : keys) {
@@ -388,7 +388,7 @@ TEST_F(TestMmcMetaManager, EvictCallback_NoSsd_GoesToRemove)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
 
     std::vector<std::string> keys = {"evict_key1", "evict_key2", "evict_key3"};
     for (size_t i = 0; i < keys.size(); ++i) {
@@ -426,8 +426,8 @@ TEST_F(TestMmcMetaManager, EvictCallback_MoveDownIndependentOfBlobOrder)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 50U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     std::vector<std::string> keys = {"order_key1", "order_key2", "order_key3"};
     for (size_t i = 0; i < keys.size(); ++i) {
@@ -475,8 +475,8 @@ TEST_F(TestMmcMetaManager, EvictCallback_SsdEvictionDelegatesViaRpc)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     std::vector<std::string> keys = {"rpc_key1", "rpc_key2", "rpc_key3"};
     for (size_t i = 0; i < keys.size(); ++i) {
@@ -518,8 +518,8 @@ TEST_F(TestMmcMetaManager, MountSsdAndDram_NoUbsIoProxy)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     // MetaManager no longer holds ubsIoProxy_; SSD I/O is delegated via RPC to LocalService
 
@@ -547,7 +547,7 @@ TEST_F(TestMmcMetaManager, EvictThenRemove_FreesSsdCapacity)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     // 确认初始 SSD 空闲
     {
@@ -610,9 +610,9 @@ TEST_F(TestMmcMetaManager, RemoveMixedMedia_FreesAllAllocators)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(hbmLoc, hbmInfo, blobMap);
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(hbmLoc, hbmInfo, blobMap, false);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     // HBM 上直接分配一个 key (SSD 容量不足以触发淘汰时走直接 Remove 路径)
     std::string key = "mixed_key";
@@ -662,7 +662,7 @@ TEST_F(TestMmcMetaManager, DramOnlyRemove_SsdPreFreeNoop)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
 
     std::string key = "dram_only";
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
@@ -700,7 +700,7 @@ TEST_F(TestMmcMetaManager, MultipleSsdKeysRemove_AllFreed)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     constexpr int kNumKeys = 3;
     std::string keys[kNumKeys] = {"ssd_a", "ssd_b", "ssd_c"};
@@ -749,8 +749,8 @@ TEST_F(TestMmcMetaManager, Get_SsdHit_ReturnsSsdBlob)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     std::string key = "get_ssd_key";
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_SSD, {0}, 0};
@@ -781,7 +781,7 @@ TEST_F(TestMmcMetaManager, Get_DramHit_NoSsdRewarm)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
     // 不 Mount SSD — 也没有 SSD 回温的可能
 
     std::string key = "get_dram_key";
@@ -818,8 +818,8 @@ TEST_F(TestMmcMetaManager, RewarmBlob_CopyBlobFails_FreesDram)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     // 在 SSD 上分配并写入一个 key
     std::string key = "rewarm_ssd_key";
@@ -880,8 +880,8 @@ TEST_F(TestMmcMetaManager, RewarmBlob_NoDramSpace_ReturnsMallocFailed)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     // 在 SSD 上分配 key
     std::string key = "rewarm_nodram_key";
@@ -922,7 +922,7 @@ TEST_F(TestMmcMetaManager, RewarmBlob_NoSsdBlob_ReturnsError)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
     // 不 Mount SSD
 
     // 在 DRAM 上分配 key（非 SSD）
@@ -956,8 +956,8 @@ TEST_F(TestMmcMetaManager, EvictDramAfterRewarm_NoDuplicateSsd)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     // Step 1: 模拟回温完成后的 key — SSD(READABLE) + DRAM(READABLE)
     std::string key = "dual_media_key";
@@ -1055,8 +1055,8 @@ TEST_F(TestMmcMetaManager, RewarmBlob_AlreadyHasDram_SkipsRewarm)
     ASSERT_EQ(metaMng->Start(), MMC_OK);
 
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(dramLoc, dramInfo, blobMap);
-    metaMng->Mount(ssdLoc, ssdInfo, blobMap);
+    metaMng->Mount(dramLoc, dramInfo, blobMap, false);
+    metaMng->Mount(ssdLoc, ssdInfo, blobMap, false);
 
     std::string key = "rewarm_dedup_key";
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_SSD, {0}, 0};
@@ -1106,7 +1106,7 @@ TEST_F(TestMmcMetaManager, GvaAlloc_PendingWriteCannotRead)
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap), MMC_OK);
+    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap, false), MMC_OK);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 
@@ -1137,7 +1137,7 @@ TEST_F(TestMmcMetaManager, GvaWriteOk_BecomesReadable)
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap), MMC_OK);
+    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap, false), MMC_OK);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 
@@ -1183,7 +1183,7 @@ TEST_F(TestMmcMetaManager, QueryFlagReadStart_WorksForRegularReadableSingleBlob)
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap), MMC_OK);
+    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap, false), MMC_OK);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
 
@@ -1218,7 +1218,7 @@ TEST_F(TestMmcMetaManager, GvaPartialWrite_StillNotReadable)
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap), MMC_OK);
+    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap, false), MMC_OK);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 
@@ -1254,7 +1254,7 @@ TEST_F(TestMmcMetaManager, GvaRemoveAfterReadable_CleansIndex)
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap), MMC_OK);
+    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap, false), MMC_OK);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 
@@ -1296,7 +1296,7 @@ TEST_F(TestMmcMetaManager, GvaWriteFail_RemovesKey)
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap), MMC_OK);
+    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap, false), MMC_OK);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 
@@ -1338,7 +1338,7 @@ TEST_F(TestMmcMetaManager, GvaUnmount_CleansSegmentIndex)
     ASSERT_TRUE(metaMng != nullptr);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap), MMC_OK);
+    ASSERT_EQ(metaMng->Mount(loc, locInfo, blobMap, false), MMC_OK);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, ALLOC_FLAGS_GVA_MALLOC_MASK};
 

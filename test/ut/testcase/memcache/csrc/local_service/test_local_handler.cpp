@@ -103,7 +103,7 @@ TEST_F(TestLocalHandler, Init)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
     ASSERT_TRUE(metaMng != nullptr);
     metaMng->Stop();
 }
@@ -117,7 +117,7 @@ TEST_F(TestLocalHandler, Alloc)
     MmcRef<MmcMetaManager> metaMng = MmcMakeRef<MmcMetaManager>(defaultTtl, 70U, 60U, REWARM_DRAM_WATERMARK);
     metaMng->Start();
     std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    metaMng->Mount(loc, locInfo, blobMap, false);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0}; // blobSize, numBlobs, mediaType, preferredRank, flags
     MmcMemMetaDesc objMeta;
