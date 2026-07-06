@@ -222,6 +222,10 @@ int MmcMetaServiceProcess::ValidateConfig() const
         std::cerr << "Invalid tls config." << std::endl;
         return -1;
     }
+    if (MetaServiceConfig::ValidateTLSConfig(config_.metricsTlsConfig) != MMC_OK) {
+        std::cerr << "Invalid metrics tls config." << std::endl;
+        return -1;
+    }
     if (MetaServiceConfig::ValidateLogPathConfig(config_.logPath) != MMC_OK) {
         std::cerr << "Invalid log path, please check 'ock.mmc.log_path' " << std::endl;
         return -1;
@@ -333,8 +337,8 @@ int MmcMetaServiceProcess::StartHttpServer()
         return ret;
     }
 
-    if (host != "127.0.0.1") {
-        MMC_LOG_ERROR("HTTP server bind address must be 127.0.0.1, got: " << host);
+    if (config_.metricsTlsConfig.tlsEnable && strstr(config_.httpURL, "https://") == nullptr) {
+        MMC_LOG_ERROR("Metrics URL must use https:// when mTLS is enabled, got: " << config_.httpURL);
         return MMC_INVALID_PARAM;
     }
 
@@ -363,7 +367,25 @@ int MmcMetaServiceProcess::StartHttpServer()
         MmcRestApiFacadePtr restApiFacade =
             MmcMakeRef<MmcRestApiFacade>(metaService_, metaMgrProxyPtr, haSnapshotProvider);
         MMC_VALIDATE_RETURN(restApiFacade != nullptr, "rest api facade is nullptr", MMC_ERROR);
-        httpServer_ = new MmcHttpServer(host, port, restApiFacade);
+
+        acc::AccTlsOption metricsTlsOpt{};
+        metricsTlsOpt.enableTls = config_.metricsTlsConfig.tlsEnable;
+        if (metricsTlsOpt.enableTls) {
+            metricsTlsOpt.tlsTopPath = "/";
+            metricsTlsOpt.tlsCaPath = "/";
+            metricsTlsOpt.tlsCaFile.insert(config_.metricsTlsConfig.caPath);
+            metricsTlsOpt.tlsCrlPath = "/";
+            const std::string crlFile = config_.metricsTlsConfig.crlPath;
+            if (!crlFile.empty()) {
+                metricsTlsOpt.tlsCrlFile.insert(crlFile);
+            }
+            metricsTlsOpt.tlsCert = config_.metricsTlsConfig.certPath;
+            metricsTlsOpt.tlsPk = config_.metricsTlsConfig.keyPath;
+            metricsTlsOpt.tlsPkPwd = config_.metricsTlsConfig.keyPassPath;
+        }
+        const std::string sslLibPath = config_.metricsTlsConfig.packagePath;
+
+        httpServer_ = new MmcHttpServer(host, port, restApiFacade, metricsTlsOpt, sslLibPath);
         httpServer_->Start();
         return MMC_OK;
     } catch (const std::exception &e) {

@@ -13,10 +13,10 @@
 #ifndef MEM_HTTP_SERVER_H
 #define MEM_HTTP_SERVER_H
 
-#include <thread>
 #include <atomic>
 
-#include "httplib.h"
+#include "acc_http_server.h"
+#include "acc_http_request_context.h"
 
 #include "mmc_rest_api_facade.h"
 
@@ -25,8 +25,10 @@ namespace mmc {
 
 class MmcHttpServer {
 public:
-    MmcHttpServer(const std::string &host, const uint16_t port, const MmcRestApiFacadePtr &restApiFacade)
-        : host_(host), port_(port), restApiFacade_(restApiFacade)
+    MmcHttpServer(const std::string &host, const uint16_t port, const MmcRestApiFacadePtr &restApiFacade,
+                  const acc::AccTlsOption &tlsOption = {}, const std::string &sslLibPath = {})
+        : host_(host), port_(port), restApiFacade_(restApiFacade), server_(acc::AccHttpServer::Create()),
+          tlsOption_(tlsOption), sslLibPath_(sslLibPath)
     {
         RegisterUrls();
     }
@@ -57,8 +59,9 @@ private:
     std::string host_;
     uint16_t port_;
     MmcRestApiFacadePtr restApiFacade_;
-    httplib::Server server_{};
-    std::thread serverThread_;
+    acc::AccHttpServerPtr server_;
+    acc::AccTlsOption tlsOption_;
+    std::string sslLibPath_;
 };
 
 } // namespace mmc
