@@ -126,8 +126,8 @@ static Result WaitPendingRewarm(const std::string &key, MmcMemBlobPtr &selectedB
 }
 
 Result MmcMetaManager::TryRewarmForGet(const std::string &key, uint64_t operateId,
-                                        const MmcMemObjMetaPtr &memObj, MmcMemBlobPtr &lowerBlob,
-                                        std::unique_lock<std::mutex> &guard, MmcMemBlobPtr &selectedBlob)
+                                       const MmcMemObjMetaPtr &memObj, MmcMemBlobPtr &lowerBlob,
+                                       std::unique_lock<std::mutex> &guard, MmcMemBlobPtr &selectedBlob)
 {
     MediaType srcMedia = static_cast<MediaType>(lowerBlob->Type());
     MediaType dstMedia = MoveUp(srcMedia);

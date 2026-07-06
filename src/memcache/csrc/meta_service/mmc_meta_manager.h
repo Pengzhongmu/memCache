@@ -318,6 +318,15 @@ public:
         metaNetServer_ = metaNetServer;
     }
 
+    // UBS IO metadata event handlers
+    Result RemoveSsdBlob(const std::string &key, uint32_t rank);
+
+    bool IsSsdAvailable(uint32_t rank) const
+    {
+        std::lock_guard<std::mutex> guard(ssdMutex_);
+        return ssdEnabledRanks_.count(rank) > 0;
+    }
+
 private:
     Result ResolveAndFillMetaDesc(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
                                   const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
@@ -367,16 +376,6 @@ private:
                                  MediaType srcMediaType, MediaType dstMedium);
 
     Result BlobDeleteRpc(const std::string &key, const MmcMemBlobDesc &blob);
-
-public:
-    // UBS IO metadata event handlers
-    Result RemoveSsdBlob(const std::string &key, uint32_t rank);
-
-    bool IsSsdAvailable(uint32_t rank) const
-    {
-        std::lock_guard<std::mutex> guard(ssdMutex_);
-        return ssdEnabledRanks_.count(rank) > 0;
-    }
 
 private:
 
