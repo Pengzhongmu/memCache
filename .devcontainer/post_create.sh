@@ -106,5 +106,5 @@ fi
 
 echo ""
 echo "============================================"
-echo " MemCache Dev Container is ready! 🎉"
+echo " MemCache Dev Container is ready!"
 echo "============================================"

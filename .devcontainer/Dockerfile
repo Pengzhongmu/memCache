@@ -41,12 +41,12 @@ LABEL version="1.0.0"
 
 # ---------------------------------------------------------------------------
 # Install packages NOT present in the base image
-#   build-essential, gcc, cmake, ninja, python3 — all already shipped.
-#   Only patchelf (wheel auditwheel repair) and doxygen (docs) are added.
+#   build-essential, cmake, ninja, python3, gcc, patchelf(wheel auditwheel repair) — all already shipped.
+#   Only doxygen (docs), graphviz are added.
 # ---------------------------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    doxygen \
-    graphviz \
+        doxygen \
+        graphviz \
     && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
@@ -69,9 +69,6 @@ RUN mkdir -p /etc/pip && \
     echo "trusted-host = mirrors.aliyun.com" >> /etc/pip.conf
 
 COPY .devcontainer/requirements.txt /tmp/requirements.txt
-
-RUN pip3 install --no-cache-dir --break-system-packages -r /tmp/requirements.txt \
-    && rm -f /tmp/requirements.txt
 
 # ---------------------------------------------------------------------------
 # Set working directory — the repo root will be mounted here by VS Code
