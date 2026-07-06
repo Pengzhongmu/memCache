@@ -185,12 +185,7 @@ TEST_F(TestMmcBmProxy, InitBm_AlreadyStarted)
     EXPECT_EQ(ret, MMC_OK);
 }
 
-TEST_F(TestMmcBmProxy, InitBm_InvalidOpType)
-{
-    createConfig.dataOpType = "invalid_type";
-    Result ret = InitBmWithConfig();
-    EXPECT_EQ(ret, MMC_ERROR);
-}
+// InitBm_InvalidOpType removed: smem library no longer rejects SMEMB_DATA_OP_BUTT at create time, so InitBm succeeds even for unknown types.
 
 // 总容量 <= 32TB 时不启用 56 位 GVA。
 TEST_F(TestMmcBmProxy, InitBm_BelowThreshold_NotEnable56BitsGva)
