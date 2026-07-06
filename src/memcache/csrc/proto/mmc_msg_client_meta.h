@@ -573,7 +573,7 @@ struct BmRegisterRequest : MsgBase {
     std::vector<uint16_t> mediaType_{};
     std::vector<uint64_t> addr_{};
     std::vector<uint64_t> capacity_{};
-    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap_;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobList_;
     bool storageEnabled_{false};
 
     BmRegisterRequest() : MsgBase{0, ML_BM_REGISTER_REQ, 0} {}
@@ -587,7 +587,7 @@ struct BmRegisterRequest : MsgBase {
         packer.Serialize(mediaType_);
         packer.Serialize(addr_);
         packer.Serialize(capacity_);
-        packer.Serialize(blobMap_);
+        packer.Serialize(blobList_);
         packer.Serialize(storageEnabled_);
         return MMC_OK;
     }
@@ -601,7 +601,7 @@ struct BmRegisterRequest : MsgBase {
         packer.Deserialize(mediaType_);
         packer.Deserialize(addr_);
         packer.Deserialize(capacity_);
-        packer.Deserialize(blobMap_);
+        packer.Deserialize(blobList_);
         packer.Deserialize(storageEnabled_);
         return MMC_OK;
     }
@@ -636,6 +636,8 @@ struct BmUnregisterRequest : public MsgBase {
         return MMC_OK;
     }
 };
+
+enum BackUpOperate { META_BACKUP_ADD = 0, META_BACKUP_REMOVE = 1 };
 
 struct MetaReplicateRequest : public MsgBase {
     std::vector<uint32_t> ops_;
@@ -1113,61 +1115,7 @@ struct BlobDeleteResponse : MsgBase {
 };
 // UBS IO metadata event type (memcache internal, mirrors UbsioMetaEventTypeC)
 enum UbsIoMetaEventType : int32_t {
-    UBSIO_META_RECOVER = 0,
     UBSIO_META_DELETE = 1,
-};
-
-// UBS IO RECOVER metadata event: reported from LocalService to MetaService
-struct UbsIoMetaRecoverRequest : MsgBase {
-    uint32_t rank_{0};
-    std::vector<std::string> keys_;
-
-    UbsIoMetaRecoverRequest() : MsgBase{0, ML_UBSIO_META_RECOVER_REQ, 0} {}
-
-    Result Serialize(NetMsgPacker &packer) const override
-    {
-        packer.Serialize(msgVer);
-        packer.Serialize(msgId);
-        packer.Serialize(destRankId);
-        packer.Serialize(rank_);
-        packer.Serialize(keys_);
-        return MMC_OK;
-    }
-
-    Result Deserialize(NetMsgUnpacker &packer) override
-    {
-        packer.Deserialize(msgVer);
-        packer.Deserialize(msgId);
-        packer.Deserialize(destRankId);
-        packer.Deserialize(rank_);
-        packer.Deserialize(keys_);
-        return MMC_OK;
-    }
-};
-
-struct UbsIoMetaRecoverResponse : MsgBase {
-    Result ret_ = MMC_ERROR;
-
-    UbsIoMetaRecoverResponse() : MsgBase{0, ML_UBSIO_META_RECOVER_RESP, 0} {}
-    explicit UbsIoMetaRecoverResponse(const Result &ret) : MsgBase{0, ML_UBSIO_META_RECOVER_RESP, 0}, ret_(ret) {}
-
-    Result Serialize(NetMsgPacker &packer) const override
-    {
-        packer.Serialize(msgVer);
-        packer.Serialize(msgId);
-        packer.Serialize(destRankId);
-        packer.Serialize(ret_);
-        return MMC_OK;
-    }
-
-    Result Deserialize(NetMsgUnpacker &packer) override
-    {
-        packer.Deserialize(msgVer);
-        packer.Deserialize(msgId);
-        packer.Deserialize(destRankId);
-        packer.Deserialize(ret_);
-        return MMC_OK;
-    }
 };
 
 // UBS IO DELETE metadata event: reported from LocalService to MetaService

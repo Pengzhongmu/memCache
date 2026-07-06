@@ -1033,7 +1033,7 @@ Result MmcMetaManager::RemoveAll()
 }
 
 Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo,
-                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap, bool storageEnabled)
+                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList, bool storageEnabled)
 {
     Result ret = globalAllocator_->Mount(loc, localMemInitInfo);
     if (ret != MMC_OK) {
@@ -1050,22 +1050,22 @@ Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo 
         ssdEnabledRanks_.insert(loc.rank_);
         MMC_LOG_INFO("SSD storage enabled for rank=" << loc.rank_);
     }
-    if (blobMap.empty()) {
+    if (blobList.empty()) {
         ret = globalAllocator_->Start(loc);
         if (ret != MMC_OK) {
             gvaIndex_.UnregisterSegment(loc);
         }
         return ret;
     }
-    ret = globalAllocator_->BuildFromBlobs(loc, blobMap);
+    ret = globalAllocator_->BuildFromBlobs(loc, blobList);
     if (ret != MMC_OK) {
         gvaIndex_.UnregisterSegment(loc);
         MMC_LOG_ERROR("build from blobs failed, loc rank: " << loc.rank_ << " mediaType_: " << loc.mediaType_);
         return ret;
     }
 
-    if (!blobMap.empty()) {
-        ret = RebuildMeta(blobMap);
+    if (!blobList.empty()) {
+        ret = RebuildMeta(blobList);
         if (ret != MMC_OK) {
             gvaIndex_.UnregisterSegment(loc);
             MMC_LOG_ERROR("rebuild meta failed, loc rank: " << loc.rank_ << " mediaType_: " << loc.mediaType_);
@@ -1077,7 +1077,7 @@ Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo 
 
 Result MmcMetaManager::Mount(const std::vector<MmcLocation> &locs,
                              const std::vector<MmcLocalMemlInitInfo> &localMemInitInfos,
-                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap, bool storageEnabled)
+                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList, bool storageEnabled)
 {
     if (locs.size() != localMemInitInfos.size()) {
         MMC_LOG_ERROR("Mount: loc size:" << locs.size() << " != localMemInitInfo size:" << localMemInitInfos.size());
@@ -1086,7 +1086,7 @@ Result MmcMetaManager::Mount(const std::vector<MmcLocation> &locs,
     Result ret = MMC_OK;
     uint32_t i = 0;
     for (; i < locs.size(); i++) {
-        ret = Mount(locs[i], localMemInitInfos[i], blobMap, storageEnabled);
+        ret = Mount(locs[i], localMemInitInfos[i], blobList, storageEnabled);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("Mount failed ret:" << ret << " loc rank:" << locs[i].rank_
                                               << " mediaType_: " << locs[i].mediaType_);
@@ -1106,10 +1106,10 @@ Result MmcMetaManager::Mount(const std::vector<MmcLocation> &locs,
     return MMC_OK;
 }
 
-Result MmcMetaManager::RebuildMeta(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
+Result MmcMetaManager::RebuildMeta(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList)
 {
     Result ret;
-    for (auto &blob : blobMap) {
+    for (auto &blob : blobList) {
         std::string key = blob.first;
         MmcMemBlobDesc desc = blob.second;
         BlobState state = (desc.state_ == NONE ? READABLE : desc.state_);
@@ -1606,11 +1606,6 @@ EvictResult MmcMetaManager::DispatchMoveBlob(const std::string &key, const MmcMe
                                    uint32_t rankL) {
             auto ret = MoveBlob(keyL, srcL, dstL);
             if (ret != MMC_OK) {
-                if (ret == MMC_SSD_NOT_AVAILABLE) {
-                    std::lock_guard<std::mutex> guard(ssdMutex_);
-                    ssdEnabledRanks_.erase(rankL);
-                    MMC_LOG_WARN("SSD write unavailable for key=" << keyL << ", rank=" << rankL);
-                }
                 PushRemoveList(keyL, objMeta, srcFilter);
                 if (srcL.mediaType_ == MEDIA_SSD) {
                     MmcMetaMetricManager::GetInstance().IncrementEvictSsdDeleteCounter(rankL);

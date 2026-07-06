@@ -241,7 +241,7 @@ public:
         return MMC_OK;
     }
 
-    Result BuildFromBlobs(const MmcLocation &location, std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap)
+    Result BuildFromBlobs(const MmcLocation &location, std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList)
     {
         globalAllocLock_.LockRead();
         const auto iter = allocators_.find(location);
@@ -258,7 +258,7 @@ public:
             MMC_LOG_ERROR("BuildFromBlobs failed, allocator is nullptr");
             return MMC_ERROR;
         }
-        Result ret = allocator->BuildFromBlobs(blobMap);
+        Result ret = allocator->BuildFromBlobs(blobList);
         globalAllocLock_.UnlockRead();
         return ret;
     }

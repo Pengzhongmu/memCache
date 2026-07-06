@@ -199,7 +199,7 @@ Result MmcLocalServiceDefault::RegisterBm()
     if (ubsIoProxyPtr_ == nullptr && options_.storageEnabled) {
         MMC_LOG_ERROR("SSD storage enabled but ubsIo proxy not initialized, rank=" << options_.rankId);
     }
-    req.blobMap_.clear();
+    req.blobList_.clear();
 
     Response resp;
     std::unique_lock<std::mutex> lockGuard(blobMutex_);
@@ -226,7 +226,7 @@ Result MmcLocalServiceDefault::RegisterBm()
                     continue;
                 }
             }
-            req.blobMap_.push_back({key, desc});
+            req.blobList_.push_back({key, desc});
             ++count;
         }
 
@@ -236,7 +236,7 @@ Result MmcLocalServiceDefault::RegisterBm()
                     MmcMemBlobDesc ssdDesc = desc;
                     ssdDesc.gva_ = 0;
                     ssdDesc.mediaType_ = MEDIA_SSD;
-                    req.blobMap_.push_back({key, ssdDesc});
+                    req.blobList_.push_back({key, ssdDesc});
                     ++count;
                     break;
                 }
@@ -245,10 +245,10 @@ Result MmcLocalServiceDefault::RegisterBm()
         ++it;
 
         if (count >= blobRebuildSendMaxCount || it == end) {
-            MMC_LOG_INFO("mmc meta blob rebuild count " << req.blobMap_.size());
+            MMC_LOG_INFO("mmc meta blob rebuild count " << req.blobList_.size());
             MMC_RETURN_ERROR(SyncCallMeta(req, resp, TIMEOUT_THIRTY), "bm register failed, bmRankId=" << req.rank_);
             MMC_RETURN_ERROR(resp.ret_, "bm register failed, bmRankId=" << req.rank_ << ", retCode=" << resp.ret_);
-            req.blobMap_.clear();
+            req.blobList_.clear();
             count = 0;
         }
     }
@@ -294,7 +294,7 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
     }
 
     for (size_t i = 0; i < length; i++) {
-        if (ops[i] == 0) {
+        if (ops[i] == META_BACKUP_ADD) {
             // ADD: 同介质覆盖写入，不同介质追加
             auto &descs = blobMap_[keys[i]];
             bool found = false;
@@ -310,7 +310,7 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
             if (!found) {
                 descs.push_back(blobs[i]);
             }
-        } else if (ops[i] == 1) {
+        } else if (ops[i] == META_BACKUP_REMOVE) {
             // REMOVE: 精确匹配删除，不匹配说明是 stale remove
             auto it = blobMap_.find(keys[i]);
             if (it != blobMap_.end()) {
@@ -327,7 +327,7 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
             }
         } else {
             // 永远走不到这里
-            MMC_LOG_ERROR("UpdateMetaBackup error, key: " << keys[i]);
+            MMC_LOG_ERROR("meta backup error, key: " << keys[i]);
         }
     }
 
@@ -365,7 +365,7 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
             MMC_LOG_ERROR("ubsIo get failed:" << ret << ", src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }
-        MMC_LOG_DEBUG("CopyBlob SSD->DRAM ok, key=" << key << ", size=" << src.size_);
+        MMC_LOG_DEBUG("SSD->DRAM copy ok, key=" << key << ", size=" << src.size_);
     } else if (dst.mediaType_ == MEDIA_SSD) {
         if (ubsIoProxyPtr_ == nullptr) {
             MMC_LOG_ERROR("ubsIo proxy is null, src=" << src << ", dst=" << dst);
@@ -388,21 +388,21 @@ Result MmcLocalServiceDefault::CopyBlob(const std::string& key, const MmcMemBlob
             MMC_LOG_ERROR("ubsIo put failed:" << ret << ", src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }
-        MMC_LOG_DEBUG("CopyBlob DRAM->SSD ok, key=" << key << ", size=" << src.size_);
+        MMC_LOG_DEBUG("DRAM->SSD copy ok, key=" << key << ", size=" << src.size_);
     } else {
         auto ret = bmProxyPtr_->Copy(src.gva_, dst.gva_, dst.size_, SMEMB_COPY_G2G);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("bm put failed:" << ret << ", src=" << src << ", dst=" << dst);
             return MMC_ERROR;
         }
-        MMC_LOG_DEBUG("CopyBlob G2G ok, key=" << key << ", size=" << dst.size_);
+        MMC_LOG_DEBUG("G2G copy ok, key=" << key << ", size=" << dst.size_);
     }
     return MMC_OK;
 }
 
 Result MmcLocalServiceDefault::BlobDelete(const std::string& key, const MmcMemBlobDesc &blob)
 {
-    MMC_LOG_DEBUG("BlobDelete key=" << key << ", rank=" << blob.rank_);
+    MMC_LOG_DEBUG("delete blob, key=" << key << ", rank=" << blob.rank_);
 
     if (ubsIoProxyPtr_ == nullptr) {
         MMC_LOG_ERROR("ubsIo proxy is null or ssd disabled, key=" << key);
@@ -434,13 +434,18 @@ std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std:
 
     std::vector<Result> results(count, MMC_ERROR);
     if (count != srcBlobs.size() || count != dstBlobs.size()) {
-        MMC_LOG_ERROR("BatchCopyBlob: size mismatch, keys=" << count << ", srcBlobs=" << srcBlobs.size()
-                                                             << ", dstBlobs=" << dstBlobs.size());
+        MMC_LOG_ERROR("size mismatch in batch copy, keys=" << count << ", srcBlobs=" << srcBlobs.size()
+                      << ", dstBlobs=" << dstBlobs.size());
         return std::vector<Result>(count, MMC_INVALID_PARAM);
     }
 
     if (bmProxyPtr_ == nullptr) {
-        MMC_LOG_ERROR("BatchCopyBlob: bm proxy is null");
+        MMC_LOG_ERROR("bm proxy is null in batch copy");
+        return results;
+    }
+
+    if (srcBlobs.empty() || dstBlobs.empty()) {
+        MMC_LOG_ERROR("src or dst blob list empty for batch copy");
         return results;
     }
 
@@ -455,7 +460,7 @@ std::vector<Result> MmcLocalServiceDefault::BatchCopyBlob(const std::vector<std:
     }
 
     if (ubsIoProxyPtr_ == nullptr) {
-        MMC_LOG_ERROR("BatchCopyBlob: ubsIo proxy unavailable");
+        MMC_LOG_ERROR("ubsIo proxy unavailable for batch copy");
         return std::vector<Result>(count, MMC_SSD_NOT_AVAILABLE);
     }
 
@@ -473,19 +478,25 @@ void MmcLocalServiceDefault::CollectBatchIoParams(
     bool srcIsSsd, std::vector<Result>& results, BatchIoParams& out)
 {
     size_t count = keys.size();
+    if (srcBlobs.size() < count || dstBlobs.size() < count || results.size() < count) {
+        MMC_LOG_ERROR("size mismatch in batch copy, keys=" << count << ", srcBlobs=" << srcBlobs.size()
+                      << ", dstBlobs=" << dstBlobs.size() << ", results=" << results.size());
+        return;
+    }
     if (srcIsSsd) {
         for (size_t i = 0; i < count; ++i) {
             if (srcBlobs[i].size_ > dstBlobs[i].size_) {
-                MMC_LOG_ERROR("BatchCopyBlob: src size " << srcBlobs[i].size_
+                MMC_LOG_ERROR("src size " << srcBlobs[i].size_
                               << " exceeds dst size " << dstBlobs[i].size_
-                              << ", key=" << keys[i]);
+                              << " in batch copy, key=" << keys[i]);
                 continue;
             }
             uint64_t dstVa = 0;
             Result gvaRet = bmProxyPtr_->GvaToVa(dstBlobs[i].gva_,
-                static_cast<MediaType>(dstBlobs[i].mediaType_), dstVa);
+                                                 static_cast<MediaType>(dstBlobs[i].mediaType_),
+                                                 dstVa);
             if (gvaRet != MMC_OK) {
-                MMC_LOG_ERROR("BatchCopyBlob: gva_to_va failed for dst gva="
+                MMC_LOG_ERROR("gva_to_va failed for dst gva="
                               << dstBlobs[i].gva_ << ", key=" << keys[i]
                               << ", ret=" << gvaRet);
                 results[i] = gvaRet;
@@ -499,9 +510,9 @@ void MmcLocalServiceDefault::CollectBatchIoParams(
     } else {
         for (size_t i = 0; i < count; ++i) {
             if (srcBlobs[i].gva_ == 0 || srcBlobs[i].size_ == 0) {
-                MMC_LOG_ERROR("BatchCopyBlob: invalid src gva=" << srcBlobs[i].gva_
+                MMC_LOG_ERROR("invalid src gva=" << srcBlobs[i].gva_
                               << " or size=" << srcBlobs[i].size_
-                              << ", key=" << keys[i]);
+                              << " in batch copy, key=" << keys[i]);
                 results[i] = MMC_INVALID_PARAM;
                 continue;
             }
@@ -509,7 +520,7 @@ void MmcLocalServiceDefault::CollectBatchIoParams(
             Result gvaRet = bmProxyPtr_->GvaToVa(srcBlobs[i].gva_,
                 static_cast<MediaType>(srcBlobs[i].mediaType_), srcVa);
             if (gvaRet != MMC_OK) {
-                MMC_LOG_ERROR("BatchCopyBlob: gva_to_va failed for src gva="
+                MMC_LOG_ERROR("gva_to_va failed for src gva="
                               << srcBlobs[i].gva_ << ", key=" << keys[i]
                               << ", ret=" << gvaRet);
                 results[i] = gvaRet;
@@ -542,11 +553,16 @@ void MmcLocalServiceDefault::ExecuteBatchIo(
         TP_TRACE_END(TP_MMC_LOCAL_UBS_IO_BATCH_PUT, batchRet);
     }
     for (size_t j = 0; j < params.keys.size(); ++j) {
+        if (params.validIdx[j] >= results.size()) {
+            MMC_LOG_ERROR("validIdx out of range, idx=" << params.validIdx[j]
+                          << ", results.size=" << results.size());
+            continue;
+        }
         if (batchRet == MMC_OK && batchResults[j] == 0) {
             results[params.validIdx[j]] = MMC_OK;
-            MMC_LOG_DEBUG("BatchCopyBlob ok, key=" << params.keys[j] << ", size=" << params.sizes[j]);
+            MMC_LOG_DEBUG("batch copy ok, key=" << params.keys[j] << ", size=" << params.sizes[j]);
         } else {
-            MMC_LOG_ERROR("BatchCopyBlob failed, key=" << params.keys[j] << " batchRet: " << batchRet
+            MMC_LOG_ERROR("batch copy failed, key=" << params.keys[j] << " batchRet: " << batchRet
                 << " indexRet: " << batchResults[j]);
         }
     }
@@ -557,7 +573,7 @@ void MmcLocalServiceDefault::HandleUbsIoMetaEvents(int type, const std::vector<s
         return;
     }
     if (metaNetClient_ == nullptr) {
-        MMC_LOG_WARN("HandleUbsIoMetaEvents: metaNetClient_ is nullptr, dropping " << keys.size() << " events");
+        MMC_LOG_WARN("metaNetClient_ is nullptr, dropping " << keys.size() << " UBS IO meta events");
         return;
     }
 
@@ -568,11 +584,11 @@ void MmcLocalServiceDefault::HandleUbsIoMetaEvents(int type, const std::vector<s
         UbsIoMetaDeleteResponse response;
         Result ret = SyncCallMeta(request, response, TIMEOUT_THIRTY);
         if (ret != MMC_OK || response.ret_ != MMC_OK) {
-            MMC_LOG_WARN("HandleUbsIoMetaEvents DELETE RPC failed, ret=" << ret << ", resp=" << response.ret_
+            MMC_LOG_WARN("UBS IO meta DELETE RPC failed, ret=" << ret << ", resp=" << response.ret_
                                                                           << ", keyCount=" << keys.size());
         }
     } else {
-        MMC_LOG_ERROR("HandleUbsIoMetaEvents unknown type=" << type << ", keyCount=" << keys.size());
+        MMC_LOG_ERROR("unknown UBS IO meta event type=" << type << ", keyCount=" << keys.size());
     }
 }
 

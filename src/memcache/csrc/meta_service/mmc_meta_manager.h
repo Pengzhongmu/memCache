@@ -202,13 +202,13 @@ public:
      * @brief unmount new mem pool contributor
      * @param loc               [in] location of the new mem pool contributor
      * @param localMemInitInfo  [in] info of the new mem pool contributor
-     * @param blobMap           [in] if not empty, the allocator will be rebuild from blobMap
+     * @param blobList          [in] if not empty, the allocator will be rebuild from blobList
      */
     Result Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo,
-                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap, bool storageEnabled);
+                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList, bool storageEnabled);
 
     Result Mount(const std::vector<MmcLocation> &locs, const std::vector<MmcLocalMemlInitInfo> &localMemInitInfos,
-                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap, bool storageEnabled);
+                 std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList, bool storageEnabled);
     /**
      * @brief unmount the mempool contributor at given location
      * @param loc          [in] location of the mem pool contributor to be unmounted
@@ -346,7 +346,7 @@ private:
                                    const MmcLocation &src, const MmcLocation &dst,
                                    uint32_t srcRank, std::unique_lock<std::mutex> &guard);
 
-    Result RebuildMeta(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
+    Result RebuildMeta(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList);
 
     void PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta,
                         const MmcBlobFilterPtr &filter = nullptr, bool triggerSsdPreFree = false);

@@ -55,7 +55,7 @@ public:
     virtual bool CanAlloc(uint64_t blobSize);
     virtual MmcMemBlobPtr Alloc(uint64_t blobSize);
     virtual Result Release(const MmcMemBlobPtr &blob);
-    virtual Result BuildFromBlobs(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap);
+    virtual Result BuildFromBlobs(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList);
     void Start()
     {
         spinlock_.lock();

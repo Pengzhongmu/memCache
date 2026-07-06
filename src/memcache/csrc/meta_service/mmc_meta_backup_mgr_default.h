@@ -24,11 +24,10 @@
 #include "mmc_blob_common.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_meta_backup_mgr.h"
+#include "mmc_msg_client_meta.h"
 
 namespace ock {
 namespace mmc {
-enum BackUpOperate { META_BACKUP_ADD = 0, META_BACKUP_REMOVE = 1 };
-
 struct MetaBackUpOperate {
     uint32_t op_;
     std::string key_;
@@ -122,7 +121,7 @@ public:
         return MMC_OK;
     }
 
-    Result Load(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobMap) override
+    Result Load(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList) override
     {
         return MMC_OK;
     }

@@ -196,8 +196,10 @@ Result MetaNetClient::HandleBatchBlobCopy(const NetContextPtr &context)
     if (batchBlobCopyHandler_ != nullptr) {
         resp.results_ = batchBlobCopyHandler_(req.keys_, req.srcBlobs_, req.dstBlobs_);
         size_t n = resp.results_.size();
-        if (n > req.keys_.size()) {
-            n = req.keys_.size();
+        if (n != req.keys_.size()) {
+            MMC_LOG_ERROR("batch copy results size mismatch, results=" << n << ", keys=" << req.keys_.size());
+            resp.results_.resize(req.keys_.size(), MMC_ERROR);
+            return context->Reply(req.msgId, resp);
         }
         for (size_t i = 0; i < n; ++i) {
             if (resp.results_[i] != MMC_OK) {
