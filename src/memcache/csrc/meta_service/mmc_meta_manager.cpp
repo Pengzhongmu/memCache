@@ -895,6 +895,10 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
             for (auto &blob : blobs) {
                 UnregisterGvaPendingWriteBlob(blob);
             }
+            if (metaL->NumBlobs() == 0) {
+                guard.unlock();
+                metaContainer_->Erase(keyL);
+            }
             return MMC_OK;
         },
         key, meta, globalAllocator_, filter, triggerSsdPreFree);
@@ -905,6 +909,9 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
         blobs = meta->FreeBlobs(key, globalAllocator_, filter, true, triggerSsdPreFree);
         for (auto &blob : blobs) {
             UnregisterGvaPendingWriteBlob(blob);
+        }
+        if (meta->NumBlobs() == 0) {
+            metaContainer_->Erase(key);
         }
     }
 }
