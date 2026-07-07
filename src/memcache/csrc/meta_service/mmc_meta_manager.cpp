@@ -993,7 +993,8 @@ void MmcMetaManager::TriggerPrefetch(const std::string &key, const MmcMemObjMeta
         ret = RewarmBlob(key, objMeta, guard, ssdBlob->GetDesc(), dstMedia, dstBlob);
         auto finishRet = ssdBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
         if (finishRet != MMC_OK) {
-            MMC_LOG_WARN("Failed to release SSD read lease after prefetch rewarm, key=" << key << ", ret=" << finishRet);
+            MMC_LOG_WARN("Failed to release SSD read lease after prefetch rewarm, key=" << key
+                         << ", ret=" << finishRet);
         }
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("Prefetch failed for key " << key << ", ret=" << ret);

@@ -75,8 +75,8 @@ if (BUILD_UBSIO)
     file(COPY ${UBSIO_SO_FILES} DESTINATION ${UBSIO_OUTPUT_DIR}/lib)
     message(STATUS "ubs-io lib installed to ${UBSIO_OUTPUT_DIR}/lib")
 
-    # install bio.conf
+    # install ubsio.conf
     file(MAKE_DIRECTORY ${UBSIO_OUTPUT_DIR}/conf)
-    file(COPY ${ubs-io_SOURCE_DIR}/ubsio-boostio/configs/bio.conf DESTINATION ${UBSIO_OUTPUT_DIR}/conf)
+    file(COPY ${ubs-io_SOURCE_DIR}/ubsio-boostio/configs/ubsio.conf DESTINATION ${UBSIO_OUTPUT_DIR}/conf)
     message(STATUS "ubs-io config installed to ${UBSIO_OUTPUT_DIR}/conf")
 endif ()
