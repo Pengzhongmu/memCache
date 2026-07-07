@@ -162,7 +162,7 @@ Result MetaNetServer::HandleLinkBroken(const NetLinkPtr &link)
 {
     MMC_LOG_DEBUG(name_ << " link broken");
     MMC_ASSERT_LOG_AND_RETURN(metaService_ != nullptr, "metaService_ is nullptr", MMC_ERROR);
-    int32_t rankId = link->Id();
+    uint32_t rankId = static_cast<uint32_t>(link->Id());
     clientMetricsStore_.RemoveClient(rankId);
     TP_TRACE_BEGIN(TP_MMC_META_CLEAR_RESOURCE);
     auto ret = metaService_->ClearResource(rankId);

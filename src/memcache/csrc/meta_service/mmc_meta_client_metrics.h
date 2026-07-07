@@ -51,6 +51,8 @@ struct PerClientMetrics {
     uint64_t lastUpdateTimestamp{0};
 };
 
+constexpr uint64_t CLIENT_STALE_THRESHOLD_MS = 60000ULL;
+
 class MmcMetaClientMetricsStore {
 public:
     void UpdateMetrics(uint32_t rankId, const PerClientMetrics &metrics)
@@ -65,6 +67,19 @@ public:
     {
         std::lock_guard<std::mutex> lock(mutex_);
         clientMetrics_.erase(rankId);
+    }
+
+    void RemoveStaleClients(uint64_t staleThresholdMs = CLIENT_STALE_THRESHOLD_MS)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        uint64_t nowMs = NowMs();
+        for (auto it = clientMetrics_.begin(); it != clientMetrics_.end();) {
+            if ((nowMs - it->second.lastUpdateTimestamp) > staleThresholdMs) {
+                it = clientMetrics_.erase(it);
+            } else {
+                ++it;
+            }
+        }
     }
 
     std::map<uint32_t, PerClientMetrics> GetSnapshot() const

@@ -29,6 +29,7 @@ public:
     void Stop();
 
     const MmcMetaClientMetricsStore &GetClientMetricsStore() const { return clientMetricsStore_; }
+    MmcMetaClientMetricsStore &GetClientMetricsStore() { return clientMetricsStore_; }
 
     template<typename REQ, typename RESP>
     Result SyncCall(uint32_t rankId, const REQ &req, RESP &resp, int32_t timeoutInSecond)

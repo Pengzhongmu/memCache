@@ -16,6 +16,7 @@
 #include <chrono>
 #include <cctype>
 #include <ctime>
+#include <iomanip>
 #include <sstream>
 
 #include "ptracer.h"
@@ -739,11 +740,12 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
             PtracerLatency lat;
             if (PtracerMetricsParser::ExtractLatency(ptracerStr, "TP_MMC_META_PUT", lat)) {
                 AppendMetricHeader(oss, "memcache_alloc_latency_us", "Alloc(Put) operation latency in microseconds", "gauge");
-                AppendLabeledMetricValue(oss, "memcache_alloc_latency_us", "quantile", "p50", static_cast<uint64_t>(lat.p50Us));
-                AppendLabeledMetricValue(oss, "memcache_alloc_latency_us", "quantile", "p99", static_cast<uint64_t>(lat.p99Us));
-                AppendLabeledMetricValue(oss, "memcache_alloc_latency_us", "quantile", "p999", static_cast<uint64_t>(lat.p999Us));
-                AppendLabeledMetricValue(oss, "memcache_alloc_latency_us", "quantile", "avg", static_cast<uint64_t>(lat.avgUs));
-                AppendLabeledMetricValue(oss, "memcache_alloc_latency_us", "quantile", "max", static_cast<uint64_t>(lat.maxUs));
+                oss << std::fixed << std::setprecision(3);
+                oss << "memcache_alloc_latency_us{quantile=\"p50\"} " << lat.p50Us << '\n';
+                oss << "memcache_alloc_latency_us{quantile=\"p99\"} " << lat.p99Us << '\n';
+                oss << "memcache_alloc_latency_us{quantile=\"p999\"} " << lat.p999Us << '\n';
+                oss << "memcache_alloc_latency_us{quantile=\"avg\"} " << lat.avgUs << '\n';
+                oss << "memcache_alloc_latency_us{quantile=\"max\"} " << lat.maxUs << '\n';
             }
         }
 
@@ -752,9 +754,10 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
             PtracerLatency lat;
             if (PtracerMetricsParser::ExtractLatency(ptracerStr, "TP_MMC_META_GET", lat)) {
                 AppendMetricHeader(oss, "memcache_get_latency_us", "Get operation latency in microseconds", "gauge");
-                AppendLabeledMetricValue(oss, "memcache_get_latency_us", "quantile", "p50", static_cast<uint64_t>(lat.p50Us));
-                AppendLabeledMetricValue(oss, "memcache_get_latency_us", "quantile", "p99", static_cast<uint64_t>(lat.p99Us));
-                AppendLabeledMetricValue(oss, "memcache_get_latency_us", "quantile", "avg", static_cast<uint64_t>(lat.avgUs));
+                oss << std::fixed << std::setprecision(3);
+                oss << "memcache_get_latency_us{quantile=\"p50\"} " << lat.p50Us << '\n';
+                oss << "memcache_get_latency_us{quantile=\"p99\"} " << lat.p99Us << '\n';
+                oss << "memcache_get_latency_us{quantile=\"avg\"} " << lat.avgUs << '\n';
             }
         }
 
@@ -763,9 +766,10 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
             PtracerLatency lat;
             if (PtracerMetricsParser::ExtractLatency(ptracerStr, "TP_MMC_META_EXIST", lat)) {
                 AppendMetricHeader(oss, "memcache_exist_latency_us", "Exist operation latency in microseconds", "gauge");
-                AppendLabeledMetricValue(oss, "memcache_exist_latency_us", "quantile", "p50", static_cast<uint64_t>(lat.p50Us));
-                AppendLabeledMetricValue(oss, "memcache_exist_latency_us", "quantile", "p99", static_cast<uint64_t>(lat.p99Us));
-                AppendLabeledMetricValue(oss, "memcache_exist_latency_us", "quantile", "avg", static_cast<uint64_t>(lat.avgUs));
+                oss << std::fixed << std::setprecision(3);
+                oss << "memcache_exist_latency_us{quantile=\"p50\"} " << lat.p50Us << '\n';
+                oss << "memcache_exist_latency_us{quantile=\"p99\"} " << lat.p99Us << '\n';
+                oss << "memcache_exist_latency_us{quantile=\"avg\"} " << lat.avgUs << '\n';
             }
         }
     }
@@ -774,43 +778,45 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
     if (metaService_ != nullptr) {
         auto &netServer = metaService_->GetMetaNetServer();
         if (netServer.Get() != nullptr) {
+            netServer->GetClientMetricsStore().RemoveStaleClients();
             auto clientSnapshots = netServer->GetClientMetricsStore().GetSnapshot();
-            for (const auto &[rankId, m] : clientSnapshots) {
-                std::string rankLabel = std::to_string(rankId);
-
-                // Bandwidth
+            if (!clientSnapshots.empty()) {
+                AppendMetricHeader(oss, "memcache_client_info", "Client rank identity for dashboard filtering", "gauge");
                 AppendMetricHeader(oss, "memcache_swap_bandwidth_bps", "Swap bandwidth in bytes per second", "gauge");
-                oss << "memcache_swap_bandwidth_bps{direction=\"put\",rank=\"" << rankLabel << "\"} " << m.putBandwidthBps << '\n';
-                oss << "memcache_swap_bandwidth_bps{direction=\"get\",rank=\"" << rankLabel << "\"} " << m.getBandwidthBps << '\n';
-
-                // Transfer latency — Put sync
                 AppendMetricHeader(oss, "memcache_transfer_latency_us", "Transfer latency in microseconds", "gauge");
-                oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"sync\",quantile=\"p50\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.putTransferP50Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"sync\",quantile=\"p99\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.putTransferP99Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"sync\",quantile=\"p999\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.putTransferP999Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"sync\",quantile=\"avg\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.putTransferAvgUs) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"sync\",quantile=\"max\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.putTransferMaxUs) << '\n';
+                for (const auto &[rankId, m] : clientSnapshots) {
+                    std::string rankLabel = std::to_string(rankId);
 
-                // Transfer latency — Put wait
-                oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"wait\",quantile=\"p50\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.putWaitP50Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"wait\",quantile=\"p99\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.putWaitP99Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"wait\",quantile=\"p999\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.putWaitP999Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"wait\",quantile=\"avg\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.putWaitAvgUs) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"wait\",quantile=\"max\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.putWaitMaxUs) << '\n';
+                    oss << "memcache_client_info{rank=\"" << rankLabel << "\"} 1\n";
 
-                // Transfer latency — Get sync
-                oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"sync\",quantile=\"p50\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.getTransferP50Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"sync\",quantile=\"p99\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.getTransferP99Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"sync\",quantile=\"p999\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.getTransferP999Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"sync\",quantile=\"avg\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.getTransferAvgUs) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"sync\",quantile=\"max\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.getTransferMaxUs) << '\n';
+                    oss << "memcache_swap_bandwidth_bps{direction=\"put\",rank=\"" << rankLabel << "\"} " << m.putBandwidthBps << '\n';
+                    oss << "memcache_swap_bandwidth_bps{direction=\"get\",rank=\"" << rankLabel << "\"} " << m.getBandwidthBps << '\n';
 
-                // Transfer latency — Get wait
-                oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"wait\",quantile=\"p50\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.getWaitP50Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"wait\",quantile=\"p99\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.getWaitP99Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"wait\",quantile=\"p999\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.getWaitP999Us) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"wait\",quantile=\"avg\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.getWaitAvgUs) << '\n';
-                oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"wait\",quantile=\"max\",rank=\"" << rankLabel << "\"} " << static_cast<uint64_t>(m.getWaitMaxUs) << '\n';
+                    oss << std::fixed << std::setprecision(3);
+                    oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"sync\",quantile=\"p50\",rank=\"" << rankLabel << "\"} " << m.putTransferP50Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"sync\",quantile=\"p99\",rank=\"" << rankLabel << "\"} " << m.putTransferP99Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"sync\",quantile=\"p999\",rank=\"" << rankLabel << "\"} " << m.putTransferP999Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"sync\",quantile=\"avg\",rank=\"" << rankLabel << "\"} " << m.putTransferAvgUs << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"sync\",quantile=\"max\",rank=\"" << rankLabel << "\"} " << m.putTransferMaxUs << '\n';
+
+                    oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"wait\",quantile=\"p50\",rank=\"" << rankLabel << "\"} " << m.putWaitP50Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"wait\",quantile=\"p99\",rank=\"" << rankLabel << "\"} " << m.putWaitP99Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"wait\",quantile=\"p999\",rank=\"" << rankLabel << "\"} " << m.putWaitP999Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"wait\",quantile=\"avg\",rank=\"" << rankLabel << "\"} " << m.putWaitAvgUs << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"put\",phase=\"wait\",quantile=\"max\",rank=\"" << rankLabel << "\"} " << m.putWaitMaxUs << '\n';
+
+                    oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"sync\",quantile=\"p50\",rank=\"" << rankLabel << "\"} " << m.getTransferP50Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"sync\",quantile=\"p99\",rank=\"" << rankLabel << "\"} " << m.getTransferP99Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"sync\",quantile=\"p999\",rank=\"" << rankLabel << "\"} " << m.getTransferP999Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"sync\",quantile=\"avg\",rank=\"" << rankLabel << "\"} " << m.getTransferAvgUs << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"sync\",quantile=\"max\",rank=\"" << rankLabel << "\"} " << m.getTransferMaxUs << '\n';
+
+                    oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"wait\",quantile=\"p50\",rank=\"" << rankLabel << "\"} " << m.getWaitP50Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"wait\",quantile=\"p99\",rank=\"" << rankLabel << "\"} " << m.getWaitP99Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"wait\",quantile=\"p999\",rank=\"" << rankLabel << "\"} " << m.getWaitP999Us << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"wait\",quantile=\"avg\",rank=\"" << rankLabel << "\"} " << m.getWaitAvgUs << '\n';
+                    oss << "memcache_transfer_latency_us{operation=\"get\",phase=\"wait\",quantile=\"max\",rank=\"" << rankLabel << "\"} " << m.getWaitMaxUs << '\n';
+                }
             }
         }
     }
