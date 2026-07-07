@@ -57,7 +57,6 @@ static local_config CreateLocalConfigWithCurrentDefaults()
     config.write_thread_pool_size = 4UL;
     config.aggregate_io = true;
     config.aggregate_num = 122UL;
-    config.local_ssd_size = 0;
     config.tls_enable = false;
     config.config_store_tls_enable = false;
     config.hcom_tls_enable = false;
@@ -162,6 +161,21 @@ TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigTest)
     ASSERT_EQ(deviceConfig.localHBMSize, 1ULL * 1024ULL * 1024ULL * 1024ULL);
     ASSERT_EQ(deviceConfig.localMaxHBMSize, 2ULL * 1024ULL * 1024ULL * 1024ULL);
     ASSERT_EQ(MmcSmemBmHelper::TransSmemBmDataOpType("device_urma"), SMEMB_DATA_OP_DEVICE_URMA);
+
+    // 测试device_uboe协议，1GB向上对齐
+    SafeCopy("device_uboe", deviceConfig.dataOpType, PROTOCOL_SIZE);
+    deviceConfig.localDRAMSize = 768ULL * 1024ULL * 1024ULL;     // 768MB，应该对齐到1GB
+    deviceConfig.localMaxDRAMSize = 1024ULL * 1024ULL * 1024ULL; // 1GB，已经对齐
+    deviceConfig.localHBMSize = 256ULL * 1024ULL * 1024ULL;      // 256MB，应该对齐到1GB
+    deviceConfig.localMaxHBMSize = 2ULL * 1024ULL * 1024ULL * 1024ULL;
+
+    ret = ClientConfig::ValidateLocalServiceConfig(deviceConfig);
+    ASSERT_EQ(ret, MMC_OK);
+    ASSERT_EQ(deviceConfig.localDRAMSize, 1ULL * 1024ULL * 1024ULL * 1024ULL);
+    ASSERT_EQ(deviceConfig.localMaxDRAMSize, 1ULL * 1024ULL * 1024ULL * 1024ULL);
+    ASSERT_EQ(deviceConfig.localHBMSize, 1ULL * 1024ULL * 1024ULL * 1024ULL);
+    ASSERT_EQ(deviceConfig.localMaxHBMSize, 2ULL * 1024ULL * 1024ULL * 1024ULL);
+    ASSERT_EQ(MmcSmemBmHelper::TransSmemBmDataOpType("device_uboe"), SMEMB_DATA_OP_DEVICE_UBOE);
 
     // 测试device_sdma协议，1GB向上对齐
     SafeCopy("device_sdma", deviceConfig.dataOpType, PROTOCOL_SIZE);
@@ -332,7 +346,6 @@ TEST_F(TestMmcConfiguration, SetupWithFullConfigTest)
     config.write_thread_pool_size = 8UL;
     config.aggregate_io = true;
     config.aggregate_num = 256UL;
-    config.local_ssd_size = 1;
 
     config.tls_enable = true;
     SafeCopy("/etc/ssl/ca.pem", config.tls_ca_path, sizeof(config.tls_ca_path));
@@ -371,74 +384,6 @@ TEST_F(TestMmcConfiguration, SetupWithFullConfigTest)
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OCK_MMC_CS_TLS_CA_PATH), "/etc/ssl/cs_ca.pem");
     ASSERT_EQ(clientConfig.GetBool(ConfConstant::OCK_MMC_HCOM_TLS_ENABLE), true);
     ASSERT_EQ(clientConfig.GetString(ConfConstant::OCK_MMC_HCOM_TLS_CERT_PATH), "/etc/ssl/hcom_cert.pem");
-}
-
-// Verify SSD capacity config parsing "1TB" → expect correct parse
-TEST_F(TestMmcConfiguration, SsdSizeConfigParsingTest)
-{
-    Configuration configuration;
-    configuration.AddStrConf(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE,  0);
-    configuration.Set(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, std::string("1TB"));
-    ASSERT_EQ(configuration.GetString(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE), "1TB");
-}
-
-
-// ValidateLocalServiceConfig — ssd.size=0 is valid
-TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeZeroValid)
-{
-    mmc_local_service_config_t cfg{};
-    cfg.logLevel = INFO_LEVEL;
-    cfg.accTlsConfig.tlsEnable = false;
-    cfg.hcomTlsConfig.tlsEnable = false;
-    cfg.configStoreTlsConfig.tlsEnable = false;
-    SafeCopy("host_rdma", cfg.dataOpType, PROTOCOL_SIZE);
-    cfg.localDRAMSize = 2UL * 1024UL * 1024UL;
-    cfg.localMaxDRAMSize = 2UL * 1024UL * 1024UL;
-    cfg.localHBMSize = 0;
-    cfg.localMaxHBMSize = 0;
-    cfg.localSsdSize = 0;
-
-    auto ret = ClientConfig::ValidateLocalServiceConfig(cfg);
-    ASSERT_EQ(ret, MMC_OK);
-}
-
-// ValidateLocalServiceConfig — ssd.size exceeds limit (over MAX_SSD_SIZE)
-TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigSsdSizeExceedsMax)
-{
-    mmc_local_service_config_t cfg{};
-    cfg.logLevel = INFO_LEVEL;
-    cfg.accTlsConfig.tlsEnable = false;
-    cfg.hcomTlsConfig.tlsEnable = false;
-    cfg.configStoreTlsConfig.tlsEnable = false;
-    SafeCopy("host_rdma", cfg.dataOpType, PROTOCOL_SIZE);
-    cfg.localDRAMSize = 2UL * 1024UL * 1024UL;
-    cfg.localMaxDRAMSize = 2UL * 1024UL * 1024UL;
-    cfg.localHBMSize = 0;
-    cfg.localMaxHBMSize = 0;
-    cfg.localSsdSize = MAX_SSD_SIZE + 1;
-
-    auto ret = ClientConfig::ValidateLocalServiceConfig(cfg);
-    ASSERT_NE(ret, MMC_OK);
-}
-
-// GetLocalServiceConfig reads ssd.size → expect correct parse
-TEST_F(TestMmcConfiguration, GetLocalServiceConfigReadsSsdSize)
-{
-    ClientConfig clientConfig;
-    clientConfig.AddStrConf(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0);
-    clientConfig.SetWithTypeAutoConvert(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE.first, std::string("512MB"));
-
-    mmc_local_service_config_t cfg{};
-    clientConfig.GetLocalServiceConfig(cfg);
-    ASSERT_EQ(cfg.localSsdSize, 512ULL * MB_MEM_BYTES);
-}
-
-// Verify ssd.size default value is 0
-TEST_F(TestMmcConfiguration, SsdSizeDefaultValueIsZero)
-{
-    Configuration configuration;
-    configuration.AddStrConf(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE, VNoCheck::Create(), 0);
-    ASSERT_EQ(configuration.GetString(ConfConstant::OCK_MMC_LOCAL_SERVICE_SSD_SIZE), "0");
 }
 
 TEST_F(TestMmcConfiguration, SetupWithBoundaryValuesTest)

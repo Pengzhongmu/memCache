@@ -55,7 +55,8 @@ typedef struct {
     // Data transfer protocol:
     // 'host_rdma': rdma over host; 'host_urma': rdma over host_ub;
     // 'host_tcp': tcp over host; 'host_shm': shared memory over host;
-    // 'device_rdma': rdma over device; 'device_urma': urma over device; 'device_sdma': sdma over device
+    // 'device_rdma': rdma over device; 'device_urma': urma over device; 'device_uboe': uboe over device;
+    // 'device_sdma': sdma over device
     // host_rdma, host_urma and host_tcp need hcom; host_shm does not need hcom
     char protocol[PROTOCOL_SIZE];
 
@@ -66,7 +67,7 @@ typedef struct {
     // 2048KB/2048K, 200MB/200mb/200m, 2.5GB or 1TB, case-insensitive;
     // the maximum value is 1TB
     // The system automatically calculates and aligns upwards to 2MB
-    // (host_rdma, host_tcp or host_shm) or 1GB (device_sdma, device_rdma or device_urma)
+    // (host_rdma, host_tcp or host_shm) or 1GB (device_sdma, device_rdma, device_urma or device_uboe)
     // In A3 environment all protocol should be aligned to 1GB, otherwise mmc init will fail
     // After alignment, the HBM size and DRAM size cannot both be 0 at the same time
     char dram_size[64];
@@ -93,9 +94,6 @@ typedef struct {
     // Read/write aggregate, num range [1, 131072]
     bool aggregate_io;
     uint32_t aggregate_num;
-
-    // SSD local size (0 means disabled)
-    uint64_t local_ssd_size;
 
     // TLS configurations for metaservice
     bool tls_enable;

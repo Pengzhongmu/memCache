@@ -574,7 +574,8 @@ struct BmRegisterRequest : MsgBase {
     std::vector<uint16_t> mediaType_{};
     std::vector<uint64_t> addr_{};
     std::vector<uint64_t> capacity_{};
-    std::map<std::string, MmcMemBlobDesc> blobMap_;
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobList_;
+    bool storageEnabled_{false};
 
     BmRegisterRequest() : MsgBase{0, ML_BM_REGISTER_REQ, 0} {}
 
@@ -588,7 +589,8 @@ struct BmRegisterRequest : MsgBase {
         packer.Serialize(mediaType_);
         packer.Serialize(addr_);
         packer.Serialize(capacity_);
-        packer.Serialize(blobMap_);
+        packer.Serialize(blobList_);
+        packer.Serialize(storageEnabled_);
         return MMC_OK;
     }
 
@@ -602,7 +604,8 @@ struct BmRegisterRequest : MsgBase {
         packer.Deserialize(mediaType_);
         packer.Deserialize(addr_);
         packer.Deserialize(capacity_);
-        packer.Deserialize(blobMap_);
+        packer.Deserialize(blobList_);
+        packer.Deserialize(storageEnabled_);
         return MMC_OK;
     }
 };
@@ -714,6 +717,69 @@ struct BlobCopyRequest : public MsgBase {
         packer.Deserialize(key_);
         packer.Deserialize(srcBlob_);
         packer.Deserialize(dstBlob_);
+        return MMC_OK;
+    }
+};
+
+struct BatchBlobCopyRequest : public MsgBase {
+    std::vector<std::string> keys_;
+    std::vector<MmcMemBlobDesc> srcBlobs_;
+    std::vector<MmcMemBlobDesc> dstBlobs_;
+
+    BatchBlobCopyRequest() : MsgBase{0, LM_BATCH_BLOB_COPY_REQ, 0} {}
+
+    BatchBlobCopyRequest(std::vector<std::string> keys,
+                         std::vector<MmcMemBlobDesc> srcBlobs,
+                         std::vector<MmcMemBlobDesc> dstBlobs)
+        : MsgBase{0, LM_BATCH_BLOB_COPY_REQ, 0},
+          keys_(std::move(keys)),
+          srcBlobs_(std::move(srcBlobs)),
+          dstBlobs_(std::move(dstBlobs))
+    {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(keys_);
+        packer.Serialize(srcBlobs_);
+        packer.Serialize(dstBlobs_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(keys_);
+        packer.Deserialize(srcBlobs_);
+        packer.Deserialize(dstBlobs_);
+        return MMC_OK;
+    }
+};
+
+struct BatchBlobCopyResponse : public MsgBase {
+    std::vector<Result> results_;
+
+    BatchBlobCopyResponse() : MsgBase{0, LM_BATCH_BLOB_COPY_RSP, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(results_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(results_);
         return MMC_OK;
     }
 };
@@ -972,6 +1038,95 @@ struct BatchQueryResponse : MsgBase {
     }
 };
 
+struct BatchUpdateLeaseRequest : MsgBase {
+    std::vector<uint64_t> operateIds_;
+    uint64_t leaseTtlMs_{0};
+    uint32_t flag_{0};
+    std::vector<std::string> keys_;
+
+    BatchUpdateLeaseRequest() : MsgBase{0, ML_BATCH_UPDATE_LEASE_REQ, 0} {}
+    explicit BatchUpdateLeaseRequest(const std::vector<std::string> &keys,
+                                     const std::vector<uint64_t> &operateIds = {}, uint64_t leaseTtlMs = 0,
+                                     uint32_t flag = 0)
+        : MsgBase{0, ML_BATCH_UPDATE_LEASE_REQ, 0}, operateIds_(operateIds), leaseTtlMs_(leaseTtlMs), flag_(flag),
+          keys_(keys)
+    {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(operateIds_);
+        packer.Serialize(leaseTtlMs_);
+        packer.Serialize(flag_);
+        packer.Serialize(keys_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(operateIds_);
+        packer.Deserialize(leaseTtlMs_);
+        packer.Deserialize(flag_);
+        packer.Deserialize(keys_);
+        return MMC_OK;
+    }
+};
+
+struct BatchUpdateLeaseResponse : MsgBase {
+    Result ret_{MMC_OK};
+    std::vector<Result> results_;
+    std::vector<MemObjQueryInfo> batchQueryInfos_;
+
+    BatchUpdateLeaseResponse() : MsgBase{0, ML_BATCH_UPDATE_LEASE_RESP, 0} {}
+    explicit BatchUpdateLeaseResponse(Result ret, const std::vector<Result> &results,
+                                      const std::vector<MemObjQueryInfo> &batchQueryInfos)
+        : MsgBase{0, ML_BATCH_UPDATE_LEASE_RESP, 0}, ret_(ret), results_(results), batchQueryInfos_(batchQueryInfos)
+    {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(ret_);
+        packer.Serialize(results_);
+        const std::size_t size = batchQueryInfos_.size();
+        packer.Serialize(size);
+        for (const auto &queryInfo : batchQueryInfos_) {
+            SerializeMemObjQueryInfo(packer, queryInfo);
+        }
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(ret_);
+        packer.Deserialize(results_);
+        std::size_t size = 0;
+        packer.Deserialize(size);
+        if (size > MAX_CONTAINER_SIZE) {
+            MMC_LOG_ERROR("container size: " << size << " exceeds limit: " << MAX_CONTAINER_SIZE);
+            return MMC_ERROR;
+        }
+        batchQueryInfos_.clear();
+        batchQueryInfos_.reserve(size);
+        for (std::size_t i = 0; i < size; ++i) {
+            MemObjQueryInfo queryInfo;
+            DeserializeMemObjQueryInfo(packer, queryInfo);
+            batchQueryInfos_.push_back(std::move(queryInfo));
+        }
+        return MMC_OK;
+    }
+};
+
 struct RemoveAllRequest : MsgBase {
     RemoveAllRequest() : MsgBase{0, LM_REMOVE_ALL_REQ, 0} {}
 
@@ -1048,6 +1203,64 @@ struct BlobDeleteResponse : MsgBase {
         return MMC_OK;
     }
 };
+// UBS IO metadata event type (memcache internal, mirrors UbsioMetaEventTypeC)
+enum UbsIoMetaEventType : int32_t {
+    UBSIO_META_DELETE = 1,
+};
+
+// UBS IO DELETE metadata event: reported from LocalService to MetaService
+struct UbsIoMetaDeleteRequest : MsgBase {
+    uint32_t rank_{0};
+    std::vector<std::string> keys_;
+
+    UbsIoMetaDeleteRequest() : MsgBase{0, ML_UBSIO_META_DELETE_REQ, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(rank_);
+        packer.Serialize(keys_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(rank_);
+        packer.Deserialize(keys_);
+        return MMC_OK;
+    }
+};
+
+struct UbsIoMetaDeleteResponse : MsgBase {
+    Result ret_ = MMC_ERROR;
+
+    UbsIoMetaDeleteResponse() : MsgBase{0, ML_UBSIO_META_DELETE_RESP, 0} {}
+    explicit UbsIoMetaDeleteResponse(const Result &ret) : MsgBase{0, ML_UBSIO_META_DELETE_RESP, 0}, ret_(ret) {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(ret_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(ret_);
+        return MMC_OK;
+    }
+};
+
 } // namespace mmc
 } // namespace ock
 #endif // MF_HYBRID_MMC_MSG_CLIENT_META_H

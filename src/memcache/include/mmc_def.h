@@ -21,7 +21,6 @@
 #define MAX_BATCH_OP_COUNT 16384
 #define TLS_PATH_SIZE      256
 #define TLS_PATH_MAX_LEN   (TLS_PATH_SIZE - 1)
-#define MMC_QUERY_FLAG_GVA_READ_START (1U << 0)
 
 #ifdef __cplusplus
 extern "C" {
@@ -72,6 +71,8 @@ typedef struct {
     uint32_t metricsReportIntervalSeconds;
     /* KV cache event publisher (opt-in, default disabled). */
     mmc_kv_events_config_t kvEvents;
+    uint16_t rewarmDramWatermark;
+    bool prefetchEnabled;
 } mmc_meta_service_config_t;
 
 typedef struct {
@@ -88,7 +89,7 @@ typedef struct {
     uint64_t localMaxDRAMSize;
     uint64_t localHBMSize;
     uint64_t localMaxHBMSize;
-    uint64_t localSsdSize;
+    bool storageEnabled;
     uint32_t flags;
     mmc_tls_config accTlsConfig;
     int32_t logLevel;

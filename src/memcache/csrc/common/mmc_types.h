@@ -45,12 +45,14 @@ enum MmcErrorCode : int32_t {
     MMC_NOT_CONNET_META = -3017,
     MMC_NOT_CONNET_LOCAL = -3018,
     MMC_CLIENT_NOT_INIT = -3019,
+    MMC_SSD_NOT_AVAILABLE = -3020,
     MMC_UNMATCHED_STATE = -3101,
     MMC_UNMATCHED_KEY = -3102,
     MMC_UNMATCHED_RET = -3103,
     MMC_LEASE_NOT_EXPIRED = -3104,
     MMC_META_BACKUP_ERROR = -3105,
     MMC_LEASE_EXPIRED = -3106,
+    MMC_GVA_RANGE_ALREADY_WRITTEN = -3107,
 };
 
 inline std::ostream &operator<<(std::ostream &os, MmcErrorCode errCode)
