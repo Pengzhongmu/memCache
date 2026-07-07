@@ -377,7 +377,7 @@ Result MmcBmProxy::BatchDataPut(std::vector<void *> &sources, std::vector<void *
     auto ret = MFSmemApi::SmemBmCopyBatch(handle_, &batch_params, type, 0);
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_PUT, ret);
     TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_PUT_SIZE, totalSize * 1000ULL, 0);
-    (void)totalSize;
+    totalPutBytes_.fetch_add(static_cast<int64_t>(totalSize), std::memory_order_relaxed);
     return ret;
 }
 
@@ -409,7 +409,7 @@ Result MmcBmProxy::BatchDataGet(std::vector<void *> &sources, std::vector<void *
     auto ret = MFSmemApi::SmemBmCopyBatch(handle_, &batch_params, type, 0);
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_GET, ret);
     TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_GET_SIZE, totalSize * 1000ULL, 0);
-    (void)totalSize;
+    totalGetBytes_.fetch_add(static_cast<int64_t>(totalSize), std::memory_order_relaxed);
     return ret;
 }
 

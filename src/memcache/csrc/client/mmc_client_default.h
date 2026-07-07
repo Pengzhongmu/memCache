@@ -161,6 +161,7 @@ private:
                                  const std::vector<BlobActionResult> &actions);
     Result RegisterPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void ProcessExpiredReadLeases();
+    void CollectAndReportMetrics();
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
                                const std::vector<size_t> &sizes, bool isPut, MediaType mediaType, size_t chunkSize);
     void BuildReadFinishRequestsByOperateId(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos,
@@ -200,6 +201,9 @@ private:
     uint64_t batchChunkSize_ = 0;
     uint32_t batchChunkCount_ = 0;
     LocalGvaBlobTracker gvaBlobTracker_{};
+    // Metrics reporting: last seen cumulative byte counts (for diff calculation)
+    int64_t lastPutBytes_{0};
+    int64_t lastGetBytes_{0};
 };
 
 uint32_t MmcClientDefault::RankId(const affinity_policy &policy)

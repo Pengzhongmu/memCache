@@ -16,11 +16,14 @@
 #include <chrono>
 #include <cctype>
 #include <ctime>
+#include <iomanip>
 #include <sstream>
 
 #include "ptracer.h"
 
+#include "mmc_client_metrics.h"
 #include "mmc_logger.h"
+#include "mmc_meta_client_metrics.h"
 #include "mmc_meta_metric_manager.h"
 #include "smem_config_store_errno.h"
 
@@ -848,6 +851,137 @@ Result MmcRestApiFacade::GetAllocFreeLatencyText(std::string &result) const
             oss << line << '\n';
         }
     }
+    result = oss.str();
+    return MMC_OK;
+}
+
+// ============================================================================
+// 辅助: 输出带 label 的 Prometheus double gauge 指标行
+// ============================================================================
+namespace {
+void AppendGaugeDouble(std::ostringstream &oss, const std::string &metricName, const std::string &labels, double value)
+{
+    oss << metricName;
+    if (!labels.empty()) {
+        oss << '{' << labels << '}';
+    }
+    oss << ' ' << std::fixed << std::setprecision(3) << value << '\n';
+}
+} // namespace
+
+Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
+{
+    std::ostringstream oss;
+
+    // ---- Part 1: Meta 自身操作延时 (来自 Meta ptracer) ----
+    const char *ptracerText = ptracer_get_all_tp_string();
+    PtracerFormatParser parser(ptracerText);
+
+    // HELP/TYPE headers (Prometheus 规范)
+    oss << "# HELP memcache_alloc_latency_us Alloc(Put) operation latency in microseconds from Meta ptracer\n";
+    oss << "# TYPE memcache_alloc_latency_us gauge\n";
+    oss << "# HELP memcache_get_latency_us Get operation latency in microseconds from Meta ptracer\n";
+    oss << "# TYPE memcache_get_latency_us gauge\n";
+    oss << "# HELP memcache_exist_latency_us Exist operation latency in microseconds from Meta ptracer\n";
+    oss << "# TYPE memcache_exist_latency_us gauge\n";
+
+    // Alloc 延时 (TP_MMC_META_MGR_ALLOC)
+    {
+        auto v = parser.GetValues("TP_MMC_META_MGR_ALLOC");
+        AppendGaugeDouble(oss, "memcache_alloc_latency_us", "quantile=\"p50\"", v.p50_);
+        AppendGaugeDouble(oss, "memcache_alloc_latency_us", "quantile=\"p99\"", v.p99_);
+        AppendGaugeDouble(oss, "memcache_alloc_latency_us", "quantile=\"p999\"", v.p999_);
+        AppendGaugeDouble(oss, "memcache_alloc_latency_us", "quantile=\"avg\"", v.avg_);
+        AppendGaugeDouble(oss, "memcache_alloc_latency_us", "quantile=\"max\"", v.max_);
+    }
+
+    // Get 延时 (TP_MMC_META_MGR_GET)
+    {
+        auto v = parser.GetValues("TP_MMC_META_MGR_GET");
+        AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"p50\"", v.p50_);
+        AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"p99\"", v.p99_);
+        AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"p999\"", v.p999_);
+        AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"avg\"", v.avg_);
+        AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"max\"", v.max_);
+    }
+
+    // Exist 延时 (TP_MMC_META_EXIST)
+    {
+        auto v = parser.GetValues("TP_MMC_META_EXIST");
+        AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"p50\"", v.p50_);
+        AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"p99\"", v.p99_);
+        AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"p999\"", v.p999_);
+        AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"avg\"", v.avg_);
+        AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"max\"", v.max_);
+    }
+
+    // ---- Part 2: Client 上报的带宽 + 传输延时 ----
+    oss << "# HELP memcache_swap_bandwidth_bps Swap data bandwidth in bytes per second, reported by clients\n";
+    oss << "# TYPE memcache_swap_bandwidth_bps gauge\n";
+    oss << "# HELP memcache_transfer_latency_us Transfer (BM copy) latency in microseconds, reported by clients\n";
+    oss << "# TYPE memcache_transfer_latency_us gauge\n";
+
+    const auto &allMetrics = MmcMetaClientMetricsStore::GetInstance().GetAllMetrics();
+    for (const auto &[rankId, m] : allMetrics) {
+        const std::string rankLabel = "rank=\"" + std::to_string(rankId) + "\"";
+
+        // 带宽 (B/s)
+        AppendGaugeDouble(oss, "memcache_swap_bandwidth_bps",
+                          rankLabel + ",direction=\"put\"",
+                          static_cast<double>(m.putBandwidthBps_));
+        AppendGaugeDouble(oss, "memcache_swap_bandwidth_bps",
+                          rankLabel + ",direction=\"get\"",
+                          static_cast<double>(m.getBandwidthBps_));
+
+        // 传输延时 — Put Sync
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"put\",phase=\"sync\",quantile=\"p50\"", m.putSyncP50_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"put\",phase=\"sync\",quantile=\"p99\"", m.putSyncP99_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"put\",phase=\"sync\",quantile=\"p999\"", m.putSyncP999_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"put\",phase=\"sync\",quantile=\"avg\"", m.putSyncAvg_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"put\",phase=\"sync\",quantile=\"max\"", m.putSyncMax_);
+
+        // 传输延时 — Put Wait
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"put\",phase=\"wait\",quantile=\"p50\"", m.putWaitP50_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"put\",phase=\"wait\",quantile=\"p99\"", m.putWaitP99_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"put\",phase=\"wait\",quantile=\"p999\"", m.putWaitP999_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"put\",phase=\"wait\",quantile=\"avg\"", m.putWaitAvg_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"put\",phase=\"wait\",quantile=\"max\"", m.putWaitMax_);
+
+        // 传输延时 — Get Sync
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"get\",phase=\"sync\",quantile=\"p50\"", m.getSyncP50_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"get\",phase=\"sync\",quantile=\"p99\"", m.getSyncP99_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"get\",phase=\"sync\",quantile=\"p999\"", m.getSyncP999_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"get\",phase=\"sync\",quantile=\"avg\"", m.getSyncAvg_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"get\",phase=\"sync\",quantile=\"max\"", m.getSyncMax_);
+
+        // 传输延时 — Get Wait
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"get\",phase=\"wait\",quantile=\"p50\"", m.getWaitP50_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"get\",phase=\"wait\",quantile=\"p99\"", m.getWaitP99_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"get\",phase=\"wait\",quantile=\"p999\"", m.getWaitP999_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"get\",phase=\"wait\",quantile=\"avg\"", m.getWaitAvg_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
+                          rankLabel + ",operation=\"get\",phase=\"wait\",quantile=\"max\"", m.getWaitMax_);
+    }
+
     result = oss.str();
     return MMC_OK;
 }

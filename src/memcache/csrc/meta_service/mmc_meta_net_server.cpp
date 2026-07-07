@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_meta_net_server.h"
+#include "mmc_meta_client_metrics.h"
 #include "mmc_msg_base.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_meta_service.h"
@@ -89,6 +90,8 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BATCH_BLOB_COPY_REQ, nullptr);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UBSIO_META_DELETE_REQ,
                                       std::bind(&MetaNetServer::HandleUbsIoMetaDelete, this, std::placeholders::_1));
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_REPORT_METRICS_REQ,
+                                      std::bind(&MetaNetServer::HandleReportMetrics, this, std::placeholders::_1));
     server->RegNewLinkHandler(std::bind(&MetaNetServer::HandleNewLink, this, std::placeholders::_1));
     server->RegLinkBrokenHandler(std::bind(&MetaNetServer::HandleLinkBroken, this, std::placeholders::_1));
 
@@ -170,6 +173,8 @@ Result MetaNetServer::HandleLinkBroken(const NetLinkPtr &link)
     TP_TRACE_BEGIN(TP_MMC_META_CLEAR_RESOURCE);
     auto ret = metaService_->ClearResource(rankId);
     TP_TRACE_END(TP_MMC_META_CLEAR_RESOURCE, ret);
+    // 清理该 Client 上报的指标数据
+    MmcMetaClientMetricsStore::GetInstance().RemoveMetrics(static_cast<uint32_t>(rankId));
     return ret;
 }
 
@@ -447,6 +452,50 @@ Result MetaNetServer::HandleBatchUpdateLease(const NetContextPtr &context)
     (void)ret;
     MMC_LOG_DEBUG("HandleBatchUpdateLease keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
+    return context->Reply(req.msgId, resp);
+}
+
+Result MetaNetServer::HandleReportMetrics(const NetContextPtr &context)
+{
+    MMC_ASSERT_LOG_AND_RETURN(context != nullptr, "context is nullptr", MMC_ERROR);
+    ReportMetricsRequest req;
+    context->GetRequest<ReportMetricsRequest>(req);
+
+    PerClientMetrics metrics;
+    metrics.rankId_ = req.rankId_;
+    metrics.putBandwidthBps_ = req.putBandwidthBps_;
+    metrics.getBandwidthBps_ = req.getBandwidthBps_;
+    metrics.putSyncP50_  = req.putSyncP50_;
+    metrics.putSyncP99_  = req.putSyncP99_;
+    metrics.putSyncP999_ = req.putSyncP999_;
+    metrics.putSyncAvg_  = req.putSyncAvg_;
+    metrics.putSyncMax_  = req.putSyncMax_;
+    metrics.putWaitP50_  = req.putWaitP50_;
+    metrics.putWaitP99_  = req.putWaitP99_;
+    metrics.putWaitP999_ = req.putWaitP999_;
+    metrics.putWaitAvg_  = req.putWaitAvg_;
+    metrics.putWaitMax_  = req.putWaitMax_;
+    metrics.getSyncP50_  = req.getSyncP50_;
+    metrics.getSyncP99_  = req.getSyncP99_;
+    metrics.getSyncP999_ = req.getSyncP999_;
+    metrics.getSyncAvg_  = req.getSyncAvg_;
+    metrics.getSyncMax_  = req.getSyncMax_;
+    metrics.getWaitP50_  = req.getWaitP50_;
+    metrics.getWaitP99_  = req.getWaitP99_;
+    metrics.getWaitP999_ = req.getWaitP999_;
+    metrics.getWaitAvg_  = req.getWaitAvg_;
+    metrics.getWaitMax_  = req.getWaitMax_;
+
+    MmcMetaClientMetricsStore::GetInstance().UpdateMetrics(req.rankId_, metrics);
+
+    MMC_LOG_DEBUG("HandleReportMetrics rank=" << req.rankId_
+                  << ", putBw=" << req.putBandwidthBps_
+                  << ", getBw=" << req.getBandwidthBps_
+                  << ", putSyncP50=" << req.putSyncP50_
+                  << ", putSyncP99=" << req.putSyncP99_);
+
+    Response resp;
+    resp.ret_ = MMC_OK;
     return context->Reply(req.msgId, resp);
 }
 

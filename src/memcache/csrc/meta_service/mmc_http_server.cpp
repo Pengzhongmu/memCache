@@ -464,6 +464,19 @@ void MmcHttpServer::RegisterMetricsEndpoint()
     };
     server_->RegisterHttpHandler(acc::AccHttpMethod::GET, "/metrics/ptracer", ptracerHandler);
 
+    auto ptracerParsedHandler = [this](acc::AccHttpRequestContext &ctx) -> int32_t {
+        if (restApiFacade_ == nullptr) {
+            return ReplyJsonError200(ctx, kErrorInternalServer);
+        }
+        std::string result;
+        const Result ret = restApiFacade_->BuildPtracerParsedMetrics(result);
+        if (ret != MMC_OK) {
+            return ReplyJsonError200(ctx, kErrorInternalServer);
+        }
+        return ReplyTextOk(ctx, result);
+    };
+    server_->RegisterHttpHandler(acc::AccHttpMethod::GET, "/metrics/ptracer_parsed", ptracerParsedHandler);
+
     auto allocFreeLatencyHandler = [this](acc::AccHttpRequestContext &ctx) -> int32_t {
         if (restApiFacade_ == nullptr) {
             return ReplyJsonError200(ctx, kErrorInternalServer);
