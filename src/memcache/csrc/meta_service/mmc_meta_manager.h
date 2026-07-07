@@ -349,9 +349,6 @@ public:
         changeCallbacks_ = std::move(callbacks);
     }
 
-private:
-    Result FillObjMetaWithRewarm(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
-                                 const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta);
     // UBS IO metadata event handlers
     Result RemoveSsdBlob(const std::string &key, uint32_t rank);
 
