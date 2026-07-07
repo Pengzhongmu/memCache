@@ -830,7 +830,6 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
                 UnregisterGvaPendingWriteBlob(blob);
             }
             if (metaL->NumBlobs() == 0) {
-                guard.unlock();
                 metaContainer_->Erase(keyL);
             }
             return MMC_OK;
