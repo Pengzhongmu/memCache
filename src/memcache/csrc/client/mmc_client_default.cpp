@@ -731,7 +731,7 @@ Result MmcClientDefault::BatchAddLease(const std::vector<std::string> &keys, uin
 
         const auto &blob = queryInfo.blobs_[0];
         Result trackRet = gvaBlobTracker_.UpdateFromQuery(keys[i], blob, operateIds[i],
-                                                           ToLocalLeaseDeadlineMs(blob));
+                                                          ToLocalLeaseDeadlineMs(blob));
         if (trackRet != MMC_OK) {
             MMC_LOG_ERROR("client " << name_ << " batch add lease track failed for key " << keys[i]
                                     << ", ret:" << trackRet);
