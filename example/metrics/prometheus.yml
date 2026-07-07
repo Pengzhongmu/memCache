@@ -1,0 +1,59 @@
+# MemFabric Memcache Prometheus 配置
+# 使用方式: 挂载到 Prometheus 容器 /etc/prometheus/prometheus.yml
+#
+# 前置条件:
+#   1. Meta HTTP Server 已启动
+#   2. /metrics 端点可用 (原有 counter 指标)
+#   3. /metrics/ptracer_parsed 端点可用 (新增 latency/bandwidth/transfer 指标，需合入相关 C++ 改动)
+#
+# 替换说明:
+#   <META_HOST> → Meta 服务 IP 地址
+#   <META_PORT> → Meta HTTP Server 端口
+
+global:
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  evaluation_interval: 15s
+
+# 告警规则文件
+rule_files:
+  - "/etc/prometheus/prometheus_alerts.yml"
+
+scrape_configs:
+  # =========================================================================
+  # Job 1: Memcache Meta — 原有 Counter 指标 (GET /metrics)
+  # =========================================================================
+  # 提供指标:
+  #   - memcache_*_requests_total / _successes_total / _failures_total / _not_found_total
+  #   - memcache_evict_operations_total / memcache_evict_to_ssd_total 等驱逐指标
+  #   - memcache_rewarm_total / memcache_rewarm_bytes_total 等预热指标
+  #   - memcache_stored_keys (gauge)
+  #   - memcache_total_capacity_bytes{medium="hbm|dram|ssd"}
+  #   - memcache_allocated_bytes{medium="hbm|dram|ssd"}
+  #   - memcache_segment_capacity_bytes{segment="rank-N-hbm|..."}
+  #   - memcache_segment_allocated_bytes{segment="rank-N-hbm|..."}
+  - job_name: 'memcache-meta'
+    static_configs:
+      - targets: ['<META_HOST>:<META_PORT>']
+    metrics_path: '/metrics'
+    scrape_interval: 15s
+
+  # =========================================================================
+  # Job 2: Memcache Meta — 延时 + 带宽 + 传输延时指标 (GET /metrics/ptracer_parsed)
+  # =========================================================================
+  # 提供指标 (Prometheus gauge 格式):
+  #   - memcache_alloc_latency_us{quantile="p50|p99|p999|avg|max"}
+  #   - memcache_get_latency_us{quantile="p50|p99|p999|avg|max"}
+  #   - memcache_exist_latency_us{quantile="p50|p99|p999|avg|max"}
+  #   - memcache_swap_bandwidth_bps{direction="put|get", rank="<n>"}
+  #   - memcache_transfer_latency_us{operation="put|get", phase="sync|wait", quantile="p50|p99|p999|avg|max", rank="<n>"}
+  #
+  # 注意: 此端点需要 C++ 侧实现 BuildPtracerParsedMetrics() 后可用。
+  #       当前代码中对应端点为 /metrics/ptracer（返回原始 ptracer 文本，非 Prometheus 格式）。
+  #       在 /metrics/ptracer_parsed 实现前，该 job 将处于 down 状态。
+  - job_name: 'memcache-meta-ptracer'
+    static_configs:
+      - targets: ['<META_HOST>:<META_PORT>']
+    metrics_path: '/metrics/ptracer_parsed'
+    scrape_interval: 30s
+    scrape_timeout: 10s

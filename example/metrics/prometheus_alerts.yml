@@ -1,0 +1,292 @@
+# MemFabric Memcache Prometheus 告警规则
+# 使用方式: 挂载到 Prometheus 容器 /etc/prometheus/prometheus_alerts.yml
+
+groups:
+  # =========================================================================
+  # 组 1: 操作延时告警
+  # =========================================================================
+  - name: memcache_latency
+    rules:
+      # --- Alloc (Put) 延时 ---
+      - alert: MemcacheAllocP99High
+        expr: memcache_alloc_latency_us{quantile="p99"} > 50000
+        for: 2m
+        labels:
+          severity: warning
+          category: latency
+        annotations:
+          summary: "Memcache Alloc(Put) P99 延时过高"
+          description: "Alloc P99 延时 {{ $value }}μs，超过阈值 50000μs (50ms)。请检查 Meta 负载和内存池状态。"
+
+      - alert: MemcacheAllocP99Critical
+        expr: memcache_alloc_latency_us{quantile="p99"} > 100000
+        for: 1m
+        labels:
+          severity: critical
+          category: latency
+        annotations:
+          summary: "Memcache Alloc(Put) P99 延时严重超标"
+          description: "Alloc P99 延时 {{ $value }}μs，超过阈值 100000μs (100ms)。可能影响 vLLM 推理吞吐。"
+
+      # --- Get 延时 ---
+      - alert: MemcacheGetP99High
+        expr: memcache_get_latency_us{quantile="p99"} > 50000
+        for: 2m
+        labels:
+          severity: warning
+          category: latency
+        annotations:
+          summary: "Memcache Get P99 延时过高"
+          description: "Get P99 延时 {{ $value }}μs，超过阈值 50000μs (50ms)。请检查 Meta 负载。"
+
+      - alert: MemcacheGetP99Critical
+        expr: memcache_get_latency_us{quantile="p99"} > 100000
+        for: 1m
+        labels:
+          severity: critical
+          category: latency
+        annotations:
+          summary: "Memcache Get P99 延时严重超标"
+          description: "Get P99 延时 {{ $value }}μs，超过阈值 100000μs (100ms)。"
+
+      # --- Exist 延时 ---
+      - alert: MemcacheExistP99High
+        expr: memcache_exist_latency_us{quantile="p99"} > 50000
+        for: 2m
+        labels:
+          severity: warning
+          category: latency
+        annotations:
+          summary: "Memcache Exist P99 延时过高"
+          description: "Exist P99 延时 {{ $value }}μs，超过阈值 50000μs (50ms)。"
+
+  # =========================================================================
+  # 组 2: 长尾延迟告警 (P99/P50 比率)
+  # =========================================================================
+  - name: memcache_tail_latency
+    rules:
+      - alert: MemcacheAllocTailLatency
+        expr: |
+          (
+            memcache_alloc_latency_us{quantile="p99"}
+            /
+            memcache_alloc_latency_us{quantile="p50"}
+          ) > 5
+        for: 3m
+        labels:
+          severity: warning
+          category: tail_latency
+        annotations:
+          summary: "Memcache Alloc 长尾延迟 — P99/P50 比率 {{ $value }}"
+          description: "Alloc P99/P50 比率超过 5x，P50={{ with query \"memcache_alloc_latency_us{quantile=\\\"p50\\\"}\" }}{{ . | value }}{{ end }}μs, P99={{ with query \"memcache_alloc_latency_us{quantile=\\\"p99\\\"}\" }}{{ . | value }}{{ end }}μs。延迟分布出现长尾，请检查是否有异常大请求或 GC 停顿。"
+
+      - alert: MemcacheAllocTailLatencySevere
+        expr: |
+          (
+            memcache_alloc_latency_us{quantile="p99"}
+            /
+            memcache_alloc_latency_us{quantile="p50"}
+          ) > 10
+        for: 2m
+        labels:
+          severity: critical
+          category: tail_latency
+        annotations:
+          summary: "Memcache Alloc 严重长尾延迟 — P99/P50 比率 {{ $value }}"
+          description: "Alloc P99/P50 比率超过 10x，延迟分布严重恶化。请立即排查。"
+
+      - alert: MemcacheGetTailLatency
+        expr: |
+          (
+            memcache_get_latency_us{quantile="p99"}
+            /
+            memcache_get_latency_us{quantile="p50"}
+          ) > 5
+        for: 3m
+        labels:
+          severity: warning
+          category: tail_latency
+        annotations:
+          summary: "Memcache Get 长尾延迟 — P99/P50 比率 {{ $value }}"
+          description: "Get P99/P50 比率超过 5x，可能存在热点 Key 或网络抖动。"
+
+      - alert: MemcacheTransferTailLatency
+        expr: |
+          (
+            memcache_transfer_latency_us{quantile="p99"}
+            /
+            memcache_transfer_latency_us{quantile="p50"}
+          ) > 5
+        for: 3m
+        labels:
+          severity: warning
+          category: tail_latency
+        annotations:
+          summary: "Memcache Transfer 长尾延迟 — P99/P50 比率 {{ $value }}"
+          description: "传输延时 P99/P50 比率超过 5x，可能 BM 拷贝路径存在拥塞。"
+
+  # =========================================================================
+  # 组 3: 带宽与传输延时告警
+  # =========================================================================
+  - name: memcache_bandwidth
+    rules:
+      - alert: MemcacheSwapBandwidthLow
+        expr: memcache_swap_bandwidth_bps < 1
+        for: 5m
+        labels:
+          severity: info
+          category: bandwidth
+        annotations:
+          summary: "Memcache Swap 带宽异常 — {{ $labels.direction }} 方向 rank={{ $labels.rank }}"
+          description: "Swap 带宽为 {{ $value }} B/s，可能 Client 已断连或没有读写流量。"
+
+      - alert: MemcacheTransferLatencyHigh
+        expr: memcache_transfer_latency_us{quantile="p99"} > 100000
+        for: 2m
+        labels:
+          severity: warning
+          category: transfer
+        annotations:
+          summary: "Memcache 传输延时过高 — {{ $labels.operation }}/{{ $labels.phase }} rank={{ $labels.rank }}"
+          description: "传输延时 P99={{ $value }}μs (100ms)，BM 拷贝路径性能异常。请检查 NVLink/PCIe 带宽和 BM 设备状态。"
+
+  # =========================================================================
+  # 组 4: 容量与驱逐告警
+  # =========================================================================
+  - name: memcache_capacity
+    rules:
+      - alert: MemcacheDramUsageHigh
+        expr: |
+          (
+            sum(memcache_allocated_bytes{medium="dram"})
+            /
+            sum(memcache_total_capacity_bytes{medium="dram"})
+          ) * 100 > 80
+        for: 5m
+        labels:
+          severity: warning
+          category: capacity
+        annotations:
+          summary: "Memcache DRAM 使用率超过 80%"
+          description: "DRAM 使用率 {{ $value }}%。可能触发驱逐，请考虑扩容或调整 TTL。"
+
+      - alert: MemcacheDramUsageCritical
+        expr: |
+          (
+            sum(memcache_allocated_bytes{medium="dram"})
+            /
+            sum(memcache_total_capacity_bytes{medium="dram"})
+          ) * 100 > 95
+        for: 2m
+        labels:
+          severity: critical
+          category: capacity
+        annotations:
+          summary: "Memcache DRAM 使用率超过 95%"
+          description: "DRAM 使用率 {{ $value }}%，即将耗尽。请立即扩容或驱逐数据。"
+
+      - alert: MemcacheEvictRateHigh
+        expr: rate(memcache_evict_operations_total[5m]) > 100
+        for: 5m
+        labels:
+          severity: warning
+          category: capacity
+        annotations:
+          summary: "Memcache 驱逐速率过高"
+          description: "驱逐速率 {{ $value }}/s，表明缓存容量不足，频繁淘汰数据。"
+
+      - alert: MemcacheSegmentUsageHigh
+        expr: |
+          (
+            memcache_segment_allocated_bytes
+            /
+            memcache_segment_capacity_bytes
+          ) * 100 > 90
+        for: 5m
+        labels:
+          severity: warning
+          category: capacity
+        annotations:
+          summary: "Memcache Segment {{ $labels.segment }} 使用率超过 90%"
+          description: "Segment {{ $labels.segment }} 使用率 {{ $value }}%。"
+
+  # =========================================================================
+  # 组 5: 错误率告警
+  # =========================================================================
+  - name: memcache_errors
+    rules:
+      - alert: MemcacheGetErrorRateHigh
+        expr: |
+          (
+            sum(rate(memcache_get_failures_total[5m]))
+            /
+            sum(rate(memcache_get_requests_total[5m]))
+          ) * 100 > 1
+        for: 3m
+        labels:
+          severity: warning
+          category: errors
+        annotations:
+          summary: "Memcache GET 错误率超过 1%"
+          description: "GET 错误率 {{ $value }}%。请检查 Meta 服务状态。"
+
+      - alert: MemcacheAllocErrorRateHigh
+        expr: |
+          (
+            sum(rate(memcache_alloc_failures_total[5m]))
+            /
+            sum(rate(memcache_alloc_requests_total[5m]))
+          ) * 100 > 1
+        for: 3m
+        labels:
+          severity: warning
+          category: errors
+        annotations:
+          summary: "Memcache Alloc 错误率超过 1%"
+          description: "Alloc 错误率 {{ $value }}%。可能内存池已满。"
+
+      - alert: MemcacheAllocFailureSpike
+        expr: sum(rate(memcache_alloc_failures_total[5m])) > 10
+        for: 2m
+        labels:
+          severity: critical
+          category: errors
+        annotations:
+          summary: "Memcache Alloc 失败速率飙升"
+          description: "Alloc 失败速率 {{ $value }}/s，内存分配可能完全阻塞。"
+
+  # =========================================================================
+  # 组 6: 服务可用性告警
+  # =========================================================================
+  - name: memcache_availability
+    rules:
+      - alert: MemcacheMetaDown
+        expr: up{job="memcache-meta"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "Memcache Meta 服务不可达"
+          description: "Prometheus 无法抓取 {{ $labels.instance }} 的 /metrics 端点。"
+
+      - alert: MemcachePtracerEndpointDown
+        expr: up{job="memcache-meta-ptracer"} == 0
+        for: 5m
+        labels:
+          severity: info
+          category: availability
+        annotations:
+          summary: "Memcache ptracer_parsed 端点不可达"
+          description: "{{ $labels.instance }} 的 /metrics/ptracer_parsed 端点不可用。可能该端点尚未部署或 C++ 侧 BuildPtracerParsedMetrics() 未实现。"
+
+      - alert: MemcacheStoredKeysDropping
+        expr: |
+          (memcache_stored_keys offset 5m) - memcache_stored_keys > 1000
+        for: 5m
+        labels:
+          severity: warning
+          category: availability
+        annotations:
+          summary: "Memcache 已存储 Key 数量骤降"
+          description: "过去 5 分钟 Key 数量从 {{ with query \"memcache_stored_keys offset 5m\" }}{{ . | value }}{{ end }} 降至 {{ with query \"memcache_stored_keys\" }}{{ . | value }}{{ end }}。可能存在大规模驱逐或数据丢失。"
