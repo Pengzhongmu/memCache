@@ -81,12 +81,11 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
                                       std::bind(&MetaNetServer::HandleBatchAlloc, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_UPDATE_BLOB_REQ,
                                       std::bind(&MetaNetServer::HandleBatchUpdateBlob, this, std::placeholders::_1));
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_REPORT_METRICS_REQ,
+                                      std::bind(&MetaNetServer::HandleReportMetrics, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_PING_REQ, nullptr);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_META_REPLICATE_REQ, nullptr);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BLOB_COPY_REQ, nullptr);
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BATCH_BLOB_COPY_REQ, nullptr);
-    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UBSIO_META_DELETE_REQ,
-                                      std::bind(&MetaNetServer::HandleUbsIoMetaDelete, this, std::placeholders::_1));
     server->RegNewLinkHandler(std::bind(&MetaNetServer::HandleNewLink, this, std::placeholders::_1));
     server->RegLinkBrokenHandler(std::bind(&MetaNetServer::HandleLinkBroken, this, std::placeholders::_1));
 
@@ -107,11 +106,9 @@ Result MetaNetServer::HandleBmRegister(const NetContextPtr &context)
     BmRegisterRequest req;
     context->GetRequest<BmRegisterRequest>(req);
     TP_TRACE_BEGIN(TP_MMC_META_BM_REGISTER);
-    auto result = metaService_->BmRegister(req.rank_, req.mediaType_, req.addr_, req.capacity_, req.blobList_,
-                                           req.storageEnabled_);
+    auto result = metaService_->BmRegister(req.rank_, req.mediaType_, req.addr_, req.capacity_, req.blobMap_);
     TP_TRACE_END(TP_MMC_META_BM_REGISTER, result);
-    MMC_LOG_INFO("HandleBmRegister rank: " << req.rank_ << ", storageEnabled: " << req.storageEnabled_
-                                           << ", rebuild blob size: " << req.blobList_.size()
+    MMC_LOG_INFO("HandleBmRegister rank: " << req.rank_ << ", rebuild blob size: " << req.blobMap_.size()
                                            << ", ret: " << result);
     Response resp;
     resp.ret_ = result;
@@ -166,6 +163,7 @@ Result MetaNetServer::HandleLinkBroken(const NetLinkPtr &link)
     MMC_LOG_DEBUG(name_ << " link broken");
     MMC_ASSERT_LOG_AND_RETURN(metaService_ != nullptr, "metaService_ is nullptr", MMC_ERROR);
     int32_t rankId = link->Id();
+    clientMetricsStore_.RemoveClient(rankId);
     TP_TRACE_BEGIN(TP_MMC_META_CLEAR_RESOURCE);
     auto ret = metaService_->ClearResource(rankId);
     TP_TRACE_END(TP_MMC_META_CLEAR_RESOURCE, ret);
@@ -416,19 +414,41 @@ Result MetaNetServer::HandleBatchQuery(const NetContextPtr &context)
     return context->Reply(req.msgId, resp);
 }
 
-Result MetaNetServer::HandleUbsIoMetaDelete(const NetContextPtr &context)
+Result MetaNetServer::HandleReportMetrics(const NetContextPtr &context)
 {
-    MMC_ASSERT_LOG_AND_RETURN(metaService_ != nullptr, "metaService_ is nullptr", MMC_ERROR);
     MMC_ASSERT_LOG_AND_RETURN(context != nullptr, "context is nullptr", MMC_ERROR);
-    UbsIoMetaDeleteRequest req;
-    context->GetRequest<UbsIoMetaDeleteRequest>(req);
+    ReportMetricsRequest req;
+    context->GetRequest<ReportMetricsRequest>(req);
 
-    auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
-    Result ret = metaMgrProxy->HandleUbsIoMetaDelete(req);
-    if (ret != MMC_OK) {
-        MMC_LOG_WARN("HandleUbsIoMetaDelete failed, keyCount=" << req.keys_.size() << ", ret=" << ret);
-    }
-    UbsIoMetaDeleteResponse resp(ret);
+    PerClientMetrics metrics;
+    metrics.rankId = req.rankId_;
+    metrics.alive = req.alive_;
+    metrics.putBandwidthBps = req.putBandwidthBps_;
+    metrics.getBandwidthBps = req.getBandwidthBps_;
+    metrics.putTransferP50Us = req.putTransferP50Us_;
+    metrics.putTransferP99Us = req.putTransferP99Us_;
+    metrics.putTransferP999Us = req.putTransferP999Us_;
+    metrics.putTransferAvgUs = req.putTransferAvgUs_;
+    metrics.putTransferMaxUs = req.putTransferMaxUs_;
+    metrics.putWaitP50Us = req.putWaitP50Us_;
+    metrics.putWaitP99Us = req.putWaitP99Us_;
+    metrics.putWaitP999Us = req.putWaitP999Us_;
+    metrics.putWaitAvgUs = req.putWaitAvgUs_;
+    metrics.putWaitMaxUs = req.putWaitMaxUs_;
+    metrics.getTransferP50Us = req.getTransferP50Us_;
+    metrics.getTransferP99Us = req.getTransferP99Us_;
+    metrics.getTransferP999Us = req.getTransferP999Us_;
+    metrics.getTransferAvgUs = req.getTransferAvgUs_;
+    metrics.getTransferMaxUs = req.getTransferMaxUs_;
+    metrics.getWaitP50Us = req.getWaitP50Us_;
+    metrics.getWaitP99Us = req.getWaitP99Us_;
+    metrics.getWaitP999Us = req.getWaitP999Us_;
+    metrics.getWaitAvgUs = req.getWaitAvgUs_;
+    metrics.getWaitMaxUs = req.getWaitMaxUs_;
+
+    clientMetricsStore_.UpdateMetrics(req.rankId_, metrics);
+
+    ReportMetricsResponse resp{MMC_OK};
     return context->Reply(req.msgId, resp);
 }
 

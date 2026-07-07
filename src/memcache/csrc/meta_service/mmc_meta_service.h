@@ -37,8 +37,7 @@ public:
     void Stop();
 
     Result BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
-                      std::vector<uint64_t> capacity, std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList,
-                      bool storageEnabled = false);
+                      std::vector<uint64_t> capacity, std::map<std::string, MmcMemBlobDesc> &blobMap);
 
     Result BmUnregister(uint32_t rank, uint16_t mediaType);
 
@@ -49,6 +48,8 @@ public:
     const mmc_meta_service_config_t &Options() const;
 
     const MmcMetaMgrProxyPtr &GetMetaMgrProxy() const;
+
+    const MetaNetServerPtr &GetMetaNetServer() const;
 
     bool IsConfigStoreReady() const;
 
@@ -89,6 +90,11 @@ inline const mmc_meta_service_config_t &MmcMetaService::Options() const
 inline const MmcMetaMgrProxyPtr &MmcMetaService::GetMetaMgrProxy() const
 {
     return metaMgrProxy_;
+}
+
+inline const MetaNetServerPtr &MmcMetaService::GetMetaNetServer() const
+{
+    return metaNetServer_;
 }
 
 inline bool MmcMetaService::IsConfigStoreReady() const

@@ -16,6 +16,7 @@
 #include "mmc_bm_proxy.h"
 #include "mmc_montotonic.h"
 #include "mmc_ptracer.h"
+#include "mmc_client_metrics.h"
 
 #include <chrono>
 
@@ -71,6 +72,7 @@ constexpr int32_t MMC_BATCH_TRANSPORT = 1U;
 constexpr int32_t MMC_ASYNC_TRANSPORT = 2U;
 constexpr uint32_t KEY_MAX_LENTH = 256U;
 constexpr uint32_t GVA_LEASE_CLEANUP_INTERVAL_SECONDS = 1U;
+constexpr uint32_t CLIENT_METRICS_REPORT_INTERVAL_SECONDS = 30U;
 
 MmcClientDefault *MmcClientDefault::gClientHandler = nullptr;
 std::mutex MmcClientDefault::gClientHandlerMtx;
@@ -131,6 +133,9 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
     MMC_RETURN_ERROR(RegisterPeriodicTask("client_lease_cleanup", GVA_LEASE_CLEANUP_INTERVAL_SECONDS,
                                           [this]() { ProcessExpiredReadLeases(); }),
                      "Failed to register client periodic task");
+    MMC_RETURN_ERROR(RegisterPeriodicTask("client_metrics_report", CLIENT_METRICS_REPORT_INTERVAL_SECONDS,
+                                          [this]() { ReportMetrics(); }),
+                     "Failed to register client metrics report task");
     started_ = true;
     return MMC_OK;
 }
@@ -1308,6 +1313,76 @@ Result MmcClientDefault::ExecuteConcurrently(const std::vector<void *> &gvas, co
         MMC_LOG_ERROR((isPut ? "BatchDataPut" : "BatchDataGet") << " (concurrent) failed, ret=" << finalResult);
     }
     return finalResult;
+}
+
+void MmcClientDefault::ReportMetrics()
+{
+    if (bmProxy_ == nullptr || metaNetClient_ == nullptr) {
+        return;
+    }
+
+    ReportMetricsRequest req;
+    req.rankId_ = rankId_;
+    req.alive_ = true;
+
+    // Parse transfer latency from ptracer memory (new format: P50/P99/P999/AVG/MAX)
+    const char *ptracerText = ptracer_get_all_tp_string();
+    if (ptracerText != nullptr && ptracerText[0] != '\0') {
+        std::string ptracerStr(ptracerText);
+
+        PtracerLatency putSyncLat;
+        if (PtracerMetricsParser::ExtractLatency(ptracerStr, "TP_MMC_LOCAL_BATCH_PUT_SYNC", putSyncLat)) {
+            req.putTransferP50Us_ = putSyncLat.p50Us;
+            req.putTransferP99Us_ = putSyncLat.p99Us;
+            req.putTransferP999Us_ = putSyncLat.p999Us;
+            req.putTransferAvgUs_ = putSyncLat.avgUs;
+            req.putTransferMaxUs_ = putSyncLat.maxUs;
+        }
+
+        PtracerLatency putWaitLat;
+        if (PtracerMetricsParser::ExtractLatency(ptracerStr, "TP_MMC_LOCAL_PUT_WAIT_FUTURE", putWaitLat)) {
+            req.putWaitP50Us_ = putWaitLat.p50Us;
+            req.putWaitP99Us_ = putWaitLat.p99Us;
+            req.putWaitP999Us_ = putWaitLat.p999Us;
+            req.putWaitAvgUs_ = putWaitLat.avgUs;
+            req.putWaitMaxUs_ = putWaitLat.maxUs;
+        }
+
+        PtracerLatency getSyncLat;
+        if (PtracerMetricsParser::ExtractLatency(ptracerStr, "TP_MMC_LOCAL_BATCH_GET_SYNC", getSyncLat)) {
+            req.getTransferP50Us_ = getSyncLat.p50Us;
+            req.getTransferP99Us_ = getSyncLat.p99Us;
+            req.getTransferP999Us_ = getSyncLat.p999Us;
+            req.getTransferAvgUs_ = getSyncLat.avgUs;
+            req.getTransferMaxUs_ = getSyncLat.maxUs;
+        }
+
+        PtracerLatency getWaitLat;
+        if (PtracerMetricsParser::ExtractLatency(ptracerStr, "TP_MMC_LOCAL_GET_WAIT_FUTURE", getWaitLat)) {
+            req.getWaitP50Us_ = getWaitLat.p50Us;
+            req.getWaitP99Us_ = getWaitLat.p99Us;
+            req.getWaitP999Us_ = getWaitLat.p999Us;
+            req.getWaitAvgUs_ = getWaitLat.avgUs;
+            req.getWaitMaxUs_ = getWaitLat.maxUs;
+        }
+    }
+
+    // Compute bandwidth from atomic counter diffs
+    int64_t curPutBytes = bmProxy_->GetTotalPutBytes();
+    int64_t curGetBytes = bmProxy_->GetTotalGetBytes();
+    int64_t putDelta = curPutBytes - lastPutBytes_;
+    int64_t getDelta = curGetBytes - lastGetBytes_;
+    // Bandwidth in bytes/sec (interval is CLIENT_METRICS_REPORT_INTERVAL_SECONDS)
+    req.putBandwidthBps_ = (putDelta > 0) ? (putDelta / CLIENT_METRICS_REPORT_INTERVAL_SECONDS) : 0;
+    req.getBandwidthBps_ = (getDelta > 0) ? (getDelta / CLIENT_METRICS_REPORT_INTERVAL_SECONDS) : 0;
+    lastPutBytes_ = curPutBytes;
+    lastGetBytes_ = curGetBytes;
+
+    ReportMetricsResponse resp;
+    Result ret = metaNetClient_->SyncCall(req, resp, rpcRetryTimeOut_);
+    if (ret != MMC_OK) {
+        MMC_LOG_WARN("client " << name_ << " report metrics failed: " << ret);
+    }
 }
 
 } // namespace mmc

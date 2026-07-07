@@ -77,6 +77,9 @@ public:
     Result GvaToVa(uint64_t gva, MediaType mediaType, uint64_t &va);
     smem_bm_t GetHandle() const { return handle_; }
 
+    int64_t GetTotalPutBytes() const { return totalPutBytes_.load(std::memory_order_relaxed); }
+    int64_t GetTotalGetBytes() const { return totalGetBytes_.load(std::memory_order_relaxed); }
+
     uint64_t GetGva(MediaType type) const
     {
         if (type == MEDIA_NONE) {
@@ -108,6 +111,8 @@ private:
     uint32_t bmRankId_;
     MediaType mediaType_{MEDIA_NONE};
     mmc_bm_create_config_t createConfig_{};
+    std::atomic<int64_t> totalPutBytes_{0};
+    std::atomic<int64_t> totalGetBytes_{0};
 };
 
 uint32_t MmcBmProxy::RankId() const

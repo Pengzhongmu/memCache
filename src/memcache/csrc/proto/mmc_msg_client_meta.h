@@ -573,8 +573,7 @@ struct BmRegisterRequest : MsgBase {
     std::vector<uint16_t> mediaType_{};
     std::vector<uint64_t> addr_{};
     std::vector<uint64_t> capacity_{};
-    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobList_;
-    bool storageEnabled_{false};
+    std::map<std::string, MmcMemBlobDesc> blobMap_;
 
     BmRegisterRequest() : MsgBase{0, ML_BM_REGISTER_REQ, 0} {}
 
@@ -587,8 +586,7 @@ struct BmRegisterRequest : MsgBase {
         packer.Serialize(mediaType_);
         packer.Serialize(addr_);
         packer.Serialize(capacity_);
-        packer.Serialize(blobList_);
-        packer.Serialize(storageEnabled_);
+        packer.Serialize(blobMap_);
         return MMC_OK;
     }
 
@@ -601,8 +599,7 @@ struct BmRegisterRequest : MsgBase {
         packer.Deserialize(mediaType_);
         packer.Deserialize(addr_);
         packer.Deserialize(capacity_);
-        packer.Deserialize(blobList_);
-        packer.Deserialize(storageEnabled_);
+        packer.Deserialize(blobMap_);
         return MMC_OK;
     }
 };
@@ -714,69 +711,6 @@ struct BlobCopyRequest : public MsgBase {
         packer.Deserialize(key_);
         packer.Deserialize(srcBlob_);
         packer.Deserialize(dstBlob_);
-        return MMC_OK;
-    }
-};
-
-struct BatchBlobCopyRequest : public MsgBase {
-    std::vector<std::string> keys_;
-    std::vector<MmcMemBlobDesc> srcBlobs_;
-    std::vector<MmcMemBlobDesc> dstBlobs_;
-
-    BatchBlobCopyRequest() : MsgBase{0, LM_BATCH_BLOB_COPY_REQ, 0} {}
-
-    BatchBlobCopyRequest(std::vector<std::string> keys,
-                         std::vector<MmcMemBlobDesc> srcBlobs,
-                         std::vector<MmcMemBlobDesc> dstBlobs)
-        : MsgBase{0, LM_BATCH_BLOB_COPY_REQ, 0},
-          keys_(std::move(keys)),
-          srcBlobs_(std::move(srcBlobs)),
-          dstBlobs_(std::move(dstBlobs))
-    {}
-
-    Result Serialize(NetMsgPacker &packer) const override
-    {
-        packer.Serialize(msgVer);
-        packer.Serialize(msgId);
-        packer.Serialize(destRankId);
-        packer.Serialize(keys_);
-        packer.Serialize(srcBlobs_);
-        packer.Serialize(dstBlobs_);
-        return MMC_OK;
-    }
-
-    Result Deserialize(NetMsgUnpacker &packer) override
-    {
-        packer.Deserialize(msgVer);
-        packer.Deserialize(msgId);
-        packer.Deserialize(destRankId);
-        packer.Deserialize(keys_);
-        packer.Deserialize(srcBlobs_);
-        packer.Deserialize(dstBlobs_);
-        return MMC_OK;
-    }
-};
-
-struct BatchBlobCopyResponse : public MsgBase {
-    std::vector<Result> results_;
-
-    BatchBlobCopyResponse() : MsgBase{0, LM_BATCH_BLOB_COPY_RSP, 0} {}
-
-    Result Serialize(NetMsgPacker &packer) const override
-    {
-        packer.Serialize(msgVer);
-        packer.Serialize(msgId);
-        packer.Serialize(destRankId);
-        packer.Serialize(results_);
-        return MMC_OK;
-    }
-
-    Result Deserialize(NetMsgUnpacker &packer) override
-    {
-        packer.Deserialize(msgVer);
-        packer.Deserialize(msgId);
-        packer.Deserialize(destRankId);
-        packer.Deserialize(results_);
         return MMC_OK;
     }
 };
@@ -1111,25 +1045,65 @@ struct BlobDeleteResponse : MsgBase {
         return MMC_OK;
     }
 };
-// UBS IO metadata event type (memcache internal, mirrors UbsioMetaEventTypeC)
-enum UbsIoMetaEventType : int32_t {
-    UBSIO_META_DELETE = 1,
-};
+struct ReportMetricsRequest : MsgBase {
+    uint32_t rankId_{0};
+    bool alive_{true};
+    int64_t putBandwidthBps_{0};
+    int64_t getBandwidthBps_{0};
 
-// UBS IO DELETE metadata event: reported from LocalService to MetaService
-struct UbsIoMetaDeleteRequest : MsgBase {
-    uint32_t rank_{0};
-    std::vector<std::string> keys_;
+    // Transfer latency from ptracer (microseconds, new format: P50/P99/P999/AVG/MAX)
+    double putTransferP50Us_{0};
+    double putTransferP99Us_{0};
+    double putTransferP999Us_{0};
+    double putTransferAvgUs_{0};
+    double putTransferMaxUs_{0};
+    double putWaitP50Us_{0};
+    double putWaitP99Us_{0};
+    double putWaitP999Us_{0};
+    double putWaitAvgUs_{0};
+    double putWaitMaxUs_{0};
+    double getTransferP50Us_{0};
+    double getTransferP99Us_{0};
+    double getTransferP999Us_{0};
+    double getTransferAvgUs_{0};
+    double getTransferMaxUs_{0};
+    double getWaitP50Us_{0};
+    double getWaitP99Us_{0};
+    double getWaitP999Us_{0};
+    double getWaitAvgUs_{0};
+    double getWaitMaxUs_{0};
 
-    UbsIoMetaDeleteRequest() : MsgBase{0, ML_UBSIO_META_DELETE_REQ, 0} {}
+    ReportMetricsRequest() : MsgBase{0, ML_REPORT_METRICS_REQ, 0} {}
 
     Result Serialize(NetMsgPacker &packer) const override
     {
         packer.Serialize(msgVer);
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
-        packer.Serialize(rank_);
-        packer.Serialize(keys_);
+        packer.Serialize(rankId_);
+        packer.Serialize(alive_);
+        packer.Serialize(putBandwidthBps_);
+        packer.Serialize(getBandwidthBps_);
+        packer.Serialize(putTransferP50Us_);
+        packer.Serialize(putTransferP99Us_);
+        packer.Serialize(putTransferP999Us_);
+        packer.Serialize(putTransferAvgUs_);
+        packer.Serialize(putTransferMaxUs_);
+        packer.Serialize(putWaitP50Us_);
+        packer.Serialize(putWaitP99Us_);
+        packer.Serialize(putWaitP999Us_);
+        packer.Serialize(putWaitAvgUs_);
+        packer.Serialize(putWaitMaxUs_);
+        packer.Serialize(getTransferP50Us_);
+        packer.Serialize(getTransferP99Us_);
+        packer.Serialize(getTransferP999Us_);
+        packer.Serialize(getTransferAvgUs_);
+        packer.Serialize(getTransferMaxUs_);
+        packer.Serialize(getWaitP50Us_);
+        packer.Serialize(getWaitP99Us_);
+        packer.Serialize(getWaitP999Us_);
+        packer.Serialize(getWaitAvgUs_);
+        packer.Serialize(getWaitMaxUs_);
         return MMC_OK;
     }
 
@@ -1138,17 +1112,39 @@ struct UbsIoMetaDeleteRequest : MsgBase {
         packer.Deserialize(msgVer);
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
-        packer.Deserialize(rank_);
-        packer.Deserialize(keys_);
+        packer.Deserialize(rankId_);
+        packer.Deserialize(alive_);
+        packer.Deserialize(putBandwidthBps_);
+        packer.Deserialize(getBandwidthBps_);
+        packer.Deserialize(putTransferP50Us_);
+        packer.Deserialize(putTransferP99Us_);
+        packer.Deserialize(putTransferP999Us_);
+        packer.Deserialize(putTransferAvgUs_);
+        packer.Deserialize(putTransferMaxUs_);
+        packer.Deserialize(putWaitP50Us_);
+        packer.Deserialize(putWaitP99Us_);
+        packer.Deserialize(putWaitP999Us_);
+        packer.Deserialize(putWaitAvgUs_);
+        packer.Deserialize(putWaitMaxUs_);
+        packer.Deserialize(getTransferP50Us_);
+        packer.Deserialize(getTransferP99Us_);
+        packer.Deserialize(getTransferP999Us_);
+        packer.Deserialize(getTransferAvgUs_);
+        packer.Deserialize(getTransferMaxUs_);
+        packer.Deserialize(getWaitP50Us_);
+        packer.Deserialize(getWaitP99Us_);
+        packer.Deserialize(getWaitP999Us_);
+        packer.Deserialize(getWaitAvgUs_);
+        packer.Deserialize(getWaitMaxUs_);
         return MMC_OK;
     }
 };
 
-struct UbsIoMetaDeleteResponse : MsgBase {
-    Result ret_ = MMC_ERROR;
+struct ReportMetricsResponse : MsgBase {
+    Result ret_{MMC_OK};
 
-    UbsIoMetaDeleteResponse() : MsgBase{0, ML_UBSIO_META_DELETE_RESP, 0} {}
-    explicit UbsIoMetaDeleteResponse(const Result &ret) : MsgBase{0, ML_UBSIO_META_DELETE_RESP, 0}, ret_(ret) {}
+    ReportMetricsResponse() : MsgBase{0, ML_REPORT_METRICS_RESP, 0} {}
+    explicit ReportMetricsResponse(const Result &ret) : MsgBase{0, ML_REPORT_METRICS_RESP, 0}, ret_(ret) {}
 
     Result Serialize(NetMsgPacker &packer) const override
     {
@@ -1168,7 +1164,6 @@ struct UbsIoMetaDeleteResponse : MsgBase {
         return MMC_OK;
     }
 };
-
 } // namespace mmc
 } // namespace ock
 #endif // MF_HYBRID_MMC_MSG_CLIENT_META_H

@@ -14,6 +14,7 @@
 #define SMEM_MMC_META_NET_SERVER_H
 #include "mmc_meta_common.h"
 #include "mmc_net_engine.h"
+#include "mmc_meta_client_metrics.h"
 
 namespace ock {
 namespace mmc {
@@ -26,6 +27,8 @@ public:
     Result Start(NetEngineOptions &options);
 
     void Stop();
+
+    const MmcMetaClientMetricsStore &GetClientMetricsStore() const { return clientMetricsStore_; }
 
     template<typename REQ, typename RESP>
     Result SyncCall(uint32_t rankId, const REQ &req, RESP &resp, int32_t timeoutInSecond)
@@ -72,7 +75,7 @@ private:
 
     Result HandleBatchUpdateBlob(const NetContextPtr &context);
 
-    Result HandleUbsIoMetaDelete(const NetContextPtr &context);
+    Result HandleReportMetrics(const NetContextPtr &context);
 
 private:
     NetEnginePtr engine_;
@@ -82,6 +85,7 @@ private:
     std::mutex mutex_;
     bool started_ = false;
     std::string name_;
+    MmcMetaClientMetricsStore clientMetricsStore_;
 };
 using MetaNetServerPtr = MmcRef<MetaNetServer>;
 } // namespace mmc
