@@ -62,7 +62,7 @@ RUN echo "=== Toolchain versions ===" \
     && python3 --version
 
 # ---------------------------------------------------------------------------
-# Python development dependencies
+# Set up a domestic mirror for pip
 # ---------------------------------------------------------------------------
 
 # 创建 pip 配置文件
@@ -70,8 +70,6 @@ RUN mkdir -p /etc/pip && \
     echo "[global]" > /etc/pip.conf && \
     echo "index-url = https://mirrors.aliyun.com/pypi/simple/" >> /etc/pip.conf && \
     echo "trusted-host = mirrors.aliyun.com" >> /etc/pip.conf
-
-COPY .devcontainer/requirements.txt /tmp/requirements.txt
 
 # ---------------------------------------------------------------------------
 # Set working directory — the repo root will be mounted here by VS Code

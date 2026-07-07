@@ -19,8 +19,7 @@
         "source=/etc/hccn.conf,target=/etc/hccn.conf,type=bind",
         "source=memcache-precommit-cache-${localEnv:USER:unknown},target=/root/.cache/pre-commit,type=volume",
         "source=/mnt,target=/mnt,type=bind,consistency=cached",
-        "source=/home,target=/home,type=bind,consistency=cached",
-        "source=/root,target=/root,type=bind,consistency=cached"
+        "source=/home,target=/home,type=bind,consistency=cached"
     ],
     "runArgs": [
         "--network=host",

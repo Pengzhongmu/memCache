@@ -78,6 +78,7 @@ echo "  ✓ Toolchain ready."
 # ------------------------------------------------------------------
 echo ""
 echo "[4/5] Quick CMake smoke test …"
+source /usr/local/Ascend/ascend-toolkit/set_env.sh
 cd "${PROJECT_DIR}"
 cmake -S . -B /tmp/build-smoke \
     -DCMAKE_BUILD_TYPE=DEBUG \
@@ -100,6 +101,7 @@ cd "${PROJECT_DIR}"
 if [ -f ".pre-commit-config.yaml" ]; then
     pre-commit install
     echo "  ✓ pre-commit hooks installed."
+    pre-commit run --all-files
 else
     echo "  - .pre-commit-config.yaml not found — skipping."
 fi
