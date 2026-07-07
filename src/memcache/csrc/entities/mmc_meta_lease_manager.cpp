@@ -54,10 +54,14 @@ Result MmcMetaLeaseManager::Extend(uint64_t ttl)
 
 void MmcMetaLeaseManager::Wait()
 {
+    uint64_t t0 = ock::dagger::Monotonic::TimeUs() / 1000ULL;
     const uint64_t waitIntervalMs =
         std::min<uint64_t>(std::max<uint64_t>(1, defaultTtlMs_ / 10ULL), MMC_DATA_TTL_MS / 10ULL);
     while (!useClient.empty()) {
         if ((ock::dagger::Monotonic::TimeUs() / 1000ULL) >= lease_) {
+            MMC_LOG_WARN("[LEASEW] timeout elapsed="
+                         << (ock::dagger::Monotonic::TimeUs() / 1000ULL - t0)
+                         << "ms stillClients=" << useClient.size());
             return;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(waitIntervalMs));
