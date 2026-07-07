@@ -92,7 +92,8 @@ void DefineMmcStructModule(py::module_ &m)
                     SafeCopy(value, cfg.protocol, sizeof(cfg.protocol));
                 },
                 R"pbdoc(
-             Data transfer protocol: host_rdma, host_urma, host_tcp, host_shm, device_rdma, device_urma, device_sdma.
+             Data transfer protocol: host_rdma, host_urma, host_tcp, host_shm, device_rdma, device_urma,
+             device_uboe, device_sdma.
          )pbdoc")
             .def_property(
                 "hcom_url", [](const local_config &cfg) { return std::string(cfg.hcom_url); },
@@ -151,9 +152,6 @@ void DefineMmcStructModule(py::module_ &m)
          )pbdoc")
             .def_readwrite("aggregate_num", &local_config::aggregate_num, R"pbdoc(
              Aggregate number.
-         )pbdoc")
-            .def_readwrite("local_ssd_size", &local_config::local_ssd_size, R"pbdoc(
-             SSD local size (0 means disabled).
          )pbdoc")
             .def_readwrite("tls_enable", &local_config::tls_enable, R"pbdoc(
              Enable TLS for metaservice.
