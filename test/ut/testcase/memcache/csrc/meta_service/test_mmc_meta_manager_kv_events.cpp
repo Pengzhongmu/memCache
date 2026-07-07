@@ -102,8 +102,8 @@ TEST_F(TestMetaManagerKvEvents, UpdateStateEmitsStored)
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobList;
+    metaMng->Mount(loc, locInfo, blobList, false);
 
     FakeMetaChangeSink sink;
     metaMng->SetChangeCallbacks(sink.Callbacks());
@@ -134,8 +134,8 @@ TEST_F(TestMetaManagerKvEvents, RemoveEmitsRemoved)
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobList;
+    metaMng->Mount(loc, locInfo, blobList, false);
 
     FakeMetaChangeSink sink;
     metaMng->SetChangeCallbacks(sink.Callbacks());
@@ -168,8 +168,8 @@ TEST_F(TestMetaManagerKvEvents, NoSinkIsNoop)
     MmcLocalMemlInitInfo locInfo{0, 1000000};
     auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobList;
+    metaMng->Mount(loc, locInfo, blobList, false);
     // 不调用 SetChangeCallbacks
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
@@ -188,8 +188,8 @@ TEST_F(TestMetaManagerKvEvents, RemoveAllEmitsRemovedPerKey)
     MmcLocalMemlInitInfo locInfo{0, 4000000};
     auto metaMng = MmcMakeRef<MmcMetaManager>(2000U, 70, 60);
     ASSERT_EQ(metaMng->Start(), MMC_OK);
-    std::map<std::string, MmcMemBlobDesc> blobMap;
-    metaMng->Mount(loc, locInfo, blobMap);
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> blobList;
+    metaMng->Mount(loc, locInfo, blobList, false);
 
     FakeMetaChangeSink sink;
     metaMng->SetChangeCallbacks(sink.Callbacks());
