@@ -275,20 +275,30 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
         }
         MmcMemObjMetaPtr memObj;
         if (metaContainer_->Get(keys[i], memObj) != MMC_OK || memObj == nullptr) {
+            MMC_LOG_WARN("GetByRank: deferred READ_START memObj not found for key=" << keys[i]);
+            objMeta.blobs_.clear();
+            objMeta.numBlobs_ = 0;
             continue;
         }
-        std::unique_lock<std::mutex> guard(memObj->Mutex());
-        for (auto &desc : objMeta.blobs_) {
-            MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(
-                desc.rank_, static_cast<MediaType>(desc.mediaType_), READABLE);
-            auto blobs = memObj->GetBlobs(filter);
-            if (!blobs.empty()) {
+        {
+            std::unique_lock<std::mutex> guard(memObj->Mutex());
+            for (auto &desc : objMeta.blobs_) {
+                MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(
+                    desc.rank_, static_cast<MediaType>(desc.mediaType_), READABLE);
+                auto blobs = memObj->GetBlobs(filter);
+                if (blobs.empty()) {
+                    MMC_LOG_WARN("GetByRank: deferred READ_START blob not found for key=" << keys[i]);
+                    objMeta.blobs_.clear();
+                    objMeta.numBlobs_ = 0;
+                    break;
+                }
                 auto ret = blobs[0]->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
                 if (ret != MMC_OK) {
                     MMC_LOG_WARN("GetByRank: deferred READ_START failed for key=" << keys[i]
                                  << ", ret=" << ret);
                     objMeta.blobs_.clear();
                     objMeta.numBlobs_ = 0;
+                    break;
                 }
             }
         }
