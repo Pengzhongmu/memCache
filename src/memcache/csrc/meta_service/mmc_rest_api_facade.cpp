@@ -786,7 +786,7 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
     oss << "# HELP memcache_exist_latency_us Exist operation latency in microseconds from Meta ptracer\n";
     oss << "# TYPE memcache_exist_latency_us gauge\n";
 
-    // Alloc 延时 (TP_MMC_META_MGR_ALLOC)
+    // Alloc 延时 (TP_MMC_META_MGR_ALLOC, 在 mmc_meta_mgr_proxy::Alloc 中打点)
     {
         auto v = parser.GetValues("TP_MMC_META_MGR_ALLOC");
         AppendGaugeDouble(oss, "memcache_alloc_latency_us", "quantile=\"p50\"", v.p50_);
@@ -796,9 +796,9 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
         AppendGaugeDouble(oss, "memcache_alloc_latency_us", "quantile=\"max\"", v.max_);
     }
 
-    // Get 延时 (TP_MMC_META_MGR_GET)
+    // Get 延时 (TP_MMC_META_GET, 在 HandleGet RPC handler 中打点)
     {
-        auto v = parser.GetValues("TP_MMC_META_MGR_GET");
+        auto v = parser.GetValues("TP_MMC_META_GET");
         AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"p50\"", v.p50_);
         AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"p99\"", v.p99_);
         AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"p999\"", v.p999_);
