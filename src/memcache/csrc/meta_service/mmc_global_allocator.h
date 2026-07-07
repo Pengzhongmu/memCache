@@ -272,6 +272,29 @@ public:
         globalAllocLock_.UnlockRead();
     }
 
+    std::pair<size_t, size_t> GetTotalTreeSizes()
+    {
+        size_t addrTrees = 0, sizeTrees = 0;
+        globalAllocLock_.LockRead();
+        for (auto &allocator : allocators_) {
+            auto sizes = allocator.second->GetTreeSizes();
+            addrTrees += sizes.first;
+            sizeTrees += sizes.second;
+        }
+        globalAllocLock_.UnlockRead();
+        return {addrTrees, sizeTrees};
+    }
+
+    uint64_t GetTotalAllocatedSize()
+    {
+        uint64_t totalSize[MEDIA_NONE] = {0};
+        uint64_t usedSize[MEDIA_NONE] = {0};
+        GetUsedInfo(totalSize, usedSize);
+        uint64_t total = 0;
+        for (int i = 0; i < MEDIA_NONE; i++) total += usedSize[i];
+        return total;
+    }
+
     uint64_t GetFreeSpace(MediaType type)
     {
         if (type == MEDIA_NONE) {

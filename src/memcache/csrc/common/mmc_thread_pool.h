@@ -127,6 +127,12 @@ public:
     }
 
     template<typename F, typename... Args>
+    size_t QueueSize()
+    {
+        std::lock_guard<std::mutex> lock(queueMutex);
+        return taskQueue.size();
+    }
+
     auto Enqueue(F &&f, Args &&...args) -> std::future<invoke_result_t<F, Args...>>
     {
         using returnType = invoke_result_t<F, Args...>;

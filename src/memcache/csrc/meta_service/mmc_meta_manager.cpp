@@ -12,6 +12,7 @@
 
 #include "mmc_meta_manager.h"
 
+#include <malloc.h>
 #include "mmc_logger.h"
 #include "mmc_meta_metric_manager.h"
 #include "mmc_types.h"
@@ -244,6 +245,24 @@ Result MmcMetaManager::ExistKey(const std::string &key)
 
 void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
 {
+    // 每 50 次 CheckAndEvict 采样一次，不管是否触发淘汰
+    {
+        static uint32_t cnt = 0;
+        if (++cnt % 50 == 0) {
+            auto treeSizes = globalAllocator_->GetTotalTreeSizes();
+            size_t qd = threadPool_->QueueSize();
+            uint64_t allocBytes = globalAllocator_->GetTotalAllocatedSize();
+            MMC_LOG_INFO("[OBJCNT] alive=" << MmcReferable::AliveCount()
+                          << " qdepth=" << qd
+                          << " allocMB=" << (allocBytes >> 20)
+                          << " addrTree=" << treeSizes.first
+                          << " sizeTree=" << treeSizes.second);
+            // 归还 glibc 空闲堆页给 OS，缓解碎片化导致的 RSS 缓慢增长
+            int trimmed = malloc_trim(0);
+            MMC_LOG_INFO("[MTRIM] malloc_trim(0) ret=" << trimmed);
+        }
+    }
+
     std::vector<uint16_t> nowMemoryThresholds;
     const auto needEvictList =
         globalAllocator_->GetNeedEvictList(evictThresholdHigh_, nowMemoryThresholds, media, wantAllocSize);
@@ -270,6 +289,10 @@ void MmcMetaManager::CheckAndEvict(MediaType media, uint64_t wantAllocSize)
             evictCheck_.compare_exchange_strong(expected, false);
         },
         needEvictList, nowMemoryThresholds, moveFunc);
+    size_t qd = threadPool_->QueueSize();
+    if (qd > METAMGR_POOL_BASE * 2) {
+        MMC_LOG_WARN("[QDEPTH] evict task queue depth=" << qd);
+    }
     if (!evictFuture.valid()) {
         MMC_LOG_ERROR("submit evict task failed");
     }

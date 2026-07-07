@@ -78,6 +78,11 @@ public:
         return std::make_pair(capacity_, allocatedSize_);
     }
 
+    std::pair<size_t, size_t> GetTreeSizes()
+    {
+        return std::make_pair(addressTree_.size(), sizeTree_.size());
+    }
+
     nlohmann::json GetInfo() const
     {
         nlohmann::json info;

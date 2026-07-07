@@ -22,8 +22,20 @@ namespace mmc {
 
 class MmcReferable {
 public:
-    MmcReferable() = default;
-    virtual ~MmcReferable() = default;
+    MmcReferable()
+    {
+        __sync_add_and_fetch(&g_aliveCount, 1);
+    }
+
+    virtual ~MmcReferable()
+    {
+        __sync_sub_and_fetch(&g_aliveCount, 1);
+    }
+
+    static int64_t AliveCount()
+    {
+        return __sync_add_and_fetch(&g_aliveCount, 0);
+    }
 
     inline void IncreaseRef()
     {
@@ -40,6 +52,7 @@ public:
 
 protected:
     int32_t mRefCount = 0;
+    static int64_t g_aliveCount;
 };
 
 template<typename T>
