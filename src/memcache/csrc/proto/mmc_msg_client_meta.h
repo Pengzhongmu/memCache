@@ -1258,6 +1258,106 @@ struct UbsIoMetaDeleteResponse : MsgBase {
     }
 };
 
+// ============================================================================
+// Client → Meta: 上报带宽和传输延时指标
+// ============================================================================
+// 每个 Client 周期性(30s)采集本地 ptracer 数据和 BM 字节计数器，
+// 通过 SyncCall(ML_REPORT_METRICS_REQ) 上报到 Meta。
+struct ReportMetricsRequest : MsgBase {
+    uint32_t rankId_{0};
+    // Swap 带宽 (B/s, Client 侧已做 diff / 30s 计算)
+    uint64_t putBandwidthBps_{0};
+    uint64_t getBandwidthBps_{0};
+    // 传输延时 — Put Sync (TP_MMC_LOCAL_BATCH_PUT_SYNC) 分位值 (us)
+    double putSyncP50_{0.0};
+    double putSyncP99_{0.0};
+    double putSyncP999_{0.0};
+    double putSyncAvg_{0.0};
+    double putSyncMax_{0.0};
+    // 传输延时 — Put Wait (TP_MMC_LOCAL_PUT_WAIT_FUTURE) 分位值 (us)
+    double putWaitP50_{0.0};
+    double putWaitP99_{0.0};
+    double putWaitP999_{0.0};
+    double putWaitAvg_{0.0};
+    double putWaitMax_{0.0};
+    // 传输延时 — Get Sync (TP_MMC_LOCAL_BATCH_GET_SYNC) 分位值 (us)
+    double getSyncP50_{0.0};
+    double getSyncP99_{0.0};
+    double getSyncP999_{0.0};
+    double getSyncAvg_{0.0};
+    double getSyncMax_{0.0};
+    // 传输延时 — Get Wait (TP_MMC_LOCAL_GET_WAIT_FUTURE) 分位值 (us)
+    double getWaitP50_{0.0};
+    double getWaitP99_{0.0};
+    double getWaitP999_{0.0};
+    double getWaitAvg_{0.0};
+    double getWaitMax_{0.0};
+
+    ReportMetricsRequest() : MsgBase{0, ML_REPORT_METRICS_REQ, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(rankId_);
+        packer.Serialize(putBandwidthBps_);
+        packer.Serialize(getBandwidthBps_);
+        packer.Serialize(putSyncP50_);
+        packer.Serialize(putSyncP99_);
+        packer.Serialize(putSyncP999_);
+        packer.Serialize(putSyncAvg_);
+        packer.Serialize(putSyncMax_);
+        packer.Serialize(putWaitP50_);
+        packer.Serialize(putWaitP99_);
+        packer.Serialize(putWaitP999_);
+        packer.Serialize(putWaitAvg_);
+        packer.Serialize(putWaitMax_);
+        packer.Serialize(getSyncP50_);
+        packer.Serialize(getSyncP99_);
+        packer.Serialize(getSyncP999_);
+        packer.Serialize(getSyncAvg_);
+        packer.Serialize(getSyncMax_);
+        packer.Serialize(getWaitP50_);
+        packer.Serialize(getWaitP99_);
+        packer.Serialize(getWaitP999_);
+        packer.Serialize(getWaitAvg_);
+        packer.Serialize(getWaitMax_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(rankId_);
+        packer.Deserialize(putBandwidthBps_);
+        packer.Deserialize(getBandwidthBps_);
+        packer.Deserialize(putSyncP50_);
+        packer.Deserialize(putSyncP99_);
+        packer.Deserialize(putSyncP999_);
+        packer.Deserialize(putSyncAvg_);
+        packer.Deserialize(putSyncMax_);
+        packer.Deserialize(putWaitP50_);
+        packer.Deserialize(putWaitP99_);
+        packer.Deserialize(putWaitP999_);
+        packer.Deserialize(putWaitAvg_);
+        packer.Deserialize(putWaitMax_);
+        packer.Deserialize(getSyncP50_);
+        packer.Deserialize(getSyncP99_);
+        packer.Deserialize(getSyncP999_);
+        packer.Deserialize(getSyncAvg_);
+        packer.Deserialize(getSyncMax_);
+        packer.Deserialize(getWaitP50_);
+        packer.Deserialize(getWaitP99_);
+        packer.Deserialize(getWaitP999_);
+        packer.Deserialize(getWaitAvg_);
+        packer.Deserialize(getWaitMax_);
+        return MMC_OK;
+    }
+};
+
 } // namespace mmc
 } // namespace ock
 #endif // MF_HYBRID_MMC_MSG_CLIENT_META_H
