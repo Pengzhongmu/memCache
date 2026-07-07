@@ -161,6 +161,7 @@ private:
     void BuildReadFinishRequestsByOperateId(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos,
                                             std::vector<BatchUpdateRequest> &requests);
     Result NotifyReadFinishClaims(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos);
+    void ReportMetrics();
 
     // UBS IO相关数据结构，保留供后续 SSD→DRAM 回暖使用
     struct UbsIoBatchGetData {
@@ -195,6 +196,8 @@ private:
     uint64_t batchChunkSize_ = 0;
     uint32_t batchChunkCount_ = 0;
     LocalGvaBlobTracker gvaBlobTracker_{};
+    int64_t lastPutBytes_{0};
+    int64_t lastGetBytes_{0};
 };
 
 uint32_t MmcClientDefault::RankId(const affinity_policy &policy)

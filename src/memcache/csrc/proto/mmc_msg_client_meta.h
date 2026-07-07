@@ -1045,6 +1045,125 @@ struct BlobDeleteResponse : MsgBase {
         return MMC_OK;
     }
 };
+struct ReportMetricsRequest : MsgBase {
+    uint32_t rankId_{0};
+    bool alive_{true};
+    int64_t putBandwidthBps_{0};
+    int64_t getBandwidthBps_{0};
+
+    // Transfer latency from ptracer (microseconds, new format: P50/P99/P999/AVG/MAX)
+    double putTransferP50Us_{0};
+    double putTransferP99Us_{0};
+    double putTransferP999Us_{0};
+    double putTransferAvgUs_{0};
+    double putTransferMaxUs_{0};
+    double putWaitP50Us_{0};
+    double putWaitP99Us_{0};
+    double putWaitP999Us_{0};
+    double putWaitAvgUs_{0};
+    double putWaitMaxUs_{0};
+    double getTransferP50Us_{0};
+    double getTransferP99Us_{0};
+    double getTransferP999Us_{0};
+    double getTransferAvgUs_{0};
+    double getTransferMaxUs_{0};
+    double getWaitP50Us_{0};
+    double getWaitP99Us_{0};
+    double getWaitP999Us_{0};
+    double getWaitAvgUs_{0};
+    double getWaitMaxUs_{0};
+
+    ReportMetricsRequest() : MsgBase{0, ML_REPORT_METRICS_REQ, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(rankId_);
+        packer.Serialize(alive_);
+        packer.Serialize(putBandwidthBps_);
+        packer.Serialize(getBandwidthBps_);
+        packer.Serialize(putTransferP50Us_);
+        packer.Serialize(putTransferP99Us_);
+        packer.Serialize(putTransferP999Us_);
+        packer.Serialize(putTransferAvgUs_);
+        packer.Serialize(putTransferMaxUs_);
+        packer.Serialize(putWaitP50Us_);
+        packer.Serialize(putWaitP99Us_);
+        packer.Serialize(putWaitP999Us_);
+        packer.Serialize(putWaitAvgUs_);
+        packer.Serialize(putWaitMaxUs_);
+        packer.Serialize(getTransferP50Us_);
+        packer.Serialize(getTransferP99Us_);
+        packer.Serialize(getTransferP999Us_);
+        packer.Serialize(getTransferAvgUs_);
+        packer.Serialize(getTransferMaxUs_);
+        packer.Serialize(getWaitP50Us_);
+        packer.Serialize(getWaitP99Us_);
+        packer.Serialize(getWaitP999Us_);
+        packer.Serialize(getWaitAvgUs_);
+        packer.Serialize(getWaitMaxUs_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(rankId_);
+        packer.Deserialize(alive_);
+        packer.Deserialize(putBandwidthBps_);
+        packer.Deserialize(getBandwidthBps_);
+        packer.Deserialize(putTransferP50Us_);
+        packer.Deserialize(putTransferP99Us_);
+        packer.Deserialize(putTransferP999Us_);
+        packer.Deserialize(putTransferAvgUs_);
+        packer.Deserialize(putTransferMaxUs_);
+        packer.Deserialize(putWaitP50Us_);
+        packer.Deserialize(putWaitP99Us_);
+        packer.Deserialize(putWaitP999Us_);
+        packer.Deserialize(putWaitAvgUs_);
+        packer.Deserialize(putWaitMaxUs_);
+        packer.Deserialize(getTransferP50Us_);
+        packer.Deserialize(getTransferP99Us_);
+        packer.Deserialize(getTransferP999Us_);
+        packer.Deserialize(getTransferAvgUs_);
+        packer.Deserialize(getTransferMaxUs_);
+        packer.Deserialize(getWaitP50Us_);
+        packer.Deserialize(getWaitP99Us_);
+        packer.Deserialize(getWaitP999Us_);
+        packer.Deserialize(getWaitAvgUs_);
+        packer.Deserialize(getWaitMaxUs_);
+        return MMC_OK;
+    }
+};
+
+struct ReportMetricsResponse : MsgBase {
+    Result ret_{MMC_OK};
+
+    ReportMetricsResponse() : MsgBase{0, ML_REPORT_METRICS_RESP, 0} {}
+    explicit ReportMetricsResponse(const Result &ret) : MsgBase{0, ML_REPORT_METRICS_RESP, 0}, ret_(ret) {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(ret_);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(ret_);
+        return MMC_OK;
+    }
+};
 } // namespace mmc
 } // namespace ock
 #endif // MF_HYBRID_MMC_MSG_CLIENT_META_H

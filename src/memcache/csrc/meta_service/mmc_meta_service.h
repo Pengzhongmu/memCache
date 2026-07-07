@@ -49,6 +49,8 @@ public:
 
     const MmcMetaMgrProxyPtr &GetMetaMgrProxy() const;
 
+    const MetaNetServerPtr &GetMetaNetServer() const;
+
     bool IsConfigStoreReady() const;
 
     Result GetMetadata(const std::string &key, std::string &value, int64_t timeoutMs = 0);
@@ -88,6 +90,11 @@ inline const mmc_meta_service_config_t &MmcMetaService::Options() const
 inline const MmcMetaMgrProxyPtr &MmcMetaService::GetMetaMgrProxy() const
 {
     return metaMgrProxy_;
+}
+
+inline const MetaNetServerPtr &MmcMetaService::GetMetaNetServer() const
+{
+    return metaNetServer_;
 }
 
 inline bool MmcMetaService::IsConfigStoreReady() const

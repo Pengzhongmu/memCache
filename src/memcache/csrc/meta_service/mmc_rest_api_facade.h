@@ -85,6 +85,8 @@ public:
     Result BuildMetricsSummary(bool serviceReady, std::string &result) const;
     Result BuildPrometheusMetrics(bool serviceReady, std::string &result) const;
 
+    Result BuildPtracerParsedMetrics(std::string &result) const;
+
     Result GetPtracerText(std::string &result) const;
     Result GetAllocFreeLatencyText(std::string &result) const;
 
