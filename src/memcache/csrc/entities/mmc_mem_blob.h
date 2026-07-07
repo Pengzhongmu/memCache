@@ -167,6 +167,7 @@ public:
     inline Result ExtendLease(const uint32_t id, const uint32_t requestId, uint64_t ttl);
 
     inline bool IsLeaseExpired();
+    inline bool HasActiveLease();
 
     inline uint64_t LeaseTimeoutTtlMs() const;
     inline void SetDefaultLeaseTtlMs(uint64_t defaultTtlMs);
@@ -287,6 +288,10 @@ bool MmcMemBlob::IsLeaseExpired()
     }
     metaLeaseManager_.Wait();
     return true;
+}
+inline bool MmcMemBlob::HasActiveLease()
+{
+    return metaLeaseManager_.UseCount() > 0;
 }
 
 inline uint64_t MmcMemBlob::LeaseTimeoutTtlMs() const

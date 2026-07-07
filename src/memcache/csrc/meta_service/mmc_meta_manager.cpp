@@ -374,6 +374,8 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
                 objMetas[i].size_ = memObj->Size();
                 objMetas[i].blobs_.push_back(lowerBlob->GetDesc());
                 objMetas[i].numBlobs_ = 1;
+            } else if (lowerBlob->HasActiveLease()) {
+                pendingWaitList.push_back({i, memObj, lowerBlob});
             } else {
                 auto readRet = lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
                 if (readRet != MMC_OK) {
