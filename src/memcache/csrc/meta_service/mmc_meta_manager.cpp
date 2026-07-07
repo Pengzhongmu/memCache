@@ -287,6 +287,8 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
                 if (ret != MMC_OK) {
                     MMC_LOG_WARN("GetByRank: deferred READ_START failed for key=" << keys[i]
                                  << ", ret=" << ret);
+                    objMeta.blobs_.clear();
+                    objMeta.numBlobs_ = 0;
                 }
             }
         }
