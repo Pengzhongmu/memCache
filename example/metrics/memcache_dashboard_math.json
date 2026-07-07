@@ -1380,7 +1380,34 @@
         "regex": "",
         "skipUrlSync": false,
         "type": "datasource"
-      }
+      },
+{
+  "current": {
+    "selected": true,
+    "text": [
+      "All"
+    ],
+    "value": [
+      "$__all"
+    ]
+  },
+  "definition": "label_values(memcache_client_info, rank)",
+  "hide": 0,
+  "includeAll": true,
+  "label": "Client Rank",
+  "multi": true,
+  "name": "rank",
+  "options": [],
+  "query": {
+    "query": "label_values(memcache_client_info, rank)",
+    "refId": "StandardVariableQuery"
+  },
+  "refresh": 2,
+  "regex": "",
+  "skipUrlSync": false,
+  "sort": 1,
+  "type": "query"
+}
     ]
   },
   "time": {
