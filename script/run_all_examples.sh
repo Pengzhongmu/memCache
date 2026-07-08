@@ -7,15 +7,16 @@
 # Usage:
 #   bash script/run_all_examples.sh [options]
 #
-# Mode (default: run both Python and C++):
+# Mode (default: run Python + C++ + Bench). Each flag is a mutually
+# exclusive selector that runs ONLY that section and disables the others.
 #   --python              Only run Python examples
 #   --cpp                 Only run C++ examples
-#   (no mode flag)        Run both Python and C++
+#   --run-bench           Only run performance benchmarks
+#   (no mode flag)        Run all three sections
 #
 # Options:
 #   --meta-config PATH    MetaService config path (default: config/mmc-meta.conf)
 #   --local-config PATH   LocalService config path (default: config/mmc-local.conf)
-#   --run-bench           Also run performance benchmarks
 #   --example-timeout N   Kill hanging examples after N seconds (default: 180)
 #   --dry-run             Print what would be run without executing
 #   --verbose             Print example stdout/stderr (default: hide, show only pass/fail)
@@ -58,18 +59,18 @@ LOCAL_CONFIG_PATH="$CONFIG_DIR/mmc-local.conf"
 EXAMPLE_TIMEOUT=180
 RUN_PYTHON=true
 RUN_CPP=true
-RUN_BENCH=false
+RUN_BENCH=true
 DRY_RUN=false
 VERBOSE=false
 
 # ── Parse args ────────────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --python)          RUN_PYTHON=true;  RUN_CPP=false; shift ;;
-        --cpp)             RUN_PYTHON=false; RUN_CPP=true;  shift ;;
+        --python)          RUN_PYTHON=true;  RUN_CPP=false; RUN_BENCH=false; shift ;;
+        --cpp)             RUN_PYTHON=false; RUN_CPP=true;  RUN_BENCH=false; shift ;;
+        --run-bench)       RUN_PYTHON=false; RUN_CPP=false; RUN_BENCH=true;  shift ;;
         --meta-config)     META_CONFIG_PATH="$2";  shift 2 ;;
         --local-config)    LOCAL_CONFIG_PATH="$2";  shift 2 ;;
-        --run-bench)       RUN_BENCH=true;         shift ;;
         --example-timeout) EXAMPLE_TIMEOUT="$2";   shift 2 ;;
         --dry-run)         DRY_RUN=true;           shift ;;
         --verbose)         VERBOSE=true;           shift ;;
@@ -368,12 +369,20 @@ echo -e "\e[1mMemCache Hybrid — Run All Examples\e[0m"
 echo -e "  Project: $PROJECT_DIR"
 echo -e "  Meta config: $META_CONFIG_PATH"
 echo -e "  Local config: $LOCAL_CONFIG_PATH"
-if $RUN_PYTHON && $RUN_CPP; then
-    echo -e "  Mode: all (Python + C++)"
+if $RUN_PYTHON && $RUN_CPP && $RUN_BENCH; then
+    echo -e "  Mode: all (Python + C++ + Bench)"
+elif $RUN_PYTHON && $RUN_CPP; then
+    echo -e "  Mode: Python + C++"
+elif $RUN_PYTHON && $RUN_BENCH; then
+    echo -e "  Mode: Python + Bench"
+elif $RUN_CPP && $RUN_BENCH; then
+    echo -e "  Mode: C++ + Bench"
 elif $RUN_PYTHON; then
     echo -e "  Mode: Python only"
-else
+elif $RUN_CPP; then
     echo -e "  Mode: C++ only"
+else
+    echo -e "  Mode: Bench only"
 fi
 echo ""
 
@@ -635,7 +644,7 @@ fi
 header "example/benchmark — Performance Benchmark"
 
 if ! $RUN_BENCH; then
-    skip "benchmark (use --run-bench to enable)"
+    skip "benchmark (--run-bench not selected)"
 elif ! $HAS_MEMCACHE_PKG || ! $HAS_ACL; then
     skip "benchmark (need memcache_hybrid + acl packages)"
 elif [[ $NPU_IDLE -lt 1 ]]; then
