@@ -26,9 +26,12 @@ namespace mmc {
 // ============================================================================
 // PtracerFormatParser: 解析 ptracer_get_all_tp_string() 输出
 // ============================================================================
-// 新版 ptracer FormatString 格式 (共 11 列，空格分隔):
-//   TIME  NAME  BEGIN  GOOD_END  BAD_END  ON_FLY  P50(us)  P99(us)  P999(us)  AVG(us)  MAX(us)
-// 列索引: 0     1      2        3       4       5       6        7        8         9       10
+// ptracer FormatString 格式 (空格分隔，实际 12 列，因 TIME 字段含日期和时间两部分):
+//   DATE       TIME      NAME   BEGIN  GOOD_END  BAD_END  ON_FLY  P50(us)  P99(us)  P999(us)  AVG(us)  MAX(us)
+// 列索引:       0         1       2       3        4        5        6       7         8        9        10       11
+//
+// 注意: CurrentTimeString() 输出 "YYYY-MM-DD HH:MM:SS    " (含空格),
+//       按空格分割后 DATE 和 TIME 分别占据 token[0] 和 token[1]。
 //
 // 使用方式:
 //   PtracerFormatParser parser(ptracer_get_all_tp_string());
@@ -114,20 +117,20 @@ private:
             }
 
             auto tokens = SplitLine(line);
-            // 新版格式需要至少 11 列: TIME(0) NAME(1) ... P50(6) P99(7) P999(8) AVG(9) MAX(10)
-            if (tokens.size() < 11) {
+            // 需要至少 12 列: DATE(0) TIME(1) NAME(2) ... P50(7) P99(8) P999(9) AVG(10) MAX(11)
+            if (tokens.size() < 12) {
                 continue;
             }
 
             TracepointValues vals;
-            vals.p50_  = SafeStod(tokens[6]);
-            vals.p99_  = SafeStod(tokens[7]);
-            vals.p999_ = SafeStod(tokens[8]);
-            vals.avg_   = SafeStod(tokens[9]);
-            vals.max_   = SafeStod(tokens[10]);
+            vals.p50_  = SafeStod(tokens[7]);
+            vals.p99_  = SafeStod(tokens[8]);
+            vals.p999_ = SafeStod(tokens[9]);
+            vals.avg_   = SafeStod(tokens[10]);
+            vals.max_   = SafeStod(tokens[11]);
             vals.valid_ = true;
 
-            const std::string &name = tokens[1];
+            const std::string &name = tokens[2];
             values_[name] = vals;
         }
     }
