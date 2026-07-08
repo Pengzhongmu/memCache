@@ -685,6 +685,8 @@ run_bench() {
 
 if ! $RUN_BENCH; then
     skip "benchmark (--run-bench not selected)"
+elif [[ "$meta_host" == "127.0.0.1" || "$meta_host" == "localhost" ]]; then
+    skip "benchmark (designed for cluster, not single-node loopback)"
 elif ! $HAS_MEMCACHE_PKG || ! $HAS_ACL || ! $HAS_TORCH || ! $HAS_TORCH_NPU; then
     skip "benchmark (need memcache_hybrid + acl + torch + torch_npu)"
 elif [[ $NPU_IDLE -lt 1 ]]; then
