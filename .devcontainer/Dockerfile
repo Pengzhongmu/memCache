@@ -71,7 +71,7 @@ RUN echo "=== Toolchain versions ===" \
     && valgrind --version
 
 # ---------------------------------------------------------------------------
-# Python development dependencies
+# Set up a domestic mirror for pip
 # ---------------------------------------------------------------------------
 
 # 创建 pip 配置文件
