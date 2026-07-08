@@ -182,40 +182,32 @@ public:
         MMC_LOG_DEBUG("Retrieved all keys, count=" << keys.size());
     }
 
-    Result Promote(const Key &key) override
+    Result Promote(const Key &key) override = delete;
+
+    Result InsertLru(const Key &key, MediaType type) override = delete;
+
+    Result SetPriority(const Key &key, const int priority)
     {
-        ock::mf::ReadGuard lockGuard(metaLock_);
+        ock::mf::WriteGuard lockGuard(metaLock_);
         auto iter = metaMap_.find(key);
         if (iter == metaMap_.end()) {
-            MMC_LOG_ERROR("Promote: Key " << key << " not found in MmcMetaContainerPq. ErrCode: " << MMC_UNMATCHED_KEY);
+            MMC_LOG_ERROR("SetPriority: Key " << key << " not found in MmcMetaContainerPq. ErrCode: "
+                         << MMC_UNMATCHED_KEY);
             return MMC_UNMATCHED_KEY;
         }
-        // In PQ, priority is set at insertion time and doesn't change on access.
-        // Promote only verifies the key exists.
-        return MMC_OK;
-    }
-
-    Result InsertLru(const Key &key, MediaType type) override
-    {
-        ock::mf::ReadGuard lockGuard(metaLock_);
-        auto iter = metaMap_.find(key);
-        if (iter != metaMap_.end()) {
-            ock::mf::WriteGuard pqLockGuard(pqLock_);
-            if (iter->second.mediaType_ != MEDIA_NONE) {
-                PQ_[iter->second.mediaType_].erase(iter->second.pqIter_);
-                iter->second.mediaType_ = MEDIA_NONE;
-            }
-            if (type != MEDIA_NONE) {
-                PqEntry entry{key, iter->second.priority_};
-                auto pqIter = PQ_[type].insert(entry);
-                iter->second.mediaType_ = type;
-                iter->second.pqIter_ = pqIter.first;
-            }
-            MMC_LOG_DEBUG("Inserted PQ entry, key=" << key << ", type=" << type);
-            return MMC_OK;
+        ock::mf::WriteGuard pqLockGuard(pqLock_);
+        if (iter->second.mediaType_ != MEDIA_NONE) {
+            PQ_[iter->second.mediaType_].erase(iter->second.pqIter_);
         }
-        MMC_LOG_ERROR("Insert PQ: Key " << key << " not found. ErrCode: " << MMC_UNMATCHED_KEY);
-        return MMC_UNMATCHED_KEY;
+        iter->second.priority_ = priority;
+        MediaType mediaType = iter->second.mediaType_;
+        if (mediaType != MEDIA_NONE) {
+            PqEntry entry{key, priority};
+            auto pqIter = PQ_[mediaType].insert(entry);
+            iter->second.pqIter_ = pqIter.first;
+        }
+        MMC_LOG_DEBUG("SetPriority: key=" << key << ", priority=" << priority);
+        return MMC_OK;
     }
 
     bool EvictOneLowestPriority(std::function<EvictResult(const Key &, const Value &, MediaType)> moveFunc,
@@ -252,7 +244,16 @@ public:
         }
         if (res == EvictResult::MOVE_DOWN) {
             PQ_[mediaType].erase(pqIter);
-            mapIter->second.mediaType_ = MEDIA_NONE;
+            MediaType lowerType = MoveDown(mediaType);
+            if (lowerType != MEDIA_NONE) {
+                PqEntry entry{key, mapIter->second.priority_};
+                auto newPqIter = PQ_[lowerType].insert(entry);
+                mapIter->second.mediaType_ = lowerType;
+                mapIter->second.pqIter_ = newPqIter.first;
+            } else {
+                // No lower level exists — fully remove the entry
+                metaMap_.erase(mapIter);
+            }
             return true;
         }
         MMC_LOG_ERROR("Failed to evict Key " << key << ", moveFunc failed.");

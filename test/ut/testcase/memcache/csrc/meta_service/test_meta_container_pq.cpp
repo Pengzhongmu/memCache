@@ -127,28 +127,27 @@ TEST_F(TestMmcMetaContainerPq, GetAllKeys)
     EXPECT_EQ(keys.size(), 3u);
 }
 
-TEST_F(TestMmcMetaContainerPq, PromoteExistingKey)
+TEST_F(TestMmcMetaContainerPq, SetPriority)
 {
     container->Insert("key1", 100, 1);
-    EXPECT_EQ(container->Promote("key1"), MMC_OK);
-    EXPECT_EQ(container->Promote("nonexistent"), MMC_UNMATCHED_KEY);
-}
+    container->Insert("key2", 200, 5);
 
-TEST_F(TestMmcMetaContainerPq, InsertLruChangeMediaType)
-{
-    container->Insert("key1", 100, 1);
+    EXPECT_EQ(container->SetPriority("key1", 10), MMC_OK);
+    EXPECT_EQ(container->SetPriority("nonexistent", 10), MMC_UNMATCHED_KEY);
 
-    // Move key1 from DRAM to HBM
-    EXPECT_EQ(container->InsertLru("key1", MEDIA_HBM), MMC_OK);
+    // After SetPriority, key1 should have higher priority and not be evicted first
+    std::vector<std::string> evictedOrder;
+    auto moveFunc = [&evictedOrder](const std::string &key, const int &value, MediaType type) {
+        evictedOrder.push_back(key);
+        return EvictResult::REMOVE;
+    };
 
-    // Move key1 from HBM back to DRAM
-    EXPECT_EQ(container->InsertLru("key1", MEDIA_DRAM), MMC_OK);
+    EXPECT_TRUE(container->EvictOneLowestPriority(moveFunc, MEDIA_DRAM));
+    EXPECT_TRUE(container->EvictOneLowestPriority(moveFunc, MEDIA_DRAM));
 
-    // Set to MEDIA_NONE (remove from PQ)
-    EXPECT_EQ(container->InsertLru("key1", MEDIA_NONE), MMC_OK);
-
-    // Nonexistent key
-    EXPECT_EQ(container->InsertLru("nonexistent", MEDIA_DRAM), MMC_UNMATCHED_KEY);
+    // key2 (priority=5) should be evicted first, then key1 (priority=10)
+    EXPECT_EQ(evictedOrder[0], "key2");
+    EXPECT_EQ(evictedOrder[1], "key1");
 }
 
 TEST_F(TestMmcMetaContainerPq, EvictOneLowestPriority)
@@ -178,8 +177,42 @@ TEST_F(TestMmcMetaContainerPq, EvictOneLowestPriority)
 
 TEST_F(TestMmcMetaContainerPq, EvictMoveDown)
 {
-    container->Insert("key1", 100, 1);
-    container->Insert("key2", 200, 5);
+    // Use a container that maps value < 50 to HBM so MOVE_DOWN from HBM goes to DRAM
+    auto GetTypeFunc = [](const int &value) -> MediaType { return MEDIA_HBM; };
+    Container hbmContainer(GetTypeFunc);
+
+    hbmContainer.Insert("key1", 100, 1);
+    hbmContainer.Insert("key2", 200, 5);
+
+    std::string movedKey;
+    MediaType movedFromType = MEDIA_NONE;
+    auto moveFunc = [&movedKey, &movedFromType](const std::string &key, const int &value, MediaType type) {
+        movedKey = key;
+        movedFromType = type;
+        return EvictResult::MOVE_DOWN;
+    };
+
+    EXPECT_TRUE(hbmContainer.EvictOneLowestPriority(moveFunc, MEDIA_HBM));
+    EXPECT_EQ(movedKey, "key1");
+    EXPECT_EQ(movedFromType, MEDIA_HBM);
+
+    // After MOVE_DOWN from HBM, key1 should now be in DRAM PQ (priority preserved)
+    // key2 should still be in HBM PQ
+    EXPECT_TRUE(hbmContainer.EvictOneLowestPriority(moveFunc, MEDIA_DRAM));
+    EXPECT_EQ(movedKey, "key1");
+
+    // key2 still in HBM
+    EXPECT_TRUE(hbmContainer.EvictOneLowestPriority(moveFunc, MEDIA_HBM));
+    EXPECT_EQ(movedKey, "key2");
+}
+
+TEST_F(TestMmcMetaContainerPq, EvictMoveDownFromSsdToNone)
+{
+    // SSD → MoveDown → MEDIA_NONE (lowest level, fully removed)
+    auto GetTypeFunc = [](const int &value) -> MediaType { return MEDIA_SSD; };
+    Container ssdContainer(GetTypeFunc);
+
+    ssdContainer.Insert("key1", 100, 1);
 
     std::string movedKey;
     auto moveFunc = [&movedKey](const std::string &key, const int &value, MediaType type) {
@@ -187,12 +220,12 @@ TEST_F(TestMmcMetaContainerPq, EvictMoveDown)
         return EvictResult::MOVE_DOWN;
     };
 
-    EXPECT_TRUE(container->EvictOneLowestPriority(moveFunc, MEDIA_DRAM));
+    EXPECT_TRUE(ssdContainer.EvictOneLowestPriority(moveFunc, MEDIA_SSD));
     EXPECT_EQ(movedKey, "key1");
 
-    // After MOVE_DOWN, key still exists in map but mediaType is NONE
+    // After MOVE_DOWN from SSD (lowest tier), key is fully removed
     int value;
-    EXPECT_EQ(container->Get("key1", value), MMC_OK);
+    EXPECT_EQ(ssdContainer.Get("key1", value), MMC_UNMATCHED_KEY);
 }
 
 TEST_F(TestMmcMetaContainerPq, EvictEmptyPq)
