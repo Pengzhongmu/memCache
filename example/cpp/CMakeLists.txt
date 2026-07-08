@@ -67,7 +67,6 @@ if (("${BUILD_CPP_EXAMPLE}" STREQUAL "") OR ("${BUILD_CPP_EXAMPLE}" STREQUAL "OF
             break()
         endif ()
     endforeach ()
-    target_link_directories(memcache_cpp_test PUBLIC ${MCC_PATH}/aarch64-linux/lib64)
     # 查找 Python 开发库
     find_package(Python3 REQUIRED COMPONENTS Development)
     target_link_libraries(memcache_cpp_test PUBLIC
