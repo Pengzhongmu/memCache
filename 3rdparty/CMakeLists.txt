@@ -4,27 +4,31 @@
 add_subdirectory(log)
 
 ####################################################################
-# KV Events deps (msgpack-c submodule + libzmq static build), MMC_ENABLE_KV_EVENTS=ON only
+# msgpack-cxx (header-only, always available for UT codec/publisher tests)
+####################################################################
+set(_MMC_MSGPACK_SRC_DIR ${PROJECT_3RDPARTY_SRC_DIR}/msgpack-c)
+if (NOT EXISTS "${_MMC_MSGPACK_SRC_DIR}/include/msgpack.hpp")
+    message(FATAL_ERROR
+        "3rdparty msgpack-c submodule not found at ${_MMC_MSGPACK_SRC_DIR}.\n"
+        "Run: git submodule update --init 3rdparty/msgpack-c")
+endif ()
+set(MMC_KV_EVENTS_MSGPACK_INCLUDE_DIR "${_MMC_MSGPACK_SRC_DIR}/include" CACHE INTERNAL
+    "msgpack-cxx header root (3rdparty submodule)")
+
+####################################################################
+# KV Events ZMQ dep (libzmq static build), MMC_ENABLE_KV_EVENTS=ON only
 ####################################################################
 if (MMC_ENABLE_KV_EVENTS)
-    set(_MMC_MSGPACK_SRC_DIR ${PROJECT_3RDPARTY_SRC_DIR}/msgpack-c)
     set(_MMC_ZMQ_SRC_DIR ${PROJECT_3RDPARTY_SRC_DIR}/libzmq)
     set(_MMC_ZMQ_BUILD_DIR ${PROJECT_BUILD_PATH}/build/libzmq)
     set(_MMC_ZMQ_INSTALL_DIR ${PROJECT_3RDPARTY_BIN_DIR}/libzmq)
 
-    if (NOT EXISTS "${_MMC_MSGPACK_SRC_DIR}/include/msgpack.hpp")
-        message(FATAL_ERROR
-            "3rdparty msgpack-c submodule not found at ${_MMC_MSGPACK_SRC_DIR}.\n"
-            "Run: git submodule update --init 3rdparty/msgpack-c")
-    endif ()
     if (NOT EXISTS "${_MMC_ZMQ_SRC_DIR}/CMakeLists.txt")
         message(FATAL_ERROR
             "3rdparty libzmq submodule not found at ${_MMC_ZMQ_SRC_DIR}.\n"
             "Run: git submodule update --init 3rdparty/libzmq")
     endif ()
 
-    set(MMC_KV_EVENTS_MSGPACK_INCLUDE_DIR "${_MMC_MSGPACK_SRC_DIR}/include" CACHE INTERNAL
-        "msgpack-cxx header root (3rdparty submodule)")
     set(MMC_KV_EVENTS_ZMQ_INCLUDE_DIR "${_MMC_ZMQ_INSTALL_DIR}/include" CACHE INTERNAL
         "libzmq headers (built from 3rdparty submodule)")
     set(_MMC_ZMQ_STATIC_LIB "${_MMC_ZMQ_INSTALL_DIR}/lib/libzmq.a")
