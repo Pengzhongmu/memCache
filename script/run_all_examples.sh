@@ -415,6 +415,14 @@ else
     info "torch_npu: not found (will skip layers examples)"
 fi
 
+HAS_TORCH=false
+if check_python_package "torch"; then
+    HAS_TORCH=true
+    info "torch: found"
+else
+    info "torch: not found (will skip bench)"
+fi
+
 HAS_ACL=false
 if check_python_package "acl"; then
     HAS_ACL=true
@@ -494,7 +502,7 @@ if [[ "$LOCAL_PROTOCOL" != "host_shm" ]] && [[ "$meta_host" == "127.0.0.1" || "$
     LOCAL_CONFIG_PATH="$config_tmp"
 fi
 
-if { $RUN_PYTHON || $RUN_CPP; } && ! $DRY_RUN; then
+if { $RUN_PYTHON || $RUN_CPP || $RUN_BENCH; } && ! $DRY_RUN; then
     if is_port_listening "$META_PORT"; then
         info "MetaService already running on port $META_PORT, skipping start"
     else
@@ -643,39 +651,48 @@ fi
 # ──────────────────────────────────────────────────────────────────────────────
 header "example/benchmark — Performance Benchmark"
 
+run_bench() {
+    local d="$EXAMPLES_DIR/benchmark"
+    [[ -f "$d/bench_start.sh" ]] || { skip "benchmark (bench_start.sh not found)"; return; }
+    source_all_cpp_env
+    if $DRY_RUN; then
+        echo -e "  \e[90m[DRY-RUN] cd $d && bash bench_start.sh -t write -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu\e[0m"
+        echo -e "  \e[90m[DRY-RUN] cd $d && bash bench_start.sh -t read  -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu\e[0m"
+        return
+    fi
+    export MMC_META_CONFIG_PATH="$META_CONFIG_PATH"
+    export MMC_LOCAL_CONFIG_PATH="$LOCAL_CONFIG_PATH"
+    info "Running benchmark smoke test (write + read, batch=1, 4KB, 10x, 1 process)..."
+    cd "$d" || return
+    local cmd=(bash bench_start.sh -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu)
+    local label log
+    for label in write read; do
+        log=$(mktemp)
+        if "${cmd[@]}" -t "$label" >"$log" 2>&1; then
+            pass "benchmark $label"
+        else
+            fail "benchmark $label"
+            if $VERBOSE; then
+                echo -e "    \e[90m--- bench output ($label) ---\e[0m"
+                sed 's/^/    /' "$log" | head -30
+                echo -e "    \e[90m--- end ---\e[0m"
+            fi
+        fi
+        rm -f "$log"
+    done
+    cd "$PROJECT_DIR"
+}
+
 if ! $RUN_BENCH; then
     skip "benchmark (--run-bench not selected)"
-elif ! $HAS_MEMCACHE_PKG || ! $HAS_ACL; then
-    skip "benchmark (need memcache_hybrid + acl packages)"
+elif [[ "$meta_host" == "127.0.0.1" || "$meta_host" == "localhost" ]]; then
+    skip "benchmark (designed for cluster, not single-node loopback)"
+elif ! $HAS_MEMCACHE_PKG || ! $HAS_ACL || ! $HAS_TORCH || ! $HAS_TORCH_NPU; then
+    skip "benchmark (need memcache_hybrid + acl + torch + torch_npu)"
 elif [[ $NPU_IDLE -lt 1 ]]; then
     skip "benchmark (no NPU available, need >=1)"
 else
-    d="$EXAMPLES_DIR/benchmark"
-    if [[ ! -f "$d/bench_start.sh" ]]; then
-        skip "benchmark (bench_start.sh not found)"
-    else
-        export MMC_META_CONFIG_PATH="$META_CONFIG_PATH"
-        export MMC_LOCAL_CONFIG_PATH="$LOCAL_CONFIG_PATH"
-
-        info "Running benchmark smoke test (write + read, batch=1, 4KB, 10x, 1 process)..."
-        if $DRY_RUN; then
-            echo -e "  \e[90m[DRY-RUN] cd $d && bash bench_start.sh -t write -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu\e[0m"
-            echo -e "  \e[90m[DRY-RUN] cd $d && bash bench_start.sh -t read -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu\e[0m"
-        else
-            cd "$d"
-            if bash bench_start.sh -t write -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu >/dev/null 2>&1; then
-                pass "benchmark write"
-            else
-                fail "benchmark write"
-            fi
-            if bash bench_start.sh -t read -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu >/dev/null 2>&1; then
-                pass "benchmark read"
-            else
-                fail "benchmark read"
-            fi
-            cd "$PROJECT_DIR"
-        fi
-    fi
+    run_bench
 fi
 
 # ──────────────────────────────────────────────────────────────────────────────
