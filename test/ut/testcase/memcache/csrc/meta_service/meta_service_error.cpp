@@ -213,9 +213,10 @@ constexpr unsigned int META_REBUILD_SECONDS = 10;
 
 TEST_F(TestMmcServiceError, metaServiceRebuild)
 {
-    std::string metaUrl = "tcp://127.0.0.1:5868";
-    std::string bmUrl = "tcp://127.0.0.1:5881";
-    std::string hcomUrl = "tcp://127.0.0.1:5882";
+    // Different ports from metaService test to avoid TIME_WAIT conflict after prior test cleanup
+    std::string metaUrl = "tcp://127.0.0.1:5869";
+    std::string bmUrl = "tcp://127.0.0.1:5883";
+    std::string hcomUrl = "tcp://127.0.0.1:5884";
     std::string localUrl = "";
     mmc_meta_service_config_t metaServiceConfig{};
     metaServiceConfig.logLevel = ERROR_LEVEL;
