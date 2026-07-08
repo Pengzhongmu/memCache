@@ -56,7 +56,7 @@ public:
                 const std::string key = kv.key.as<std::string>();
                 if (key == "event_type") {
                     rec_->eventTypes.push_back(kv.val.as<std::string>());
-                } else if (key == "medium") {
+                } else if (key == "medium" && kv.val.type != msgpack::type::NIL) {
                     rec_->media.push_back(kv.val.as<std::string>());
                 } else if (key == "backend_id") {
                     rec_->backendIds.push_back(kv.val.as<std::string>());
