@@ -90,19 +90,11 @@ def main():
                 continue
 
             topic_frame, seq_frame, payload_frame = frames
-            topic = topic_frame.decode("utf-8", errors="replace")
-            seq = struct.unpack("!Q", seq_frame)[0] if len(seq_frame) == 8 else seq_frame.hex()
-
             try:
                 batch = decode_batch(payload_frame)
             except Exception as exc:
                 batch = {"decode_error": str(exc), "payload_hex": payload_frame.hex()}
 
-            # output = {
-            #     "topic": topic,
-            #     "seq": seq,
-            #     "batch": batch,
-            # }
             output = batch
             print(json.dumps(output, ensure_ascii=False, indent=2), flush=True)
             print(flush=True)
