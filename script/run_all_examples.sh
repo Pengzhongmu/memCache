@@ -7,15 +7,16 @@
 # Usage:
 #   bash script/run_all_examples.sh [options]
 #
-# Mode (default: run both Python and C++):
+# Mode (default: run Python + C++ + Bench). Each flag is a mutually
+# exclusive selector that runs ONLY that section and disables the others.
 #   --python              Only run Python examples
 #   --cpp                 Only run C++ examples
-#   (no mode flag)        Run both Python and C++
+#   --run-bench           Only run performance benchmarks
+#   (no mode flag)        Run all three sections
 #
 # Options:
 #   --meta-config PATH    MetaService config path (default: config/mmc-meta.conf)
 #   --local-config PATH   LocalService config path (default: config/mmc-local.conf)
-#   --run-bench           Also run performance benchmarks
 #   --example-timeout N   Kill hanging examples after N seconds (default: 180)
 #   --dry-run             Print what would be run without executing
 #   --verbose             Print example stdout/stderr (default: hide, show only pass/fail)
@@ -58,18 +59,18 @@ LOCAL_CONFIG_PATH="$CONFIG_DIR/mmc-local.conf"
 EXAMPLE_TIMEOUT=180
 RUN_PYTHON=true
 RUN_CPP=true
-RUN_BENCH=false
+RUN_BENCH=true
 DRY_RUN=false
 VERBOSE=false
 
 # ── Parse args ────────────────────────────────────────────────────────────────
 while [[ $# -gt 0 ]]; do
     case "$1" in
-        --python)          RUN_PYTHON=true;  RUN_CPP=false; shift ;;
-        --cpp)             RUN_PYTHON=false; RUN_CPP=true;  shift ;;
+        --python)          RUN_PYTHON=true;  RUN_CPP=false; RUN_BENCH=false; shift ;;
+        --cpp)             RUN_PYTHON=false; RUN_CPP=true;  RUN_BENCH=false; shift ;;
+        --run-bench)       RUN_PYTHON=false; RUN_CPP=false; RUN_BENCH=true;  shift ;;
         --meta-config)     META_CONFIG_PATH="$2";  shift 2 ;;
         --local-config)    LOCAL_CONFIG_PATH="$2";  shift 2 ;;
-        --run-bench)       RUN_BENCH=true;         shift ;;
         --example-timeout) EXAMPLE_TIMEOUT="$2";   shift 2 ;;
         --dry-run)         DRY_RUN=true;           shift ;;
         --verbose)         VERBOSE=true;           shift ;;
@@ -368,12 +369,20 @@ echo -e "\e[1mMemCache Hybrid — Run All Examples\e[0m"
 echo -e "  Project: $PROJECT_DIR"
 echo -e "  Meta config: $META_CONFIG_PATH"
 echo -e "  Local config: $LOCAL_CONFIG_PATH"
-if $RUN_PYTHON && $RUN_CPP; then
-    echo -e "  Mode: all (Python + C++)"
+if $RUN_PYTHON && $RUN_CPP && $RUN_BENCH; then
+    echo -e "  Mode: all (Python + C++ + Bench)"
+elif $RUN_PYTHON && $RUN_CPP; then
+    echo -e "  Mode: Python + C++"
+elif $RUN_PYTHON && $RUN_BENCH; then
+    echo -e "  Mode: Python + Bench"
+elif $RUN_CPP && $RUN_BENCH; then
+    echo -e "  Mode: C++ + Bench"
 elif $RUN_PYTHON; then
     echo -e "  Mode: Python only"
-else
+elif $RUN_CPP; then
     echo -e "  Mode: C++ only"
+else
+    echo -e "  Mode: Bench only"
 fi
 echo ""
 
@@ -404,6 +413,14 @@ if check_python_package "torch_npu"; then
     info "torch_npu: found"
 else
     info "torch_npu: not found (will skip layers examples)"
+fi
+
+HAS_TORCH=false
+if check_python_package "torch"; then
+    HAS_TORCH=true
+    info "torch: found"
+else
+    info "torch: not found (will skip bench)"
 fi
 
 HAS_ACL=false
@@ -485,7 +502,7 @@ if [[ "$LOCAL_PROTOCOL" != "host_shm" ]] && [[ "$meta_host" == "127.0.0.1" || "$
     LOCAL_CONFIG_PATH="$config_tmp"
 fi
 
-if { $RUN_PYTHON || $RUN_CPP; } && ! $DRY_RUN; then
+if { $RUN_PYTHON || $RUN_CPP || $RUN_BENCH; } && ! $DRY_RUN; then
     if is_port_listening "$META_PORT"; then
         info "MetaService already running on port $META_PORT, skipping start"
     else
@@ -569,6 +586,56 @@ fi  # end RUN_PYTHON
 # ──────────────────────────────────────────────────────────────────────────────
 header "example/cpp — C++ Interactive Test"
 
+run_cpp_example() {
+    local d="$EXAMPLES_DIR/cpp"
+    [[ -f "$d/CMakeLists.txt" ]] || { skip "cpp example (CMakeLists.txt not found)"; return; }
+    source_all_cpp_env
+    if $DRY_RUN; then
+        echo -e "  \e[90m[DRY-RUN] cd $d && mkdir -p build && cmake -B build && make -C build\e[0m"
+        echo -e "  \e[90m[DRY-RUN] cd $d/build && ./memcache_cpp_test\e[0m"
+        return
+    fi
+    export MMC_META_CONFIG_PATH="$META_CONFIG_PATH"
+    export MMC_LOCAL_CONFIG_PATH="$LOCAL_CONFIG_PATH"
+    cd "$d" || return
+    if [[ -f "build/memcache_cpp_test" ]]; then
+        info "C++ binary already exists, skipping build"
+        pass "cpp build (cached)"
+    else
+        info "Building C++ example ..."
+        mkdir -p build
+        if ! cmake -B build >/dev/null 2>&1; then
+            fail "cpp build (cmake failed)"
+            cd "$PROJECT_DIR"
+            return
+        fi
+        if ! make -C build >/dev/null 2>&1; then
+            fail "cpp build (make failed)"
+            cd "$PROJECT_DIR"
+            return
+        fi
+        pass "cpp build"
+    fi
+    test_input="put k1 v1\nget k1\nremove k1\nexit\n"
+    tc=""
+    command -v timeout &>/dev/null && tc="timeout 30"
+    cpp_log=$(mktemp)
+    cpp_exit=0
+    echo -e "$test_input" | $tc ./build/memcache_cpp_test >"$cpp_log" 2>&1 || cpp_exit=$?
+    if [[ $cpp_exit -eq 0 ]]; then
+        pass "cpp run"
+    else
+        fail "cpp run (exit=$cpp_exit)"
+        if $VERBOSE; then
+            echo -e "    \e[90m--- cpp test output ---\e[0m"
+            sed 's/^/    /' "$cpp_log" | head -30
+            echo -e "    \e[90m--- end ---\e[0m"
+        fi
+    fi
+    rm -f "$cpp_log"
+    cd "$PROJECT_DIR"
+}
+
 if ! $RUN_CPP; then
     skip "cpp example (use --cpp to enable)"
 elif ! $DRY_RUN && ! ensure_cpp_deps; then
@@ -576,56 +643,7 @@ elif ! $DRY_RUN && ! ensure_cpp_deps; then
 elif [[ $NPU_IDLE -lt 1 ]]; then
     skip "cpp example (no NPU available, need >=1)"
 else
-    d="$EXAMPLES_DIR/cpp"
-    if [[ ! -f "$d/CMakeLists.txt" ]]; then
-        skip "cpp example (CMakeLists.txt not found)"
-    else
-        source_all_cpp_env
-        if $DRY_RUN; then
-            echo -e "  \e[90m[DRY-RUN] cd $d && mkdir -p build && cmake -B build && make -C build\e[0m"
-            echo -e "  \e[90m[DRY-RUN] cd $d/build && ./memcache_cpp_test\e[0m"
-        else
-            export MMC_META_CONFIG_PATH="$META_CONFIG_PATH"
-            export MMC_LOCAL_CONFIG_PATH="$LOCAL_CONFIG_PATH"
-            cd "$d"
-            if [[ -f "build/memcache_cpp_test" ]]; then
-                info "C++ binary already exists, skipping build"
-                pass "cpp build (cached)"
-            else
-                info "Building C++ example ..."
-                mkdir -p build
-                if ! cmake -B build >/dev/null 2>&1; then
-                    fail "cpp build (cmake failed)"
-                    cd "$PROJECT_DIR"
-                    continue 2>/dev/null || { cd "$PROJECT_DIR"; true; }
-                fi
-                if ! make -C build >/dev/null 2>&1; then
-                    fail "cpp build (make failed)"
-                    cd "$PROJECT_DIR"
-                    continue 2>/dev/null || { cd "$PROJECT_DIR"; true; }
-                fi
-                pass "cpp build"
-            fi
-            test_input="put k1 v1\nget k1\nremove k1\nexit\n"
-            tc=""
-            command -v timeout &>/dev/null && tc="timeout 30"
-            cpp_log=$(mktemp)
-            cpp_exit=0
-            echo -e "$test_input" | $tc ./build/memcache_cpp_test >"$cpp_log" 2>&1 || cpp_exit=$?
-            if [[ $cpp_exit -eq 0 ]]; then
-                pass "cpp run"
-            else
-                fail "cpp run (exit=$cpp_exit)"
-                if $VERBOSE; then
-                    echo -e "    \e[90m--- cpp test output ---\e[0m"
-                    sed 's/^/    /' "$cpp_log" | head -30
-                    echo -e "    \e[90m--- end ---\e[0m"
-                fi
-            fi
-            rm -f "$cpp_log"
-            cd "$PROJECT_DIR"
-        fi
-    fi
+    run_cpp_example
 fi
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -633,39 +651,48 @@ fi
 # ──────────────────────────────────────────────────────────────────────────────
 header "example/benchmark — Performance Benchmark"
 
+run_bench() {
+    local d="$EXAMPLES_DIR/benchmark"
+    [[ -f "$d/bench_start.sh" ]] || { skip "benchmark (bench_start.sh not found)"; return; }
+    source_all_cpp_env
+    if $DRY_RUN; then
+        echo -e "  \e[90m[DRY-RUN] cd $d && bash bench_start.sh -t write -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu\e[0m"
+        echo -e "  \e[90m[DRY-RUN] cd $d && bash bench_start.sh -t read  -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu\e[0m"
+        return
+    fi
+    export MMC_META_CONFIG_PATH="$META_CONFIG_PATH"
+    export MMC_LOCAL_CONFIG_PATH="$LOCAL_CONFIG_PATH"
+    info "Running benchmark smoke test (write + read, batch=1, 4KB, 10x, 1 process)..."
+    cd "$d" || return
+    local cmd=(bash bench_start.sh -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu)
+    local label log
+    for label in write read; do
+        log=$(mktemp)
+        if "${cmd[@]}" -t "$label" >"$log" 2>&1; then
+            pass "benchmark $label"
+        else
+            fail "benchmark $label"
+            if $VERBOSE; then
+                echo -e "    \e[90m--- bench output ($label) ---\e[0m"
+                sed 's/^/    /' "$log" | head -30
+                echo -e "    \e[90m--- end ---\e[0m"
+            fi
+        fi
+        rm -f "$log"
+    done
+    cd "$PROJECT_DIR"
+}
+
 if ! $RUN_BENCH; then
-    skip "benchmark (use --run-bench to enable)"
-elif ! $HAS_MEMCACHE_PKG || ! $HAS_ACL; then
-    skip "benchmark (need memcache_hybrid + acl packages)"
+    skip "benchmark (--run-bench not selected)"
+elif [[ "$meta_host" == "127.0.0.1" || "$meta_host" == "localhost" ]]; then
+    skip "benchmark (designed for cluster, not single-node loopback)"
+elif ! $HAS_MEMCACHE_PKG || ! $HAS_ACL || ! $HAS_TORCH || ! $HAS_TORCH_NPU; then
+    skip "benchmark (need memcache_hybrid + acl + torch + torch_npu)"
 elif [[ $NPU_IDLE -lt 1 ]]; then
     skip "benchmark (no NPU available, need >=1)"
 else
-    d="$EXAMPLES_DIR/benchmark"
-    if [[ ! -f "$d/bench_start.sh" ]]; then
-        skip "benchmark (bench_start.sh not found)"
-    else
-        export MMC_META_CONFIG_PATH="$META_CONFIG_PATH"
-        export MMC_LOCAL_CONFIG_PATH="$LOCAL_CONFIG_PATH"
-
-        info "Running benchmark smoke test (write + read, batch=1, 4KB, 10x, 1 process)..."
-        if $DRY_RUN; then
-            echo -e "  \e[90m[DRY-RUN] cd $d && bash bench_start.sh -t write -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu\e[0m"
-            echo -e "  \e[90m[DRY-RUN] cd $d && bash bench_start.sh -t read -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu\e[0m"
-        else
-            cd "$d"
-            if bash bench_start.sh -t write -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu >/dev/null 2>&1; then
-                pass "benchmark write"
-            else
-                fail "benchmark write"
-            fi
-            if bash bench_start.sh -t read -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu >/dev/null 2>&1; then
-                pass "benchmark read"
-            else
-                fail "benchmark read"
-            fi
-            cd "$PROJECT_DIR"
-        fi
-    fi
+    run_bench
 fi
 
 # ──────────────────────────────────────────────────────────────────────────────

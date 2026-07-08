@@ -41,6 +41,7 @@ code --remote ssh-remote+192.168.1.100 /home/user/memcache
 2. 输入 `ssh user@host` 或从 `~/.ssh/config` 选择
 3. 输入服务器密码
 4. 连接后 `File > Open Folder...` → 选择 `memcache` 目录
+5. 输入服务器密码
 
 > VS Code 会自动在远端安装 `vscode-server`，首次连接需等待几十秒。
 
@@ -55,6 +56,7 @@ code --remote ssh-remote+192.168.1.100 /home/user/memcache
 
 第一次会拉取 `quay.nju.edu.cn/ascend/vllm-ascend:v0.20.2rc1-a3`（约 15-20 GB），耗时较长。
 
+> 官方镜像源为 quay.io/ascend/vllm-ascend:v0.22.1rc1-a3， 配置中使用中国国内镜像加速下载 
 > A2 环境请改用 `quay.nju.edu.cn/ascend/vllm-ascend:v0.20.2rc1`
 
 postCreateCommand 会自动做（`.devcontainer/post_create.sh`）：
@@ -99,7 +101,6 @@ bash script/build_and_pack_run.sh --build_mode DEBUG --incremental
 | `--meta-config` | `config/mmc-meta.conf` | MetaService 配置文件路径 |
 | `--local-config` | `config/mmc-local.conf` | LocalService 配置文件路径 |
 | `--run-bench` | off | 运行性能基准测试 |
-| — | 自动 | 脚本自动检测 MetaService 端口；未启动则自动拉起（退出自动关闭），已启动则跳过 |
 | `--example-timeout` | 180s | 单用例超时秒数 |
 | `--dry-run` | off | 只打印不执行 |
 | `--verbose` | off | 显示用例完整输出 |
