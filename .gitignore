@@ -7,6 +7,8 @@
 /output/
 /build/
 /script/git_last_commit.txt
+/.understand-anything/
+/.trash-*/
 
 package/*
 /src/memcache/python/memcache_hybrid/VERSION

@@ -11,6 +11,14 @@ CMakeLists.txt text eol=lf
 *.cmake text eol=lf
 *.patch text eol=lf
 
+# DevContainer / config / docs
+Dockerfile     text eol=lf
+*.json         text eol=lf
+*.txt          text eol=lf
+*.md           text eol=lf
+*.yaml         text eol=lf
+*.yml          text eol=lf
+
 *.png  binary
 *.jpg  binary
 *.so   binary
