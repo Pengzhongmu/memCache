@@ -351,7 +351,7 @@ int main(int argc, char *argv[])
 
         std::cout << "Exiting program." << std::endl;
         SignalInterruptHandler(0);
-        return 0;
+        _Exit(0);
     } catch (const std::bad_alloc &) {
         std::cerr << "Error: Memory allocation failed" << std::endl;
     } catch (const std::exception &e) {
