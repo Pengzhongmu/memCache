@@ -25,6 +25,7 @@
     "runArgs": [
         "--network=host",
         "--privileged",
+        "--shm-size=2g",
         "--device",
         "/dev/davinci_manager",
         "--device",
