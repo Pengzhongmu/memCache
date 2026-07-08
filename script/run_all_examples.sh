@@ -569,6 +569,56 @@ fi  # end RUN_PYTHON
 # ──────────────────────────────────────────────────────────────────────────────
 header "example/cpp — C++ Interactive Test"
 
+run_cpp_example() {
+    local d="$EXAMPLES_DIR/cpp"
+    [[ -f "$d/CMakeLists.txt" ]] || { skip "cpp example (CMakeLists.txt not found)"; return; }
+    source_all_cpp_env
+    if $DRY_RUN; then
+        echo -e "  \e[90m[DRY-RUN] cd $d && mkdir -p build && cmake -B build && make -C build\e[0m"
+        echo -e "  \e[90m[DRY-RUN] cd $d/build && ./memcache_cpp_test\e[0m"
+        return
+    fi
+    export MMC_META_CONFIG_PATH="$META_CONFIG_PATH"
+    export MMC_LOCAL_CONFIG_PATH="$LOCAL_CONFIG_PATH"
+    cd "$d" || return
+    if [[ -f "build/memcache_cpp_test" ]]; then
+        info "C++ binary already exists, skipping build"
+        pass "cpp build (cached)"
+    else
+        info "Building C++ example ..."
+        mkdir -p build
+        if ! cmake -B build >/dev/null 2>&1; then
+            fail "cpp build (cmake failed)"
+            cd "$PROJECT_DIR"
+            return
+        fi
+        if ! make -C build >/dev/null 2>&1; then
+            fail "cpp build (make failed)"
+            cd "$PROJECT_DIR"
+            return
+        fi
+        pass "cpp build"
+    fi
+    test_input="put k1 v1\nget k1\nremove k1\nexit\n"
+    tc=""
+    command -v timeout &>/dev/null && tc="timeout 30"
+    cpp_log=$(mktemp)
+    cpp_exit=0
+    echo -e "$test_input" | $tc ./build/memcache_cpp_test >"$cpp_log" 2>&1 || cpp_exit=$?
+    if [[ $cpp_exit -eq 0 ]]; then
+        pass "cpp run"
+    else
+        fail "cpp run (exit=$cpp_exit)"
+        if $VERBOSE; then
+            echo -e "    \e[90m--- cpp test output ---\e[0m"
+            sed 's/^/    /' "$cpp_log" | head -30
+            echo -e "    \e[90m--- end ---\e[0m"
+        fi
+    fi
+    rm -f "$cpp_log"
+    cd "$PROJECT_DIR"
+}
+
 if ! $RUN_CPP; then
     skip "cpp example (use --cpp to enable)"
 elif ! $DRY_RUN && ! ensure_cpp_deps; then
@@ -576,56 +626,7 @@ elif ! $DRY_RUN && ! ensure_cpp_deps; then
 elif [[ $NPU_IDLE -lt 1 ]]; then
     skip "cpp example (no NPU available, need >=1)"
 else
-    d="$EXAMPLES_DIR/cpp"
-    if [[ ! -f "$d/CMakeLists.txt" ]]; then
-        skip "cpp example (CMakeLists.txt not found)"
-    else
-        source_all_cpp_env
-        if $DRY_RUN; then
-            echo -e "  \e[90m[DRY-RUN] cd $d && mkdir -p build && cmake -B build && make -C build\e[0m"
-            echo -e "  \e[90m[DRY-RUN] cd $d/build && ./memcache_cpp_test\e[0m"
-        else
-            export MMC_META_CONFIG_PATH="$META_CONFIG_PATH"
-            export MMC_LOCAL_CONFIG_PATH="$LOCAL_CONFIG_PATH"
-            cd "$d"
-            if [[ -f "build/memcache_cpp_test" ]]; then
-                info "C++ binary already exists, skipping build"
-                pass "cpp build (cached)"
-            else
-                info "Building C++ example ..."
-                mkdir -p build
-                if ! cmake -B build >/dev/null 2>&1; then
-                    fail "cpp build (cmake failed)"
-                    cd "$PROJECT_DIR"
-                    continue 2>/dev/null || { cd "$PROJECT_DIR"; true; }
-                fi
-                if ! make -C build >/dev/null 2>&1; then
-                    fail "cpp build (make failed)"
-                    cd "$PROJECT_DIR"
-                    continue 2>/dev/null || { cd "$PROJECT_DIR"; true; }
-                fi
-                pass "cpp build"
-            fi
-            test_input="put k1 v1\nget k1\nremove k1\nexit\n"
-            tc=""
-            command -v timeout &>/dev/null && tc="timeout 30"
-            cpp_log=$(mktemp)
-            cpp_exit=0
-            echo -e "$test_input" | $tc ./build/memcache_cpp_test >"$cpp_log" 2>&1 || cpp_exit=$?
-            if [[ $cpp_exit -eq 0 ]]; then
-                pass "cpp run"
-            else
-                fail "cpp run (exit=$cpp_exit)"
-                if $VERBOSE; then
-                    echo -e "    \e[90m--- cpp test output ---\e[0m"
-                    sed 's/^/    /' "$cpp_log" | head -30
-                    echo -e "    \e[90m--- end ---\e[0m"
-                fi
-            fi
-            rm -f "$cpp_log"
-            cd "$PROJECT_DIR"
-        fi
-    fi
+    run_cpp_example
 fi
 
 # ──────────────────────────────────────────────────────────────────────────────
