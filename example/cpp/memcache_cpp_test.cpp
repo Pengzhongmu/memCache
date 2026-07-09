@@ -1,5 +1,5 @@
 /*
-* Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
  * MemCache_Hybrid is licensed under Mulan PSL v2.
  * You can use this software according to the terms and conditions of the Mulan PSL v2.
  * You may obtain a copy of Mulan PSL v2 at:
@@ -8,37 +8,41 @@
  * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
-*/
+ */
 
 #include <bits/fs_fwd.h>
+#include <signal.h>
 #include <sys/mman.h>
 #include <unistd.h>
+
 #include <cassert>
-#include <iostream>
-#include <cstring>
-#include <sstream>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <iomanip>
 #include <iostream>
 #include <random>
-#include <signal.h>
+#include <sstream>
+
 #include "mmcache.h"
 
 using namespace ock::mmc;
 
-namespace ock::mmc::cpp::test {
+namespace ock::mmc::cpp::test
+{
 constexpr auto DEFAULT_KEY = "test1";
-constexpr size_t BUFFER_SIZE = 2ULL * 1024 * 1024; // 2MB
+constexpr size_t BUFFER_SIZE = 2ULL * 1024 * 1024;  // 2MB
 constexpr uint64_t FNV_OFFSET_BASIS = 14695981039346656037ULL;
 constexpr uint64_t FNV_PRIME = 1099511628211ULL;
 
-class MemoryManager {
-public:
+class MemoryManager
+{
+   public:
     explicit MemoryManager(const size_t size) : size_(size), data_(std::malloc(size))
     {
-        if (!data_) {
+        if (!data_)
+        {
             throw std::bad_alloc();
         }
         initializeWithPattern();
@@ -46,7 +50,8 @@ public:
 
     ~MemoryManager()
     {
-        if (data_) {
+        if (data_)
+        {
             std::free(data_);
         }
     }
@@ -62,8 +67,10 @@ public:
 
     MemoryManager &operator=(MemoryManager &&other) noexcept
     {
-        if (this != &other) {
-            if (data_) {
+        if (this != &other)
+        {
+            if (data_)
+            {
                 std::free(data_);
             }
             size_ = other.size_;
@@ -74,20 +81,15 @@ public:
         return *this;
     }
 
-    void *get() const
-    {
-        return data_;
-    }
-    size_t size() const
-    {
-        return size_;
-    }
+    void *get() const { return data_; }
+    size_t size() const { return size_; }
 
-private:
+   private:
     void initializeWithPattern() const
     {
         auto *memory = static_cast<uint8_t *>(data_);
-        for (size_t i = 0; i < size_; ++i) {
+        for (size_t i = 0; i < size_; ++i)
+        {
             memory[i] = i % std::numeric_limits<uint8_t>::max();
         }
     }
@@ -96,20 +98,23 @@ private:
     void *data_;
 };
 
-class FNVHashCalculator {
-public:
+class FNVHashCalculator
+{
+   public:
     static uint64_t calculate(const MemoryManager &memory)
     {
         const auto data = memory.get();
         const auto size = memory.size();
-        if (data == nullptr || size == 0) {
+        if (data == nullptr || size == 0)
+        {
             return 0;
         }
         const auto *blocks = static_cast<const uint64_t *>(data);
         const size_t block_count = size / sizeof(uint64_t);
         uint64_t hash = FNV_OFFSET_BASIS;
 
-        for (size_t i = 0; i < block_count; ++i) {
+        for (size_t i = 0; i < block_count; ++i)
+        {
             hash ^= blocks[i];
             hash *= FNV_PRIME;
         }
@@ -117,7 +122,8 @@ public:
         const uint8_t *tail = static_cast<const uint8_t *>(data) + block_count * sizeof(uint64_t);
         const size_t remaining_bytes = size % sizeof(uint64_t);
 
-        for (size_t i = 0; i < remaining_bytes; ++i) {
+        for (size_t i = 0; i < remaining_bytes; ++i)
+        {
             hash ^= static_cast<uint64_t>(tail[i]);
             hash *= FNV_PRIME;
         }
@@ -125,10 +131,14 @@ public:
     }
 };
 
-class StoreOperator {
-public:
+class StoreOperator
+{
+   public:
     StoreOperator(std::shared_ptr<ObjectStore> store, const size_t buffer_size)
-        : store_(std::move(store)), buffer_size_(buffer_size), put_buffer_(buffer_size), get_buffer_(buffer_size),
+        : store_(std::move(store)),
+          buffer_size_(buffer_size),
+          put_buffer_(buffer_size),
+          get_buffer_(buffer_size),
           put_hash_value_(FNVHashCalculator::calculate(put_buffer_))
     {
         std::cout << "Initialized with put hash value: " << put_hash_value_ << std::endl;
@@ -140,23 +150,32 @@ public:
         std::string key;
 
         std::cin >> operation;
-        if (operation == "exit") {
+        if (operation == "exit")
+        {
             return true;
         }
 
         std::cin >> key;
-        if (key.empty()) {
+        if (key.empty())
+        {
             std::cerr << "Error: Key cannot be empty" << std::endl;
             return false;
         }
 
-        if (operation == "get") {
+        if (operation == "get")
+        {
             handleGet(key);
-        } else if (operation == "remove") {
+        }
+        else if (operation == "remove")
+        {
             handleRemove(key);
-        } else if (operation == "put") {
+        }
+        else if (operation == "put")
+        {
             handlePut(key);
-        } else {
+        }
+        else
+        {
             std::cerr << "Error: Unknown operation: " << operation << std::endl;
             printUsage();
         }
@@ -168,10 +187,12 @@ public:
     {
         std::cout << "Checking if key exists: " << DEFAULT_KEY << std::endl;
 
-        if (store_->IsExist(DEFAULT_KEY) == 0) {
+        if (store_->IsExist(DEFAULT_KEY) == 0)
+        {
             const int result = store_->PutFrom(DEFAULT_KEY, put_buffer_.get(), buffer_size_);
             std::cout << "Initial PutFrom result: " << result << std::endl;
-            if (result != 0) {
+            if (result != 0)
+            {
                 throw std::runtime_error("Failed to put initial data");
             }
         }
@@ -180,28 +201,30 @@ public:
         std::cout << "BatchPutFrom result: " << batch_result[0] << std::endl;
         store_->Remove("kBatchPutFrom");
 
-        if (store_->IsExist(DEFAULT_KEY) != 0) {
+        if (store_->IsExist(DEFAULT_KEY) != 0)
+        {
             verifyRetrievedData(DEFAULT_KEY);
         }
     }
 
-    uint64_t getHashValue() const
-    {
-        return put_hash_value_;
-    }
+    uint64_t getHashValue() const { return put_hash_value_; }
 
-private:
+   private:
     void handleGet(const std::string &key) const
     {
         std::cout << "Checking existence for key: " << key << std::endl;
-        if (store_->IsExist(key) != 0) {
+        if (store_->IsExist(key) != 0)
+        {
             const int result = store_->GetInto(key, get_buffer_.get(), buffer_size_);
             std::cout << "GetInto result: " << result << std::endl;
 
-            if (result == 0) {
+            if (result == 0)
+            {
                 verifyRetrievedData(key);
             }
-        } else {
+        }
+        else
+        {
             std::cout << "Key does not exist: " << key << std::endl;
         }
     }
@@ -215,7 +238,8 @@ private:
     void handlePut(const std::string &key) const
     {
         int replica_num = 1;
-        if (!(std::cin >> replica_num)) {
+        if (!(std::cin >> replica_num))
+        {
             std::cerr << "Error: Invalid replica number" << std::endl;
             std::cin.clear();
             std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
@@ -235,7 +259,8 @@ private:
         const uint64_t retrieved_hash = FNVHashCalculator::calculate(get_buffer_);
         std::cout << "Retrieved data hash for key " << key << ": " << retrieved_hash << std::endl;
 
-        if (retrieved_hash != put_hash_value_) {
+        if (retrieved_hash != put_hash_value_)
+        {
             std::cerr << "Error: Hash mismatch for key " << key << ". Expected: " << put_hash_value_
                       << ", Got: " << retrieved_hash << std::endl;
             throw std::runtime_error("Data verification failed");
@@ -262,7 +287,8 @@ static std::shared_ptr<ObjectStore> g_store{nullptr};
 void SignalInterruptHandler(int signal)
 {
     std::cout << "Received exit signal[" << signal << "]" << std::endl;
-    if (g_store) {
+    if (g_store)
+    {
         g_store->TearDown();
     }
 }
@@ -270,12 +296,14 @@ void SignalInterruptHandler(int signal)
 void RegisterSignal()
 {
     const sighandler_t oldIntHandler = signal(SIGINT, SignalInterruptHandler);
-    if (oldIntHandler == SIG_ERR) {
+    if (oldIntHandler == SIG_ERR)
+    {
         std::cerr << "Register SIGINT handler failed" << std::endl;
     }
 
     const sighandler_t oldTermHandler = signal(SIGTERM, SignalInterruptHandler);
-    if (oldTermHandler == SIG_ERR) {
+    if (oldTermHandler == SIG_ERR)
+    {
         std::cerr << "Register SIGTERM handler failed" << std::endl;
     }
 }
@@ -283,63 +311,74 @@ void RegisterSignal()
 static std::vector<std::string> executeCmd(const std::string &command)
 {
     std::vector<std::string> outputLines;
-    if (command.empty()) {
+    if (command.empty())
+    {
         throw std::invalid_argument("命令不能为空");
     }
 
     std::unique_ptr<FILE, decltype(&pclose)> pipe(popen(command.c_str(), "r"), pclose);
-    if (!pipe) {
+    if (!pipe)
+    {
         throw std::runtime_error("无法执行命令: " + command);
     }
 
     char buffer[256U];
-    while (fgets(buffer, sizeof(buffer), pipe.get()) != nullptr) {
+    while (fgets(buffer, sizeof(buffer), pipe.get()) != nullptr)
+    {
         buffer[255U] = '\0';
         auto line = std::string(buffer);
-        if (!line.empty()) {
+        if (!line.empty())
+        {
             outputLines.push_back(line);
         }
     }
 
     int returnCode = pclose(pipe.release());
-    if (returnCode != 0) {
+    if (returnCode != 0)
+    {
         std::cerr << "no device finded npu-smi info." << std::endl << std::endl;
         return {"0"};
     }
 
     return outputLines;
 }
-} // namespace ock::mmc::cpp::test
+}  // namespace ock::mmc::cpp::test
 
 using namespace ock::mmc::cpp::test;
 
 int main(int argc, char *argv[])
 {
-    try {
+    try
+    {
         (void)argc;
         (void)argv;
         auto list = executeCmd("npu-smi info | grep 'No running processes'");
-        for (const auto &line : list) {
+        for (const auto &line : list)
+        {
             std::cout << line << std::endl;
         }
         uint32_t device_id = 0;
-        for (int i = list.size(); i > 0; --i) {
+        for (int i = list.size(); i > 0; --i)
+        {
             auto it =
                 std::find_if(list[i - 1].begin(), list[i - 1].end(), [](const char c) { return std::isdigit(c); });
             uint32_t tmp = std::stoul(std::string(1, *it));
-            if (tmp > 0) {
+            if (tmp > 0)
+            {
                 std::cout << "change device id to " << tmp << std::endl;
                 device_id = tmp;
                 break;
             }
         }
         const auto store = ObjectStore::CreateObjectStore();
-        if (!store) {
+        if (!store)
+        {
             std::cerr << "Error: Failed to create object store" << std::endl;
             return -1;
         }
         g_store = store;
-        if (store->Init(device_id) != 0) {
+        if (store->Init(device_id) != 0)
+        {
             std::cerr << "Error: Failed to initialize MMC Store" << std::endl;
             return -1;
         }
@@ -347,16 +386,24 @@ int main(int argc, char *argv[])
         operator_.initializeDefaultData();
 
         std::cout << "Store operations ready. Type 'exit' to quit.\n";
-        while (!operator_.performOperation()) {}
+        while (!operator_.performOperation())
+        {
+        }
 
         std::cout << "Exiting program." << std::endl;
         SignalInterruptHandler(0);
-        return 0;
-    } catch (const std::bad_alloc &) {
+        _Exit(0);
+    }
+    catch (const std::bad_alloc &)
+    {
         std::cerr << "Error: Memory allocation failed" << std::endl;
-    } catch (const std::exception &e) {
+    }
+    catch (const std::exception &e)
+    {
         std::cerr << "Error: " << e.what() << std::endl;
-    } catch (...) {
+    }
+    catch (...)
+    {
         std::cerr << "Error: Unknown exception occurred" << std::endl;
     }
     SignalInterruptHandler(0);
