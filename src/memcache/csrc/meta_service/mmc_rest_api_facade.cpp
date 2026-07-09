@@ -487,14 +487,13 @@ Result MmcRestApiFacade::BuildMetricsSummary(bool serviceReady, std::string &res
     oss << "keys=" << keys.size() << " evict=" << metricSnapshot.evictCount
         << " evict_to_ssd=" << metricSnapshot.evictToSsdCount
         << " evict_ssd_delete=" << metricSnapshot.evictSsdDeleteCount
-        << " evict_mem_delete=" << metricSnapshot.evictMemDeleteCount
-        << " rewarm=" << metricSnapshot.rewarmCount << " rewarm_fail=" << metricSnapshot.rewarmFailCount
+        << " evict_mem_delete=" << metricSnapshot.evictMemDeleteCount << " rewarm=" << metricSnapshot.rewarmCount
+        << " rewarm_fail=" << metricSnapshot.rewarmFailCount
         << " rewarm_bytes_total=" << metricSnapshot.rewarmBytesCount
         << " rewarm_bytes_current=" << metricSnapshot.rewarmBytesCurrent
         << " get_hit_dram=" << metricSnapshot.getHitDramCount << " get_hit_ssd=" << metricSnapshot.getHitSsdCount
-        << " hbm_used=" << BuildUsedText(hbmUsage)
-        << " dram_used=" << BuildUsedText(dramUsage) << " ssd_used=" << BuildUsedText(ssdUsage)
-        << " alloc_req=" << metricSnapshot.allocRequestCount
+        << " hbm_used=" << BuildUsedText(hbmUsage) << " dram_used=" << BuildUsedText(dramUsage)
+        << " ssd_used=" << BuildUsedText(ssdUsage) << " alloc_req=" << metricSnapshot.allocRequestCount
         << " alloc_success=" << metricSnapshot.allocSuccessCount << " alloc_fail=" << metricSnapshot.allocFailureCount
         << " batch_alloc_req=" << metricSnapshot.batchAllocRequestCount
         << " batch_alloc_success=" << metricSnapshot.batchAllocSuccessCount
@@ -759,8 +758,8 @@ Result MmcRestApiFacade::BuildPrometheusMetrics(bool serviceReady, std::string &
                              kvStats.publishedSsdEvents);
     AppendLabeledMetricValue(oss, "memcache_kv_events_published_by_medium_total", "medium", "unknown",
                              kvStats.publishedUnknownMediumEvents);
-    AppendMetricHeader(oss, "memcache_kv_events_dropped_total",
-                       "Total KV cache events dropped on queue pressure", "counter");
+    AppendMetricHeader(oss, "memcache_kv_events_dropped_total", "Total KV cache events dropped on queue pressure",
+                       "counter");
     AppendMetricValue(oss, "memcache_kv_events_dropped_total", kvStats.droppedEvents);
     AppendMetricHeader(oss, "memcache_kv_events_dropped_stored_total",
                        "Total KV cache stored events dropped on full queue", "counter");

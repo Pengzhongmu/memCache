@@ -93,11 +93,10 @@ constexpr auto OCK_MMC_KV_EVENTS_BLOCK_SIZE = std::make_pair("ock.mmc.kv_events.
 constexpr auto OCK_MMC_KV_EVENTS_QUEUE_CAPACITY = std::make_pair("ock.mmc.kv_events.queue_capacity", 65536);
 constexpr auto OCK_MMC_KV_EVENTS_HASH_AS_INT = std::make_pair("ock.mmc.kv_events.hash_as_int", true);
 constexpr uint16_t DEFAULT_REWARM_WATERMARK_VAL = 95U;
-constexpr auto OCK_MMC_REWARM_DRAM_WATERMARK = std::make_pair("ock.mmc.rewarm.dram_watermark",
-                                                              DEFAULT_REWARM_WATERMARK_VAL);
+constexpr auto OCK_MMC_REWARM_DRAM_WATERMARK =
+    std::make_pair("ock.mmc.rewarm.dram_watermark", DEFAULT_REWARM_WATERMARK_VAL);
 constexpr auto OCK_MMC_PREFETCH_ENABLED = std::make_pair("ock.mmc.storage.prefetch.enabled", false);
-constexpr auto OCK_MMC_LOCAL_SERVICE_STORAGE_ENABLED =
-    std::make_pair("ock.mmc.local_service.storage.enabled", false);
+constexpr auto OCK_MMC_LOCAL_SERVICE_STORAGE_ENABLED = std::make_pair("ock.mmc.local_service.storage.enabled", false);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;
