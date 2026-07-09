@@ -59,7 +59,11 @@ private:
     std::function<MediaType(const Value &)> getTypeFunc_;
 
 public:
-    Result Insert(const Key &key, const Value &value) = delete;
+    Result Insert(const Key &key, const Value &value) override
+    {
+        MMC_LOG_ERROR("Insert(key, value) not supported in MmcMetaContainerPq, use Insert(key, value, priority)");
+        return MMC_INVALID_PARAM;
+    }
 
     Result Insert(const Key &key, const Value &value, const int priority)
     {
@@ -182,9 +186,17 @@ public:
         MMC_LOG_DEBUG("Retrieved all keys, count=" << keys.size());
     }
 
-    Result Promote(const Key &key) override = delete;
+    Result Promote(const Key &key) override
+    {
+        MMC_LOG_ERROR("Promote not supported in MmcMetaContainerPq, use SetPriority");
+        return MMC_INVALID_PARAM;
+    }
 
-    Result InsertLru(const Key &key, MediaType type) override = delete;
+    Result InsertLru(const Key &key, MediaType type) override
+    {
+        MMC_LOG_ERROR("InsertLru not supported in MmcMetaContainerPq, use Insert(key, value, priority)");
+        return MMC_INVALID_PARAM;
+    }
 
     Result SetPriority(const Key &key, const int priority)
     {
