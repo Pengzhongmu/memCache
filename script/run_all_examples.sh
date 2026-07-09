@@ -174,7 +174,7 @@ detect_npu_info() {
     if command -v npu-smi &>/dev/null; then
         local output
         output=$(npu-smi info 2>/dev/null) || { echo "$total 0"; return; }
-        if grep -P "" /dev/null 2>/dev/null; then
+        if echo | grep -P "" >/dev/null 2>&1; then
             idle_ids=$(echo "$output" | grep -oP "No running processes found in NPU \K[0-9]+" | tr '\n' ',' | sed 's/,$//' || true)
         else
             idle_ids=$(echo "$output" | sed -n 's/.*No running processes found in NPU \([0-9][0-9]*\).*/\1/p' | paste -sd ',' || true)
