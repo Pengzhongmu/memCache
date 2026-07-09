@@ -1262,29 +1262,26 @@ struct UbsIoMetaDeleteResponse : MsgBase {
 // ============================================================================
 // Client → Meta: 上报带宽和传输延时指标
 // ============================================================================
-// 每个 Client 周期性(5s)采集本地 ptracer 数据和 BM 字节计数器，
-// 通过 SyncCall(ML_REPORT_METRICS_REQ) 上报到 Meta。
-// 简化版: 只上报总传输延时 (Mooncake 风格), 不再拆分 sync/wait/batch 阶段。
+// Client 周期性 (5s) 采集 ptracer 数据和 BM 字节计数器，通过 SyncCall 上报。
 struct ReportMetricsRequest : MsgBase {
     uint32_t rankId_{0};
-    // Swap 带宽 (B/s, Client 侧根据实际时间间隔计算)
+    // Swap 带宽 (B/s)
     uint64_t putBandwidthBps_{0};
     uint64_t getBandwidthBps_{0};
-    // Put 总传输延时 (TP_MMC_CLIENT_BATCH_PUT) 分位值 (us)
+    // Put 总传输延时 (us)
     double putLatencyP50_{0.0};
     double putLatencyP99_{0.0};
     double putLatencyAvg_{0.0};
     double putLatencyMax_{0.0};
-    // Get 总传输延时 (TP_MMC_CLIENT_BATCH_GET) 分位值 (us)
+    // Get 总传输延时 (us)
     double getLatencyP50_{0.0};
     double getLatencyP99_{0.0};
     double getLatencyAvg_{0.0};
     double getLatencyMax_{0.0};
-    // Batch 传输大小 — Put (bytes)
+    // Batch 传输大小 (bytes)
     double putSizeP50_{0.0};
     double putSizeAvg_{0.0};
     double putSizeMax_{0.0};
-    // Batch 传输大小 — Get (bytes)
     double getSizeP50_{0.0};
     double getSizeAvg_{0.0};
     double getSizeMax_{0.0};

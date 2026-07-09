@@ -87,6 +87,15 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
         MMC_LOG_INFO("MetaService " << name_ << " already started");
         return MMC_OK;
     }
+
+    // 初始化 ptracer
+    ptracer_config_t ptraceConfig{.tracerType = 1, .dumpFilePath = "/var/log/memfabric_hybrid"};
+    const auto ptraceResult = ptracer_init(&ptraceConfig);
+    if (ptraceResult != 0) {
+        MMC_LOG_WARN("client " << name_ << " ptracer init failed, ret=" << ptraceResult
+                               << " — client TP_TRACE will be disabled");
+    }
+
     bmProxy_ = MmcBmProxyFactory::GetInstance("bmProxyDefault");
     MMC_ASSERT_LOG_AND_RETURN(bmProxy_ != nullptr, "bmProxy_ is nullptr", MMC_MALLOC_FAILED);
     rankId_ = bmProxy_->RankId();
@@ -150,7 +159,7 @@ void MmcClientDefault::Stop()
             MMC_LOG_WARN("MmcClientDefault has not been started");
             return;
         }
-        // 退出前做最后一次指标上报, 避免短生命周期 Client 无数据
+        // 退出前做最后一次指标上报
         CollectAndReportMetrics();
         started_ = false;
     }
@@ -244,6 +253,7 @@ Result MmcClientDefault::Put(const std::string &key, const MmcBufferArray &bufAr
     Result result = MMC_OK;
     BatchUpdateRequest updateRequest{};
     updateRequest.operateId_ = operateId;
+    TP_TRACE_BEGIN(TP_MMC_CLIENT_PUT);
     for (uint8_t i = 0; i < response.numBlobs_; i++) {
         auto blob = response.blobs_[i];
         MMC_LOG_DEBUG("Attempting to put to blob " << static_cast<int>(i) << " key " << key);
@@ -261,6 +271,7 @@ Result MmcClientDefault::Put(const std::string &key, const MmcBufferArray &bufAr
         updateRequest.ranks_.push_back(blob.rank_);
         updateRequest.mediaTypes_.push_back(blob.mediaType_);
     }
+    TP_TRACE_END(TP_MMC_CLIENT_PUT, 0);
     SyncUpdateState(updateRequest);
     return result;
 }
@@ -370,7 +381,9 @@ Result MmcClientDefault::Get(const std::string &key, const MmcBufferArray &bufAr
     }
     auto &blob = response.blobs_[0];
     uint64_t localLeaseDeadlineMs = ToLocalLeaseDeadlineMs(blob);
+    TP_TRACE_BEGIN(TP_MMC_CLIENT_GET);
     auto ret = bmProxy_->BatchGet(bufArr, blob);
+    TP_TRACE_END(TP_MMC_CLIENT_GET, 0);
     Result leaseCheckRet = CheckLeaseDeadline(localLeaseDeadlineMs);
 
     BatchUpdateRequest updateRequest{};
@@ -984,11 +997,11 @@ void MmcClientDefault::CollectAndReportMetrics()
         return;
     }
 
-    // 1. 解析 ptracer 内存数据，获取传输总延时
+    // 1. 解析 ptracer 数据，获取传输总延时
     const char *ptracerText = ptracer_get_all_tp_string();
     PtracerFormatParser parser(ptracerText);
 
-    // 2. 读取 BM 字节计数器 (累计值), 根据实际时间间隔计算字节速率 (B/s)
+    // 2. 读取 BM 字节计数器，根据实际时间间隔计算字节速率 (B/s)
     const int64_t curPutBytes = bmProxy_->GetTotalPutBytes();
     const int64_t curGetBytes = bmProxy_->GetTotalGetBytes();
     const auto now = std::chrono::steady_clock::now();
@@ -1004,39 +1017,45 @@ void MmcClientDefault::CollectAndReportMetrics()
     lastGetBytes_ = curGetBytes;
     lastReportTime_ = now;
 
-    // 3. 构建上报请求 (简化版: 只上报总传输延时)
+    // 3. 构建上报请求
     ReportMetricsRequest req;
     req.rankId_ = bmProxy_->RankId();
     req.putBandwidthBps_ = putBandwidthBps;
     req.getBandwidthBps_ = getBandwidthBps;
 
-    // Put 总延时 (TP_MMC_CLIENT_BATCH_PUT)
+    // Put 总延时
     auto putTotal = parser.GetValues("TP_MMC_CLIENT_BATCH_PUT");
+    if (!putTotal.valid_) {
+        putTotal = parser.GetValues("TP_MMC_CLIENT_PUT");
+    }
     req.putLatencyP50_ = putTotal.p50_;
     req.putLatencyP99_ = putTotal.p99_;
     req.putLatencyAvg_ = putTotal.avg_;
     req.putLatencyMax_ = putTotal.max_;
 
-    // Get 总延时 (TP_MMC_CLIENT_BATCH_GET)
+    // Get 总延时
     auto getTotal = parser.GetValues("TP_MMC_CLIENT_BATCH_GET");
+    if (!getTotal.valid_) {
+        getTotal = parser.GetValues("TP_MMC_CLIENT_GET");
+    }
     req.getLatencyP50_ = getTotal.p50_;
     req.getLatencyP99_ = getTotal.p99_;
     req.getLatencyAvg_ = getTotal.avg_;
     req.getLatencyMax_ = getTotal.max_;
 
-    // Put Size
+    // Put Size (ptracer 内部值 ×1000, 还原为真实字节数)
     auto putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_SIZE");
-    req.putSizeP50_ = putSize.p50_;
-    req.putSizeAvg_ = putSize.avg_;
-    req.putSizeMax_ = putSize.max_;
+    req.putSizeP50_ = putSize.p50_ / 1000.0;
+    req.putSizeAvg_ = putSize.avg_ / 1000.0;
+    req.putSizeMax_ = putSize.max_ / 1000.0;
 
     // Get Size
     auto getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_SIZE");
-    req.getSizeP50_ = getSize.p50_;
-    req.getSizeAvg_ = getSize.avg_;
-    req.getSizeMax_ = getSize.max_;
+    req.getSizeP50_ = getSize.p50_ / 1000.0;
+    req.getSizeAvg_ = getSize.avg_ / 1000.0;
+    req.getSizeMax_ = getSize.max_ / 1000.0;
 
-    // 4. 发送到 Meta (不阻塞业务，失败静默丢弃)
+    // 4. 发送到 Meta
     Response resp;
     const Result ret = metaNetClient_->SyncCall(req, resp, static_cast<int32_t>(rpcRetryTimeOut_));
     if (ret != MMC_OK) {

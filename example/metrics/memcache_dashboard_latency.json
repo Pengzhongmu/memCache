@@ -12,7 +12,7 @@
       }
     ]
   },
-  "description": "MemFabric Memcache 延时/带宽/传输大小 监控看板。依赖 GET /metrics/ptracer_parsed 端点。",
+  "description": "MemFabric Memcache latency, bandwidth, and transfer size dashboard. Requires GET /metrics/ptracer_parsed endpoint.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -21,7 +21,7 @@
   "panels": [
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Meta 端 Put (Alloc) RPC 处理延时。数据来源: Meta ptracer TP_MMC_META_BATCH_PUT + TP_MMC_META_PUT。面板顶部 $quantile 变量可筛选分位线。",
+      "description": "Meta Put (Alloc) RPC handler latency. Source: Meta ptracer TP_MMC_META_BATCH_PUT + TP_MMC_META_PUT. Use $quantile dropdown to filter percentile lines.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -47,12 +47,12 @@
       "targets": [
         { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_put_latency_us{quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
       ],
-      "title": "Meta Put (Alloc) 延时",
+      "title": "Meta Put Latency",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Meta 端 Get RPC 处理延时。数据来源: Meta ptracer TP_MMC_META_BATCH_GET + TP_MMC_META_GET。面板顶部 $quantile 变量可筛选分位线。",
+      "description": "Meta Get RPC handler latency. Source: Meta ptracer TP_MMC_META_BATCH_GET + TP_MMC_META_GET. Use $quantile dropdown to filter percentile lines.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -78,12 +78,12 @@
       "targets": [
         { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_get_latency_us{quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
       ],
-      "title": "Meta Get 延时",
+      "title": "Meta Get Latency",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Meta 端 Exist RPC 处理延时。数据来源: Meta ptracer TP_MMC_META_BATCH_EXIST + TP_MMC_META_EXIST。",
+      "description": "Meta Exist RPC handler latency. Source: Meta ptracer TP_MMC_META_BATCH_EXIST + TP_MMC_META_EXIST.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -109,12 +109,12 @@
       "targets": [
         { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_exist_latency_us{quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
       ],
-      "title": "Meta Exist 延时",
+      "title": "Meta Exist Latency",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Client Put 传输总延时 (从第一个 batch 提交到所有 future 完成)。数据来源: Client ptracer → 5s RPC 上报 Meta。",
+      "description": "Client Put total transfer latency (from first batch submit to all futures complete). Source: Client ptracer → 5s RPC report to Meta.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -138,14 +138,14 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", quantile=~\"$quantile\"}", "legendFormat": "{{quantile}} @ {{rank}}", "range": true, "refId": "A" }
       ],
-      "title": "Client Put 传输延时",
+      "title": "Client Put Transfer Latency",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Client Get 传输总延时 (从第一个 batch 提交到所有 future 完成)。数据来源: Client ptracer → 5s RPC 上报 Meta。",
+      "description": "Client Get total transfer latency (from first batch submit to all futures complete). Source: Client ptracer → 5s RPC report to Meta.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -169,14 +169,14 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", quantile=~\"$quantile\"}", "legendFormat": "{{quantile}} @ {{rank}}", "range": true, "refId": "A" }
       ],
-      "title": "Client Get 传输延时",
+      "title": "Client Get Transfer Latency",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Client Swap 数据吞吐量 (B/s)。按 direction(put/get) 和 rank 区分。数据来源: Client MmcBmProxy 字节计数器。",
+      "description": "Client Swap throughput. Thin lines = per rank, thick lines = total across all clients. Source: Client MmcBmProxy byte counters.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -192,7 +192,12 @@
           "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
           "unit": "Bps"
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": { "id": "byName", "options": "TOTAL" },
+            "properties": [ { "id": "custom.lineWidth", "value": 2 } ]
+          }
+        ]
       },
       "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 }, "id": 6,
       "options": {
@@ -201,14 +206,16 @@
       },
       "targets": [
         { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_swap_bandwidth_bps{rank=~\"$rank\", direction=\"put\"}", "legendFormat": "Put @ {{rank}}", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_swap_bandwidth_bps{rank=~\"$rank\", direction=\"get\"}", "legendFormat": "Get @ {{rank}}", "range": true, "refId": "B" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_swap_bandwidth_bps{rank=~\"$rank\", direction=\"get\"}", "legendFormat": "Get @ {{rank}}", "range": true, "refId": "B" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "sum(memcache_swap_bandwidth_bps{direction=\"put\"})", "legendFormat": "Put TOTAL", "range": true, "refId": "C" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "sum(memcache_swap_bandwidth_bps{direction=\"get\"})", "legendFormat": "Get TOTAL", "range": true, "refId": "D" }
       ],
-      "title": "Client Swap 带宽 (B/s)",
+      "title": "Client Swap Bandwidth",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Client 单次 Batch 传输数据量 (bytes)。P50/avg/max 展示 batch 大小的分布。数据来源: Client ptracer TP_MMC_LOCAL_BATCH_PUT_SIZE / TP_MMC_LOCAL_BATCH_GET_SIZE。",
+      "description": "Client per-batch transfer data size (bytes). P50/avg/max show the batch size distribution. Source: Client ptracer TP_MMC_LOCAL_BATCH_PUT_SIZE / TP_MMC_LOCAL_BATCH_GET_SIZE.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -232,14 +239,14 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"p50\"}", "legendFormat": "Put P50", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"avg\"}", "legendFormat": "Put avg", "range": true, "refId": "B" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"max\"}", "legendFormat": "Put max", "range": true, "refId": "C" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"p50\"}", "legendFormat": "Get P50", "range": true, "refId": "D" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"avg\"}", "legendFormat": "Get avg", "range": true, "refId": "E" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"max\"}", "legendFormat": "Get max", "range": true, "refId": "F" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"p50\"}", "legendFormat": "Put P50 @ {{rank}}", "range": true, "refId": "A" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"avg\"}", "legendFormat": "Put avg @ {{rank}}", "range": true, "refId": "B" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"max\"}", "legendFormat": "Put max @ {{rank}}", "range": true, "refId": "C" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"p50\"}", "legendFormat": "Get P50 @ {{rank}}", "range": true, "refId": "D" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"avg\"}", "legendFormat": "Get avg @ {{rank}}", "range": true, "refId": "E" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"max\"}", "legendFormat": "Get max @ {{rank}}", "range": true, "refId": "F" }
       ],
-      "title": "Client Batch 传输大小 (bytes)",
+      "title": "Client Batch Transfer Size",
       "type": "timeseries"
     }
   ],
@@ -250,7 +257,7 @@
     "list": [
       {
         "current": { "selected": false, "text": "prometheus", "uid": "${datasource}" },
-        "hide": 0, "includeAll": false, "label": "数据源", "multi": false,
+        "hide": 0, "includeAll": false, "label": "Datasource", "multi": false,
         "name": "datasource", "options": [],
         "query": "prometheus", "queryValue": "", "refresh": 1,
         "regex": "", "skipUrlSync": false, "type": "datasource"
@@ -270,7 +277,7 @@
         "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
         "datasource": { "type": "prometheus", "uid": "${datasource}" },
         "definition": "label_values(memcache_put_latency_us, quantile)",
-        "hide": 0, "includeAll": true, "label": "分位线 (Quantile)", "multi": true,
+        "hide": 0, "includeAll": true, "label": "Quantile", "multi": true,
         "name": "quantile", "options": [],
         "query": { "query": "label_values(memcache_put_latency_us, quantile)", "refId": "StandardVariableQuery" },
         "refresh": 1, "regex": "", "skipUrlSync": false, "sort": 0, "type": "query"
@@ -280,7 +287,7 @@
   "time": { "from": "now-30m", "to": "now" },
   "timepicker": {},
   "timezone": "",
-  "title": "MemCache 延时 / 带宽 / 传输大小",
+  "title": "MemCache Latency / Bandwidth / Transfer Size",
   "uid": "memcache-dashboard-latency",
   "version": 3,
   "weekStart": ""

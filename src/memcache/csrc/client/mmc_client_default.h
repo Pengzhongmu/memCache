@@ -202,10 +202,9 @@ private:
     uint64_t batchChunkSize_ = 0;
     uint32_t batchChunkCount_ = 0;
     LocalGvaBlobTracker gvaBlobTracker_{};
-    // Metrics reporting: last seen cumulative byte counts (for diff calculation)
+    // 指标上报
     int64_t lastPutBytes_{0};
     int64_t lastGetBytes_{0};
-    // Metrics reporting: last report timestamp for actual elapsed time calculation
     std::chrono::steady_clock::time_point lastReportTime_{std::chrono::steady_clock::now()};
 };
 
