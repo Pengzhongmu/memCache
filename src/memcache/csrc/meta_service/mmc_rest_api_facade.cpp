@@ -756,9 +756,7 @@ Result MmcRestApiFacade::GetAllocFreeLatencyText(std::string &result) const
     return MMC_OK;
 }
 
-// ============================================================================
-// 辅助: 输出带 label 的 Prometheus double gauge 指标行
-// ============================================================================
+// 输出带 label 的 Prometheus double gauge 指标行
 namespace {
 void AppendGaugeDouble(std::ostringstream &oss, const std::string &metricName, const std::string &labels, double value)
 {
@@ -774,11 +772,11 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
 {
     std::ostringstream oss;
 
-    // ---- Part 1: Meta 自身操作延时 (来自 Meta ptracer) ----
+    // ---- Part 1: Meta 自身操作延时 ----
     const char *ptracerText = ptracer_get_all_tp_string();
     PtracerFormatParser parser(ptracerText);
 
-    // HELP/TYPE headers (Prometheus 规范)
+    // HELP/TYPE headers
     oss << "# HELP memcache_put_latency_us Put (Alloc) operation latency in microseconds from Meta ptracer\n";
     oss << "# TYPE memcache_put_latency_us gauge\n";
     oss << "# HELP memcache_get_latency_us Get operation latency in microseconds from Meta ptracer\n";
@@ -786,11 +784,11 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
     oss << "# HELP memcache_exist_latency_us Exist operation latency in microseconds from Meta ptracer\n";
     oss << "# TYPE memcache_exist_latency_us gauge\n";
 
-    // Put 延时 (TP_MMC_META_BATCH_PUT, HandleBatchAlloc handler — Python client 走 batch RPC 路径)
+    // Put 延时
     {
         auto v = parser.GetValues("TP_MMC_META_BATCH_PUT");
         if (!v.valid_) {
-            v = parser.GetValues("TP_MMC_META_PUT");  // fallback: 单 key 路径
+            v = parser.GetValues("TP_MMC_META_PUT");
         }
         AppendGaugeDouble(oss, "memcache_put_latency_us", "quantile=\"p50\"", v.p50_);
         AppendGaugeDouble(oss, "memcache_put_latency_us", "quantile=\"p99\"", v.p99_);
@@ -799,7 +797,7 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
         AppendGaugeDouble(oss, "memcache_put_latency_us", "quantile=\"max\"", v.max_);
     }
 
-    // Get 延时 (TP_MMC_META_BATCH_GET, HandleBatchGet handler)
+    // Get 延时
     {
         auto v = parser.GetValues("TP_MMC_META_BATCH_GET");
         if (!v.valid_) {
@@ -812,7 +810,7 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
         AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"max\"", v.max_);
     }
 
-    // Exist 延时 (TP_MMC_META_BATCH_EXIST, HandleBatchIsExist handler)
+    // Exist 延时
     {
         auto v = parser.GetValues("TP_MMC_META_BATCH_EXIST");
         if (!v.valid_) {
@@ -825,7 +823,7 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
         AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"max\"", v.max_);
     }
 
-    // ---- Part 2: Client 上报的带宽 + 传输总延时 + batch 大小 (简化版) ----
+    // ---- Part 2: Client 上报的带宽/传输延时/batch大小 ----
     oss << "# HELP memcache_swap_bandwidth_bps Swap data bandwidth in bytes per second, reported by clients\n";
     oss << "# TYPE memcache_swap_bandwidth_bps gauge\n";
     oss << "# HELP memcache_transfer_latency_us Transfer total latency in microseconds, reported by clients\n";
@@ -845,7 +843,7 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
                           rankLabel + ",direction=\"get\"",
                           static_cast<double>(m.getBandwidthBps_));
 
-        // Put 总传输延时
+        // Put 传输延时
         AppendGaugeDouble(oss, "memcache_transfer_latency_us",
                           rankLabel + ",operation=\"put\",quantile=\"p50\"", m.putLatencyP50_);
         AppendGaugeDouble(oss, "memcache_transfer_latency_us",
@@ -855,7 +853,7 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
         AppendGaugeDouble(oss, "memcache_transfer_latency_us",
                           rankLabel + ",operation=\"put\",quantile=\"max\"", m.putLatencyMax_);
 
-        // Get 总传输延时
+        // Get 传输延时
         AppendGaugeDouble(oss, "memcache_transfer_latency_us",
                           rankLabel + ",operation=\"get\",quantile=\"p50\"", m.getLatencyP50_);
         AppendGaugeDouble(oss, "memcache_transfer_latency_us",
