@@ -12,7 +12,7 @@
       }
     ]
   },
-  "description": "MemFabric Memcache 延时 + 带宽 + 传输延时 监控看板。依赖 GET /metrics/ptracer_parsed 端点。",
+  "description": "MemFabric Memcache 延时/带宽/传输大小 监控看板。依赖 GET /metrics/ptracer_parsed 端点。",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -21,7 +21,7 @@
   "panels": [
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Put 操作延时 — P50(中位数) / P99(SLA边界) / P999(极端长尾) / avg(均值)。数据来源: Meta ptracer TP_MMC_META_PUT (HandleAlloc RPC handler)。三条线间距拉大 = 延迟抖动增大。",
+      "description": "Meta 端 Put (Alloc) RPC 处理延时。数据来源: Meta ptracer TP_MMC_META_BATCH_PUT + TP_MMC_META_PUT。面板顶部 $quantile 变量可筛选分位线。",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -39,23 +39,20 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 0 }, "id": 1,
+      "gridPos": { "h": 9, "w": 8, "x": 0, "y": 0 }, "id": 1,
       "options": {
         "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_alloc_latency_us{quantile=\"p50\"}", "legendFormat": "P50", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_alloc_latency_us{quantile=\"p99\"}", "legendFormat": "P99", "range": true, "refId": "B" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_alloc_latency_us{quantile=\"p999\"}", "legendFormat": "P999", "range": true, "refId": "C" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_alloc_latency_us{quantile=\"avg\"}", "legendFormat": "avg", "range": true, "refId": "D" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_put_latency_us{quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
       ],
-      "title": "Put 操作延时",
+      "title": "Meta Put (Alloc) 延时",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Get 操作延时。数据来源: Meta ptracer TP_MMC_META_GET (HandleGet RPC handler)。",
+      "description": "Meta 端 Get RPC 处理延时。数据来源: Meta ptracer TP_MMC_META_BATCH_GET + TP_MMC_META_GET。面板顶部 $quantile 变量可筛选分位线。",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -73,23 +70,20 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 0 }, "id": 2,
+      "gridPos": { "h": 9, "w": 8, "x": 8, "y": 0 }, "id": 2,
       "options": {
         "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_get_latency_us{quantile=\"p50\"}", "legendFormat": "P50", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_get_latency_us{quantile=\"p99\"}", "legendFormat": "P99", "range": true, "refId": "B" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_get_latency_us{quantile=\"p999\"}", "legendFormat": "P999", "range": true, "refId": "C" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_get_latency_us{quantile=\"avg\"}", "legendFormat": "avg", "range": true, "refId": "D" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_get_latency_us{quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
       ],
-      "title": "Get 操作延时",
+      "title": "Meta Get 延时",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Exist 操作延时。数据来源: Meta ptracer TP_MMC_META_EXIST (HandleIsExist handler)。",
+      "description": "Meta 端 Exist RPC 处理延时。数据来源: Meta ptracer TP_MMC_META_BATCH_EXIST + TP_MMC_META_EXIST。",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -107,22 +101,82 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 9 }, "id": 3,
+      "gridPos": { "h": 9, "w": 8, "x": 16, "y": 0 }, "id": 3,
       "options": {
         "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_exist_latency_us{quantile=\"p50\"}", "legendFormat": "P50", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_exist_latency_us{quantile=\"p99\"}", "legendFormat": "P99", "range": true, "refId": "B" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_exist_latency_us{quantile=\"avg\"}", "legendFormat": "avg", "range": true, "refId": "C" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_exist_latency_us{quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
       ],
-      "title": "Exist 操作延时",
+      "title": "Meta Exist 延时",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Swap 数据吞吐量 (B/s)。按 direction(put/get) 和 rank 区分。使用顶部 rank 变量筛选。数据来源: Client MmcBmProxy 字节计数器 → 30s diff → RPC 上报 Meta。",
+      "description": "Client Put 传输总延时 (从第一个 batch 提交到所有 future 完成)。数据来源: Client ptracer → 5s RPC 上报 Meta。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto",
+            "drawStyle": "line", "fillOpacity": 0, "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5,
+            "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" }
+          },
+          "mappings": [], "noValue": "-",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
+          "unit": "µs"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 10 }, "id": 4,
+      "options": {
+        "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
+      ],
+      "title": "Client Put 传输延时",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "description": "Client Get 传输总延时 (从第一个 batch 提交到所有 future 完成)。数据来源: Client ptracer → 5s RPC 上报 Meta。",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto",
+            "drawStyle": "line", "fillOpacity": 0, "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5,
+            "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" }
+          },
+          "mappings": [], "noValue": "-",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
+          "unit": "µs"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 10 }, "id": 5,
+      "options": {
+        "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
+      ],
+      "title": "Client Get 传输延时",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "description": "Client Swap 数据吞吐量 (B/s)。按 direction(put/get) 和 rank 区分。数据来源: Client MmcBmProxy 字节计数器。",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -140,7 +194,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 9 }, "id": 4,
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 }, "id": 6,
       "options": {
         "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
         "tooltip": { "mode": "multi", "sort": "desc" }
@@ -149,12 +203,12 @@
         { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_swap_bandwidth_bps{rank=~\"$rank\", direction=\"put\"}", "legendFormat": "Put @ {{rank}}", "range": true, "refId": "A" },
         { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_swap_bandwidth_bps{rank=~\"$rank\", direction=\"get\"}", "legendFormat": "Get @ {{rank}}", "range": true, "refId": "B" }
       ],
-      "title": "Swap 带宽 (B/s)",
+      "title": "Client Swap 带宽 (B/s)",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Put 方向传输延时 — sync(首个 batch 同步 BM 拷贝)。数据来源: Client ptracer TP_MMC_LOCAL_BATCH_PUT_SYNC。",
+      "description": "Client 单次 Batch 传输数据量 (bytes)。P50/avg/max 展示 batch 大小的分布。数据来源: Client ptracer TP_MMC_LOCAL_BATCH_PUT_SIZE / TP_MMC_LOCAL_BATCH_GET_SIZE。",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -168,124 +222,24 @@
           },
           "mappings": [], "noValue": "-",
           "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
-          "unit": "µs"
+          "unit": "bytes"
         },
         "overrides": []
       },
-      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 17 }, "id": 5,
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 }, "id": 7,
       "options": {
         "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", phase=\"sync\", quantile=\"p50\"}", "legendFormat": "P50", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", phase=\"sync\", quantile=\"p99\"}", "legendFormat": "P99", "range": true, "refId": "B" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", phase=\"sync\", quantile=\"p999\"}", "legendFormat": "P999", "range": true, "refId": "C" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", phase=\"sync\", quantile=\"avg\"}", "legendFormat": "avg", "range": true, "refId": "D" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"p50\"}", "legendFormat": "Put P50", "range": true, "refId": "A" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"avg\"}", "legendFormat": "Put avg", "range": true, "refId": "B" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"max\"}", "legendFormat": "Put max", "range": true, "refId": "C" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"p50\"}", "legendFormat": "Get P50", "range": true, "refId": "D" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"avg\"}", "legendFormat": "Get avg", "range": true, "refId": "E" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"max\"}", "legendFormat": "Get max", "range": true, "refId": "F" }
       ],
-      "title": "传输延时 — Put Sync (BM 拷贝)",
-      "type": "timeseries"
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Put 方向传输延时 — wait(等待所有异步 batch 完成)。数据来源: Client ptracer TP_MMC_LOCAL_PUT_WAIT_FUTURE。",
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "palette-classic" },
-          "custom": {
-            "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto",
-            "drawStyle": "line", "fillOpacity": 0, "gradientMode": "none",
-            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
-            "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5,
-            "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false,
-            "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" }
-          },
-          "mappings": [], "noValue": "-",
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
-          "unit": "µs"
-        },
-        "overrides": []
-      },
-      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 17 }, "id": 6,
-      "options": {
-        "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "multi", "sort": "desc" }
-      },
-      "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", phase=\"wait\", quantile=\"p50\"}", "legendFormat": "P50", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", phase=\"wait\", quantile=\"p99\"}", "legendFormat": "P99", "range": true, "refId": "B" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", phase=\"wait\", quantile=\"p999\"}", "legendFormat": "P999", "range": true, "refId": "C" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", phase=\"wait\", quantile=\"avg\"}", "legendFormat": "avg", "range": true, "refId": "D" }
-      ],
-      "title": "传输延时 — Put Wait (异步等待)",
-      "type": "timeseries"
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Get 方向传输延时 — sync(首个 batch 同步 BM 拷贝)。数据来源: Client ptracer TP_MMC_LOCAL_BATCH_GET_SYNC。",
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "palette-classic" },
-          "custom": {
-            "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto",
-            "drawStyle": "line", "fillOpacity": 0, "gradientMode": "none",
-            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
-            "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5,
-            "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false,
-            "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" }
-          },
-          "mappings": [], "noValue": "-",
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
-          "unit": "µs"
-        },
-        "overrides": []
-      },
-      "gridPos": { "h": 9, "w": 12, "x": 0, "y": 26 }, "id": 7,
-      "options": {
-        "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "multi", "sort": "desc" }
-      },
-      "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", phase=\"sync\", quantile=\"p50\"}", "legendFormat": "P50", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", phase=\"sync\", quantile=\"p99\"}", "legendFormat": "P99", "range": true, "refId": "B" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", phase=\"sync\", quantile=\"p999\"}", "legendFormat": "P999", "range": true, "refId": "C" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", phase=\"sync\", quantile=\"avg\"}", "legendFormat": "avg", "range": true, "refId": "D" }
-      ],
-      "title": "传输延时 — Get Sync (BM 拷贝)",
-      "type": "timeseries"
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Get 方向传输延时 — wait(等待所有异步 batch 完成)。数据来源: Client ptracer TP_MMC_LOCAL_GET_WAIT_FUTURE。",
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "palette-classic" },
-          "custom": {
-            "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto",
-            "drawStyle": "line", "fillOpacity": 0, "gradientMode": "none",
-            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
-            "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5,
-            "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false,
-            "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" }
-          },
-          "mappings": [], "noValue": "-",
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
-          "unit": "µs"
-        },
-        "overrides": []
-      },
-      "gridPos": { "h": 9, "w": 12, "x": 12, "y": 26 }, "id": 8,
-      "options": {
-        "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "multi", "sort": "desc" }
-      },
-      "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", phase=\"wait\", quantile=\"p50\"}", "legendFormat": "P50", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", phase=\"wait\", quantile=\"p99\"}", "legendFormat": "P99", "range": true, "refId": "B" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", phase=\"wait\", quantile=\"p999\"}", "legendFormat": "P999", "range": true, "refId": "C" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", phase=\"wait\", quantile=\"avg\"}", "legendFormat": "avg", "range": true, "refId": "D" }
-      ],
-      "title": "传输延时 — Get Wait (异步等待)",
+      "title": "Client Batch 传输大小 (bytes)",
       "type": "timeseries"
     }
   ],
@@ -302,6 +256,7 @@
         "regex": "", "skipUrlSync": false, "type": "datasource"
       },
       {
+        "allValue": ".*",
         "current": { "selected": true, "text": "All", "value": "$__all" },
         "datasource": { "type": "prometheus", "uid": "${datasource}" },
         "definition": "label_values(memcache_swap_bandwidth_bps, rank)",
@@ -309,14 +264,24 @@
         "name": "rank", "options": [],
         "query": { "query": "label_values(memcache_swap_bandwidth_bps, rank)", "refId": "StandardVariableQuery" },
         "refresh": 2, "regex": "", "skipUrlSync": false, "sort": 1, "type": "query"
+      },
+      {
+        "allValue": ".*",
+        "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
+        "datasource": { "type": "prometheus", "uid": "${datasource}" },
+        "definition": "label_values(memcache_put_latency_us, quantile)",
+        "hide": 0, "includeAll": true, "label": "分位线 (Quantile)", "multi": true,
+        "name": "quantile", "options": [],
+        "query": { "query": "label_values(memcache_put_latency_us, quantile)", "refId": "StandardVariableQuery" },
+        "refresh": 1, "regex": "", "skipUrlSync": false, "sort": 0, "type": "query"
       }
     ]
   },
   "time": { "from": "now-30m", "to": "now" },
   "timepicker": {},
   "timezone": "",
-  "title": "MemCache 延时 / 带宽 / 传输延时",
+  "title": "MemCache 延时 / 带宽 / 传输大小",
   "uid": "memcache-dashboard-latency",
-  "version": 1,
+  "version": 3,
   "weekStart": ""
 }
