@@ -108,10 +108,13 @@ private:
                 continue;
             }
 
-            // 跳过 Header 行 (以 TIME 起始)
             if (firstLine) {
                 firstLine = false;
-                if (line.find("TIME") == 0) {
+                // Header 行由 HeaderString() 生成: "TIME NAME BEGIN ...", 共 11 列, 以 "TIME" 起始.
+                // 数据行由 CurrentTimeString()+ToTotalString() 组成, 首列为日期 "YYYY-MM-DD", 共 12 列.
+                // 按空格分割后, header 第二列为字面量 "NAME", 数据行第二列为时间 "HH:MM:SS".
+                auto headerTokens = SplitLine(line);
+                if (headerTokens.size() >= 2 && headerTokens[1] == "NAME") {
                     continue;
                 }
             }

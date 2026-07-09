@@ -1262,37 +1262,32 @@ struct UbsIoMetaDeleteResponse : MsgBase {
 // ============================================================================
 // Client → Meta: 上报带宽和传输延时指标
 // ============================================================================
-// 每个 Client 周期性(30s)采集本地 ptracer 数据和 BM 字节计数器，
+// 每个 Client 周期性(5s)采集本地 ptracer 数据和 BM 字节计数器，
 // 通过 SyncCall(ML_REPORT_METRICS_REQ) 上报到 Meta。
+// 简化版: 只上报总传输延时 (Mooncake 风格), 不再拆分 sync/wait/batch 阶段。
 struct ReportMetricsRequest : MsgBase {
     uint32_t rankId_{0};
-    // Swap 带宽 (B/s, Client 侧已做 diff / 30s 计算)
+    // Swap 带宽 (B/s, Client 侧根据实际时间间隔计算)
     uint64_t putBandwidthBps_{0};
     uint64_t getBandwidthBps_{0};
-    // 传输延时 — Put Sync (TP_MMC_LOCAL_BATCH_PUT_SYNC) 分位值 (us)
-    double putSyncP50_{0.0};
-    double putSyncP99_{0.0};
-    double putSyncP999_{0.0};
-    double putSyncAvg_{0.0};
-    double putSyncMax_{0.0};
-    // 传输延时 — Put Wait (TP_MMC_LOCAL_PUT_WAIT_FUTURE) 分位值 (us)
-    double putWaitP50_{0.0};
-    double putWaitP99_{0.0};
-    double putWaitP999_{0.0};
-    double putWaitAvg_{0.0};
-    double putWaitMax_{0.0};
-    // 传输延时 — Get Sync (TP_MMC_LOCAL_BATCH_GET_SYNC) 分位值 (us)
-    double getSyncP50_{0.0};
-    double getSyncP99_{0.0};
-    double getSyncP999_{0.0};
-    double getSyncAvg_{0.0};
-    double getSyncMax_{0.0};
-    // 传输延时 — Get Wait (TP_MMC_LOCAL_GET_WAIT_FUTURE) 分位值 (us)
-    double getWaitP50_{0.0};
-    double getWaitP99_{0.0};
-    double getWaitP999_{0.0};
-    double getWaitAvg_{0.0};
-    double getWaitMax_{0.0};
+    // Put 总传输延时 (TP_MMC_CLIENT_BATCH_PUT) 分位值 (us)
+    double putLatencyP50_{0.0};
+    double putLatencyP99_{0.0};
+    double putLatencyAvg_{0.0};
+    double putLatencyMax_{0.0};
+    // Get 总传输延时 (TP_MMC_CLIENT_BATCH_GET) 分位值 (us)
+    double getLatencyP50_{0.0};
+    double getLatencyP99_{0.0};
+    double getLatencyAvg_{0.0};
+    double getLatencyMax_{0.0};
+    // Batch 传输大小 — Put (bytes)
+    double putSizeP50_{0.0};
+    double putSizeAvg_{0.0};
+    double putSizeMax_{0.0};
+    // Batch 传输大小 — Get (bytes)
+    double getSizeP50_{0.0};
+    double getSizeAvg_{0.0};
+    double getSizeMax_{0.0};
 
     ReportMetricsRequest() : MsgBase{0, ML_REPORT_METRICS_REQ, 0} {}
 
@@ -1304,26 +1299,20 @@ struct ReportMetricsRequest : MsgBase {
         packer.Serialize(rankId_);
         packer.Serialize(putBandwidthBps_);
         packer.Serialize(getBandwidthBps_);
-        packer.Serialize(putSyncP50_);
-        packer.Serialize(putSyncP99_);
-        packer.Serialize(putSyncP999_);
-        packer.Serialize(putSyncAvg_);
-        packer.Serialize(putSyncMax_);
-        packer.Serialize(putWaitP50_);
-        packer.Serialize(putWaitP99_);
-        packer.Serialize(putWaitP999_);
-        packer.Serialize(putWaitAvg_);
-        packer.Serialize(putWaitMax_);
-        packer.Serialize(getSyncP50_);
-        packer.Serialize(getSyncP99_);
-        packer.Serialize(getSyncP999_);
-        packer.Serialize(getSyncAvg_);
-        packer.Serialize(getSyncMax_);
-        packer.Serialize(getWaitP50_);
-        packer.Serialize(getWaitP99_);
-        packer.Serialize(getWaitP999_);
-        packer.Serialize(getWaitAvg_);
-        packer.Serialize(getWaitMax_);
+        packer.Serialize(putLatencyP50_);
+        packer.Serialize(putLatencyP99_);
+        packer.Serialize(putLatencyAvg_);
+        packer.Serialize(putLatencyMax_);
+        packer.Serialize(getLatencyP50_);
+        packer.Serialize(getLatencyP99_);
+        packer.Serialize(getLatencyAvg_);
+        packer.Serialize(getLatencyMax_);
+        packer.Serialize(putSizeP50_);
+        packer.Serialize(putSizeAvg_);
+        packer.Serialize(putSizeMax_);
+        packer.Serialize(getSizeP50_);
+        packer.Serialize(getSizeAvg_);
+        packer.Serialize(getSizeMax_);
         return MMC_OK;
     }
 
@@ -1335,26 +1324,20 @@ struct ReportMetricsRequest : MsgBase {
         packer.Deserialize(rankId_);
         packer.Deserialize(putBandwidthBps_);
         packer.Deserialize(getBandwidthBps_);
-        packer.Deserialize(putSyncP50_);
-        packer.Deserialize(putSyncP99_);
-        packer.Deserialize(putSyncP999_);
-        packer.Deserialize(putSyncAvg_);
-        packer.Deserialize(putSyncMax_);
-        packer.Deserialize(putWaitP50_);
-        packer.Deserialize(putWaitP99_);
-        packer.Deserialize(putWaitP999_);
-        packer.Deserialize(putWaitAvg_);
-        packer.Deserialize(putWaitMax_);
-        packer.Deserialize(getSyncP50_);
-        packer.Deserialize(getSyncP99_);
-        packer.Deserialize(getSyncP999_);
-        packer.Deserialize(getSyncAvg_);
-        packer.Deserialize(getSyncMax_);
-        packer.Deserialize(getWaitP50_);
-        packer.Deserialize(getWaitP99_);
-        packer.Deserialize(getWaitP999_);
-        packer.Deserialize(getWaitAvg_);
-        packer.Deserialize(getWaitMax_);
+        packer.Deserialize(putLatencyP50_);
+        packer.Deserialize(putLatencyP99_);
+        packer.Deserialize(putLatencyAvg_);
+        packer.Deserialize(putLatencyMax_);
+        packer.Deserialize(getLatencyP50_);
+        packer.Deserialize(getLatencyP99_);
+        packer.Deserialize(getLatencyAvg_);
+        packer.Deserialize(getLatencyMax_);
+        packer.Deserialize(putSizeP50_);
+        packer.Deserialize(putSizeAvg_);
+        packer.Deserialize(putSizeMax_);
+        packer.Deserialize(getSizeP50_);
+        packer.Deserialize(getSizeAvg_);
+        packer.Deserialize(getSizeMax_);
         return MMC_OK;
     }
 };

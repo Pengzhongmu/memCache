@@ -13,6 +13,7 @@
 #define MEM_FABRIC_MMC_CLIENT_DEFAULT_H
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <thread>
@@ -204,6 +205,8 @@ private:
     // Metrics reporting: last seen cumulative byte counts (for diff calculation)
     int64_t lastPutBytes_{0};
     int64_t lastGetBytes_{0};
+    // Metrics reporting: last report timestamp for actual elapsed time calculation
+    std::chrono::steady_clock::time_point lastReportTime_{std::chrono::steady_clock::now()};
 };
 
 uint32_t MmcClientDefault::RankId(const affinity_policy &policy)

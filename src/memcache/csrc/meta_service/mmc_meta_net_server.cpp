@@ -465,34 +465,22 @@ Result MetaNetServer::HandleReportMetrics(const NetContextPtr &context)
     metrics.rankId_ = req.rankId_;
     metrics.putBandwidthBps_ = req.putBandwidthBps_;
     metrics.getBandwidthBps_ = req.getBandwidthBps_;
-    metrics.putSyncP50_  = req.putSyncP50_;
-    metrics.putSyncP99_  = req.putSyncP99_;
-    metrics.putSyncP999_ = req.putSyncP999_;
-    metrics.putSyncAvg_  = req.putSyncAvg_;
-    metrics.putSyncMax_  = req.putSyncMax_;
-    metrics.putWaitP50_  = req.putWaitP50_;
-    metrics.putWaitP99_  = req.putWaitP99_;
-    metrics.putWaitP999_ = req.putWaitP999_;
-    metrics.putWaitAvg_  = req.putWaitAvg_;
-    metrics.putWaitMax_  = req.putWaitMax_;
-    metrics.getSyncP50_  = req.getSyncP50_;
-    metrics.getSyncP99_  = req.getSyncP99_;
-    metrics.getSyncP999_ = req.getSyncP999_;
-    metrics.getSyncAvg_  = req.getSyncAvg_;
-    metrics.getSyncMax_  = req.getSyncMax_;
-    metrics.getWaitP50_  = req.getWaitP50_;
-    metrics.getWaitP99_  = req.getWaitP99_;
-    metrics.getWaitP999_ = req.getWaitP999_;
-    metrics.getWaitAvg_  = req.getWaitAvg_;
-    metrics.getWaitMax_  = req.getWaitMax_;
+    metrics.putLatencyP50_ = req.putLatencyP50_;
+    metrics.putLatencyP99_ = req.putLatencyP99_;
+    metrics.putLatencyAvg_ = req.putLatencyAvg_;
+    metrics.putLatencyMax_ = req.putLatencyMax_;
+    metrics.getLatencyP50_ = req.getLatencyP50_;
+    metrics.getLatencyP99_ = req.getLatencyP99_;
+    metrics.getLatencyAvg_ = req.getLatencyAvg_;
+    metrics.getLatencyMax_ = req.getLatencyMax_;
+    metrics.putSizeP50_ = req.putSizeP50_;
+    metrics.putSizeAvg_ = req.putSizeAvg_;
+    metrics.putSizeMax_ = req.putSizeMax_;
+    metrics.getSizeP50_ = req.getSizeP50_;
+    metrics.getSizeAvg_ = req.getSizeAvg_;
+    metrics.getSizeMax_ = req.getSizeMax_;
 
     MmcMetaClientMetricsStore::GetInstance().UpdateMetrics(req.rankId_, metrics);
-
-    MMC_LOG_DEBUG("HandleReportMetrics rank=" << req.rankId_
-                  << ", putBw=" << req.putBandwidthBps_
-                  << ", getBw=" << req.getBandwidthBps_
-                  << ", putSyncP50=" << req.putSyncP50_
-                  << ", putSyncP99=" << req.putSyncP99_);
 
     Response resp;
     resp.ret_ = MMC_OK;
