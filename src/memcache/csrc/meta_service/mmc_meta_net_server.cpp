@@ -485,14 +485,36 @@ Result MetaNetServer::HandleReportMetrics(const NetContextPtr &context)
     metrics.getWaitP999_ = req.getWaitP999_;
     metrics.getWaitAvg_  = req.getWaitAvg_;
     metrics.getWaitMax_  = req.getWaitMax_;
+    metrics.putBmCopyP50_  = req.putBmCopyP50_;
+    metrics.putBmCopyP99_  = req.putBmCopyP99_;
+    metrics.putBmCopyP999_ = req.putBmCopyP999_;
+    metrics.putBmCopyAvg_  = req.putBmCopyAvg_;
+    metrics.putBmCopyMax_  = req.putBmCopyMax_;
+    metrics.getBmCopyP50_  = req.getBmCopyP50_;
+    metrics.getBmCopyP99_  = req.getBmCopyP99_;
+    metrics.getBmCopyP999_ = req.getBmCopyP999_;
+    metrics.getBmCopyAvg_  = req.getBmCopyAvg_;
+    metrics.getBmCopyMax_  = req.getBmCopyMax_;
+    metrics.putSizeP50_  = req.putSizeP50_;
+    metrics.putSizeP99_  = req.putSizeP99_;
+    metrics.putSizeP999_ = req.putSizeP999_;
+    metrics.putSizeAvg_  = req.putSizeAvg_;
+    metrics.putSizeMax_  = req.putSizeMax_;
+    metrics.getSizeP50_  = req.getSizeP50_;
+    metrics.getSizeP99_  = req.getSizeP99_;
+    metrics.getSizeP999_ = req.getSizeP999_;
+    metrics.getSizeAvg_  = req.getSizeAvg_;
+    metrics.getSizeMax_  = req.getSizeMax_;
 
     MmcMetaClientMetricsStore::GetInstance().UpdateMetrics(req.rankId_, metrics);
 
-    MMC_LOG_DEBUG("HandleReportMetrics rank=" << req.rankId_
+    MMC_LOG_WARN("HandleReportMetrics rank=" << req.rankId_
                   << ", putBw=" << req.putBandwidthBps_
                   << ", getBw=" << req.getBandwidthBps_
-                  << ", putSyncP50=" << req.putSyncP50_
-                  << ", putSyncP99=" << req.putSyncP99_);
+                  << ", putBmCopyP50=" << req.putBmCopyP50_
+                  << ", putSizeAvg=" << req.putSizeAvg_
+                  << ", getBmCopyP50=" << req.getBmCopyP50_
+                  << ", getSizeAvg=" << req.getSizeAvg_);
 
     Response resp;
     resp.ret_ = MMC_OK;

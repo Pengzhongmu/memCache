@@ -1292,6 +1292,30 @@ struct ReportMetricsRequest : MsgBase {
     double getWaitP999_{0.0};
     double getWaitAvg_{0.0};
     double getWaitMax_{0.0};
+    // BM 拷贝延时 — Put (TP_MMC_LOCAL_BATCH_PUT) 分位值 (us)
+    double putBmCopyP50_{0.0};
+    double putBmCopyP99_{0.0};
+    double putBmCopyP999_{0.0};
+    double putBmCopyAvg_{0.0};
+    double putBmCopyMax_{0.0};
+    // BM 拷贝延时 — Get (TP_MMC_LOCAL_BATCH_GET) 分位值 (us)
+    double getBmCopyP50_{0.0};
+    double getBmCopyP99_{0.0};
+    double getBmCopyP999_{0.0};
+    double getBmCopyAvg_{0.0};
+    double getBmCopyMax_{0.0};
+    // Batch 传输大小 — Put (TP_MMC_LOCAL_BATCH_PUT_SIZE) 分位值 (bytes)
+    double putSizeP50_{0.0};
+    double putSizeP99_{0.0};
+    double putSizeP999_{0.0};
+    double putSizeAvg_{0.0};
+    double putSizeMax_{0.0};
+    // Batch 传输大小 — Get (TP_MMC_LOCAL_BATCH_GET_SIZE) 分位值 (bytes)
+    double getSizeP50_{0.0};
+    double getSizeP99_{0.0};
+    double getSizeP999_{0.0};
+    double getSizeAvg_{0.0};
+    double getSizeMax_{0.0};
 
     ReportMetricsRequest() : MsgBase{0, ML_REPORT_METRICS_REQ, 0} {}
 
@@ -1323,6 +1347,26 @@ struct ReportMetricsRequest : MsgBase {
         packer.Serialize(getWaitP999_);
         packer.Serialize(getWaitAvg_);
         packer.Serialize(getWaitMax_);
+        packer.Serialize(putBmCopyP50_);
+        packer.Serialize(putBmCopyP99_);
+        packer.Serialize(putBmCopyP999_);
+        packer.Serialize(putBmCopyAvg_);
+        packer.Serialize(putBmCopyMax_);
+        packer.Serialize(getBmCopyP50_);
+        packer.Serialize(getBmCopyP99_);
+        packer.Serialize(getBmCopyP999_);
+        packer.Serialize(getBmCopyAvg_);
+        packer.Serialize(getBmCopyMax_);
+        packer.Serialize(putSizeP50_);
+        packer.Serialize(putSizeP99_);
+        packer.Serialize(putSizeP999_);
+        packer.Serialize(putSizeAvg_);
+        packer.Serialize(putSizeMax_);
+        packer.Serialize(getSizeP50_);
+        packer.Serialize(getSizeP99_);
+        packer.Serialize(getSizeP999_);
+        packer.Serialize(getSizeAvg_);
+        packer.Serialize(getSizeMax_);
         return MMC_OK;
     }
 
@@ -1354,6 +1398,26 @@ struct ReportMetricsRequest : MsgBase {
         packer.Deserialize(getWaitP999_);
         packer.Deserialize(getWaitAvg_);
         packer.Deserialize(getWaitMax_);
+        packer.Deserialize(putBmCopyP50_);
+        packer.Deserialize(putBmCopyP99_);
+        packer.Deserialize(putBmCopyP999_);
+        packer.Deserialize(putBmCopyAvg_);
+        packer.Deserialize(putBmCopyMax_);
+        packer.Deserialize(getBmCopyP50_);
+        packer.Deserialize(getBmCopyP99_);
+        packer.Deserialize(getBmCopyP999_);
+        packer.Deserialize(getBmCopyAvg_);
+        packer.Deserialize(getBmCopyMax_);
+        packer.Deserialize(putSizeP50_);
+        packer.Deserialize(putSizeP99_);
+        packer.Deserialize(putSizeP999_);
+        packer.Deserialize(putSizeAvg_);
+        packer.Deserialize(putSizeMax_);
+        packer.Deserialize(getSizeP50_);
+        packer.Deserialize(getSizeP99_);
+        packer.Deserialize(getSizeP999_);
+        packer.Deserialize(getSizeAvg_);
+        packer.Deserialize(getSizeMax_);
         return MMC_OK;
     }
 };

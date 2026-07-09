@@ -978,7 +978,12 @@ void MmcClientDefault::ProcessExpiredReadLeases()
 
 void MmcClientDefault::CollectAndReportMetrics()
 {
-    if (bmProxy_ == nullptr || metaNetClient_ == nullptr) {
+    if (bmProxy_ == nullptr) {
+        MMC_LOG_WARN("client " << name_ << " CollectAndReportMetrics skip: bmProxy_ is nullptr");
+        return;
+    }
+    if (metaNetClient_ == nullptr) {
+        MMC_LOG_WARN("client " << name_ << " CollectAndReportMetrics skip: metaNetClient_ is nullptr");
         return;
     }
 
@@ -1000,7 +1005,7 @@ void MmcClientDefault::CollectAndReportMetrics()
 
     // 3. 构建上报请求
     ReportMetricsRequest req;
-    req.rankId_ = rankId_;
+    req.rankId_ = bmProxy_->RankId();  // 动态读取, 避免 Start() 时 bmProxy 尚未 InitBm 导致 rankId=0
     req.putBandwidthBps_ = putBandwidthBps;
     req.getBandwidthBps_ = getBandwidthBps;
 
@@ -1036,6 +1041,38 @@ void MmcClientDefault::CollectAndReportMetrics()
     req.getWaitAvg_  = getWait.avg_;
     req.getWaitMax_  = getWait.max_;
 
+    // Put BM Copy (TP_MMC_LOCAL_BATCH_PUT) — BM 层整体拷贝延时
+    auto putBmCopy = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT");
+    req.putBmCopyP50_  = putBmCopy.p50_;
+    req.putBmCopyP99_  = putBmCopy.p99_;
+    req.putBmCopyP999_ = putBmCopy.p999_;
+    req.putBmCopyAvg_  = putBmCopy.avg_;
+    req.putBmCopyMax_  = putBmCopy.max_;
+
+    // Get BM Copy (TP_MMC_LOCAL_BATCH_GET) — BM 层整体拷贝延时
+    auto getBmCopy = parser.GetValues("TP_MMC_LOCAL_BATCH_GET");
+    req.getBmCopyP50_  = getBmCopy.p50_;
+    req.getBmCopyP99_  = getBmCopy.p99_;
+    req.getBmCopyP999_ = getBmCopy.p999_;
+    req.getBmCopyAvg_  = getBmCopy.avg_;
+    req.getBmCopyMax_  = getBmCopy.max_;
+
+    // Put Size (TP_MMC_LOCAL_BATCH_PUT_SIZE) — batch 数据量分位值 (bytes)
+    auto putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_SIZE");
+    req.putSizeP50_  = putSize.p50_;
+    req.putSizeP99_  = putSize.p99_;
+    req.putSizeP999_ = putSize.p999_;
+    req.putSizeAvg_  = putSize.avg_;
+    req.putSizeMax_  = putSize.max_;
+
+    // Get Size (TP_MMC_LOCAL_BATCH_GET_SIZE) — batch 数据量分位值 (bytes)
+    auto getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_SIZE");
+    req.getSizeP50_  = getSize.p50_;
+    req.getSizeP99_  = getSize.p99_;
+    req.getSizeP999_ = getSize.p999_;
+    req.getSizeAvg_  = getSize.avg_;
+    req.getSizeMax_  = getSize.max_;
+
     // 4. 发送到 Meta (不阻塞业务，失败仅记录日志)
     Response resp;
     const Result ret = metaNetClient_->SyncCall(req, resp, static_cast<int32_t>(rpcRetryTimeOut_));
@@ -1045,12 +1082,10 @@ void MmcClientDefault::CollectAndReportMetrics()
         return;
     }
 
-    MMC_LOG_DEBUG("client " << name_ << " reported metrics: rank=" << rankId_
+    MMC_LOG_WARN("client " << name_ << " reported metrics: rank=" << req.rankId_
                              << ", putBw=" << putBandwidthBps << "B/s, getBw=" << getBandwidthBps << "B/s"
-                             << ", putSyncP50=" << putSync.p50_ << ", putSyncP99=" << putSync.p99_
-                             << ", putWaitP50=" << putWait.p50_ << ", putWaitP99=" << putWait.p99_
-                             << ", getSyncP50=" << getSync.p50_ << ", getSyncP99=" << getSync.p99_
-                             << ", getWaitP50=" << getWait.p50_ << ", getWaitP99=" << getWait.p99_);
+                             << ", putBmCopyP50=" << putBmCopy.p50_ << ", putSizeAvg=" << putSize.avg_
+                             << ", getBmCopyP50=" << getBmCopy.p50_ << ", getSizeAvg=" << getSize.avg_);
 }
 
 Result MmcClientDefault::PrepareBlob(const MmcBufferArray &bufArr, const MmcMemBlobDesc &blob, MediaType &mediaType,
