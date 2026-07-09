@@ -19,7 +19,6 @@
 #define PROTOCOL_SIZE      64
 #define TLS_PATH_SIZE      256
 #define TLS_PATH_MAX_LEN   (TLS_PATH_SIZE - 1)
-#define MMC_QUERY_FLAG_GVA_READ_START (1U << 0)
 
 #ifdef __cplusplus
 extern "C" {
@@ -48,6 +47,7 @@ typedef struct {
     char configStoreURL[DISCOVERY_URL_SIZE]; /* composed by schema and url, e.g. tcp:// or etcd:// or zk:// */
     char httpURL[DISCOVERY_URL_SIZE];
     bool haEnable;
+    bool backupEnable;
     int32_t logLevel;
     char logPath[PATH_MAX_SIZE];
     int32_t logRotationFileSize;
