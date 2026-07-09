@@ -26,9 +26,10 @@ constexpr auto OCK_MMC_META_SERVICE_HTTP_URL =
 constexpr auto OCK_MMC_METRICS_REPORT_INTERVAL_SECONDS =
     std::make_pair("ock.mmc.meta_service.metrics_report_interval_seconds", 30UL);
 constexpr auto OCK_MMC_META_HA_ENABLE = std::make_pair("ock.mmc.meta.ha.enable", false);
+constexpr auto OCK_MMC_META_BACKUP_ENABLE = std::make_pair("ock.mmc.meta.backup.enable", false);
 constexpr auto OKC_MMC_EVICT_THRESHOLD_HIGH = std::make_pair("ock.mmc.evict_threshold_high", 90);
 constexpr auto OKC_MMC_EVICT_THRESHOLD_LOW = std::make_pair("ock.mmc.evict_threshold_low", 80);
-constexpr auto OCK_MMC_META_LEASE_TTL_MS = std::make_pair("ock.mmc.meta.lease_ttl_ms", 2000);
+constexpr auto OCK_MMC_META_LEASE_TTL_MS = std::make_pair("ock.mmc.meta.lease_ttl_ms", 10000);
 constexpr auto OCK_MMC_LOG_LEVEL = std::make_pair("ock.mmc.log_level", "info");
 constexpr auto OCK_MMC_LOG_PATH = std::make_pair("ock.mmc.log_path", "/var/log/memcache_hybrid");
 constexpr auto OCK_MMC_LOG_ROTATION_FILE_SIZE = std::make_pair("ock.mmc.log_rotation_file_size", 20);
@@ -79,11 +80,10 @@ constexpr auto OCK_MMC_CLIENT_BATCH_CHUNK_SIZE = std::make_pair("ock.mmc.client.
 constexpr auto OCK_MMC_CLIENT_BATCH_CHUNK_COUNT = std::make_pair("ock.mmc.client.batch_option.chunk.count", 3);
 
 constexpr uint16_t DEFAULT_REWARM_WATERMARK_VAL = 95U;
-constexpr auto OCK_MMC_REWARM_DRAM_WATERMARK = std::make_pair("ock.mmc.rewarm.dram_watermark",
-                                                              DEFAULT_REWARM_WATERMARK_VAL);
+constexpr auto OCK_MMC_REWARM_DRAM_WATERMARK =
+    std::make_pair("ock.mmc.rewarm.dram_watermark", DEFAULT_REWARM_WATERMARK_VAL);
 constexpr auto OCK_MMC_PREFETCH_ENABLED = std::make_pair("ock.mmc.storage.prefetch.enabled", false);
-constexpr auto OCK_MMC_LOCAL_SERVICE_STORAGE_ENABLED =
-    std::make_pair("ock.mmc.local_service.storage.enabled", false);
+constexpr auto OCK_MMC_LOCAL_SERVICE_STORAGE_ENABLED = std::make_pair("ock.mmc.local_service.storage.enabled", false);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;
