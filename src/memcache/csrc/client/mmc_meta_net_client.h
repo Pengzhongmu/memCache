@@ -61,6 +61,14 @@ public:
     Result Connect(const std::string &url);
 
     /**
+     * @brief Update server URL for reconnection without disconnecting current connection.
+     * When the connection breaks, HandleLinkBroken will use the new URL to reconnect.
+     * @param url          [in] new url of net server
+     * @return 0 if successful
+     */
+    Result UpdateServerUrl(const std::string &url);
+
+    /**
      * @brief Do sync call to net server, returned if server response or timeout
      *
      * @tparam REQ         [in] request class type

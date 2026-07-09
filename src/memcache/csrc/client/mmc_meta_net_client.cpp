@@ -97,6 +97,30 @@ Result MetaNetClient::Connect(const std::string &url)
     return MMC_OK;
 }
 
+Result MetaNetClient::UpdateServerUrl(const std::string &url)
+{
+    if (!started_) {
+        MMC_LOG_WARN("MetaNetClient not started, cannot update server URL");
+        return MMC_NOT_STARTED;
+    }
+
+    NetEngineOptions options;
+    NetEngineOptions::ExtractIpPortFromUrl(url, options);
+    if (ip_ == options.ip && port_ == options.port) {
+        MMC_LOG_INFO("server URL is the same, skip update: " << url);
+        return MMC_OK;
+    }
+
+    MMC_LOG_INFO("update server URL from " << ip_ << ":" << port_ << " to " << options.ip << ":"
+                                          << options.port);
+    serverUrl_ = url;
+    ip_ = options.ip;
+    port_ = options.port;
+    // Lazy: do not disconnect current connection.
+    // When the connection breaks, HandleLinkBroken will use the new ip_/port_ to reconnect.
+    return MMC_OK;
+}
+
 Result MetaNetClient::HandleMetaReplicate(const NetContextPtr &context)
 {
     MetaReplicateRequest req;
