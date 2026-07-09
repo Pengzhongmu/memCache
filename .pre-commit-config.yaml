@@ -8,7 +8,7 @@ exclude: |
   LICENSES/|
   pre-commit/|
   3rdparty/|
-  test/3rdparty/|
+  test/3rdparty/
   )
 
 default_stages: [pre-commit]
