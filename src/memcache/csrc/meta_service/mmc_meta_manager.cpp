@@ -300,10 +300,13 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
 
     std::map<uint32_t, std::vector<RewarmEntry>> rankGroups;
     std::vector<PendingRewarmWait> pendingWaitList;
+    TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET_CLASSIFY);
     ClassifyAndGroupKeys(keys, opRankId, opSeq, objMetas, rankGroups, pendingWaitList);
+    TP_TRACE_END(TP_MMC_META_BATCH_GET_CLASSIFY, MMC_OK);
 
     std::vector<std::future<void>> futures;
     if (!rankGroups.empty() || !pendingWaitList.empty()) {
+        TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET_REWARM_WAIT);
         for (auto &[rank, group] : rankGroups) {
             futures.push_back(rewarmThreadPool_->Enqueue(
                 [this, rank, &group, &keys, opRankId, opSeq, &objMetas]() {
@@ -325,9 +328,11 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
                 MMC_LOG_WARN("GetByRank future failed: " << e.what());
             }
         }
+        TP_TRACE_END(TP_MMC_META_BATCH_GET_REWARM_WAIT, MMC_OK);
     }
 
     size_t metaCount = objMetas.size();
+    TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET_READ_START);
     for (size_t i = 0; i < keys.size() && i < metaCount; ++i) {
         auto &objMeta = objMetas[i];
         if (objMeta.numBlobs_ == 0 || objMeta.blobs_.empty()) {
@@ -363,6 +368,7 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
             }
         }
     }
+    TP_TRACE_END(TP_MMC_META_BATCH_GET_READ_START, MMC_OK);
 
     return MMC_OK;
 }
@@ -606,7 +612,9 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
     }
 
     std::vector<bool> copyOk(groupSize, false);
+    TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET_REWARM_RPC);
     Result rpcRet = SendBatchRpc(rank, keys, group, batch, groupSize, copyOk);
+    TP_TRACE_END(TP_MMC_META_BATCH_GET_REWARM_RPC, rpcRet);
 
     RewarmCtx ctx{opRankId, opSeq,
                   static_cast<MediaType>(group[0].ssdDesc.mediaType_),
@@ -622,6 +630,7 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         return;
     }
 
+    TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET_REWARM_FINALIZE);
     for (size_t j = 0; j < groupSize; ++j) {
         // 拷贝失败的 key：回滚，不能置 READABLE
         if (!copyOk[j]) {
@@ -637,6 +646,7 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
             MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
         }
     }
+    TP_TRACE_END(TP_MMC_META_BATCH_GET_REWARM_FINALIZE, MMC_OK);
     MMC_LOG_DEBUG("finalized " << okCnt << "/" << groupSize << " keys for rank=" << rank);
 }
 
