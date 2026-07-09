@@ -12,6 +12,10 @@
 #ifndef MEM_FABRIC_MMC_LOCAL_SERVICE_DEFAULT_H
 #define MEM_FABRIC_MMC_LOCAL_SERVICE_DEFAULT_H
 
+#include <atomic>
+#include <ctime>
+#include <thread>
+
 #include "mmc_meta_net_client.h"
 #include "mmc_local_service.h"
 #include "mmc_bm_proxy.h"
@@ -71,6 +75,16 @@ private:
     mmc_local_service_config_t options_;
     std::map<std::string, MmcMemBlobDesc> blobMap_;
     const int32_t blobRebuildSendMaxCount = 10240;
+
+    // Dynamic config polling
+    std::thread configPollThread_;
+    std::atomic<bool> configPollRunning_{false};
+    time_t lastConfigMtime_{0};
+
+    void StartConfigPolling();
+    void StopConfigPolling();
+    void ConfigPollLoop();
+    Result UpdateConfig();
 };
 
 inline const std::string &MmcLocalServiceDefault::Name() const
