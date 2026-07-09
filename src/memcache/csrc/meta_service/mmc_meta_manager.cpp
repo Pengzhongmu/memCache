@@ -450,7 +450,12 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
                 auto allocRet = globalAllocator_->Alloc(allocOpt, newBlobs);
                 if (allocRet != MMC_OK || newBlobs.empty()) {
                     MMC_LOG_WARN("key: " << keys[i] << " rewarm alloc failed, ret: " << allocRet);
-                    lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_FINISH);
+                    auto finishRet = lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_FINISH);
+                    if (finishRet != MMC_OK) {
+                        MMC_LOG_WARN("key: " << keys[i] << " READ_FINISH rollback failed after alloc fail, ret: "
+                                     << finishRet);
+                    }
+                    MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(lowerBlob->GetDesc().rank_);
                     continue;
                 }
                 newBlobs[0]->SetRewarmOrigin();
@@ -458,9 +463,17 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
                 if (addRet != MMC_OK) {
                     MMC_LOG_WARN("key: " << keys[i] << " rewarm AddBlob failed, ret: " << addRet);
                     globalAllocator_->Free(newBlobs);
-                    lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_FINISH);
+                    auto finishRet = lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_FINISH);
+                    if (finishRet != MMC_OK) {
+                        MMC_LOG_WARN("key: " << keys[i] << " READ_FINISH rollback failed after AddBlob fail, ret: "
+                                     << finishRet);
+                    }
+                    MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(lowerBlob->GetDesc().rank_);
                     continue;
                 }
+                // 与 FreeBlobs 的 DecrementRewarmBytesCurrent 配对，否则量表下溢
+                MmcMetaMetricManager::GetInstance().IncrementRewarmBytesCurrent(newBlobs[0]->Size(),
+                                                                                newBlobs[0]->GetDesc().rank_);
                 RewarmEntry entry;
                 entry.index = i;
                 entry.memObj = memObj;
@@ -482,7 +495,8 @@ Result MmcMetaManager::SendBatchRpc(uint32_t rank,
                                     const std::vector<std::string> &keys,
                                     const std::vector<RewarmEntry> &group,
                                     BatchRpcData &batch,
-                                    size_t groupSize)
+                                    size_t groupSize,
+                                    std::vector<bool> &copyOk)
 {
     if (batch.keys.empty()) {
         return MMC_OK;
@@ -492,12 +506,28 @@ Result MmcMetaManager::SendBatchRpc(uint32_t rank,
         return MMC_ERROR;
     }
 
+    // move 前先拷出 groupIndices，用于回填逐 key 结果
+    std::vector<size_t> groupIndices = batch.groupIndices;
     BatchBlobCopyRequest request(std::move(batch.keys), std::move(batch.srcBlobs), std::move(batch.dstBlobs));
     BatchBlobCopyResponse batchResp;
     auto ret = metaNetServer_->SyncCall(rank, request, batchResp, TIMEOUT_SECOND);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("batch RPC to rank " << rank << " failed, ret=" << ret);
         return ret;
+    }
+    if (batchResp.results_.size() != groupIndices.size()) {
+        MMC_LOG_ERROR("batch RPC resp size mismatch, rank=" << rank
+                      << ", expect=" << groupIndices.size() << ", got=" << batchResp.results_.size());
+        return MMC_ERROR;
+    }
+    // 逐 key 回填：批量整体成功不代表每个 key 都成功
+    for (size_t bi = 0; bi < groupIndices.size(); ++bi) {
+        if (batchResp.results_[bi] == MMC_OK) {
+            copyOk[groupIndices[bi]] = true;
+        } else {
+            MMC_LOG_WARN("copy failed for key=" << keys[group[groupIndices[bi]].index]
+                          << ", rank=" << rank << ", ret=" << batchResp.results_[bi]);
+        }
     }
     return MMC_OK;
 }
@@ -563,6 +593,9 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
                                       std::vector<MmcMemMetaDesc> &objMetas)
 {
     size_t groupSize = group.size();
+    if (groupSize == 0) {  // 防越界：下面 group[0] 及各索引依赖非空
+        return;
+    }
     BatchRpcData batch;
     for (size_t j = 0; j < groupSize; ++j) {
         auto &entry = group[j];
@@ -572,7 +605,8 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
         batch.groupIndices.push_back(j);
     }
 
-    Result rpcRet = SendBatchRpc(rank, keys, group, batch, groupSize);
+    std::vector<bool> copyOk(groupSize, false);
+    Result rpcRet = SendBatchRpc(rank, keys, group, batch, groupSize, copyOk);
 
     RewarmCtx ctx{opRankId, opSeq,
                   static_cast<MediaType>(group[0].ssdDesc.mediaType_),
@@ -589,11 +623,17 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
     }
 
     for (size_t j = 0; j < groupSize; ++j) {
+        // 拷贝失败的 key：回滚，不能置 READABLE
+        if (!copyOk[j]) {
+            RollbackEntry(keys[group[j].index], group[j], group[j].dstBlob, group[j].dstDesc, ctx.dstMedia);
+            MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
+            continue;
+        }
         Result ret = ApplyRewarm(keys[group[j].index], group[j], group[j].dstBlob, ctx, objMetas[group[j].index]);
         if (ret == MMC_OK) {
             okCnt++;
         } else {
-            RollbackEntry(keys[group[j].index], group[j], group[j].dstBlob, group[j].dstDesc, ctx.dstMedia);
+            // ApplyRewarm 失败时已自行回滚，这里只计失败
             MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
         }
     }

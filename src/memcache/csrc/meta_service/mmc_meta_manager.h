@@ -442,7 +442,8 @@ private:
                         const std::vector<std::string> &keys,
                         const std::vector<RewarmEntry> &group,
                         BatchRpcData &batch,
-                        size_t groupSize);
+                        size_t groupSize,
+                        std::vector<bool> &copyOk);
 
     void RollbackEntry(const std::string &key, const RewarmEntry &entry,
                        MmcMemBlobPtr &dstBlob, const MmcMemBlobDesc &dstDesc,
