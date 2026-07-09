@@ -29,15 +29,30 @@ constexpr int K_ZMQ_LINGER_MS = 0;
 
 class ZmqMsg {
 public:
-    ZmqMsg() { zmq_msg_init(&msg_); }
-    explicit ZmqMsg(size_t size) { zmq_msg_init_size(&msg_, size); }
-    ~ZmqMsg() { zmq_msg_close(&msg_); }
+    ZmqMsg()
+    {
+        zmq_msg_init(&msg_);
+    }
+    explicit ZmqMsg(size_t size)
+    {
+        zmq_msg_init_size(&msg_, size);
+    }
+    ~ZmqMsg()
+    {
+        zmq_msg_close(&msg_);
+    }
 
     ZmqMsg(const ZmqMsg &) = delete;
     ZmqMsg &operator=(const ZmqMsg &) = delete;
 
-    zmq_msg_t *Get() { return &msg_; }
-    void *Data() { return zmq_msg_data(&msg_); }
+    zmq_msg_t *Get()
+    {
+        return &msg_;
+    }
+    void *Data()
+    {
+        return zmq_msg_data(&msg_);
+    }
 
 private:
     zmq_msg_t msg_{};
@@ -96,7 +111,7 @@ private:
     std::string topic_;
 };
 
-}  // namespace
+} // namespace
 
 std::unique_ptr<IKvEventTransport> MakeZmqPubTransport(const KvEventConfig &config)
 {
@@ -130,18 +145,17 @@ std::unique_ptr<IKvEventTransport> MakeZmqPubTransport(const KvEventConfig &conf
     (void)zmq_setsockopt(socket, ZMQ_LINGER, &linger, sizeof(linger));
 
     if (zmq_bind(socket, config.bindEndpoint.c_str()) != 0) {
-        MMC_LOG_ERROR("kv_events: zmq_bind failed for " << config.bindEndpoint << ": " <<
-            zmq_strerror(zmq_errno()));
+        MMC_LOG_ERROR("kv_events: zmq_bind failed for " << config.bindEndpoint << ": " << zmq_strerror(zmq_errno()));
         zmq_close(socket);
         zmq_ctx_destroy(context);
         return nullptr;
     }
 
-    MMC_LOG_INFO("kv_events publisher bound on " << config.bindEndpoint <<
-        " topic=" << config.topic << " model_name=" << config.modelName << " tenant_id=" << config.tenantId);
+    MMC_LOG_INFO("kv_events publisher bound on " << config.bindEndpoint << " topic=" << config.topic << " model_name="
+                                                 << config.modelName << " tenant_id=" << config.tenantId);
     return std::make_unique<ZmqPubTransport>(context, socket, config.topic);
 }
 
-}  // namespace kv_event
-}  // namespace mmc
-}  // namespace ock
+} // namespace kv_event
+} // namespace mmc
+} // namespace ock

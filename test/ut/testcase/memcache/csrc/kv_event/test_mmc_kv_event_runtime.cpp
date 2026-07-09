@@ -135,9 +135,7 @@ TEST(MmcKvEventRuntimeConversionTest, PublishClearedResolvesBackendId)
     auto rec = std::make_shared<Recorded>();
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
-        std::function<std::string(uint32_t)> resolver = [](uint32_t rank) {
-            return "backend-" + std::to_string(rank);
-        };
+        std::function<std::string(uint32_t)> resolver = [](uint32_t rank) { return "backend-" + std::to_string(rank); };
         publisher.PublishCleared(resolver(5));
     }
 

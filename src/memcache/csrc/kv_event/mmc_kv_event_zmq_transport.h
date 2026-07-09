@@ -22,8 +22,8 @@ namespace kv_event {
 
 std::unique_ptr<IKvEventTransport> MakeZmqPubTransport(const KvEventConfig &config);
 
-}  // namespace kv_event
-}  // namespace mmc
-}  // namespace ock
+} // namespace kv_event
+} // namespace mmc
+} // namespace ock
 
-#endif  // MEM_FABRIC_MMC_KV_EVENT_ZMQ_TRANSPORT_H
+#endif // MEM_FABRIC_MMC_KV_EVENT_ZMQ_TRANSPORT_H

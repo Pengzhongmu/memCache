@@ -28,7 +28,7 @@ void ExpectConfigStringContains(const std::string &actual, const std::string &sn
     EXPECT_NE(actual.find(snippet), std::string::npos) << "missing snippet:\n" << snippet;
 }
 
-}  // namespace
+} // namespace
 
 class TestMetaConfigUtils : public testing::Test {
 public:

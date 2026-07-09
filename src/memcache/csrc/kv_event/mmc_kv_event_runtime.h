@@ -32,8 +32,7 @@ public:
     MmcKvEventRuntime(const MmcKvEventRuntime &) = delete;
     MmcKvEventRuntime &operator=(const MmcKvEventRuntime &) = delete;
 
-    void Start(const mmc_meta_service_config_t &options,
-               std::function<std::string(uint32_t)> backendIdResolver = {});
+    void Start(const mmc_meta_service_config_t &options, std::function<std::string(uint32_t)> backendIdResolver = {});
     void PublishCleared(uint32_t rank);
     void Shutdown();
     void SetPublishActive(bool active);

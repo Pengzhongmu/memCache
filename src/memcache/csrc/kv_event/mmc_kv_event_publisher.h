@@ -80,7 +80,10 @@ public:
     KvEventPublisher(const KvEventPublisher &) = delete;
     KvEventPublisher &operator=(const KvEventPublisher &) = delete;
 
-    bool Enabled() const { return enabled_; }
+    bool Enabled() const
+    {
+        return enabled_;
+    }
 
     void PublishStored(const std::string &objectKey, const std::string &medium, const std::string &backendId);
     void PublishRemoved(const std::string &objectKey, const std::string &medium, const std::string &backendId);
@@ -138,8 +141,8 @@ private:
     std::atomic<uint64_t> skippedUnparsedKeys_{0};
 };
 
-}  // namespace kv_event
-}  // namespace mmc
-}  // namespace ock
+} // namespace kv_event
+} // namespace mmc
+} // namespace ock
 
-#endif  // MEM_FABRIC_MMC_KV_EVENT_PUBLISHER_H
+#endif // MEM_FABRIC_MMC_KV_EVENT_PUBLISHER_H

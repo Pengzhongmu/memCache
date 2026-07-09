@@ -139,12 +139,12 @@ KvEventConfig MakeConfig()
 {
     KvEventConfig config;
     config.enabled = true;
-    config.bindEndpoint = "inproc://test";  // fake transport 不实际使用
+    config.bindEndpoint = "inproc://test"; // fake transport 不实际使用
     config.topic = "kv@llama-3.1-8b";
     config.modelName = "llama-3.1-8b";
     config.blockSize = 64;
     config.tenantId = "default";
-    config.emitHashAsInt = true;  // 本套用例按整数解码 seq_hashes 校验
+    config.emitHashAsInt = true; // 本套用例按整数解码 seq_hashes 校验
     return config;
 }
 
@@ -154,7 +154,7 @@ std::vector<DecodedEvent> Snapshot(const std::shared_ptr<Recorded> &rec)
     return rec->events;
 }
 
-}  // namespace
+} // namespace
 
 TEST(MmcKvEventPublisherTest, DisabledWhenTransportNull)
 {
@@ -172,7 +172,7 @@ TEST(MmcKvEventPublisherTest, InactiveDropsAllEvents)
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
         ASSERT_TRUE(publisher.Enabled());
-        publisher.SetActive(false);  // 模拟非 leader
+        publisher.SetActive(false); // 模拟非 leader
         publisher.PublishStored("0x2a", "hbm", "10.0.0.1");
         publisher.PublishRemoved("0x2a", "hbm", "10.0.0.1");
         publisher.PublishCleared("10.0.0.1");
@@ -186,9 +186,9 @@ TEST(MmcKvEventPublisherTest, ReactivatePublishesAgain)
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
         publisher.SetActive(false);
-        publisher.PublishStored("1", "hbm", "10.0.0.1");  // 丢弃
+        publisher.PublishStored("1", "hbm", "10.0.0.1"); // 丢弃
         publisher.SetActive(true);
-        publisher.PublishStored("2", "hbm", "10.0.0.1");  // 投递
+        publisher.PublishStored("2", "hbm", "10.0.0.1"); // 投递
     }
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 1u);
@@ -206,7 +206,7 @@ TEST(MmcKvEventPublisherTest, BasicStoredRemovedDeliveredOnDrain)
         publisher.PublishStored("0x2a", "hbm", "10.0.0.1");
         publisher.PublishRemoved("0x2a", "hbm", "10.0.0.1");
         publisher.PublishCleared("10.0.0.1");
-    }  // 析构触发 drain + join
+    } // 析构触发 drain + join
 
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 3u);
@@ -241,8 +241,8 @@ TEST(MmcKvEventPublisherTest, UnparsableKeySkipsSeqHash)
     KvEventStats stats;
     {
         KvEventPublisher publisher(MakeConfig(), std::make_unique<RecordingTransport>(rec));
-        publisher.PublishStored("not-a-hash", "hbm", "10.0.0.1");  // 末段非 hex -> 仅 native fields
-        publisher.PublishStored("100", "hbm", "10.0.0.1");         // hex 0x100 = 256
+        publisher.PublishStored("not-a-hash", "hbm", "10.0.0.1"); // 末段非 hex -> 仅 native fields
+        publisher.PublishStored("100", "hbm", "10.0.0.1");        // hex 0x100 = 256
         for (int i = 0; i < 50; ++i) {
             stats = publisher.GetStats();
             if (stats.skippedUnparsedKeys == 1) {
@@ -254,7 +254,7 @@ TEST(MmcKvEventPublisherTest, UnparsableKeySkipsSeqHash)
     auto events = Snapshot(rec);
     ASSERT_EQ(events.size(), 2u);
     EXPECT_FALSE(events[0].hasSeqHash);
-    EXPECT_EQ(events[1].seqHash, 0x100u);  // "100" 按 hex 解析 = 256
+    EXPECT_EQ(events[1].seqHash, 0x100u); // "100" 按 hex 解析 = 256
     EXPECT_EQ(stats.skippedUnparsedKeys, 1u);
 }
 
@@ -319,8 +319,8 @@ TEST(MmcKvEventPublisherTest, AsymmetricDropStoredButNeverRemoved)
         EXPECT_GE(midStats.droppedStoredEvents, storedCount - capacity - 1);
         EXPECT_EQ(midStats.droppedHighPriorityEvents, 0u);
 
-        gate->Release();  // gate 仍由 publisher 持有，此时 publisher 存活，调用安全
-    }  // 析构 drain 全部剩余
+        gate->Release(); // gate 仍由 publisher 持有，此时 publisher 存活，调用安全
+    } // 析构 drain 全部剩余
 
     auto events = Snapshot(rec);
     uint32_t deliveredRemoved = 0;
@@ -408,7 +408,7 @@ KvEvent MakeCodecStored()
     return event;
 }
 
-}  // namespace
+} // namespace
 
 TEST(MmcKvEventCodecTest, StoredRemovedRoundtripNoLegacy)
 {

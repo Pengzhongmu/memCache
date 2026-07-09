@@ -97,14 +97,14 @@ class MsgpackSink {
 public:
     explicit MsgpackSink(msgpack::packer<msgpack::sbuffer> &packer) : packer_(packer) {}
 
-    template <typename T>
+    template<typename T>
     void Pack(const char *key, const T &v)
     {
         packer_.pack(key);
         packer_.pack(v);
     }
 
-    template <typename T>
+    template<typename T>
     void PackOpt(const char *key, const std::optional<T> &v)
     {
         packer_.pack(key);
@@ -121,7 +121,7 @@ public:
         packer_.pack_nil();
     }
 
-    template <typename T>
+    template<typename T>
     void PackArray(const char *key, const std::vector<T> &v)
     {
         packer_.pack(key);
@@ -161,6 +161,6 @@ std::array<uint8_t, sizeof(uint64_t)> EncodeBigEndianU64(uint64_t value)
     return out;
 }
 
-}  // namespace kv_event
-}  // namespace mmc
-}  // namespace ock
+} // namespace kv_event
+} // namespace mmc
+} // namespace ock

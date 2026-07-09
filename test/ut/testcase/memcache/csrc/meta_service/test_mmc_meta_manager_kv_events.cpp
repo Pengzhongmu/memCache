@@ -31,7 +31,7 @@ namespace {
 constexpr uint16_t REWARM_DRAM_WATERMARK = 100U;
 
 struct RecordedEvent {
-    std::string type;  // "stored" / "removed" / "cleared"
+    std::string type; // "stored" / "removed" / "cleared"
     std::string key;
     uint32_t rank{UINT32_MAX};
     uint16_t mediaType{UINT16_MAX};
@@ -93,7 +93,7 @@ bool WaitForCount(FakeMetaChangeSink &sink, const std::string &type, size_t expe
     return sink.CountOfType(type) >= expect;
 }
 
-}  // namespace
+} // namespace
 
 class TestMetaManagerKvEvents : public testing::Test {};
 

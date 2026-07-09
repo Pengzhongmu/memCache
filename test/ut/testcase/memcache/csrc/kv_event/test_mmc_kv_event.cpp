@@ -23,7 +23,7 @@ using namespace ock::mmc::kv_event;
 
 namespace {
 
-template <size_t N>
+template<size_t N>
 void SafeCopyForTest(char (&dst)[N], const char *src)
 {
     std::strncpy(dst, src, N - 1);
@@ -33,18 +33,33 @@ void SafeCopyForTest(char (&dst)[N], const char *src)
 // 记录 EmitEventMapFields 发射的键名与顺序，用于校验线格式与KV事件定义对齐。
 class RecordingSink {
 public:
-    template <typename T>
-    void Pack(const char *key, const T &) { keys_.emplace_back(key); }
+    template<typename T>
+    void Pack(const char *key, const T &)
+    {
+        keys_.emplace_back(key);
+    }
 
-    template <typename T>
-    void PackOpt(const char *key, const std::optional<T> &) { keys_.emplace_back(key); }
+    template<typename T>
+    void PackOpt(const char *key, const std::optional<T> &)
+    {
+        keys_.emplace_back(key);
+    }
 
-    void NilField(const char *key) { keys_.emplace_back(key); }
+    void NilField(const char *key)
+    {
+        keys_.emplace_back(key);
+    }
 
-    template <typename T>
-    void PackArray(const char *key, const std::vector<T> &) { keys_.emplace_back(key); }
+    template<typename T>
+    void PackArray(const char *key, const std::vector<T> &)
+    {
+        keys_.emplace_back(key);
+    }
 
-    const std::vector<std::string> &Keys() const { return keys_; }
+    const std::vector<std::string> &Keys() const
+    {
+        return keys_;
+    }
 
 private:
     std::vector<std::string> keys_;
@@ -63,11 +78,11 @@ KvEvent MakeStoredEvent()
     event.backendId = "10.0.0.1";
     event.dpRank = 0;
     event.objectKeys = {"llama@tp_rank:0@group:0@499602d2"};
-    event.blockHashes = {"499602d2"};  // 0x499602d2 = 1234567890
+    event.blockHashes = {"499602d2"}; // 0x499602d2 = 1234567890
     return event;
 }
 
-}  // namespace
+} // namespace
 
 // ---- ExtractBlockHashFromObjectKey ----
 
@@ -76,15 +91,15 @@ KvEvent MakeStoredEvent()
 TEST(MmcKvEventParseTest, ExtractTakesLastSegment)
 {
     EXPECT_EQ(ExtractBlockHashFromObjectKey("llama@tp_rank:0@pcp0@dcp0@pp_rank:0@group:0@2a"), "2a");
-    EXPECT_EQ(ExtractBlockHashFromObjectKey("0x2a"), "2a");            // 去 0x 前缀
-    EXPECT_EQ(ExtractBlockHashFromObjectKey("deadbeef"), "deadbeef");  // 无 '@'，整串即 hash
+    EXPECT_EQ(ExtractBlockHashFromObjectKey("0x2a"), "2a");           // 去 0x 前缀
+    EXPECT_EQ(ExtractBlockHashFromObjectKey("deadbeef"), "deadbeef"); // 无 '@'，整串即 hash
 }
 
 TEST(MmcKvEventParseTest, ExtractRejectsEmptyOrNonHex)
 {
     EXPECT_FALSE(ExtractBlockHashFromObjectKey("").has_value());
-    EXPECT_FALSE(ExtractBlockHashFromObjectKey("model@").has_value());      // 末段为空
-    EXPECT_FALSE(ExtractBlockHashFromObjectKey("not-a-hash").has_value());  // 含非 hex 字符
+    EXPECT_FALSE(ExtractBlockHashFromObjectKey("model@").has_value());     // 末段为空
+    EXPECT_FALSE(ExtractBlockHashFromObjectKey("not-a-hash").has_value()); // 含非 hex 字符
 }
 
 // 取低 64 位（末 16 个 hex 字符），对齐 vLLM int.from_bytes(big) & ((1<<64)-1)。
@@ -103,8 +118,7 @@ TEST(MmcKvEventParseTest, BlockHashHexToU64LowBits)
 // composite key 现在能解析出末段 hash 的 u64（取代旧的整串语义）。
 TEST(MmcKvEventParseTest, ParseSeqHashFromCompositeKey)
 {
-    const std::string compositeKey =
-        "llama-3.1-8b@tp_rank:0@pcp0@dcp0@pp_rank:0@group:0@ff";
+    const std::string compositeKey = "llama-3.1-8b@tp_rank:0@pcp0@dcp0@pp_rank:0@group:0@ff";
     EXPECT_EQ(ParseSeqHashFromObjectKey(compositeKey), 255ULL);
     EXPECT_FALSE(ParseSeqHashFromObjectKey("").has_value());
     EXPECT_FALSE(ParseSeqHashFromObjectKey("model@not-a-hash").has_value());
@@ -148,10 +162,10 @@ TEST(MmcKvEventFieldTest, StoredKeyOrderMatchesRfc)
 {
     RecordingSink sink;
     EmitEventMapFields(MakeStoredEvent(), false, sink);
-    const std::vector<std::string> expected = {
-        "event_id", "timestamp", "event_type", "model_name", "block_size", "additional_salt", "lora_name",
-        "tenant_id", "medium", "backend_id", "dp_rank", "seq_hashes", "base_block_idx",
-        "parent_hash", "token_ids"};
+    const std::vector<std::string> expected = {"event_id",       "timestamp",       "event_type", "model_name",
+                                               "block_size",     "additional_salt", "lora_name",  "tenant_id",
+                                               "medium",         "backend_id",      "dp_rank",    "seq_hashes",
+                                               "base_block_idx", "parent_hash",     "token_ids"};
     EXPECT_EQ(sink.Keys(), expected);
 }
 
@@ -187,11 +201,11 @@ TEST(MmcKvEventConfigTest, MapsFieldsFromMetaConfig)
 
 TEST(MmcKvEventConfigTest, DefaultsWhenUnset)
 {
-    mmc_meta_service_config_t meta{};  // 全零初始化（disabled、空串、block_size=0、capacity=0）
+    mmc_meta_service_config_t meta{}; // 全零初始化（disabled、空串、block_size=0、capacity=0）
     const KvEventConfig config = ock::mmc::MmcKvEventRuntime::BuildKvEventConfig(meta);
     EXPECT_FALSE(config.enabled);
-    EXPECT_EQ(config.tenantId, "default");          // 空 tenant 回退默认
-    EXPECT_FALSE(config.blockSize.has_value());      // block_size=0 -> 省略
-    EXPECT_EQ(config.queueCapacity, 65536u);         // capacity=0 -> 保留结构默认
+    EXPECT_EQ(config.tenantId, "default");      // 空 tenant 回退默认
+    EXPECT_FALSE(config.blockSize.has_value()); // block_size=0 -> 省略
+    EXPECT_EQ(config.queueCapacity, 65536u);    // capacity=0 -> 保留结构默认
     EXPECT_EQ(config.topic, "kv");
 }

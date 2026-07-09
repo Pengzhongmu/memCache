@@ -70,7 +70,7 @@ inline std::optional<std::string> ToOpt(const std::string &s)
     return s.empty() ? std::optional<std::string>() : s;
 }
 
-template <typename Sink>
+template<typename Sink>
 void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
 {
     sink.Pack("event_id", event.eventId);
@@ -111,18 +111,33 @@ void EmitEventMapFields(const KvEvent &event, bool emitHashAsInt, Sink &sink)
 
 class CountingSink {
 public:
-    template <typename T>
-    void Pack(const char *, const T &) { ++count_; }
+    template<typename T>
+    void Pack(const char *, const T &)
+    {
+        ++count_;
+    }
 
-    template <typename T>
-    void PackOpt(const char *, const std::optional<T> &) { ++count_; }
+    template<typename T>
+    void PackOpt(const char *, const std::optional<T> &)
+    {
+        ++count_;
+    }
 
-    void NilField(const char *) { ++count_; }
+    void NilField(const char *)
+    {
+        ++count_;
+    }
 
-    template <typename T>
-    void PackArray(const char *, const std::vector<T> &) { ++count_; }
+    template<typename T>
+    void PackArray(const char *, const std::vector<T> &)
+    {
+        ++count_;
+    }
 
-    uint32_t Count() const { return count_; }
+    uint32_t Count() const
+    {
+        return count_;
+    }
 
 private:
     uint32_t count_{0};
@@ -135,8 +150,8 @@ inline uint32_t CountEventMapFields(const KvEvent &event, bool emitHashAsInt = f
     return sink.Count();
 }
 
-}  // namespace kv_event
-}  // namespace mmc
-}  // namespace ock
+} // namespace kv_event
+} // namespace mmc
+} // namespace ock
 
-#endif  // MEM_FABRIC_MMC_KV_EVENT_H
+#endif // MEM_FABRIC_MMC_KV_EVENT_H

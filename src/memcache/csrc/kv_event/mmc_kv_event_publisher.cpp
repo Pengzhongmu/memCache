@@ -23,12 +23,11 @@ namespace {
 uint64_t CurrentUnixTimeMs()
 {
     return static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::system_clock::now().time_since_epoch())
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
             .count());
 }
 
-}  // namespace
+} // namespace
 
 KvEventPublisher::KvEventPublisher(KvEventConfig config, std::unique_ptr<IKvEventTransport> transport)
     : config_(std::move(config)), transport_(std::move(transport))
@@ -153,8 +152,7 @@ void KvEventPublisher::Enqueue(PendingEvent event)
             return;
         }
         if (IsHighPriority(event.kind)) {
-            while (queue_.size() >= HardQueueCapacity() && DropOneStoredLocked()) {
-            }
+            while (queue_.size() >= HardQueueCapacity() && DropOneStoredLocked()) {}
             if (queue_.size() >= HardQueueCapacity()) {
                 droppedEvents_.fetch_add(1, std::memory_order_relaxed);
                 droppedHighPriorityEvents_.fetch_add(1, std::memory_order_relaxed);
@@ -257,8 +255,7 @@ void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint64_
         return;
     }
 
-    const std::string payload =
-        SerializeEventBatch(events, config_.emitHashAsInt);
+    const std::string payload = SerializeEventBatch(events, config_.emitHashAsInt);
     const uint64_t seq = nextZmqSequence_.fetch_add(1, std::memory_order_relaxed);
     if (transport_->Send(seq, payload)) {
         publishedBatches_.fetch_add(1, std::memory_order_relaxed);
@@ -293,6 +290,6 @@ void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint64_
     }
 }
 
-}  // namespace kv_event
-}  // namespace mmc
-}  // namespace ock
+} // namespace kv_event
+} // namespace mmc
+} // namespace ock

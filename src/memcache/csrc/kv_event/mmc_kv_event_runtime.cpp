@@ -73,9 +73,8 @@ kv_event::KvEventConfig MmcKvEventRuntime::BuildKvEventConfig(const mmc_meta_ser
     config.bindEndpoint = meta.kvEvents.endpoint;
     config.modelName = meta.kvEvents.modelName;
     config.topic = BuildTopic(config.modelName);
-    config.tenantId = (meta.kvEvents.tenantId[0] != '\0')
-        ? std::string(meta.kvEvents.tenantId)
-        : std::string("default");
+    config.tenantId =
+        (meta.kvEvents.tenantId[0] != '\0') ? std::string(meta.kvEvents.tenantId) : std::string("default");
     if (meta.kvEvents.blockSize > 0) {
         config.blockSize = meta.kvEvents.blockSize;
     }
@@ -103,8 +102,7 @@ void MmcKvEventRuntime::Start(const mmc_meta_service_config_t &options,
     auto transport = kv_event::MakeZmqPubTransport(kvConfig);
     impl_->publisher = std::make_unique<kv_event::KvEventPublisher>(kvConfig, std::move(transport));
     impl_->publisher->SetActive(!options.haEnable);
-    MMC_LOG_INFO("kv_events publisher created, enabled=" << impl_->publisher->Enabled()
-                                                        << " ha=" << options.haEnable);
+    MMC_LOG_INFO("kv_events publisher created, enabled=" << impl_->publisher->Enabled() << " ha=" << options.haEnable);
 #else
     (void)options;
 #endif
@@ -144,8 +142,7 @@ void MmcKvEventRuntime::OnMetaStored(const std::string &key, uint32_t rank, uint
 {
 #ifdef MMC_ENABLE_KV_EVENTS
     if (impl_ != nullptr && impl_->publisher != nullptr) {
-        const std::string backendId =
-            impl_->backendIdResolver ? impl_->backendIdResolver(rank) : std::string();
+        const std::string backendId = impl_->backendIdResolver ? impl_->backendIdResolver(rank) : std::string();
         impl_->publisher->PublishStored(key, KvEventMediumName(mediaType), backendId);
     }
 #else
@@ -159,8 +156,7 @@ void MmcKvEventRuntime::OnMetaRemoved(const std::string &key, uint32_t rank, uin
 {
 #ifdef MMC_ENABLE_KV_EVENTS
     if (impl_ != nullptr && impl_->publisher != nullptr) {
-        const std::string backendId =
-            impl_->backendIdResolver ? impl_->backendIdResolver(rank) : std::string();
+        const std::string backendId = impl_->backendIdResolver ? impl_->backendIdResolver(rank) : std::string();
         impl_->publisher->PublishRemoved(key, KvEventMediumName(mediaType), backendId);
     }
 #else

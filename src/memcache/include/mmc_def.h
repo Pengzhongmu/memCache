@@ -14,13 +14,13 @@
 
 #include <stdint.h>
 
-#define DISCOVERY_URL_SIZE 1024
-#define PATH_MAX_SIZE      1024
-#define PROTOCOL_SIZE      64
+#define DISCOVERY_URL_SIZE  1024
+#define PATH_MAX_SIZE       1024
+#define PROTOCOL_SIZE       64
 #define KV_EVENT_FIELD_SIZE 256
-#define MAX_BATCH_OP_COUNT 16384
-#define TLS_PATH_SIZE      256
-#define TLS_PATH_MAX_LEN   (TLS_PATH_SIZE - 1)
+#define MAX_BATCH_OP_COUNT  16384
+#define TLS_PATH_SIZE       256
+#define TLS_PATH_MAX_LEN    (TLS_PATH_SIZE - 1)
 
 #ifdef __cplusplus
 extern "C" {
@@ -46,7 +46,7 @@ typedef struct {
 
 typedef struct {
     bool enable;
-    char endpoint[DISCOVERY_URL_SIZE];   /* ZMQ PUB bind, e.g. tcp://0.0.0.0:5557 */
+    char endpoint[DISCOVERY_URL_SIZE]; /* ZMQ PUB bind, e.g. tcp://0.0.0.0:5557 */
     char modelName[KV_EVENT_FIELD_SIZE];
     char tenantId[KV_EVENT_FIELD_SIZE];
     uint32_t blockSize;
@@ -83,7 +83,7 @@ typedef struct {
     uint32_t worldSize;
     char bmIpPort[DISCOVERY_URL_SIZE];
     char bmHcomUrl[DISCOVERY_URL_SIZE];
-    char backendId[DISCOVERY_URL_SIZE];  // Backend identity for kv_event (pod IP etc.)
+    char backendId[DISCOVERY_URL_SIZE]; // Backend identity for kv_event (pod IP etc.)
     uint32_t createId;
     char dataOpType[PROTOCOL_SIZE];
     uint64_t localDRAMSize;

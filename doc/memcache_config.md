@@ -105,4 +105,4 @@
 | ock.mmc.kv_events.tenant_id              | string     | optional    | default       | 0 <= len < 256             | tenant identifier in event payload                                                                |
 | ock.mmc.kv_events.block_size             | integer    | optional    | 0             | [0, 4294967295]            | block size hint in event payload; 0 means not set                                                 |
 | ock.mmc.kv_events.queue_capacity         | integer    | optional    | 65536         | [1, 4294967295]            | max number of events in the internal publish queue                                                |
-| ock.mmc.kv_events.hash_as_int            | bool       | optional    | true          | true/false                 | true: serialize seq_hashes as uint64; false: serialize as hex string     
+| ock.mmc.kv_events.hash_as_int            | bool       | optional    | true          | true/false                 | true: serialize seq_hashes as uint64; false: serialize as hex string
