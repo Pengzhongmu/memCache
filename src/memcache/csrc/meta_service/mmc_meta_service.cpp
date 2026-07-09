@@ -173,10 +173,13 @@ Result MmcMetaService::ClearResource(uint32_t rank)
 
 void MmcMetaService::Stop()
 {
-    std::lock_guard<std::mutex> guard(mutex_);
-    if (!started_) {
-        MMC_LOG_WARN("MmcClientDefault has not been started");
-        return;
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (!started_) {
+            MMC_LOG_WARN("MmcClientDefault has not been started");
+            return;
+        }
+        started_ = false;
     }
     StopPeriodicTask();
     metaBackUpMgrPtr_->Stop();
@@ -186,7 +189,6 @@ void MmcMetaService::Stop()
     metadata_.clear();
     ock::smem::StoreFactory::DestroyStore(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
-    started_ = false;
 }
 
 bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds,
