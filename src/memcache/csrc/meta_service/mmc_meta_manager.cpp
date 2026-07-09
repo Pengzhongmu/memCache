@@ -653,7 +653,7 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
 void MmcMetaManager::PendingWaitAndFill(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                                         std::vector<MmcMemMetaDesc> &objMetas, PendingRewarmWait &w)
 {
-    auto kPendingWaitTimeout = std::chrono::milliseconds(defaultTtlMs_);
+    static constexpr auto kPendingWaitTimeout = std::chrono::milliseconds(600);
     std::unique_lock<std::mutex> guard(w.memObj->Mutex());
     if (w.pendingBlob->State() != READABLE) {
         w.pendingBlob->WaitUntilReadable(guard, kPendingWaitTimeout);
