@@ -23,20 +23,7 @@
 namespace ock {
 namespace mmc {
 
-// ============================================================================
 // PtracerFormatParser: 解析 ptracer_get_all_tp_string() 输出
-// ============================================================================
-// ptracer FormatString 格式 (空格分隔，实际 12 列，因 TIME 字段含日期和时间两部分):
-//   DATE       TIME      NAME   BEGIN  GOOD_END  BAD_END  ON_FLY  P50(us)  P99(us)  P999(us)  AVG(us)  MAX(us)
-// 列索引:       0         1       2       3        4        5        6       7         8        9        10       11
-//
-// 注意: CurrentTimeString() 输出 "YYYY-MM-DD HH:MM:SS    " (含空格),
-//       按空格分割后 DATE 和 TIME 分别占据 token[0] 和 token[1]。
-//
-// 使用方式:
-//   PtracerFormatParser parser(ptracer_get_all_tp_string());
-//   double p50 = parser.GetP50("TP_MMC_LOCAL_BATCH_PUT_SYNC");
-//   double p99 = parser.GetP99("TP_MMC_LOCAL_BATCH_PUT_SYNC");
 class PtracerFormatParser {
 public:
     struct TracepointValues {
@@ -110,9 +97,7 @@ private:
 
             if (firstLine) {
                 firstLine = false;
-                // Header 行由 HeaderString() 生成: "TIME NAME BEGIN ...", 共 11 列, 以 "TIME" 起始.
-                // 数据行由 CurrentTimeString()+ToTotalString() 组成, 首列为日期 "YYYY-MM-DD", 共 12 列.
-                // 按空格分割后, header 第二列为字面量 "NAME", 数据行第二列为时间 "HH:MM:SS".
+                // 跳过 header 行 (以 "NAME" 标识)
                 auto headerTokens = SplitLine(line);
                 if (headerTokens.size() >= 2 && headerTokens[1] == "NAME") {
                     continue;
@@ -120,7 +105,6 @@ private:
             }
 
             auto tokens = SplitLine(line);
-            // 需要至少 12 列: DATE(0) TIME(1) NAME(2) ... P50(7) P99(8) P999(9) AVG(10) MAX(11)
             if (tokens.size() < 12) {
                 continue;
             }

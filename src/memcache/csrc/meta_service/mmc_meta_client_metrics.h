@@ -21,48 +21,40 @@
 namespace ock {
 namespace mmc {
 
-constexpr int64_t CLIENT_METRICS_TTL_SEC = 25;  // 5x 上报周期, 超时未更新则清理
+constexpr int64_t CLIENT_METRICS_TTL_SEC = 25;  // 5x 上报周期，超时清理
 
-// ============================================================================
-// PerClientMetrics: 单个 Client 上报的实时指标快照
-// ============================================================================
+// PerClientMetrics: 单个 Client 上报的指标快照
 struct PerClientMetrics {
     uint32_t rankId_{0};
-    int64_t lastUpdateTimeSec_{0};  // 最后一次上报时间戳 (秒), 用于 TTL 过期清理
+    int64_t lastUpdateTimeSec_{0};  // 最后更新时间戳 (秒)
 
-    // --- Swap 带宽 (B/s, Client 侧已计算速率) ---
+    // Swap 带宽 (B/s)
     uint64_t putBandwidthBps_{0};
     uint64_t getBandwidthBps_{0};
 
-    // --- Put 总传输延时 (us) ---
+    // Put 总传输延时 (us)
     double putLatencyP50_{0.0};
     double putLatencyP99_{0.0};
     double putLatencyAvg_{0.0};
     double putLatencyMax_{0.0};
 
-    // --- Get 总传输延时 (us) ---
+    // Get 总传输延时 (us)
     double getLatencyP50_{0.0};
     double getLatencyP99_{0.0};
     double getLatencyAvg_{0.0};
     double getLatencyMax_{0.0};
 
-    // --- Batch 传输大小 (bytes) - Put ---
+    // Batch 传输大小 (bytes)
     double putSizeP50_{0.0};
     double putSizeAvg_{0.0};
     double putSizeMax_{0.0};
 
-    // --- Batch 传输大小 (bytes) - Get ---
     double getSizeP50_{0.0};
     double getSizeAvg_{0.0};
     double getSizeMax_{0.0};
 };
 
-// ============================================================================
 // MmcMetaClientMetricsStore: 线程安全的 Client 指标存储 (单例)
-// ============================================================================
-// 由 MetaNetServer::HandleReportMetrics 写入。
-// 由 MmcRestApiFacade::BuildPtracerParsedMetrics 读取。
-// 定期清理断连 Client 的数据 (由 MetaNetServer::HandleLinkBroken 触发)。
 class MmcMetaClientMetricsStore {
 public:
     static MmcMetaClientMetricsStore &GetInstance()
@@ -71,7 +63,7 @@ public:
         return instance;
     }
 
-    // 更新指定 rank 的指标快照 (同时记录更新时间用于 TTL)
+    // 更新指定 rank 的指标快照
     void UpdateMetrics(uint32_t rankId, const PerClientMetrics &metrics)
     {
         std::lock_guard<std::mutex> lock(mutex_);
@@ -80,13 +72,12 @@ public:
         metricsMap_[rankId] = entry;
     }
 
-    // 获取所有 rank 的指标快照 (返回拷贝，调用方无需持有锁)
-    // 同时清理超过 TTL 未更新的过期条目
+    // 获取所有 rank 的指标快照，同时清理过期条目
     std::unordered_map<uint32_t, PerClientMetrics> GetAllMetrics()
     {
         std::lock_guard<std::mutex> lock(mutex_);
         const auto now = static_cast<int64_t>(std::time(nullptr));
-        // 清理过期条目 (超过 TTL 未更新的断连 client)
+        // 清理过期条目
         for (auto it = metricsMap_.begin(); it != metricsMap_.end();) {
             if (now - it->second.lastUpdateTimeSec_ > CLIENT_METRICS_TTL_SEC) {
                 it = metricsMap_.erase(it);
