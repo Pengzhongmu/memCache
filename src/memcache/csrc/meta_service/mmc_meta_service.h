@@ -12,6 +12,7 @@
 #ifndef MEM_FABRIC_MMC_META_SERVICE_DEFAULT_H
 #define MEM_FABRIC_MMC_META_SERVICE_DEFAULT_H
 
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -65,7 +66,7 @@ private:
     std::unique_ptr<MmcPeriodicTask> periodicTask_;
 
     std::mutex mutex_;
-    bool started_ = false;
+    std::atomic<bool> started_{false};
     std::string name_;
     mmc_meta_service_config_t options_;
     std::unordered_map<uint32_t, std::unordered_set<uint16_t>> rankMediaTypeMap_;
