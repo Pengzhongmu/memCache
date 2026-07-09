@@ -249,10 +249,13 @@ kv_event::KvEventStats MmcMetaService::GetKvEventStats() const
 
 void MmcMetaService::Stop()
 {
-    std::lock_guard<std::mutex> guard(mutex_);
-    if (!started_) {
-        MMC_LOG_WARN("MmcClientDefault has not been started");
-        return;
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        if (!started_) {
+            MMC_LOG_WARN("MmcClientDefault has not been started");
+            return;
+        }
+        started_ = false;
     }
     StopPeriodicTask();
     PublishClearedForRanks(CollectRanks(rankMediaTypeMap_));
@@ -272,7 +275,6 @@ void MmcMetaService::Stop()
     metadata_.clear();
     ock::smem::StoreFactory::DestroyStore(options_.configStoreURL);
     MMC_LOG_INFO("Stop MmcMetaServiceDefault (" << name_ << ") at " << options_.discoveryURL);
-    started_ = false;
 }
 
 void MmcMetaService::PublishClearedForRanks(const std::vector<uint32_t> &ranks)
