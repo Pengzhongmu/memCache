@@ -210,6 +210,9 @@ TEST_F(TestMmcServiceError, metaService)
 constexpr size_t MF_SIZE = 1048576000;
 constexpr size_t KEYS_NUMBER = 1000;
 constexpr unsigned int META_REBUILD_SECONDS = 10;
+// After meta service rebuild, total RPC retry budget must exceed one inner Call timeout (60s)
+// to allow at least one retry for reconnection.  120000ms = 2 * 60s budget.
+constexpr uint32_t META_REBUILD_RPC_RETRY_MILLISECONDS = 120000;
 
 TEST_F(TestMmcServiceError, metaServiceRebuild)
 {
@@ -241,10 +244,11 @@ TEST_F(TestMmcServiceError, metaServiceRebuild)
     mmc_meta_service_t local_service = mmcs_local_service_start(&localServiceConfig);
     ASSERT_TRUE(local_service != nullptr);
 
-    mmc_client_config_t clientConfig;
+    mmc_client_config_t clientConfig{};
     clientConfig.logLevel = ERROR_LEVEL;
     clientConfig.tlsConfig.tlsEnable = false;
     clientConfig.rankId = 0;
+    clientConfig.rpcRetryTimeOut = META_REBUILD_RPC_RETRY_MILLISECONDS;
 
     clientConfig.readThreadPoolNum = UT_READ_POOL_NUM;
     clientConfig.writeThreadPoolNum = UT_WRITE_POOL_NUM;
