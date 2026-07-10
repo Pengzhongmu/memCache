@@ -835,48 +835,42 @@ Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
         const std::string rankLabel = "rank=\"" + std::to_string(rankId) + "\"";
 
         // 带宽 (B/s)
-        AppendGaugeDouble(oss, "memcache_swap_bandwidth_bps",
-                          rankLabel + ",direction=\"put\"",
+        AppendGaugeDouble(oss, "memcache_swap_bandwidth_bps", rankLabel + ",direction=\"put\"",
                           static_cast<double>(m.putBandwidthBps_));
-        AppendGaugeDouble(oss, "memcache_swap_bandwidth_bps",
-                          rankLabel + ",direction=\"get\"",
+        AppendGaugeDouble(oss, "memcache_swap_bandwidth_bps", rankLabel + ",direction=\"get\"",
                           static_cast<double>(m.getBandwidthBps_));
 
         // Put 传输延时
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
-                          rankLabel + ",operation=\"put\",quantile=\"p50\"", m.putLatencyP50_);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
-                          rankLabel + ",operation=\"put\",quantile=\"p99\"", m.putLatencyP99_);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
-                          rankLabel + ",operation=\"put\",quantile=\"avg\"", m.putLatencyAvg_);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
-                          rankLabel + ",operation=\"put\",quantile=\"max\"", m.putLatencyMax_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"put\",quantile=\"p50\"",
+                          m.putLatencyP50_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"put\",quantile=\"p99\"",
+                          m.putLatencyP99_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"put\",quantile=\"avg\"",
+                          m.putLatencyAvg_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"put\",quantile=\"max\"",
+                          m.putLatencyMax_);
 
         // Get 传输延时
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
-                          rankLabel + ",operation=\"get\",quantile=\"p50\"", m.getLatencyP50_);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
-                          rankLabel + ",operation=\"get\",quantile=\"p99\"", m.getLatencyP99_);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
-                          rankLabel + ",operation=\"get\",quantile=\"avg\"", m.getLatencyAvg_);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us",
-                          rankLabel + ",operation=\"get\",quantile=\"max\"", m.getLatencyMax_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"get\",quantile=\"p50\"",
+                          m.getLatencyP50_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"get\",quantile=\"p99\"",
+                          m.getLatencyP99_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"get\",quantile=\"avg\"",
+                          m.getLatencyAvg_);
+        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"get\",quantile=\"max\"",
+                          m.getLatencyMax_);
 
         // Batch 传输大小 — Put
-        AppendGaugeDouble(oss, "memcache_transfer_size_bytes",
-                          rankLabel + ",operation=\"put\",quantile=\"p50\"", m.putSizeP50_);
-        AppendGaugeDouble(oss, "memcache_transfer_size_bytes",
-                          rankLabel + ",operation=\"put\",quantile=\"avg\"", m.putSizeAvg_);
-        AppendGaugeDouble(oss, "memcache_transfer_size_bytes",
-                          rankLabel + ",operation=\"put\",quantile=\"max\"", m.putSizeMax_);
+        AppendGaugeDouble(oss, "memcache_transfer_size_bytes", rankLabel + ",operation=\"put\",quantile=\"avg\"",
+                          m.putSizeAvg_);
+        AppendGaugeDouble(oss, "memcache_transfer_size_bytes", rankLabel + ",operation=\"put\",quantile=\"max\"",
+                          m.putSizeMax_);
 
         // Batch 传输大小 — Get
-        AppendGaugeDouble(oss, "memcache_transfer_size_bytes",
-                          rankLabel + ",operation=\"get\",quantile=\"p50\"", m.getSizeP50_);
-        AppendGaugeDouble(oss, "memcache_transfer_size_bytes",
-                          rankLabel + ",operation=\"get\",quantile=\"avg\"", m.getSizeAvg_);
-        AppendGaugeDouble(oss, "memcache_transfer_size_bytes",
-                          rankLabel + ",operation=\"get\",quantile=\"max\"", m.getSizeMax_);
+        AppendGaugeDouble(oss, "memcache_transfer_size_bytes", rankLabel + ",operation=\"get\",quantile=\"avg\"",
+                          m.getSizeAvg_);
+        AppendGaugeDouble(oss, "memcache_transfer_size_bytes", rankLabel + ",operation=\"get\",quantile=\"max\"",
+                          m.getSizeMax_);
     }
 
     result = oss.str();

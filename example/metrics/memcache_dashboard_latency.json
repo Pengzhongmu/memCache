@@ -215,7 +215,7 @@
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Client per-batch transfer data size (bytes). P50/avg/max show the batch size distribution. Source: Client ptracer TP_MMC_LOCAL_BATCH_PUT_SIZE / TP_MMC_LOCAL_BATCH_GET_SIZE.",
+      "description": "Client per-call transfer data size — avg for typical size, max for largest single call. Source: Client ptracer TP_MMC_LOCAL_BATCH_PUT_SIZE / TP_MMC_LOCAL_BATCH_GET_SIZE.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -239,14 +239,10 @@
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"p50\"}", "legendFormat": "Put P50 @ {{rank}}", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"avg\"}", "legendFormat": "Put avg @ {{rank}}", "range": true, "refId": "B" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=\"max\"}", "legendFormat": "Put max @ {{rank}}", "range": true, "refId": "C" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"p50\"}", "legendFormat": "Get P50 @ {{rank}}", "range": true, "refId": "D" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"avg\"}", "legendFormat": "Get avg @ {{rank}}", "range": true, "refId": "E" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=\"max\"}", "legendFormat": "Get max @ {{rank}}", "range": true, "refId": "F" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=~\"avg|max\"}", "legendFormat": "Put {{quantile}} @ {{rank}}", "range": true, "refId": "A" },
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=~\"avg|max\"}", "legendFormat": "Get {{quantile}} @ {{rank}}", "range": true, "refId": "B" }
       ],
-      "title": "Client Batch Transfer Size",
+      "title": "Client Transfer Size",
       "type": "timeseries"
     }
   ],

@@ -21,12 +21,12 @@
 namespace ock {
 namespace mmc {
 
-constexpr int64_t CLIENT_METRICS_TTL_SEC = 25;  // 5x 上报周期，超时清理
+constexpr int64_t CLIENT_METRICS_TTL_SEC = 25; // 5x 上报周期，超时清理
 
 // PerClientMetrics: 单个 Client 上报的指标快照
 struct PerClientMetrics {
     uint32_t rankId_{0};
-    int64_t lastUpdateTimeSec_{0};  // 最后更新时间戳 (秒)
+    int64_t lastUpdateTimeSec_{0}; // 最后更新时间戳 (秒)
 
     // Swap 带宽 (B/s)
     uint64_t putBandwidthBps_{0};
@@ -45,11 +45,9 @@ struct PerClientMetrics {
     double getLatencyMax_{0.0};
 
     // Batch 传输大小 (bytes)
-    double putSizeP50_{0.0};
     double putSizeAvg_{0.0};
     double putSizeMax_{0.0};
 
-    double getSizeP50_{0.0};
     double getSizeAvg_{0.0};
     double getSizeMax_{0.0};
 };

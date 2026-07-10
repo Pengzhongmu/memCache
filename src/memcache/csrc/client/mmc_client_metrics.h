@@ -52,11 +52,26 @@ public:
         return TracepointValues{};
     }
 
-    double GetP50(const std::string &tpName)  const { return GetValues(tpName).p50_; }
-    double GetP99(const std::string &tpName)  const { return GetValues(tpName).p99_; }
-    double GetP999(const std::string &tpName) const { return GetValues(tpName).p999_; }
-    double GetAvg(const std::string &tpName)  const { return GetValues(tpName).avg_; }
-    double GetMax(const std::string &tpName)  const { return GetValues(tpName).max_; }
+    double GetP50(const std::string &tpName) const
+    {
+        return GetValues(tpName).p50_;
+    }
+    double GetP99(const std::string &tpName) const
+    {
+        return GetValues(tpName).p99_;
+    }
+    double GetP999(const std::string &tpName) const
+    {
+        return GetValues(tpName).p999_;
+    }
+    double GetAvg(const std::string &tpName) const
+    {
+        return GetValues(tpName).avg_;
+    }
+    double GetMax(const std::string &tpName) const
+    {
+        return GetValues(tpName).max_;
+    }
 
 private:
     // 将一行文本按空格分割
@@ -110,11 +125,11 @@ private:
             }
 
             TracepointValues vals;
-            vals.p50_  = SafeStod(tokens[7]);
-            vals.p99_  = SafeStod(tokens[8]);
+            vals.p50_ = SafeStod(tokens[7]);
+            vals.p99_ = SafeStod(tokens[8]);
             vals.p999_ = SafeStod(tokens[9]);
-            vals.avg_   = SafeStod(tokens[10]);
-            vals.max_   = SafeStod(tokens[11]);
+            vals.avg_ = SafeStod(tokens[10]);
+            vals.max_ = SafeStod(tokens[11]);
             vals.valid_ = true;
 
             const std::string &name = tokens[2];

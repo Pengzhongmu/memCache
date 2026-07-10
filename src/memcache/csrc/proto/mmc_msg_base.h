@@ -55,7 +55,7 @@ enum LOCAL_META_OPCODE_REQ : int16_t {
     LM_BATCH_BLOB_COPY_REQ = 21,    /* batch copy blobs for rewarm by rank */
     ML_UBSIO_META_DELETE_REQ = 23,  /* UBS IO DELETE metadata event from LS to MS */
     ML_BATCH_UPDATE_LEASE_REQ = 24, /* add or remove read leases by keys in batch */
-    ML_REPORT_METRICS_REQ = 25,   /* client reports bandwidth and transfer latency metrics to meta */
+    ML_REPORT_METRICS_REQ = 25,     /* client reports bandwidth and transfer latency metrics to meta */
 };
 
 enum LOCAL_META_OPCODE_RESP : int16_t {

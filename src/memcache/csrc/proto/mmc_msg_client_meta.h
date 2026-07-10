@@ -1276,10 +1276,8 @@ struct ReportMetricsRequest : MsgBase {
     double getLatencyAvg_{0.0};
     double getLatencyMax_{0.0};
     // Batch 传输大小 (bytes)
-    double putSizeP50_{0.0};
     double putSizeAvg_{0.0};
     double putSizeMax_{0.0};
-    double getSizeP50_{0.0};
     double getSizeAvg_{0.0};
     double getSizeMax_{0.0};
 
@@ -1301,10 +1299,8 @@ struct ReportMetricsRequest : MsgBase {
         packer.Serialize(getLatencyP99_);
         packer.Serialize(getLatencyAvg_);
         packer.Serialize(getLatencyMax_);
-        packer.Serialize(putSizeP50_);
         packer.Serialize(putSizeAvg_);
         packer.Serialize(putSizeMax_);
-        packer.Serialize(getSizeP50_);
         packer.Serialize(getSizeAvg_);
         packer.Serialize(getSizeMax_);
         return MMC_OK;
@@ -1326,10 +1322,8 @@ struct ReportMetricsRequest : MsgBase {
         packer.Deserialize(getLatencyP99_);
         packer.Deserialize(getLatencyAvg_);
         packer.Deserialize(getLatencyMax_);
-        packer.Deserialize(putSizeP50_);
         packer.Deserialize(putSizeAvg_);
         packer.Deserialize(putSizeMax_);
-        packer.Deserialize(getSizeP50_);
         packer.Deserialize(getSizeAvg_);
         packer.Deserialize(getSizeMax_);
         return MMC_OK;
