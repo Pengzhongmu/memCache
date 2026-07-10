@@ -28,6 +28,7 @@
 #include "mmc_thread_pool.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_periodic_task.h"
+#include "ptracer_format_parser.h"
 
 namespace ock {
 namespace mmc {
@@ -163,6 +164,10 @@ private:
     Result RegisterPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void ProcessExpiredReadLeases();
     void CollectAndReportMetrics();
+    // 根据 BM 字节计数器计算 swap 带宽 (B/s), 更新内部跟踪状态
+    void CalculateSwapBandwidth(uint64_t &putBandwidthBps, uint64_t &getBandwidthBps);
+    // 从 ptracer 数据填充 ReportMetricsRequest 的延时和 size 字段
+    void FillRequestLatencyMetrics(ReportMetricsRequest &req, PtracerFormatParser &parser);
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
                                const std::vector<size_t> &sizes, bool isPut, MediaType mediaType, size_t chunkSize);
     void BuildReadFinishRequestsByOperateId(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos,

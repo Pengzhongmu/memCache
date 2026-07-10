@@ -10,7 +10,7 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_meta_net_server.h"
-#include "mmc_meta_client_metrics.h"
+#include "mmc_meta_client_metrics_store.h"
 #include "mmc_msg_base.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_meta_service.h"
@@ -462,23 +462,23 @@ Result MetaNetServer::HandleReportMetrics(const NetContextPtr &context)
     context->GetRequest<ReportMetricsRequest>(req);
 
     PerClientMetrics metrics;
-    metrics.rankId_ = req.rankId_;
-    metrics.putBandwidthBps_ = req.putBandwidthBps_;
-    metrics.getBandwidthBps_ = req.getBandwidthBps_;
-    metrics.putLatencyP50_ = req.putLatencyP50_;
-    metrics.putLatencyP99_ = req.putLatencyP99_;
-    metrics.putLatencyAvg_ = req.putLatencyAvg_;
-    metrics.putLatencyMax_ = req.putLatencyMax_;
-    metrics.getLatencyP50_ = req.getLatencyP50_;
-    metrics.getLatencyP99_ = req.getLatencyP99_;
-    metrics.getLatencyAvg_ = req.getLatencyAvg_;
-    metrics.getLatencyMax_ = req.getLatencyMax_;
-    metrics.putSizeAvg_ = req.putSizeAvg_;
-    metrics.putSizeMax_ = req.putSizeMax_;
-    metrics.getSizeAvg_ = req.getSizeAvg_;
-    metrics.getSizeMax_ = req.getSizeMax_;
+    metrics.rankId = req.rankId;
+    metrics.putBandwidthBps = req.putBandwidthBps;
+    metrics.getBandwidthBps = req.getBandwidthBps;
+    metrics.putLatencyP50 = req.putLatencyP50;
+    metrics.putLatencyP99 = req.putLatencyP99;
+    metrics.putLatencyAvg = req.putLatencyAvg;
+    metrics.putLatencyMax = req.putLatencyMax;
+    metrics.getLatencyP50 = req.getLatencyP50;
+    metrics.getLatencyP99 = req.getLatencyP99;
+    metrics.getLatencyAvg = req.getLatencyAvg;
+    metrics.getLatencyMax = req.getLatencyMax;
+    metrics.putSizeAvg = req.putSizeAvg;
+    metrics.putSizeMax = req.putSizeMax;
+    metrics.getSizeAvg = req.getSizeAvg;
+    metrics.getSizeMax = req.getSizeMax;
 
-    MmcMetaClientMetricsStore::GetInstance().UpdateMetrics(req.rankId_, metrics);
+    MmcMetaClientMetricsStore::GetInstance().UpdateMetrics(req.rankId, metrics);
 
     Response resp;
     resp.ret_ = MMC_OK;

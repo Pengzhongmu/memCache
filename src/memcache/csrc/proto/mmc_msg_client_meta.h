@@ -1261,25 +1261,25 @@ struct UbsIoMetaDeleteResponse : MsgBase {
 // ============================================================================
 // Client 周期性 (5s) 采集 ptracer 数据和 BM 字节计数器，通过 SyncCall 上报。
 struct ReportMetricsRequest : MsgBase {
-    uint32_t rankId_{0};
+    uint32_t rankId{0};
     // Swap 带宽 (B/s)
-    uint64_t putBandwidthBps_{0};
-    uint64_t getBandwidthBps_{0};
+    uint64_t putBandwidthBps{0};
+    uint64_t getBandwidthBps{0};
     // Put 总传输延时 (us)
-    double putLatencyP50_{0.0};
-    double putLatencyP99_{0.0};
-    double putLatencyAvg_{0.0};
-    double putLatencyMax_{0.0};
+    double putLatencyP50{0.0};
+    double putLatencyP99{0.0};
+    double putLatencyAvg{0.0};
+    double putLatencyMax{0.0};
     // Get 总传输延时 (us)
-    double getLatencyP50_{0.0};
-    double getLatencyP99_{0.0};
-    double getLatencyAvg_{0.0};
-    double getLatencyMax_{0.0};
+    double getLatencyP50{0.0};
+    double getLatencyP99{0.0};
+    double getLatencyAvg{0.0};
+    double getLatencyMax{0.0};
     // Batch 传输大小 (bytes)
-    double putSizeAvg_{0.0};
-    double putSizeMax_{0.0};
-    double getSizeAvg_{0.0};
-    double getSizeMax_{0.0};
+    double putSizeAvg{0.0};
+    double putSizeMax{0.0};
+    double getSizeAvg{0.0};
+    double getSizeMax{0.0};
 
     ReportMetricsRequest() : MsgBase{0, ML_REPORT_METRICS_REQ, 0} {}
 
@@ -1288,21 +1288,21 @@ struct ReportMetricsRequest : MsgBase {
         packer.Serialize(msgVer);
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
-        packer.Serialize(rankId_);
-        packer.Serialize(putBandwidthBps_);
-        packer.Serialize(getBandwidthBps_);
-        packer.Serialize(putLatencyP50_);
-        packer.Serialize(putLatencyP99_);
-        packer.Serialize(putLatencyAvg_);
-        packer.Serialize(putLatencyMax_);
-        packer.Serialize(getLatencyP50_);
-        packer.Serialize(getLatencyP99_);
-        packer.Serialize(getLatencyAvg_);
-        packer.Serialize(getLatencyMax_);
-        packer.Serialize(putSizeAvg_);
-        packer.Serialize(putSizeMax_);
-        packer.Serialize(getSizeAvg_);
-        packer.Serialize(getSizeMax_);
+        packer.Serialize(rankId);
+        packer.Serialize(putBandwidthBps);
+        packer.Serialize(getBandwidthBps);
+        packer.Serialize(putLatencyP50);
+        packer.Serialize(putLatencyP99);
+        packer.Serialize(putLatencyAvg);
+        packer.Serialize(putLatencyMax);
+        packer.Serialize(getLatencyP50);
+        packer.Serialize(getLatencyP99);
+        packer.Serialize(getLatencyAvg);
+        packer.Serialize(getLatencyMax);
+        packer.Serialize(putSizeAvg);
+        packer.Serialize(putSizeMax);
+        packer.Serialize(getSizeAvg);
+        packer.Serialize(getSizeMax);
         return MMC_OK;
     }
 
@@ -1311,21 +1311,21 @@ struct ReportMetricsRequest : MsgBase {
         packer.Deserialize(msgVer);
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
-        packer.Deserialize(rankId_);
-        packer.Deserialize(putBandwidthBps_);
-        packer.Deserialize(getBandwidthBps_);
-        packer.Deserialize(putLatencyP50_);
-        packer.Deserialize(putLatencyP99_);
-        packer.Deserialize(putLatencyAvg_);
-        packer.Deserialize(putLatencyMax_);
-        packer.Deserialize(getLatencyP50_);
-        packer.Deserialize(getLatencyP99_);
-        packer.Deserialize(getLatencyAvg_);
-        packer.Deserialize(getLatencyMax_);
-        packer.Deserialize(putSizeAvg_);
-        packer.Deserialize(putSizeMax_);
-        packer.Deserialize(getSizeAvg_);
-        packer.Deserialize(getSizeMax_);
+        packer.Deserialize(rankId);
+        packer.Deserialize(putBandwidthBps);
+        packer.Deserialize(getBandwidthBps);
+        packer.Deserialize(putLatencyP50);
+        packer.Deserialize(putLatencyP99);
+        packer.Deserialize(putLatencyAvg);
+        packer.Deserialize(putLatencyMax);
+        packer.Deserialize(getLatencyP50);
+        packer.Deserialize(getLatencyP99);
+        packer.Deserialize(getLatencyAvg);
+        packer.Deserialize(getLatencyMax);
+        packer.Deserialize(putSizeAvg);
+        packer.Deserialize(putSizeMax);
+        packer.Deserialize(getSizeAvg);
+        packer.Deserialize(getSizeMax);
         return MMC_OK;
     }
 };

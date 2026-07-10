@@ -11,7 +11,7 @@
 */
 
 #include "mmc_client_default.h"
-#include "mmc_client_metrics.h"
+#include "ptracer_format_parser.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_mem_obj_meta.h"
 #include "mmc_bm_proxy.h"
@@ -988,6 +988,62 @@ void MmcClientDefault::ProcessExpiredReadLeases()
     }
 }
 
+void MmcClientDefault::CalculateSwapBandwidth(uint64_t &putBandwidthBps, uint64_t &getBandwidthBps)
+{
+    const int64_t curPutBytes = bmProxy_->GetTotalPutBytes();
+    const int64_t curGetBytes = bmProxy_->GetTotalGetBytes();
+    const auto now = std::chrono::steady_clock::now();
+    putBandwidthBps = 0ULL;
+    getBandwidthBps = 0ULL;
+    if (firstReportDone_) {
+        const int64_t elapsedSec =
+            std::max(int64_t{1}, std::chrono::duration_cast<std::chrono::seconds>(now - lastReportTime_).count());
+        const int64_t putDelta = curPutBytes - lastPutBytes_;
+        const int64_t getDelta = curGetBytes - lastGetBytes_;
+        putBandwidthBps = (putDelta > 0) ? static_cast<uint64_t>(putDelta) / static_cast<uint64_t>(elapsedSec) : 0ULL;
+        getBandwidthBps = (getDelta > 0) ? static_cast<uint64_t>(getDelta) / static_cast<uint64_t>(elapsedSec) : 0ULL;
+    }
+    lastPutBytes_ = curPutBytes;
+    lastGetBytes_ = curGetBytes;
+    lastReportTime_ = now;
+    firstReportDone_ = true;
+}
+
+void MmcClientDefault::FillRequestLatencyMetrics(ReportMetricsRequest &req, PtracerFormatParser &parser)
+{
+    req.rankId = bmProxy_->RankId();
+
+    // Put 延时：单次 SmemBmCopyBatch 调用耗时
+    auto putTotal = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT");
+    req.putLatencyP50 = putTotal.p50;
+    req.putLatencyP99 = putTotal.p99;
+    req.putLatencyAvg = putTotal.avg;
+    req.putLatencyMax = putTotal.max;
+
+    // Get 延时：单次 SmemBmCopyBatch 调用耗时
+    auto getTotal = parser.GetValues("TP_MMC_LOCAL_BATCH_GET");
+    req.getLatencyP50 = getTotal.p50;
+    req.getLatencyP99 = getTotal.p99;
+    req.getLatencyAvg = getTotal.avg;
+    req.getLatencyMax = getTotal.max;
+
+    // Put Size：聚合路径优先，单 blob 路径兜底 (ptracer 内部 ×1000，/1000 还原)
+    auto putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_SIZE");
+    if (!putSize.valid) {
+        putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_BLOB_SIZE");
+    }
+    req.putSizeAvg = putSize.avg / static_cast<double>(ock::mmc::kPtracerPrecision);
+    req.putSizeMax = putSize.max / static_cast<double>(ock::mmc::kPtracerPrecision);
+
+    // Get Size：同上
+    auto getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_SIZE");
+    if (!getSize.valid) {
+        getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_BLOB_SIZE");
+    }
+    req.getSizeAvg = getSize.avg / static_cast<double>(ock::mmc::kPtracerPrecision);
+    req.getSizeMax = getSize.max / static_cast<double>(ock::mmc::kPtracerPrecision);
+}
+
 void MmcClientDefault::CollectAndReportMetrics()
 {
     if (bmProxy_ == nullptr) {
@@ -1001,61 +1057,16 @@ void MmcClientDefault::CollectAndReportMetrics()
     const char *ptracerText = ptracer_get_all_tp_string();
     PtracerFormatParser parser(ptracerText);
 
-    // 2. 读取 BM 字节计数器，根据实际时间间隔计算字节速率 (B/s)
-    //    首次上报仅记录基线，不计算带宽，避免不完整周期的尖刺
-    const int64_t curPutBytes = bmProxy_->GetTotalPutBytes();
-    const int64_t curGetBytes = bmProxy_->GetTotalGetBytes();
-    const auto now = std::chrono::steady_clock::now();
+    // 2. 计算 swap 带宽 (B/s)，首次上报仅记录基线
     uint64_t putBandwidthBps = 0ULL;
     uint64_t getBandwidthBps = 0ULL;
-    if (firstReportDone_) {
-        const int64_t elapsedSec =
-            std::max(int64_t{1}, std::chrono::duration_cast<std::chrono::seconds>(now - lastReportTime_).count());
-        const int64_t putDelta = curPutBytes - lastPutBytes_;
-        const int64_t getDelta = curGetBytes - lastGetBytes_;
-        putBandwidthBps = (putDelta > 0) ? static_cast<uint64_t>(putDelta) / static_cast<uint64_t>(elapsedSec) : 0ULL;
-        getBandwidthBps = (getDelta > 0) ? static_cast<uint64_t>(getDelta) / static_cast<uint64_t>(elapsedSec) : 0ULL;
-    }
-    lastPutBytes_ = curPutBytes;
-    lastGetBytes_ = curGetBytes;
-    lastReportTime_ = now;
-    firstReportDone_ = true;
+    CalculateSwapBandwidth(putBandwidthBps, getBandwidthBps);
 
     // 3. 构建上报请求
     ReportMetricsRequest req;
-    req.rankId_ = bmProxy_->RankId();
-    req.putBandwidthBps_ = putBandwidthBps;
-    req.getBandwidthBps_ = getBandwidthBps;
-
-    // Put 延时：单次 SmemBmCopyBatch 调用耗时
-    auto putTotal = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT");
-    req.putLatencyP50_ = putTotal.p50_;
-    req.putLatencyP99_ = putTotal.p99_;
-    req.putLatencyAvg_ = putTotal.avg_;
-    req.putLatencyMax_ = putTotal.max_;
-
-    // Get 延时：单次 SmemBmCopyBatch 调用耗时
-    auto getTotal = parser.GetValues("TP_MMC_LOCAL_BATCH_GET");
-    req.getLatencyP50_ = getTotal.p50_;
-    req.getLatencyP99_ = getTotal.p99_;
-    req.getLatencyAvg_ = getTotal.avg_;
-    req.getLatencyMax_ = getTotal.max_;
-
-    // Put Size：聚合路径优先，单 blob 路径兜底 (ptracer 内部 ×1000，/1000 还原)
-    auto putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_SIZE");
-    if (!putSize.valid_) {
-        putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_BLOB_SIZE");
-    }
-    req.putSizeAvg_ = putSize.avg_ / static_cast<double>(ock::mmc::kPtracerPrecision);
-    req.putSizeMax_ = putSize.max_ / static_cast<double>(ock::mmc::kPtracerPrecision);
-
-    // Get Size：同上
-    auto getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_SIZE");
-    if (!getSize.valid_) {
-        getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_BLOB_SIZE");
-    }
-    req.getSizeAvg_ = getSize.avg_ / static_cast<double>(ock::mmc::kPtracerPrecision);
-    req.getSizeMax_ = getSize.max_ / static_cast<double>(ock::mmc::kPtracerPrecision);
+    req.putBandwidthBps = putBandwidthBps;
+    req.getBandwidthBps = getBandwidthBps;
+    FillRequestLatencyMetrics(req, parser);
 
     // 4. 发送到 Meta
     Response resp;
