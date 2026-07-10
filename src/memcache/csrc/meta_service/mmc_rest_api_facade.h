@@ -25,6 +25,7 @@
 
 namespace ock {
 namespace mmc {
+class PtracerFormatParser;
 
 struct RestHaSnapshot {
     std::string role{"unknown"};
@@ -97,6 +98,8 @@ private:
     static std::string BuildSegmentId(uint32_t rank, const std::string &medium);
     static std::string JoinLines(const std::vector<std::string> &items);
     static uint64_t CurrentTimestamp();
+    void AppendPtracerLatencyMetrics(std::ostringstream &oss, PtracerFormatParser &parser) const;
+    void AppendClientTransferMetrics(std::ostringstream &oss) const;
 
 private:
     MmcMetaService *metaService_{nullptr};

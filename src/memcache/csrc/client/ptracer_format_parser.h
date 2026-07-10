@@ -10,8 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
-#ifndef MMC_CLIENT_METRICS_H
-#define MMC_CLIENT_METRICS_H
+#ifndef PTRACER_FORMAT_PARSER_H
+#define PTRACER_FORMAT_PARSER_H
 
 #include <cstdint>
 #include <string>
@@ -24,15 +24,17 @@ namespace ock {
 namespace mmc {
 
 // PtracerFormatParser: 解析 ptracer_get_all_tp_string() 输出
+constexpr int kPtracerTokenCount = 12; // ptracer 输出格式要求最少12列
+
 class PtracerFormatParser {
 public:
     struct TracepointValues {
-        double p50_{0.0};
-        double p99_{0.0};
-        double p999_{0.0};
-        double avg_{0.0};
-        double max_{0.0};
-        bool valid_{false};
+        double p50{0.0};
+        double p99{0.0};
+        double p999{0.0};
+        double avg{0.0};
+        double max{0.0};
+        bool valid{false};
     };
 
     explicit PtracerFormatParser(const char *ptracerText)
@@ -54,23 +56,23 @@ public:
 
     double GetP50(const std::string &tpName) const
     {
-        return GetValues(tpName).p50_;
+        return GetValues(tpName).p50;
     }
     double GetP99(const std::string &tpName) const
     {
-        return GetValues(tpName).p99_;
+        return GetValues(tpName).p99;
     }
     double GetP999(const std::string &tpName) const
     {
-        return GetValues(tpName).p999_;
+        return GetValues(tpName).p999;
     }
     double GetAvg(const std::string &tpName) const
     {
-        return GetValues(tpName).avg_;
+        return GetValues(tpName).avg;
     }
     double GetMax(const std::string &tpName) const
     {
-        return GetValues(tpName).max_;
+        return GetValues(tpName).max;
     }
 
 private:
@@ -120,17 +122,17 @@ private:
             }
 
             auto tokens = SplitLine(line);
-            if (tokens.size() < 12) {
+            if (tokens.size() < kPtracerTokenCount) {
                 continue;
             }
 
             TracepointValues vals;
-            vals.p50_ = SafeStod(tokens[7]);
-            vals.p99_ = SafeStod(tokens[8]);
-            vals.p999_ = SafeStod(tokens[9]);
-            vals.avg_ = SafeStod(tokens[10]);
-            vals.max_ = SafeStod(tokens[11]);
-            vals.valid_ = true;
+            vals.p50 = SafeStod(tokens[7]);
+            vals.p99 = SafeStod(tokens[8]);
+            vals.p999 = SafeStod(tokens[9]);
+            vals.avg = SafeStod(tokens[10]);
+            vals.max = SafeStod(tokens[11]);
+            vals.valid = true;
 
             const std::string &name = tokens[2];
             values_[name] = vals;
@@ -143,4 +145,4 @@ private:
 } // namespace mmc
 } // namespace ock
 
-#endif // MMC_CLIENT_METRICS_H
+#endif // PTRACER_FORMAT_PARSER_H
