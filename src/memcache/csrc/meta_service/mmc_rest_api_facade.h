@@ -22,6 +22,7 @@
 #include "mmc_meta_mgr_proxy.h"
 #include "mmc_meta_service.h"
 #include "mmc_ref.h"
+#include "ptracer_format_parser.h"
 
 namespace ock {
 namespace mmc {
@@ -97,6 +98,8 @@ private:
     static std::string BuildSegmentId(uint32_t rank, const std::string &medium);
     static std::string JoinLines(const std::vector<std::string> &items);
     static uint64_t CurrentTimestamp();
+    void AppendPtracerLatencyMetrics(std::ostringstream &oss, PtracerFormatParser &parser) const;
+    void AppendClientTransferMetrics(std::ostringstream &oss) const;
 
 private:
     MmcMetaService *metaService_{nullptr};
