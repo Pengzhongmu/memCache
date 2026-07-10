@@ -205,6 +205,7 @@ private:
     // 指标上报
     int64_t lastPutBytes_{0};
     int64_t lastGetBytes_{0};
+    bool firstReportDone_{false};
     std::chrono::steady_clock::time_point lastReportTime_{std::chrono::steady_clock::now()};
 };
 
