@@ -105,7 +105,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
         callbacks.removed = [this](const std::string &key, uint32_t rank, uint16_t mediaType) {
             kvEvents_.OnMetaRemoved(key, rank, mediaType);
         };
-        metaManager->SetChangeCallbacks(std::move(callbacks));
+        metaManager->SetChangeCallbacks(callbacks);
     }
     kvEvents_.SetPublishActive(!options.haEnable);
     kvEventsPublishActive_ = !options.haEnable;

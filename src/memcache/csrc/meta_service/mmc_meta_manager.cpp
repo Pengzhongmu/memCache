@@ -846,12 +846,16 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
             } else if (actRet == MMC_READ_START) {
                 blob->NotifyReadable();
             }
-            if (actRet == MMC_WRITE_OK && changeCallbacks_.stored) {
-                storedBlobs.emplace_back(blob->Rank(), blob->Type());
+            if (actRet == MMC_WRITE_OK) {
+                std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
+                if (changeCallbacks_.stored) {
+                    storedBlobs.emplace_back(blob->Rank(), blob->Type());
+                }
             }
         }
     }
     for (const auto &b : storedBlobs) {
+        std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
         if (changeCallbacks_.stored) {
             changeCallbacks_.stored(key, b.first, b.second);
         }
@@ -912,18 +916,24 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
     uint32_t storedRank = 0;
     uint16_t storedMedia = 0;
     bool emitStored = false;
-    if (ret == MMC_OK && actRet == MMC_WRITE_OK && changeCallbacks_.stored && blobPtr != nullptr) {
-        storedRank = blobPtr->Rank();
-        storedMedia = blobPtr->Type();
-        emitStored = true;
+    if (ret == MMC_OK && actRet == MMC_WRITE_OK && blobPtr != nullptr) {
+        std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
+        if (changeCallbacks_.stored) {
+            storedRank = blobPtr->Rank();
+            storedMedia = blobPtr->Type();
+            emitStored = true;
+        }
     }
     metaGuard.unlock(); // 必须释放锁，否则在 Remove 调用中会死锁
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("failed to update gva:" << gva << ", size: " << size << ", key:" << key << " with " << actRet
                                               << ", ret:" << ret);
     } else if (emitStored) {
-        if (changeCallbacks_.stored) {
-            changeCallbacks_.stored(key, storedRank, storedMedia);
+        {
+            std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
+            if (changeCallbacks_.stored) {
+                changeCallbacks_.stored(key, storedRank, storedMedia);
+            }
         }
     }
 
@@ -941,11 +951,15 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
             for (auto &blob : blobs) {
                 UnregisterGvaPendingWriteBlob(blob);
             }
-            if (changeCallbacks_.removed) {
-                for (const auto &blob : blobs) {
-                    changeCallbacks_.removed(keyL, blob->Rank(), blob->Type());
+            {
+                std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
+                if (changeCallbacks_.removed) {
+                    for (const auto &blob : blobs) {
+                        changeCallbacks_.removed(keyL, blob->Rank(), blob->Type());
+                    }
                 }
             }
+
             if (metaL->NumBlobs() == 0) {
                 metaContainer_->Erase(keyL);
             }
@@ -960,9 +974,12 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
         for (auto &blob : blobs) {
             UnregisterGvaPendingWriteBlob(blob);
         }
-        if (changeCallbacks_.removed) {
-            for (const auto &blob : blobs) {
-                changeCallbacks_.removed(key, blob->Rank(), blob->Type());
+        {
+            std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
+            if (changeCallbacks_.removed) {
+                for (const auto &blob : blobs) {
+                    changeCallbacks_.removed(key, blob->Rank(), blob->Type());
+                }
             }
         }
         if (meta->NumBlobs() == 0) {
@@ -1242,18 +1259,24 @@ Result MmcMetaManager::Unmount(const MmcLocation &loc)
         auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter, false, false);
         const bool shouldErase = (objMeta->NumBlobs() == 0);
         std::vector<std::pair<uint32_t, uint16_t>> removedBlobs;
-        if (changeCallbacks_.removed) {
-            removedBlobs.reserve(blobs.size());
-            for (const auto &blob : blobs) {
-                if (blob != nullptr) {
-                    removedBlobs.emplace_back(blob->Rank(), blob->Type());
+        {
+            std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
+            if (changeCallbacks_.removed) {
+                removedBlobs.reserve(blobs.size());
+                for (const auto &blob : blobs) {
+                    if (blob != nullptr) {
+                        removedBlobs.emplace_back(blob->Rank(), blob->Type());
+                    }
                 }
             }
         }
         guard.unlock();
-        if (changeCallbacks_.removed) {
-            for (const auto &removedBlob : removedBlobs) {
-                changeCallbacks_.removed(key, removedBlob.first, removedBlob.second);
+        {
+            std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
+            if (changeCallbacks_.removed) {
+                for (const auto &removedBlob : removedBlobs) {
+                    changeCallbacks_.removed(key, removedBlob.first, removedBlob.second);
+                }
             }
         }
         for (auto &blob : blobs) {
@@ -1473,8 +1496,11 @@ Result MmcMetaManager::CopyBlobAlloc(const std::string &key, const MmcMemObjMeta
     outDesc = blobs[0]->GetDesc();
     MMC_LOG_DEBUG("alloc ok, key=" << key << ", dstRank=" << outDesc.rank_ << ", size=" << outDesc.size_);
 
-    if (changeCallbacks_.stored) {
-        changeCallbacks_.stored(key, outDesc.rank_, outDesc.mediaType_);
+    {
+        std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
+        if (changeCallbacks_.stored) {
+            changeCallbacks_.stored(key, outDesc.rank_, outDesc.mediaType_);
+        }
     }
     return MMC_OK;
 }
@@ -1638,10 +1664,13 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         for (auto &blob : blobs) {
             UnregisterGvaPendingWriteBlob(blob);
         }
-        if (changeCallbacks_.removed) {
-            for (const auto &blob : blobs) {
-                if (blob != nullptr) {
-                    changeCallbacks_.removed(key, blob->Rank(), blob->Type());
+        {
+            std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
+            if (changeCallbacks_.removed) {
+                for (const auto &blob : blobs) {
+                    if (blob != nullptr) {
+                        changeCallbacks_.removed(key, blob->Rank(), blob->Type());
+                    }
                 }
             }
         }
