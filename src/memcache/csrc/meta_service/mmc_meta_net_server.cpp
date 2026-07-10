@@ -473,10 +473,8 @@ Result MetaNetServer::HandleReportMetrics(const NetContextPtr &context)
     metrics.getLatencyP99_ = req.getLatencyP99_;
     metrics.getLatencyAvg_ = req.getLatencyAvg_;
     metrics.getLatencyMax_ = req.getLatencyMax_;
-    metrics.putSizeP50_ = req.putSizeP50_;
     metrics.putSizeAvg_ = req.putSizeAvg_;
     metrics.putSizeMax_ = req.putSizeMax_;
-    metrics.getSizeP50_ = req.getSizeP50_;
     metrics.getSizeAvg_ = req.getSizeAvg_;
     metrics.getSizeMax_ = req.getSizeMax_;
 

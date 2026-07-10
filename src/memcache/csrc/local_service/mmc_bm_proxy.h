@@ -102,8 +102,14 @@ public:
 
     // Bandwidth counters: accumulated Put/Get bytes since last query.
     // Callers should read then diff to compute bytes-per-second.
-    int64_t GetTotalPutBytes() const { return totalPutBytes_.load(std::memory_order_relaxed); }
-    int64_t GetTotalGetBytes() const { return totalGetBytes_.load(std::memory_order_relaxed); }
+    int64_t GetTotalPutBytes() const
+    {
+        return totalPutBytes_.load(std::memory_order_relaxed);
+    }
+    int64_t GetTotalGetBytes() const
+    {
+        return totalGetBytes_.load(std::memory_order_relaxed);
+    }
 
 private:
     Result InternalCreateBm(const mmc_bm_create_config_t &createConfig, uint32_t worldSize);

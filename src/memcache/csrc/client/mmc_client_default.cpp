@@ -159,10 +159,16 @@ void MmcClientDefault::Stop()
             MMC_LOG_WARN("MmcClientDefault has not been started");
             return;
         }
-        // 退出前做最后一次指标上报
-        CollectAndReportMetrics();
         started_ = false;
     }
+    // 先停周期调度器，join worker 线程，保证不再有并发回调
+    auto periodicTask = MmcPeriodicTaskFactory::GetInstance();
+    if (periodicTask != nullptr && periodicTask->IsRunning()) {
+        periodicTask->Stop();
+    }
+    // 安全做最后一次上报（无并发 worker，无竞争）
+    CollectAndReportMetrics();
+
     std::lock_guard<std::mutex> guard(mutex_);
     if (readThreadPool_ != nullptr) {
         readThreadPool_->Destroy();
@@ -1003,14 +1009,12 @@ void MmcClientDefault::CollectAndReportMetrics()
     uint64_t putBandwidthBps = 0ULL;
     uint64_t getBandwidthBps = 0ULL;
     if (firstReportDone_) {
-        const int64_t elapsedSec = std::max(int64_t{1},
-            std::chrono::duration_cast<std::chrono::seconds>(now - lastReportTime_).count());
+        const int64_t elapsedSec =
+            std::max(int64_t{1}, std::chrono::duration_cast<std::chrono::seconds>(now - lastReportTime_).count());
         const int64_t putDelta = curPutBytes - lastPutBytes_;
         const int64_t getDelta = curGetBytes - lastGetBytes_;
-        putBandwidthBps = (putDelta > 0)
-            ? static_cast<uint64_t>(putDelta) / static_cast<uint64_t>(elapsedSec) : 0ULL;
-        getBandwidthBps = (getDelta > 0)
-            ? static_cast<uint64_t>(getDelta) / static_cast<uint64_t>(elapsedSec) : 0ULL;
+        putBandwidthBps = (putDelta > 0) ? static_cast<uint64_t>(putDelta) / static_cast<uint64_t>(elapsedSec) : 0ULL;
+        getBandwidthBps = (getDelta > 0) ? static_cast<uint64_t>(getDelta) / static_cast<uint64_t>(elapsedSec) : 0ULL;
     }
     lastPutBytes_ = curPutBytes;
     lastGetBytes_ = curGetBytes;
@@ -1037,24 +1041,27 @@ void MmcClientDefault::CollectAndReportMetrics()
     req.getLatencyAvg_ = getTotal.avg_;
     req.getLatencyMax_ = getTotal.max_;
 
-    // Put Size (ptracer 内部值 ×1000, 还原为真实字节数)
+    // Put Size：聚合路径优先，单 blob 路径兜底 (ptracer 内部 ×1000，/1000 还原)
     auto putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_SIZE");
-    req.putSizeP50_ = putSize.p50_ / 1000.0;
-    req.putSizeAvg_ = putSize.avg_ / 1000.0;
-    req.putSizeMax_ = putSize.max_ / 1000.0;
+    if (!putSize.valid_) {
+        putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_BLOB_SIZE");
+    }
+    req.putSizeAvg_ = putSize.avg_ / static_cast<double>(ock::mmc::kPtracerPrecision);
+    req.putSizeMax_ = putSize.max_ / static_cast<double>(ock::mmc::kPtracerPrecision);
 
-    // Get Size
+    // Get Size：同上
     auto getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_SIZE");
-    req.getSizeP50_ = getSize.p50_ / 1000.0;
-    req.getSizeAvg_ = getSize.avg_ / 1000.0;
-    req.getSizeMax_ = getSize.max_ / 1000.0;
+    if (!getSize.valid_) {
+        getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_BLOB_SIZE");
+    }
+    req.getSizeAvg_ = getSize.avg_ / static_cast<double>(ock::mmc::kPtracerPrecision);
+    req.getSizeMax_ = getSize.max_ / static_cast<double>(ock::mmc::kPtracerPrecision);
 
     // 4. 发送到 Meta
     Response resp;
     const Result ret = metaNetClient_->SyncCall(req, resp, static_cast<int32_t>(rpcRetryTimeOut_));
     if (ret != MMC_OK) {
-        MMC_LOG_DEBUG("client " << name_ << " failed to report metrics to meta, ret=" << ret
-                                << ", rank=" << rankId_);
+        MMC_LOG_DEBUG("client " << name_ << " failed to report metrics to meta, ret=" << ret << ", rank=" << rankId_);
     }
 }
 
