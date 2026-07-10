@@ -231,7 +231,6 @@ void KvEventPublisher::PublishBatch(const std::vector<PendingEvent> &batch)
 
     std::vector<KvEvent> events;
     events.reserve(batch.size());
-    const uint64_t batchTimestampMs = CurrentUnixTimeMs();
     for (const auto &pending : batch) {
         KvEvent event = BuildEvent(pending);
         if (pending.kind != KvEventType::CLEARED) {
@@ -246,10 +245,10 @@ void KvEventPublisher::PublishBatch(const std::vector<PendingEvent> &batch)
         events.push_back(std::move(event));
     }
 
-    PublishEvents(events, batchTimestampMs);
+    PublishEvents(events);
 }
 
-void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint64_t batchTimestampMs)
+void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events)
 {
     if (events.empty()) {
         return;
@@ -285,6 +284,16 @@ void KvEventPublisher::PublishEvents(const std::vector<KvEvent> &events, uint64_
                 publishedSsdEvents_.fetch_add(1, std::memory_order_relaxed);
             } else {
                 publishedUnknownMediumEvents_.fetch_add(1, std::memory_order_relaxed);
+            }
+        }
+    } else {
+        droppedEvents_.fetch_add(events.size(), std::memory_order_relaxed);
+        for (const auto &event : events) {
+            if (event.type == KvEventType::STORED) {
+                droppedStoredEvents_.fetch_add(1, std::memory_order_relaxed);
+            }
+            if (IsHighPriority(event.type)) {
+                droppedHighPriorityEvents_.fetch_add(1, std::memory_order_relaxed);
             }
         }
     }
