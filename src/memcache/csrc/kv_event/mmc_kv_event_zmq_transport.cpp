@@ -90,15 +90,15 @@ public:
         std::memcpy(seqMsg.Data(), seqBe.data(), seqBe.size());
         std::memcpy(payloadMsg.Data(), payload.data(), payload.size());
 
-        if (zmq_msg_send(topicMsg.Get(), socket_, ZMQ_SNDMORE) < 0) {
+        if (zmq_msg_send(topicMsg.Get(), socket_, ZMQ_SNDMORE | ZMQ_DONTWAIT) < 0) {
             MMC_LOG_WARN("kv_events: send topic frame failed: " << zmq_strerror(zmq_errno()));
             return false;
         }
-        if (zmq_msg_send(seqMsg.Get(), socket_, ZMQ_SNDMORE) < 0) {
+        if (zmq_msg_send(seqMsg.Get(), socket_, ZMQ_SNDMORE | ZMQ_DONTWAIT) < 0) {
             MMC_LOG_WARN("kv_events: send seq frame failed: " << zmq_strerror(zmq_errno()));
             return false;
         }
-        if (zmq_msg_send(payloadMsg.Get(), socket_, 0) < 0) {
+        if (zmq_msg_send(payloadMsg.Get(), socket_, ZMQ_DONTWAIT) < 0) {
             MMC_LOG_WARN("kv_events: send payload frame failed: " << zmq_strerror(zmq_errno()));
             return false;
         }
