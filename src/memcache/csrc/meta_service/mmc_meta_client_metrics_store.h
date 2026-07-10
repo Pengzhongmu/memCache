@@ -10,8 +10,8 @@
  * See the Mulan PSL v2 for more details.
  */
 
-#ifndef MMC_META_CLIENT_METRICS_H
-#define MMC_META_CLIENT_METRICS_H
+#ifndef MMC_META_CLIENT_METRICS_STORE_H
+#define MMC_META_CLIENT_METRICS_STORE_H
 
 #include <cstdint>
 #include <ctime>
@@ -25,31 +25,31 @@ constexpr int64_t CLIENT_METRICS_TTL_SEC = 25; // 5x 上报周期，超时清理
 
 // PerClientMetrics: 单个 Client 上报的指标快照
 struct PerClientMetrics {
-    uint32_t rankId_{0};
-    int64_t lastUpdateTimeSec_{0}; // 最后更新时间戳 (秒)
+    uint32_t rankId{0};
+    int64_t lastUpdateTimeSec{0}; // 最后更新时间戳 (秒)
 
     // Swap 带宽 (B/s)
-    uint64_t putBandwidthBps_{0};
-    uint64_t getBandwidthBps_{0};
+    uint64_t putBandwidthBps{0};
+    uint64_t getBandwidthBps{0};
 
     // Put 总传输延时 (us)
-    double putLatencyP50_{0.0};
-    double putLatencyP99_{0.0};
-    double putLatencyAvg_{0.0};
-    double putLatencyMax_{0.0};
+    double putLatencyP50{0.0};
+    double putLatencyP99{0.0};
+    double putLatencyAvg{0.0};
+    double putLatencyMax{0.0};
 
     // Get 总传输延时 (us)
-    double getLatencyP50_{0.0};
-    double getLatencyP99_{0.0};
-    double getLatencyAvg_{0.0};
-    double getLatencyMax_{0.0};
+    double getLatencyP50{0.0};
+    double getLatencyP99{0.0};
+    double getLatencyAvg{0.0};
+    double getLatencyMax{0.0};
 
     // Batch 传输大小 (bytes)
-    double putSizeAvg_{0.0};
-    double putSizeMax_{0.0};
+    double putSizeAvg{0.0};
+    double putSizeMax{0.0};
 
-    double getSizeAvg_{0.0};
-    double getSizeMax_{0.0};
+    double getSizeAvg{0.0};
+    double getSizeMax{0.0};
 };
 
 // MmcMetaClientMetricsStore: 线程安全的 Client 指标存储 (单例)
@@ -66,7 +66,7 @@ public:
     {
         std::lock_guard<std::mutex> lock(mutex_);
         auto entry = metrics;
-        entry.lastUpdateTimeSec_ = static_cast<int64_t>(std::time(nullptr));
+        entry.lastUpdateTimeSec = static_cast<int64_t>(std::time(nullptr));
         metricsMap_[rankId] = entry;
     }
 
@@ -77,7 +77,7 @@ public:
         const auto now = static_cast<int64_t>(std::time(nullptr));
         // 清理过期条目
         for (auto it = metricsMap_.begin(); it != metricsMap_.end();) {
-            if (now - it->second.lastUpdateTimeSec_ > CLIENT_METRICS_TTL_SEC) {
+            if (now - it->second.lastUpdateTimeSec > CLIENT_METRICS_TTL_SEC) {
                 it = metricsMap_.erase(it);
             } else {
                 ++it;
@@ -124,4 +124,4 @@ private:
 } // namespace mmc
 } // namespace ock
 
-#endif // MMC_META_CLIENT_METRICS_H
+#endif // MMC_META_CLIENT_METRICS_STORE_H
