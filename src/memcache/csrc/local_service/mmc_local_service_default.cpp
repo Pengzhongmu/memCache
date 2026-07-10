@@ -355,8 +355,8 @@ Result MmcLocalServiceDefault::UpdateConfig()
             if (ret != MMC_OK) {
                 MMC_LOG_ERROR("Failed to update meta net client server URL");
             }
+            SafeCopy(newMetaUrl, options_.discoveryURL, DISCOVERY_URL_SIZE);
         }
-        SafeCopy(newMetaUrl, options_.discoveryURL, DISCOVERY_URL_SIZE);
     }
 
     // Compare and update config_store_url (bmIpPort)
@@ -369,8 +369,8 @@ Result MmcLocalServiceDefault::UpdateConfig()
             if (ret != MMC_OK) {
                 MMC_LOG_ERROR("Failed to update bm store URL");
             }
+            SafeCopy(newStoreUrl, options_.bmIpPort, DISCOVERY_URL_SIZE);
         }
-        SafeCopy(newStoreUrl, options_.bmIpPort, DISCOVERY_URL_SIZE);
     }
 
     return MMC_OK;
