@@ -15,7 +15,6 @@
 # This script runs once after the container is created.  It:
 #   1. Installs Python dev / test dependencies.
 #   2. Verifies that the build toolchain is functional.
-#   3. Runs a quick UT smoke test (optional, non-fatal).
 #
 # VS Code's `postCreateCommand` in devcontainer.json invokes this file.
 # Git submodule initialisation is handled by `postStartCommand` in
@@ -44,15 +43,14 @@ echo "============================================"
 # 1. third party development dependencies
 # ------------------------------------------------------------------
 
-
-echo "[1/6] Initializing git submodules …"
-git submodule update --init 3rdparty/
+echo "[1/5] Initializing git submodules …"
+git submodule update --init --recursive 3rdparty/ test/3rdparty/
 
 # ------------------------------------------------------------------
 # 1. Python development dependencies
 # ------------------------------------------------------------------
 echo ""
-echo "[2/6] Installing Python development dependencies …"
+echo "[2/5] Installing Python development dependencies …"
 if [ -f "${SCRIPT_DIR}/requirements.txt" ]; then
     pip3 install --no-cache-dir --break-system-packages \
         -r "${SCRIPT_DIR}/requirements.txt"
@@ -65,7 +63,7 @@ fi
 # 3. Verify toolchain
 # ------------------------------------------------------------------
 echo ""
-echo "[3/6] Verifying build toolchain …"
+echo "[3/5] Verifying build toolchain …"
 echo "  gcc:  $(gcc --version | head -1)"
 echo "  g++:  $(g++ --version | head -1)"
 echo "  cmake: $(cmake --version | head -1)"
@@ -78,7 +76,7 @@ echo "  ✓ Toolchain ready."
 # 4. (Optional) Quick CMake configure smoke-test
 # ------------------------------------------------------------------
 echo ""
-echo "[4/6] Quick CMake smoke test …"
+echo "[4/5] Quick CMake smoke test …"
 cd "${PROJECT_DIR}"
 cmake -S . -B /tmp/build-smoke \
     -DCMAKE_BUILD_TYPE=DEBUG \
@@ -96,7 +94,7 @@ echo "  ✓ CMake configure passed (smoke test)."
 # 5. Install Git pre-commit hooks
 # ------------------------------------------------------------------
 echo ""
-echo "[5/6] Installing pre-commit hooks …"
+echo "[5/5] Installing pre-commit hooks …"
 cd "${PROJECT_DIR}"
 if [ -f ".pre-commit-config.yaml" ]; then
     pre-commit install

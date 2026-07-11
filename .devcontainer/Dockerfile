@@ -34,10 +34,9 @@
 
 # The official image source is quay.io/ascend/vllm-ascend,
 # and the configuration uses domestic Chinese mirrors to speed up downloads.
-# This image supports a3. If you use it on other models,
+# This image supports a2. If you use it on other models,
 # you'll need to replace it with the corresponding image.
-# eg a2: quay.nju.edu.cn/ascend/vllm-ascend:v0.20.2rc1
-FROM quay.nju.edu.cn/ascend/vllm-ascend:v0.20.2rc1-a3
+FROM quay.nju.edu.cn/ascend/vllm-ascend:v0.20.2rc1
 
 LABEL maintainer="MemCache Team"
 LABEL description="MemCache development container (Ascend NPU)"
