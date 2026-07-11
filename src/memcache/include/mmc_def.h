@@ -57,6 +57,7 @@ typedef struct {
     uint64_t leaseTtlMs;
     mmc_tls_config accTlsConfig;
     mmc_tls_config configStoreTlsConfig;
+    mmc_tls_config metricsTlsConfig;
     uint32_t metricsReportIntervalSeconds;
     uint16_t rewarmDramWatermark;
     bool prefetchEnabled;
