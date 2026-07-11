@@ -665,28 +665,66 @@ run_bench() {
     info "Running benchmark smoke test (write + read, batch=1, 4KB, 10x, 1 process)..."
     cd "$d" || return
     local cmd=(bash bench_start.sh -p 1 -b 1 -s 4096 -n 10 -d 1 -e memcache -l npu)
-    local label log
-    for label in write read; do
-        log=$(mktemp)
-        if "${cmd[@]}" -t "$label" >"$log" 2>&1; then
-            pass "benchmark $label"
-        else
-            fail "benchmark $label"
-            if $VERBOSE; then
-                echo -e "    \e[90m--- bench output ($label) ---\e[0m"
-                sed 's/^/    /' "$log" | head -30
-                echo -e "    \e[90m--- end ---\e[0m"
-            fi
+    local write_log read_log write_pid waited=0 max_wait=60
+    write_log=$(mktemp)
+    read_log=$(mktemp)
+
+    # Write must run in background: write_worker sleeps 30min after writing
+    # to keep store data alive for the reader.
+    "${cmd[@]}" -t write >"$write_log" 2>&1 &
+    write_pid=$!
+    info "Benchmark write started (PID: $write_pid), waiting for data ..."
+    while [[ $waited -lt $max_wait ]]; do
+        if grep -q 'write_total_size\|write finish' "$write_log" 2>/dev/null; then
+            break
         fi
-        rm -f "$log"
+        sleep 2
+        waited=$((waited + 2))
     done
+    if [[ $waited -ge $max_wait ]]; then
+        fail "benchmark write (timeout after ${max_wait}s, no data written)"
+        if $VERBOSE; then
+            echo -e "    \e[90m--- bench write output ---\e[0m"
+            sed 's/^/    /' "$write_log" | head -30
+            echo -e "    \e[90m--- end ---\e[0m"
+        fi
+        kill "$write_pid" 2>/dev/null || true
+        pkill -f "run_mutil_process.py write" 2>/dev/null || true
+        wait "$write_pid" 2>/dev/null || true
+        rm -f "$write_log" "$read_log"
+        cd "$PROJECT_DIR"
+        return
+    fi
+    pass "benchmark write (data written in ${waited}s)"
+
+    # Read: reads data written by the write worker, then exits after ~10s sleep.
+    if "${cmd[@]}" -t read >"$read_log" 2>&1; then
+        pass "benchmark read"
+    else
+        fail "benchmark read"
+        if $VERBOSE; then
+            echo -e "    \e[90m--- bench read output ---\e[0m"
+            sed 's/^/    /' "$read_log" | head -30
+            echo -e "    \e[90m--- end ---\e[0m"
+        fi
+    fi
+
+    # Kill the lingering write process (sleeping 30min to keep store alive).
+    kill "$write_pid" 2>/dev/null || true
+    pkill -f "run_mutil_process.py write" 2>/dev/null || true
+    wait "$write_pid" 2>/dev/null || true
+
+    if $VERBOSE; then
+        echo -e "    \e[90m--- bench write output ---\e[0m"
+        sed 's/^/    /' "$write_log" | head -30
+        echo -e "    \e[90m--- end ---\e[0m"
+    fi
+    rm -f "$write_log" "$read_log"
     cd "$PROJECT_DIR"
 }
 
 if ! $RUN_BENCH; then
     skip "benchmark (--run-bench not selected)"
-elif [[ "$meta_host" == "127.0.0.1" || "$meta_host" == "localhost" ]]; then
-    skip "benchmark (designed for cluster, not single-node loopback)"
 elif ! $HAS_MEMCACHE_PKG || ! $HAS_ACL || ! $HAS_TORCH || ! $HAS_TORCH_NPU; then
     skip "benchmark (need memcache_hybrid + acl + torch + torch_npu)"
 elif [[ $NPU_IDLE -lt 1 ]]; then
