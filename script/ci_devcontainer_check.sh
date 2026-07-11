@@ -112,9 +112,6 @@ run_in_container() {
         --network=host
         --privileged
         --shm-size=2g
-        --device /dev/davinci_manager
-        --device /dev/devmm_svm
-        --device /dev/hisi_hdc
         -v "$PROJECT_DIR:/workspaces/memcache"
         -v /usr/local/dcmi:/usr/local/dcmi
         -v /usr/local/Ascend/driver/tools/hccn_tool:/usr/local/Ascend/driver/tools/hccn_tool
@@ -133,12 +130,6 @@ run_in_container() {
         -e PYTHON_HOME=/usr/local/python3.11.15
         -w /workspaces/memcache
     )
-
-    # Pass through all davinci devices
-    local dev
-    for dev in /dev/davinci[0-9]*; do
-        [[ -e "$dev" ]] && run_args+=(--device "$dev")
-    done
 
     docker "${run_args[@]}" "$IMAGE_NAME" bash -c "$inner"
     local rc=$?
