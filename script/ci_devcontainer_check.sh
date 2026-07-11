@@ -20,11 +20,7 @@
 # Docker run args (mounts, devices, env) mirror .devcontainer/devcontainer.json.
 #
 # Usage:
-#   bash script/ci_devcontainer_check.sh
-#   bash script/ci_devcontainer_check.sh --help
-#   bash script/ci_devcontainer_check.sh --mode bench
-#   bash script/ci_devcontainer_check.sh --mode python,cpp
-#   bash script/ci_devcontainer_check.sh --no-cache
+#   bash script/ci_devcontainer_check.sh [--help]
 #
 # Exit codes:
 #   0 = all steps passed
@@ -38,8 +34,6 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
 # -- Defaults -----------------------------------------------------------------
 IMAGE_NAME="memcache-ci:latest"
-MODE=""           # empty = run all examples (default mode)
-NO_CACHE=false
 
 # -- Parse args ---------------------------------------------------------------
 while [[ $# -gt 0 ]]; do
@@ -47,14 +41,6 @@ while [[ $# -gt 0 ]]; do
         --help)
             head -30 "$0" | sed -n '/^# Usage:/,/^# ===/p' | sed 's/^# //'
             exit 0
-            ;;
-        --mode)
-            MODE="$2"
-            shift 2
-            ;;
-        --no-cache)
-            NO_CACHE=true
-            shift
             ;;
         *)
             echo "[ERROR] Unknown option: $1 (use --help)"
@@ -125,13 +111,7 @@ build_image() {
     info "Building Docker image: $IMAGE_NAME"
     info "  Dockerfile: $PROJECT_DIR/.devcontainer/Dockerfile"
 
-    local cache_flag=""
-    if $NO_CACHE; then
-        cache_flag="--no-cache"
-        info "  --no-cache enabled (slower build)"
-    fi
-
-    docker build $cache_flag -t "$IMAGE_NAME" \
+    docker build -t "$IMAGE_NAME" \
         -f "$PROJECT_DIR/.devcontainer/Dockerfile" \
         "$PROJECT_DIR" --network=host
     ok "Image built: $IMAGE_NAME"
@@ -141,40 +121,8 @@ build_image() {
 run_in_container() {
     info "Starting container..."
 
-    # Build the run_all_examples.sh command based on --mode
-    local run_cmd="bash script/run_all_examples.sh"
-    if [[ -n "$MODE" ]]; then
-        local mode_flags=""
-        IFS=',' read -ra modes <<< "$MODE"
-        for m in "${modes[@]}"; do
-            case "$m" in
-                python)  mode_flags="$mode_flags --python"  ;;
-                cpp)     mode_flags="$mode_flags --cpp"     ;;
-                bench)   mode_flags="$mode_flags --run-bench" ;;
-                *)
-                    err "Unknown mode: $m (supported: python, cpp, bench)"
-                    exit 1
-                    ;;
-            esac
-        done
-        if [[ ${#modes[@]} -gt 1 ]]; then
-            run_cmd=""
-            for m in "${modes[@]}"; do
-                case "$m" in
-                    python) run_cmd="$run_cmd bash script/run_all_examples.sh --python;"  ;;
-                    cpp)    run_cmd="$run_cmd bash script/run_all_examples.sh --cpp;"     ;;
-                    bench)  run_cmd="$run_cmd bash script/run_all_examples.sh --run-bench;" ;;
-                esac
-            done
-            run_cmd="${run_cmd%;}"
-        else
-            run_cmd="$run_cmd $mode_flags"
-        fi
-    fi
-    info "  Run command: $run_cmd"
-
     local inner="bash .devcontainer/post_create.sh"
-    inner+=" && $run_cmd"
+    inner+=" && bash script/run_all_examples.sh"
 
     # Mounts, devices, env from .devcontainer/devcontainer.json
     local run_args=(
@@ -225,11 +173,6 @@ echo "============================================"
 echo " MemCache CI -- DevContainer Check"
 echo " Project: $PROJECT_DIR"
 echo " Image:   $IMAGE_NAME"
-if [[ -n "$MODE" ]]; then
-    echo " Mode:   $MODE"
-else
-    echo " Mode:   all (python + cpp + bench)"
-fi
 echo "============================================"
 
 header "Step 1: Check prerequisites"
