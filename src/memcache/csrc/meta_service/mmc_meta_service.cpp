@@ -59,12 +59,12 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 
     metaBackUpMgrPtr_ = MMCMetaBackUpMgrFactory::GetInstance("DefaultMetaBackup");
     auto backupConf = MmcMakeRef<MMCMetaBackUpConfDefault>(metaNetServer_);
+    MMC_ASSERT_LOG_AND_RETURN(backupConf.Get() != nullptr, "backupConf.Get() is nullptr", MMC_MALLOC_FAILED);
     MMC_ASSERT_LOG_AND_RETURN(metaBackUpMgrPtr_ != nullptr, "metaBackUpMgrPtr_ is nullptr", MMC_MALLOC_FAILED);
-    if (options.asyncFlushEnabled && !options.haEnable && !options.backupEnable) {
-        MMC_LOG_WARN("async_flush enabled but HA and backup are both disabled, async_flush will not take effect");
-        options_.asyncFlushEnabled = false;
-    }
+    // async flush 复用 backup 通道，可独立拉起，不再要求 HA/backup 同时开启
     if (options_.haEnable || options_.backupEnable || options_.asyncFlushEnabled) {
+        MMC_LOG_INFO("Meta backup channel starting, ha=" << options_.haEnable << ", backup=" << options_.backupEnable
+                                                         << ", async_flush=" << options_.asyncFlushEnabled);
         backupConf->Setup(options.asyncFlushIntervalMs, options.asyncFlushBatchLimit, options.asyncFlushEnabled,
                           std::bind(&MmcMetaService::IsSsdAvailable, this, std::placeholders::_1),
                           std::bind(&MmcMetaService::OnAsyncFlushComplete, this, std::placeholders::_1, std::placeholders::_2));
