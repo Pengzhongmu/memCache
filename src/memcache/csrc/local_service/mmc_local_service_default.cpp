@@ -370,7 +370,10 @@ void MmcLocalServiceDefault::BatchFlushToSsd(const std::vector<size_t> &indices,
 
     for (size_t idx : indices) {
         uint64_t srcVa = 0;
-        if (bmProxyPtr_->GvaToVa(blobs[idx].gva_, MEDIA_DRAM, srcVa) != MMC_OK) {
+        TP_TRACE_BEGIN(TP_MMC_META_ASYNC_FLUSH_RESOLVE_VA);
+        Result gvaRet = bmProxyPtr_->GvaToVa(blobs[idx].gva_, MEDIA_DRAM, srcVa);
+        TP_TRACE_END(TP_MMC_META_ASYNC_FLUSH_RESOLVE_VA, gvaRet);
+        if (gvaRet != MMC_OK) {
             MMC_LOG_WARN("Failed to resolve VA for SSD flush, key=" << keys[idx] << ", gva=" << blobs[idx].gva_);
             continue;
         }
