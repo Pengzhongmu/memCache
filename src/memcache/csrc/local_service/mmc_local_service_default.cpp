@@ -351,7 +351,10 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
         ubsioEventPool_->Enqueue([this, addOps = std::move(addOps), ssdKeys = std::move(ssdKeys),
                                   ssdDescs = std::move(ssdDescs)]() {
             std::vector<std::pair<std::string, MmcMemBlobDesc>> dummy;
-            (void)UpdateMetaBackup(addOps, ssdKeys, ssdDescs, false, dummy);
+            Result ret = UpdateMetaBackup(addOps, ssdKeys, ssdDescs, false, dummy);
+            if (ret != MMC_OK) {
+                MMC_LOG_WARN("Failed to update blobMap after async flush, count=" << ssdKeys.size() << ", ret=" << ret);
+            }
         });
     }
 
@@ -389,16 +392,23 @@ void MmcLocalServiceDefault::BatchFlushToSsd(const std::vector<size_t> &indices,
 
     std::vector<int> batchResults(flushKeys.size(), -1);
     Result batchRet = ubsIoProxyPtr_->BatchPut(flushKeys, vas, sizes, batchResults);
+    size_t successCnt = 0;
     for (size_t i = 0; i < flushKeys.size(); ++i) {
         if (batchRet == MMC_OK && batchResults[i] == 0) {
             MmcMemBlobDesc ssdDesc = blobs[validIdx[i]];
             ssdDesc.mediaType_ = MEDIA_SSD;
             ssdDesc.gva_ = 0;
             flushedBlobs.push_back({flushKeys[i], ssdDesc});
+            ++successCnt;
         } else {
             MMC_LOG_WARN("Failed to flush blob to SSD, key=" << flushKeys[i]
                          << ", batchRet=" << batchRet << ", result=" << batchResults[i]);
         }
+    }
+    if (successCnt < indices.size()) {
+        MMC_LOG_WARN("BatchFlushToSsd completed, success=" << successCnt << "/" << indices.size());
+    } else {
+        MMC_LOG_DEBUG("BatchFlushToSsd completed, flushed " << successCnt << " blobs");
     }
 }
 

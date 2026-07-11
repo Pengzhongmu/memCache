@@ -60,7 +60,11 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     metaBackUpMgrPtr_ = MMCMetaBackUpMgrFactory::GetInstance("DefaultMetaBackup");
     auto backupConf = MmcMakeRef<MMCMetaBackUpConfDefault>(metaNetServer_);
     MMC_ASSERT_LOG_AND_RETURN(metaBackUpMgrPtr_ != nullptr, "metaBackUpMgrPtr_ is nullptr", MMC_MALLOC_FAILED);
-    if (options.haEnable || options.backupEnable || options.asyncFlushEnabled) {
+    if (options.asyncFlushEnabled && !options.haEnable && !options.backupEnable) {
+        MMC_LOG_WARN("async_flush enabled but HA and backup are both disabled, async_flush will not take effect");
+        options_.asyncFlushEnabled = false;
+    }
+    if (options_.haEnable || options_.backupEnable || options_.asyncFlushEnabled) {
         backupConf->Setup(options.asyncFlushIntervalMs, options.asyncFlushBatchLimit, options.asyncFlushEnabled,
                           std::bind(&MmcMetaService::IsSsdAvailable, this, std::placeholders::_1),
                           std::bind(&MmcMetaService::OnAsyncFlushComplete, this, std::placeholders::_1, std::placeholders::_2));
@@ -71,7 +75,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
     MmcMetaExtConfig extConfig{};
     extConfig.prefetchEnabled = options.prefetchEnabled;
-    extConfig.asyncFlushEnabled = options.asyncFlushEnabled;
+    extConfig.asyncFlushEnabled = options_.asyncFlushEnabled;
     MMC_RETURN_ERROR(metaMgrProxy_->Start(options_.leaseTtlMs, options.evictThresholdHigh, options.evictThresholdLow,
                                           options.rewarmDramWatermark, extConfig),
                      "Failed to start meta mgr proxy of meta service " << name_);

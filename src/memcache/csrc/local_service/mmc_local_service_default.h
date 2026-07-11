@@ -23,7 +23,7 @@
 namespace ock {
 namespace mmc {
 constexpr int TIMEOUT_THOUSAND = 1000;
-constexpr int UBSIO_EVENT_POOL_SIZE = 2;
+constexpr int UBSIO_EVENT_POOL_SIZE = 4;
 class MmcLocalServiceDefault : public MmcLocalService {
 public:
     explicit MmcLocalServiceDefault(const std::string &name) : name_(name), options_() {}
