@@ -671,7 +671,9 @@ run_bench() {
 
     # Write must run in background: write_worker sleeps 30min after writing
     # to keep store data alive for the reader.
-    "${cmd[@]}" -t write >"$write_log" 2>&1 &
+    # PYTHONUNBUFFERED=1 forces immediate flush so we can detect completion
+    # by polling the log for the write_total_size marker.
+    PYTHONUNBUFFERED=1 "${cmd[@]}" -t write >"$write_log" 2>&1 &
     write_pid=$!
     info "Benchmark write started (PID: $write_pid), waiting for data ..."
     while [[ $waited -lt $max_wait ]]; do
@@ -698,7 +700,7 @@ run_bench() {
     pass "benchmark write (data written in ${waited}s)"
 
     # Read: reads data written by the write worker, then exits after ~10s sleep.
-    if "${cmd[@]}" -t read >"$read_log" 2>&1; then
+    if PYTHONUNBUFFERED=1 "${cmd[@]}" -t read >"$read_log" 2>&1; then
         pass "benchmark read"
     else
         fail "benchmark read"
