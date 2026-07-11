@@ -19,9 +19,6 @@
 #
 # Docker run args (mounts, devices, env) mirror .devcontainer/devcontainer.json.
 #
-# Usage:
-#   bash script/ci_devcontainer_check.sh [--help]
-#
 # Exit codes:
 #   0 = all steps passed
 #   1 = prerequisite check or docker build/run failed
@@ -32,22 +29,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-# -- Defaults -----------------------------------------------------------------
 IMAGE_NAME="memcache-ci:latest"
-
-# -- Parse args ---------------------------------------------------------------
-while [[ $# -gt 0 ]]; do
-    case "$1" in
-        --help)
-            head -30 "$0" | sed -n '/^# Usage:/,/^# ===/p' | sed 's/^# //'
-            exit 0
-            ;;
-        *)
-            echo "[ERROR] Unknown option: $1 (use --help)"
-            exit 1
-            ;;
-    esac
-done
 
 # -- Helpers ------------------------------------------------------------------
 info()  { echo -e "  \e[36m[CI]\e[0m  $*"; }
