@@ -47,7 +47,12 @@ LABEL version="1.0.0"
 # ---------------------------------------------------------------------------
 # Install packages NOT present in the base image
 #   build-essential, cmake, ninja, python3, gcc, patchelf(wheel auditwheel repair) — all already shipped.
-#   Only doxygen (docs), graphviz are added.
+#   Added:
+#     - doxygen, graphviz: API documentation generation
+#     - gdb, valgrind, strace, ltrace, cgdb: debugging and profiling
+#     - dos2unix: line-ending conversion (used by build.sh, run_ut.sh, run_fuzz.sh)
+#     - lcov: code coverage generation (used by run_ut.sh, run_fuzz.sh)
+#     - bc: floating-point arithmetic in performance_compare.sh
 # ---------------------------------------------------------------------------
 RUN apt-get update && apt-get install -y --no-install-recommends \
     doxygen \
@@ -57,6 +62,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     strace \
     ltrace \
     cgdb \
+    dos2unix \
+    lcov \
+    bc \
     && rm -rf /var/lib/apt/lists/*
 
 # ---------------------------------------------------------------------------
@@ -68,7 +76,10 @@ RUN echo "=== Toolchain versions ===" \
     && ninja --version \
     && python3 --version \
     && gdb --version | head -1 \
-    && valgrind --version
+    && valgrind --version \
+    && dos2unix -v 2>&1 | head -1 \
+    && lcov --version | head -1 \
+    && bc --version | head -1
 
 # ---------------------------------------------------------------------------
 # Set up a domestic mirror for pip
