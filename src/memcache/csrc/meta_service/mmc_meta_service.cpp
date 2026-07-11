@@ -16,6 +16,7 @@
 #include "mmc_logger.h"
 #include "mmc_ref.h"
 #include "mmc_meta_mgr_proxy.h"
+#include "mmc_meta_metric_manager.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_rest_api_facade.h"
 #include "mmc_smem_bm_helper.h"
@@ -261,9 +262,11 @@ bool MmcMetaService::IsSsdAvailable(uint32_t rank) const
 
 void MmcMetaService::OnAsyncFlushComplete(uint32_t rank, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobs)
 {
+    auto &metricMgr = MmcMetaMetricManager::GetInstance();
     if (metaMgrProxy_ && metaMgrProxy_->GetMetaManager()) {
         for (const auto &[key, desc] : blobs) {
             metaMgrProxy_->GetMetaManager()->AddSsdBlob(key, desc);
+            metricMgr.IncrementAsyncFlushBlobAdded(rank, desc.size_);
         }
     }
 }

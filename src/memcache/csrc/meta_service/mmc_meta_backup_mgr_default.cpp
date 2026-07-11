@@ -14,6 +14,7 @@
 
 #include "mmc_meta_backup_mgr_factory.h"
 #include "mmc_msg_client_meta.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
@@ -68,7 +69,11 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
             if (asyncFlushEnabled_ && isSsdAvailableFunc_) {
                 request.asyncFlush_ = isSsdAvailableFunc_(rank);
             }
+            MMC_LOG_DEBUG("Backup flush rank=" << rank << " keys=" << request.keys_.size()
+                                              << " asyncFlush=" << request.asyncFlush_);
+            TP_TRACE_BEGIN(TP_MMC_META_ASYNC_FLUSH_RPC);
             Result ret = metaNetServer_->SyncCall(rank, request, response, 60);
+            TP_TRACE_END(TP_MMC_META_ASYNC_FLUSH_RPC, ret);
             if (ret != MMC_OK) {
                 MMC_LOG_ERROR("mmc meta back up failed, bm rank " << rank << ", keys: " << request.KeysString());
             }
