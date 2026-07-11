@@ -1653,6 +1653,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
             MMC_LOG_INFO("async flush enabled, skip SSD copy, key=" << key);
             PushRemoveList(key, objMeta, filter);
             guard.unlock();
+            MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(srcRank);
             TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_OK);
             return MMC_OK;
         } else {
