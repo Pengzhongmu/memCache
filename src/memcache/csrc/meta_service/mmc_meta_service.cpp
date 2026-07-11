@@ -72,15 +72,20 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     MMC_RETURN_ERROR(metaNetServer_->Start(netOptions), "Failed to start net server of meta service " << name_);
 
     metaBackUpMgrPtr_ = MMCMetaBackUpMgrFactory::GetInstance("DefaultMetaBackup");
-    MMCMetaBackUpConfPtr defaultPtr = MmcMakeRef<MMCMetaBackUpConfDefault>(metaNetServer_).Get();
+    auto backupConf = MmcMakeRef<MMCMetaBackUpConfDefault>(metaNetServer_);
     MMC_ASSERT_LOG_AND_RETURN(metaBackUpMgrPtr_ != nullptr, "metaBackUpMgrPtr_ is nullptr", MMC_MALLOC_FAILED);
-    if (options.haEnable || options.backupEnable) {
+    if (options.haEnable || options.backupEnable || options.asyncFlushEnabled) {
+        backupConf->Setup(options.asyncFlushIntervalMs, options.asyncFlushBatchLimit, options.asyncFlushEnabled,
+                          std::bind(&MmcMetaService::IsSsdAvailable, this, std::placeholders::_1),
+                          std::bind(&MmcMetaService::OnAsyncFlushComplete, this, std::placeholders::_1, std::placeholders::_2));
+        MMCMetaBackUpConfPtr defaultPtr = backupConf;
         MMC_RETURN_ERROR(metaBackUpMgrPtr_->Start(defaultPtr), "metaBackUpMgr start failed");
     }
 
     metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
     MmcMetaExtConfig extConfig{};
     extConfig.prefetchEnabled = options.prefetchEnabled;
+    extConfig.asyncFlushEnabled = options.asyncFlushEnabled;
     MMC_RETURN_ERROR(metaMgrProxy_->Start(options_.leaseTtlMs, options.evictThresholdHigh, options.evictThresholdLow,
                                           options.rewarmDramWatermark, extConfig),
                      "Failed to start meta mgr proxy of meta service " << name_);
@@ -332,6 +337,20 @@ void MmcMetaService::StartMetricsReportTask()
     });
     if (!started) {
         MMC_LOG_ERROR("Failed to start metrics report task");
+    }
+}
+
+bool MmcMetaService::IsSsdAvailable(uint32_t rank) const
+{
+    return metaMgrProxy_ && metaMgrProxy_->GetMetaManager() && metaMgrProxy_->GetMetaManager()->IsSsdAvailable(rank);
+}
+
+void MmcMetaService::OnAsyncFlushComplete(uint32_t rank, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobs)
+{
+    if (metaMgrProxy_ && metaMgrProxy_->GetMetaManager()) {
+        for (const auto &[key, desc] : blobs) {
+            metaMgrProxy_->GetMetaManager()->AddSsdBlob(key, desc);
+        }
     }
 }
 

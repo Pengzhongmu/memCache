@@ -37,8 +37,24 @@ struct MetaBackUpOperate {
 
 struct MMCMetaBackUpConfDefault : public MMCMetaBackUpConf {
     MetaNetServerPtr serverPtr_;
+    uint32_t flushIntervalMs_ = 0;
+    uint32_t flushBatchLimit_ = 0;
+    bool asyncFlushEnabled_ = false;
+    std::function<bool(uint32_t)> isSsdAvailableFunc_;
+    std::function<void(uint32_t, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &)> onAsyncFlushComplete_;
 
     explicit MMCMetaBackUpConfDefault(MetaNetServerPtr serverPtr) : serverPtr_(serverPtr) {}
+
+    void Setup(uint32_t flushIntervalMs, uint32_t flushBatchLimit, bool asyncFlushEnabled,
+               std::function<bool(uint32_t)> isSsdAvailableFunc,
+               std::function<void(uint32_t, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &)> onAsyncFlushComplete)
+    {
+        flushIntervalMs_ = flushIntervalMs;
+        flushBatchLimit_ = flushBatchLimit;
+        asyncFlushEnabled_ = asyncFlushEnabled;
+        isSsdAvailableFunc_ = std::move(isSsdAvailableFunc);
+        onAsyncFlushComplete_ = std::move(onAsyncFlushComplete);
+    }
 };
 using MMCMetaBackUpConfDefaultPtr = MmcRef<MMCMetaBackUpConfDefault>;
 
@@ -64,6 +80,11 @@ public:
             return MMC_INVALID_PARAM;
         }
         metaNetServer_ = defaultPtr->serverPtr_;
+        flushIntervalMs_ = defaultPtr->flushIntervalMs_;
+        flushBatchLimit_ = defaultPtr->flushBatchLimit_;
+        asyncFlushEnabled_ = defaultPtr->asyncFlushEnabled_;
+        isSsdAvailableFunc_ = defaultPtr->isSsdAvailableFunc_;
+        onAsyncFlushComplete_ = defaultPtr->onAsyncFlushComplete_;
         started_ = true;
         backupThread_ = std::thread(std::bind(&MMCMetaBackUpMgrDefault::BackupThreadFunc, this));
         return MMC_OK;
@@ -90,14 +111,16 @@ public:
     Result Add(const std::string &key, MmcMemBlobDesc &blobDesc) override
     {
         if (!started_) {
-            return MMC_OK; // 未启动ha模式，不做备份
+            return MMC_OK;
         }
 
+        size_t size = 0;
         {
             std::lock_guard<std::mutex> lg(backupListLock_);
             backupList_.push_back({META_BACKUP_ADD, key, blobDesc});
+            size = backupList_.size();
         }
-        {
+        if (ShouldNotify(size)) {
             std::lock_guard<std::mutex> lk(backupThreadLock_);
             backupThreadCv_.notify_all();
         }
@@ -107,13 +130,15 @@ public:
     Result Remove(const std::string &key, MmcMemBlobDesc &blobDesc) override
     {
         if (!started_) {
-            return MMC_OK; // 未启动ha模式，不做备份
+            return MMC_OK;
         }
+        size_t size = 0;
         {
             std::lock_guard<std::mutex> lg(backupListLock_);
             backupList_.push_back({META_BACKUP_REMOVE, key, blobDesc});
+            size = backupList_.size();
         }
-        {
+        if (ShouldNotify(size)) {
             std::lock_guard<std::mutex> lk(backupThreadLock_);
             backupThreadCv_.notify_all();
         }
@@ -123,6 +148,11 @@ public:
     Result Load(std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList) override
     {
         return MMC_OK;
+    }
+
+    bool ShouldNotify(size_t queueSize) const
+    {
+        return !asyncFlushEnabled_ || queueSize >= flushBatchLimit_;
     }
 
 private:
@@ -138,6 +168,11 @@ private:
     std::condition_variable backupThreadCv_;
     std::mutex backupListLock_;
     std::list<MetaBackUpOperate> backupList_;
+    uint32_t flushIntervalMs_ = 0;
+    uint32_t flushBatchLimit_ = 0;
+    bool asyncFlushEnabled_ = false;
+    std::function<bool(uint32_t)> isSsdAvailableFunc_;
+    std::function<void(uint32_t, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &)> onAsyncFlushComplete_;
 };
 } // namespace mmc
 } // namespace ock

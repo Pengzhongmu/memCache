@@ -75,6 +75,9 @@ typedef struct {
     mmc_kv_events_config_t kvEvents;
     uint16_t rewarmDramWatermark;
     bool prefetchEnabled;
+    bool asyncFlushEnabled;
+    uint32_t asyncFlushIntervalMs;
+    uint32_t asyncFlushBatchLimit;
 } mmc_meta_service_config_t;
 
 typedef struct {
@@ -92,6 +95,7 @@ typedef struct {
     uint64_t localHBMSize;
     uint64_t localMaxHBMSize;
     bool storageEnabled;
+    bool asyncFlushEnabled;
     uint32_t flags;
     mmc_tls_config accTlsConfig;
     int32_t logLevel;

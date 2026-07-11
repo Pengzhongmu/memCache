@@ -45,7 +45,8 @@ public:
     Result DestroyBm();
 
     Result UpdateMetaBackup(const std::vector<uint32_t> &ops, const std::vector<std::string> &keys,
-                            const std::vector<MmcMemBlobDesc> &blobs);
+                            const std::vector<MmcMemBlobDesc> &blobs, bool asyncFlush,
+                            std::vector<std::pair<std::string, MmcMemBlobDesc>> &flushedBlobs);
 
     Result CopyBlob(const std::string &key, const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst);
 
@@ -81,6 +82,10 @@ private:
     void ExecuteBatchIo(BatchIoParams &params, bool srcIsSsd, std::vector<Result> &results);
 
     void HandleUbsIoMetaEvents(int type, const std::vector<std::string> &keys);
+
+    void BatchFlushToSsd(const std::vector<size_t> &indices, const std::vector<std::string> &keys,
+                         const std::vector<MmcMemBlobDesc> &blobs,
+                         std::vector<std::pair<std::string, MmcMemBlobDesc>> &flushedBlobs);
 
     MetaNetClientPtr metaNetClient_;
     MmcBmProxyPtr bmProxyPtr_;
