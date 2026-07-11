@@ -32,7 +32,7 @@ if (BUILD_UBSIO)
         FetchContent_Declare(
             ubs-io
             GIT_REPOSITORY https://gitcode.com/openeuler/ubs-io.git
-            GIT_TAG develop
+            GIT_TAG openEuler-24.03-LTS-SP4
         )
     endif()
 
@@ -45,7 +45,7 @@ if (BUILD_UBSIO)
 
     message(STATUS "Building ubs-io boostio...")
     execute_process(
-        COMMAND bash ${ubs-io_SOURCE_DIR}/ubsio-boostio/build.sh -t release
+        COMMAND bash ${ubs-io_SOURCE_DIR}/ubsio-boostio/build.sh -t release --cli --pkg
         WORKING_DIRECTORY ${ubs-io_SOURCE_DIR}/ubsio-boostio
         RESULT_VARIABLE UBSIO_BOOSTIO_RESULT
     )
@@ -68,9 +68,8 @@ if (BUILD_UBSIO)
     # install .so files to project output (mirrors hcom: output/3rdparty/hcom/lib/)
     file(MAKE_DIRECTORY ${UBSIO_OUTPUT_DIR}/lib)
     file(GLOB UBSIO_SO_FILES
-        ${ubs-io_SOURCE_DIR}/ubsio-boostio/dist/boostio/lib/*.so*
-        ${ubs-io_SOURCE_DIR}/ubsio-boostio/dist/3rdparty/libboundscheck/lib/*.so*
-        ${ubs-io_SOURCE_DIR}/ubsio-boostio/dist/3rdparty/libaio/lib/*.so*
+        ${ubs-io_SOURCE_DIR}/ubsio-boostio/dist/lib/*.so*
+        ${ubs-io_SOURCE_DIR}/ubsio-boostio/dist/test_tools/lib/*.so*
         ${ubs-io_SOURCE_DIR}/ubsio-kv/dist/lib/*.so*)
     file(COPY ${UBSIO_SO_FILES} DESTINATION ${UBSIO_OUTPUT_DIR}/lib)
     message(STATUS "ubs-io lib installed to ${UBSIO_OUTPUT_DIR}/lib")
