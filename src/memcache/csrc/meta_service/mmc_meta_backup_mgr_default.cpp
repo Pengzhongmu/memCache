@@ -76,8 +76,7 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
             TP_TRACE_END(TP_MMC_META_ASYNC_FLUSH_RPC, ret);
             if (ret != MMC_OK) {
                 MMC_LOG_ERROR("mmc meta back up failed, bm rank " << rank << ", keys: " << request.KeysString());
-            }
-            if (!response.asyncFlushBlobs_.empty() && onAsyncFlushComplete_) {
+            } else if (!response.asyncFlushBlobs_.empty() && onAsyncFlushComplete_) {
                 onAsyncFlushComplete_(rank, response.asyncFlushBlobs_);
             }
         }
