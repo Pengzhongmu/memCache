@@ -81,10 +81,11 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         metaNetClient_->Stop();
         return MMC_ERROR;
     }
+    metaNetClient_->SetBackupPool(ubsioEventPool_);
     metaNetClient_->RegisterRetryHandler(
         std::bind(&MmcLocalServiceDefault::RegisterBm, this),
         std::bind(&MmcLocalServiceDefault::UpdateMetaBackup, this, std::placeholders::_1, std::placeholders::_2,
-                  std::placeholders::_3),
+                  std::placeholders::_3, std::placeholders::_4, std::placeholders::_5),
         std::bind(&MmcLocalServiceDefault::CopyBlob, this, std::placeholders::_1, std::placeholders::_2,
                   std::placeholders::_3),
         std::bind(&MmcLocalServiceDefault::BlobDelete, this, std::placeholders::_1, std::placeholders::_2),
@@ -276,61 +277,126 @@ Result MmcLocalServiceDefault::InitUbsIo(int32_t deviceId)
 }
 
 Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops, const std::vector<std::string> &keys,
-                                                const std::vector<MmcMemBlobDesc> &blobs)
+                                                const std::vector<MmcMemBlobDesc> &blobs, bool asyncFlush,
+                                                std::vector<std::pair<std::string, MmcMemBlobDesc>> &flushedBlobs)
 {
-    std::lock_guard<std::mutex> guard(blobMutex_);
-
     const auto opCount = ops.size();
     const auto keyCount = keys.size();
     const auto blobCount = blobs.size();
     auto length = keyCount;
-    // 检查ops、keys和blobs大小是否一致，避免越界访问
     if (keyCount != blobCount || keyCount != opCount || opCount != blobCount) {
         MMC_LOG_ERROR("Local service replicate warning, length is not equal: opSize="
                       << opCount << ", keySize=" << keyCount << ", blobSize=" << blobCount);
         length = std::min({opCount, keyCount, blobCount});
     }
 
-    for (size_t i = 0; i < length; i++) {
-        if (ops[i] == META_BACKUP_ADD) {
-            // ADD: 同介质覆盖写入，不同介质追加
-            auto &descs = blobMap_[keys[i]];
-            bool found = false;
-            for (auto &desc : descs) {
-                if (desc.mediaType_ == blobs[i].mediaType_) {
-                    if (!(desc == blobs[i])) {
-                        desc = blobs[i];
-                    }
-                    found = true;
-                    break;
-                }
-            }
-            if (!found) {
-                descs.push_back(blobs[i]);
-            }
-        } else if (ops[i] == META_BACKUP_REMOVE) {
-            // REMOVE: 精确匹配删除，不匹配说明是 stale remove
-            auto it = blobMap_.find(keys[i]);
-            if (it != blobMap_.end()) {
-                auto &descs = it->second;
-                for (auto dit = descs.begin(); dit != descs.end(); ++dit) {
-                    if (*dit == blobs[i]) {
-                        descs.erase(dit);
+    std::vector<size_t> flushTasks;
+
+    // Phase 1: 锁内只做元数据操作，收集待刷盘任务
+    {
+        std::lock_guard<std::mutex> guard(blobMutex_);
+        for (size_t i = 0; i < length; i++) {
+            if (ops[i] == META_BACKUP_ADD) {
+                auto &descs = blobMap_[keys[i]];
+                bool found = false;
+                for (auto &desc : descs) {
+                    if (desc.mediaType_ == blobs[i].mediaType_) {
+                        if (!(desc == blobs[i])) {
+                            desc = blobs[i];
+                        }
+                        found = true;
                         break;
                     }
                 }
-                if (descs.empty()) {
-                    blobMap_.erase(it);
+                if (!found) {
+                    descs.push_back(blobs[i]);
                 }
+
+                if (asyncFlush && blobs[i].mediaType_ == MEDIA_DRAM && ubsIoProxyPtr_ != nullptr &&
+                    bmProxyPtr_ != nullptr) {
+                    flushTasks.push_back(i);
+                }
+            } else if (ops[i] == META_BACKUP_REMOVE) {
+                auto it = blobMap_.find(keys[i]);
+                if (it != blobMap_.end()) {
+                    auto &descs = it->second;
+                    for (auto dit = descs.begin(); dit != descs.end(); ++dit) {
+                        if (*dit == blobs[i]) {
+                            descs.erase(dit);
+                            break;
+                        }
+                    }
+                    if (descs.empty()) {
+                        blobMap_.erase(it);
+                    }
+                }
+            } else {
+                MMC_LOG_ERROR("meta backup error, key: " << keys[i]);
             }
-        } else {
-            // 永远走不到这里
-            MMC_LOG_ERROR("meta backup error, key: " << keys[i]);
         }
+    }
+
+    // Phase 2: 锁外批量执行 SSD I/O
+    BatchFlushToSsd(flushTasks, keys, blobs, flushedBlobs);
+
+    // 异步将 SSD desc 走 ADD 路径写入 blobMap_
+    if (!flushedBlobs.empty()) {
+        std::vector<uint32_t> addOps(flushedBlobs.size(), META_BACKUP_ADD);
+        std::vector<std::string> ssdKeys;
+        std::vector<MmcMemBlobDesc> ssdDescs;
+        for (auto &[key, desc] : flushedBlobs) {
+            ssdKeys.push_back(key);
+            ssdDescs.push_back(desc);
+        }
+        ubsioEventPool_->Enqueue([this, addOps = std::move(addOps), ssdKeys = std::move(ssdKeys),
+                                  ssdDescs = std::move(ssdDescs)]() {
+            std::vector<std::pair<std::string, MmcMemBlobDesc>> dummy;
+            (void)UpdateMetaBackup(addOps, ssdKeys, ssdDescs, false, dummy);
+        });
     }
 
     MMC_LOG_DEBUG("Handle " << length << " metas backup");
     return MMC_OK;
+}
+
+void MmcLocalServiceDefault::BatchFlushToSsd(const std::vector<size_t> &indices, const std::vector<std::string> &keys,
+                                             const std::vector<MmcMemBlobDesc> &blobs,
+                                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &flushedBlobs)
+{
+    std::vector<std::string> flushKeys;
+    std::vector<void *> vas;
+    std::vector<size_t> sizes;
+    std::vector<size_t> validIdx;
+
+    for (size_t idx : indices) {
+        uint64_t srcVa = 0;
+        if (bmProxyPtr_->GvaToVa(blobs[idx].gva_, MEDIA_DRAM, srcVa) != MMC_OK) {
+            MMC_LOG_WARN("Failed to resolve VA for SSD flush, key=" << keys[idx] << ", gva=" << blobs[idx].gva_);
+            continue;
+        }
+        flushKeys.push_back(keys[idx]);
+        vas.push_back(reinterpret_cast<void *>(srcVa));
+        sizes.push_back(blobs[idx].size_);
+        validIdx.push_back(idx);
+    }
+
+    if (flushKeys.empty()) {
+        return;
+    }
+
+    std::vector<int> batchResults(flushKeys.size(), -1);
+    Result batchRet = ubsIoProxyPtr_->BatchPut(flushKeys, vas, sizes, batchResults);
+    for (size_t i = 0; i < flushKeys.size(); ++i) {
+        if (batchRet == MMC_OK && batchResults[i] == 0) {
+            MmcMemBlobDesc ssdDesc = blobs[validIdx[i]];
+            ssdDesc.mediaType_ = MEDIA_SSD;
+            ssdDesc.gva_ = 0;
+            flushedBlobs.push_back({flushKeys[i], ssdDesc});
+        } else {
+            MMC_LOG_WARN("Failed to flush blob to SSD, key=" << flushKeys[i]
+                         << ", batchRet=" << batchRet << ", result=" << batchResults[i]);
+        }
+    }
 }
 
 Result MmcLocalServiceDefault::CopyBlob(const std::string &key, const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst)
