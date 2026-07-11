@@ -92,6 +92,7 @@ struct MmcMemMetaDesc {
 
 struct MmcMetaExtConfig {
     bool prefetchEnabled = false;
+    bool asyncFlushEnabled = false;
 };
 
 class MmcMetaManager : public MmcReferable {
@@ -330,6 +331,7 @@ public:
 
     // UBS IO metadata event handlers
     Result RemoveSsdBlob(const std::string &key, uint32_t rank);
+    Result AddSsdBlob(const std::string &key, const MmcMemBlobDesc &desc);
 
     bool IsSsdAvailable(uint32_t rank) const
     {

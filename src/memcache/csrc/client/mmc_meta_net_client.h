@@ -19,6 +19,7 @@
 #include "mmc_local_common.h"
 #include "mmc_net_engine.h"
 #include "mmc_blob_common.h"
+#include "mmc_thread_pool.h"
 
 namespace ock {
 namespace mmc {
@@ -30,7 +31,8 @@ constexpr int RETRY_LOG_INTERVAL = 10;
 
 using ClientRetryHandler = std::function<int32_t(void)>;
 using ClientReplicateHandler = std::function<int32_t(
-    const std::vector<uint32_t> &ops, const std::vector<std::string> &keys, const std::vector<MmcMemBlobDesc> &blobs)>;
+    const std::vector<uint32_t> &ops, const std::vector<std::string> &keys, const std::vector<MmcMemBlobDesc> &blobs,
+    bool asyncFlush, std::vector<std::pair<std::string, MmcMemBlobDesc>> &flushedBlobs)>;
 using ClientBlobCopyHandler =
     std::function<int32_t(const std::string &key, const MmcMemBlobDesc &src, const MmcMemBlobDesc &dst)>;
 using ClientBlobDeleteHandler = std::function<int32_t(const std::string &key, const MmcMemBlobDesc &blob)>;
@@ -135,6 +137,11 @@ public:
         batchBlobCopyHandler_ = batchBlobCopyHandler;
     }
 
+    void SetBackupPool(const MmcThreadPoolPtr &pool)
+    {
+        backupPool_ = pool;
+    }
+
 private:
     Result HandleMetaReplicate(const NetContextPtr &context);
     Result HandlePing(const NetContextPtr &context);
@@ -155,6 +162,7 @@ private:
     ClientBlobCopyHandler blobCopyHandler_ = nullptr;
     ClientBlobDeleteHandler blobDeleteHandler_ = nullptr;
     ClientBatchBlobCopyHandler batchBlobCopyHandler_ = nullptr;
+    MmcThreadPoolPtr backupPool_;
     std::string serverUrl_;
 
     /* not hot used variables */
