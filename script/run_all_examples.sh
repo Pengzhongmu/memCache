@@ -584,8 +584,6 @@ fi  # end RUN_PYTHON
 # ──────────────────────────────────────────────────────────────────────────────
 #  C++ example
 # ──────────────────────────────────────────────────────────────────────────────
-header "example/cpp — C++ Interactive Test"
-
 run_cpp_example() {
     local d="$EXAMPLES_DIR/cpp"
     [[ -f "$d/CMakeLists.txt" ]] || { skip "cpp example (CMakeLists.txt not found)"; return; }
@@ -637,19 +635,21 @@ run_cpp_example() {
 }
 
 if ! $RUN_CPP; then
-    skip "cpp example (use --cpp to enable)"
+    :  # C++ not selected — no header, no skip count
 elif ! $DRY_RUN && ! ensure_cpp_deps; then
+    header "example/cpp — C++ Interactive Test"
     skip "cpp example (failed to prepare run package)"
 elif [[ $NPU_IDLE -lt 1 ]]; then
+    header "example/cpp — C++ Interactive Test"
     skip "cpp example (no NPU available, need >=1)"
 else
+    header "example/cpp — C++ Interactive Test"
     run_cpp_example
 fi
 
 # ──────────────────────────────────────────────────────────────────────────────
 #  example/benchmark — Performance Benchmark
 # ──────────────────────────────────────────────────────────────────────────────
-header "example/benchmark — Performance Benchmark"
 
 run_bench() {
     local d="$EXAMPLES_DIR/benchmark"
@@ -724,12 +724,15 @@ run_bench() {
 }
 
 if ! $RUN_BENCH; then
-    skip "benchmark (--run-bench not selected)"
+    :  # Bench not selected — no header, no skip count
 elif ! $HAS_MEMCACHE_PKG || ! $HAS_ACL || ! $HAS_TORCH || ! $HAS_TORCH_NPU; then
+    header "example/benchmark — Performance Benchmark"
     skip "benchmark (need memcache_hybrid + acl + torch + torch_npu)"
 elif [[ $NPU_IDLE -lt 1 ]]; then
+    header "example/benchmark — Performance Benchmark"
     skip "benchmark (no NPU available, need >=1)"
 else
+    header "example/benchmark — Performance Benchmark"
     run_bench
 fi
 
