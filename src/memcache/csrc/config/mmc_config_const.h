@@ -14,6 +14,8 @@
 
 #include <utility>
 
+constexpr uint32_t DEFAULT_DYNAMIC_CONFIG_INTERVAL = 5;
+
 namespace ock {
 namespace mmc {
 namespace ConfConstant {
@@ -77,7 +79,8 @@ constexpr auto OCK_MMC_CLIENT_WRITE_THREAD_POOL_SIZE = std::make_pair("ock.mmc.c
 constexpr auto OCK_MMC_UBS_IO_ENABLE = std::make_pair("ock.mmc.ubs_io.enable", false);
 
 constexpr auto OCK_MMC_DYNAMIC_CONFIG_ENABLE = std::make_pair("ock.mmc.dynamic_config.enable", false);
-constexpr auto OCK_MMC_DYNAMIC_CONFIG_INTERVAL = std::make_pair("ock.mmc.dynamic_config.interval", 5);
+constexpr auto OCK_MMC_DYNAMIC_CONFIG_INTERVAL = std::make_pair("ock.mmc.dynamic_config.interval",
+    DEFAULT_DYNAMIC_CONFIG_INTERVAL);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;

@@ -322,7 +322,7 @@ public:
         AddBoolConf(OCK_MMC_UBS_IO_ENABLE, VNoCheck::Create(), 0);
 
         AddBoolConf(OCK_MMC_DYNAMIC_CONFIG_ENABLE,
-                   VStrEnum::Create(OCK_MMC_DYNAMIC_CONFIG_ENABLE.first, BOOL_ENUM_STR), 0);
+                    VStrEnum::Create(OCK_MMC_DYNAMIC_CONFIG_ENABLE.first, BOOL_ENUM_STR), 0);
         AddIntConf(OCK_MMC_DYNAMIC_CONFIG_INTERVAL,
                    VIntRange::Create(OCK_MMC_DYNAMIC_CONFIG_INTERVAL.first, MIN_DYNAMIC_CONFIG_INTERVAL,
                                      MAX_DYNAMIC_CONFIG_INTERVAL),

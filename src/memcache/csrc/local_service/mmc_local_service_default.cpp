@@ -9,12 +9,14 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include "mmc_local_service_default.h"
+
+#include <sys/stat.h>
+
 #include "mmc_meta_net_client.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_ptracer.h"
 #include "mmc_configuration.h"
-#include <sys/stat.h>
+#include "mmc_local_service_default.h"
 
 namespace ock {
 namespace mmc {
