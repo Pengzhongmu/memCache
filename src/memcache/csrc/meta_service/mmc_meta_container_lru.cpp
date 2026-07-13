@@ -20,6 +20,7 @@
 #include "mmc_mem_obj_meta.h"
 #include "mf_rwlock.h"
 #include "mmc_meta_container.h"
+#include "../common/mmc_logger.h"
 
 namespace ock {
 namespace mmc {
@@ -98,7 +99,7 @@ public:
         ock::mf::WriteGuard lockGuard(metaLock_);
         auto iter = metaMap_.find(key);
         if (iter == metaMap_.end()) {
-            MMC_LOG_INFO("Key " << key << " not found in MmcMetaContainer. ErrCode: " << MMC_UNMATCHED_KEY);
+            MMC_LOG_WARN("Key " << key << " not found in MmcMetaContainer. ErrCode: " << MMC_UNMATCHED_KEY);
             return MMC_UNMATCHED_KEY;
         }
         auto valueItem = iter->second;
