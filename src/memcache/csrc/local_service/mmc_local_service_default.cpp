@@ -92,7 +92,7 @@ void MmcLocalServiceDefault::Stop()
 {
     std::lock_guard<std::mutex> guard(mutex_);
     if (!started_) {
-        MMC_LOG_WARN("MmcClientDefault has not been started" << ", rank: " << options_.rankId);
+        MMC_LOG_WARN("MmcLocalServiceDefault has not been started" << ", rank: " << options_.rankId);
         return;
     }
     DestroyBm();
@@ -102,7 +102,7 @@ void MmcLocalServiceDefault::Stop()
     }
     std::lock_guard<std::mutex> guardBlob(blobMutex_);
     blobMap_.clear();
-    MMC_LOG_INFO("Stop MmcClientDefault (" << name_ << ") server " << options_.discoveryURL
+    MMC_LOG_INFO("Stop MmcLocalServiceDefault (" << name_ << ") server " << options_.discoveryURL
                                            << ", rank: " << options_.rankId);
     started_ = false;
 }
@@ -256,7 +256,7 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
         if (ops[i] == 0) {
             auto result = blobMap_.emplace(keys[i], blobs[i]);
             if (!result.second) {
-                MMC_LOG_WARN("Local service replicate fail, key: " << keys[i] << " already exists");
+                MMC_LOG_WARN("Local service replicate skip, key: " << keys[i] << " already exists");
             }
         } else if (ops[i] == 1) {
             blobMap_.erase(keys[i]);

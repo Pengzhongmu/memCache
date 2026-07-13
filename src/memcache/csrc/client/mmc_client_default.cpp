@@ -848,7 +848,7 @@ void MmcClientDefault::ProcessExpiredReadLeases()
 
     Result finishRet = NotifyReadFinishClaims(claimedInfos);
     if (finishRet != MMC_OK) {
-        MMC_LOG_WARN("client " << name_ << " failed to cleanup expired read leases, ret:" << finishRet
+        MMC_LOG_WARN("client " << name_ << " unable to cleanup expired read leases, ret:" << finishRet
                                << ", count:" << claimedInfos.size());
     }
 }

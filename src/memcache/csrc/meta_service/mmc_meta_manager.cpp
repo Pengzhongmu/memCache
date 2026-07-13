@@ -629,7 +629,7 @@ Result MmcMetaManager::Mount(const std::vector<MmcLocation> &locs,
         }
     }
     if (ret != MMC_OK) {
-        MMC_LOG_INFO("Mount locs partially failed, unmounting mounted locs...");
+        MMC_LOG_WARN("Unable to mount locs partially, unmounting mounted locs...");
         for (; i > 0; i--) {
             auto unmountRet = Unmount(locs[i - 1]);
             if (unmountRet != MMC_OK) {
@@ -980,14 +980,14 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
             auto ret = MoveBlob(keyL, srcL, dstL);
             if (ret != MMC_OK) {
                 Remove(keyL);
-                MMC_LOG_WARN("key: " << keyL << " move blob from " << srcL << " to " << dstL << " failed: " << ret
+                MMC_LOG_WARN("key: " << keyL << " move blob from " << srcL << " to " << dstL << " not successful: " << ret
                                      << ", remove it");
             }
             return ret;
         },
         key, src, dst);
     if (!future.valid()) {
-        MMC_LOG_WARN("key: " << key << " move blob from " << src << " to " << dst << " failed");
+        MMC_LOG_WARN("key: " << key << " move blob from " << src << " to " << dst << " not successful");
         PushRemoveList(key, objMeta, srcFilter);
         if (srcMediaType == MEDIA_SSD) {
             MmcMetaMetricManager::GetInstance().IncrementSsdEvictDeleteCounter();
@@ -1065,7 +1065,7 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
 
     ret = newBlobs[0]->UpdateState(key, srcDesc.rank_, 0, MMC_WRITE_OK);
     if (ret != MMC_OK) {
-        MMC_LOG_WARN("RewarmBlob: UpdateState WRITE_OK failed, key=" << key << ", ret=" << ret);
+        MMC_LOG_WARN("RewarmBlob: Unable to UpdateState WRITE_OK, key=" << key << ", ret=" << ret);
     }
     dstBlob = newBlobs[0];
     guard.unlock();
