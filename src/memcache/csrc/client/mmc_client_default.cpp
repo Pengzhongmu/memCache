@@ -11,16 +11,15 @@
 */
 
 #include "mmc_client_default.h"
-#include "ptracer_format_parser.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_mem_obj_meta.h"
 #include "mmc_bm_proxy.h"
 #include "mmc_montotonic.h"
 #include "mmc_ptracer.h"
-#include "ptracer.h"
 
 #include <algorithm>
 #include <chrono>
+#include <sstream>
 
 namespace ock {
 namespace mmc {
@@ -74,7 +73,6 @@ constexpr int32_t MMC_BATCH_TRANSPORT = 1U;
 constexpr int32_t MMC_ASYNC_TRANSPORT = 2U;
 constexpr uint32_t KEY_MAX_LENTH = 256U;
 constexpr uint32_t GVA_LEASE_CLEANUP_INTERVAL_SECONDS = 1U;
-constexpr uint32_t CLIENT_METRICS_REPORT_INTERVAL_SECONDS = 5U;
 
 MmcClientDefault *MmcClientDefault::gClientHandler = nullptr;
 std::mutex MmcClientDefault::gClientHandlerMtx;
@@ -86,14 +84,6 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
     if (started_) {
         MMC_LOG_INFO("MetaService " << name_ << " already started");
         return MMC_OK;
-    }
-
-    // 初始化 ptracer
-    ptracer_config_t ptraceConfig{.tracerType = 1, .dumpFilePath = "/var/log/memfabric_hybrid"};
-    const auto ptraceResult = ptracer_init(&ptraceConfig);
-    if (ptraceResult != 0) {
-        MMC_LOG_WARN("client " << name_ << " ptracer init failed, ret=" << ptraceResult
-                               << " — client TP_TRACE will be disabled");
     }
 
     bmProxy_ = MmcBmProxyFactory::GetInstance("bmProxyDefault");
@@ -144,9 +134,7 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
     MMC_RETURN_ERROR(RegisterPeriodicTask("client_lease_cleanup", GVA_LEASE_CLEANUP_INTERVAL_SECONDS,
                                           [this]() { ProcessExpiredReadLeases(); }),
                      "Failed to register client lease cleanup periodic task");
-    MMC_RETURN_ERROR(RegisterPeriodicTask("client_metrics_report", CLIENT_METRICS_REPORT_INTERVAL_SECONDS,
-                                          [this]() { CollectAndReportMetrics(); }),
-                     "Failed to register client metrics report periodic task");
+    ptracer_register_post_dump_cb(OnPostDump);
     started_ = true;
     return MMC_OK;
 }
@@ -166,8 +154,6 @@ void MmcClientDefault::Stop()
     if (periodicTask != nullptr && periodicTask->IsRunning()) {
         periodicTask->Stop();
     }
-    // 安全做最后一次上报（无并发 worker，无竞争）
-    CollectAndReportMetrics();
 
     std::lock_guard<std::mutex> guard(mutex_);
     if (readThreadPool_ != nullptr) {
@@ -988,91 +974,60 @@ void MmcClientDefault::ProcessExpiredReadLeases()
     }
 }
 
-void MmcClientDefault::CalculateSwapBandwidth(uint64_t &putBandwidthBps, uint64_t &getBandwidthBps)
+namespace {
+// 从 ptracer dump 行解析 P50/P99/P999/AVG/MAX，填入目标字段；isSize 为 true 时除以 kPtracerPrecision
+void ParseTpLine(const std::string &line, ReportMetricsRequest &req)
 {
-    const int64_t curPutBytes = bmProxy_->GetTotalPutBytes();
-    const int64_t curGetBytes = bmProxy_->GetTotalGetBytes();
-    const auto now = std::chrono::steady_clock::now();
-    putBandwidthBps = 0ULL;
-    getBandwidthBps = 0ULL;
-    if (firstReportDone_) {
-        const int64_t elapsedSec =
-            std::max(int64_t{1}, std::chrono::duration_cast<std::chrono::seconds>(now - lastReportTime_).count());
-        const int64_t putDelta = curPutBytes - lastPutBytes_;
-        const int64_t getDelta = curGetBytes - lastGetBytes_;
-        putBandwidthBps = (putDelta > 0) ? static_cast<uint64_t>(putDelta) / static_cast<uint64_t>(elapsedSec) : 0ULL;
-        getBandwidthBps = (getDelta > 0) ? static_cast<uint64_t>(getDelta) / static_cast<uint64_t>(elapsedSec) : 0ULL;
+    static constexpr int K_COL_NAME = 2, K_COL_P50 = 7, K_COL_P99 = 8, K_COL_P999 = 9, K_COL_AVG = 10, K_COL_MAX = 11;
+    std::istringstream iss(line);
+    std::vector<std::string> tokens;
+    std::string t;
+    while (iss >> t) { tokens.push_back(t); }
+    if (tokens.size() < 12) { return; }
+
+    auto stod = [](const std::string &s) { return s.empty() ? 0.0 : std::stod(s); };
+    auto fill = [&](double &p50, double &p99, double &p999, double &avg, double &max, bool isSize) {
+        double scale = isSize ? 1.0 / static_cast<double>(ock::mmc::kPtracerPrecision) : 1.0;
+        p50 = stod(tokens[K_COL_P50]) * scale;
+        p99 = stod(tokens[K_COL_P99]) * scale;
+        p999 = stod(tokens[K_COL_P999]) * scale;
+        avg = stod(tokens[K_COL_AVG]) * scale;
+        max = stod(tokens[K_COL_MAX]) * scale;
+    };
+
+    const std::string &name = tokens[K_COL_NAME];
+    if (name == "TP_MMC_PYBIND_BATCH_PUT_LAYERS") {
+        fill(req.putLatencyP50, req.putLatencyP99, req.putLatencyP999, req.putLatencyAvg, req.putLatencyMax, false);
+    } else if (name == "TP_MMC_PYBIND_BATCH_GET_LAYERS") {
+        fill(req.getLatencyP50, req.getLatencyP99, req.getLatencyP999, req.getLatencyAvg, req.getLatencyMax, false);
+    } else if (name == "TP_MMC_LOCAL_BATCH_PUT_SIZE") {
+        fill(req.putSizeP50, req.putSizeP99, req.putSizeP999, req.putSizeAvg, req.putSizeMax, true);
+    } else if (name == "TP_MMC_LOCAL_BATCH_GET_SIZE") {
+        fill(req.getSizeP50, req.getSizeP99, req.getSizeP999, req.getSizeAvg, req.getSizeMax, true);
     }
-    lastPutBytes_ = curPutBytes;
-    lastGetBytes_ = curGetBytes;
-    lastReportTime_ = now;
-    firstReportDone_ = true;
 }
+} // namespace
 
-void MmcClientDefault::FillRequestLatencyMetrics(ReportMetricsRequest &req, PtracerFormatParser &parser)
+void MmcClientDefault::OnPostDump(const char *tpString)
 {
-    req.rankId = bmProxy_->RankId();
+    auto *self = gClientHandler;
+    if (self == nullptr || tpString == nullptr || tpString[0] == '\0') { return; }
+    if (self->bmProxy_ == nullptr || self->metaNetClient_ == nullptr) { return; }
 
-    // Put 延时：单次 SmemBmCopyBatch 调用耗时
-    auto putTotal = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT");
-    req.putLatencyP50 = putTotal.p50;
-    req.putLatencyP99 = putTotal.p99;
-    req.putLatencyAvg = putTotal.avg;
-    req.putLatencyMax = putTotal.max;
-
-    // Get 延时：单次 SmemBmCopyBatch 调用耗时
-    auto getTotal = parser.GetValues("TP_MMC_LOCAL_BATCH_GET");
-    req.getLatencyP50 = getTotal.p50;
-    req.getLatencyP99 = getTotal.p99;
-    req.getLatencyAvg = getTotal.avg;
-    req.getLatencyMax = getTotal.max;
-
-    // Put Size：聚合路径优先，单 blob 路径兜底 (ptracer 内部 ×1000，/1000 还原)
-    auto putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_SIZE");
-    if (!putSize.valid) {
-        putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_BLOB_SIZE");
-    }
-    req.putSizeAvg = putSize.avg / static_cast<double>(ock::mmc::kPtracerPrecision);
-    req.putSizeMax = putSize.max / static_cast<double>(ock::mmc::kPtracerPrecision);
-
-    // Get Size：同上
-    auto getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_SIZE");
-    if (!getSize.valid) {
-        getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_BLOB_SIZE");
-    }
-    req.getSizeAvg = getSize.avg / static_cast<double>(ock::mmc::kPtracerPrecision);
-    req.getSizeMax = getSize.max / static_cast<double>(ock::mmc::kPtracerPrecision);
-}
-
-void MmcClientDefault::CollectAndReportMetrics()
-{
-    if (bmProxy_ == nullptr) {
-        return;
-    }
-    if (metaNetClient_ == nullptr) {
-        return;
-    }
-
-    // 1. 解析 ptracer 数据，获取传输总延时
-    const char *ptracerText = ptracer_get_all_tp_string();
-    PtracerFormatParser parser(ptracerText);
-
-    // 2. 计算 swap 带宽 (B/s)，首次上报仅记录基线
-    uint64_t putBandwidthBps = 0ULL;
-    uint64_t getBandwidthBps = 0ULL;
-    CalculateSwapBandwidth(putBandwidthBps, getBandwidthBps);
-
-    // 3. 构建上报请求
     ReportMetricsRequest req;
-    req.putBandwidthBps = putBandwidthBps;
-    req.getBandwidthBps = getBandwidthBps;
-    FillRequestLatencyMetrics(req, parser);
+    req.rankId = self->bmProxy_->RankId();
 
-    // 4. 发送到 Meta
+    std::istringstream iss(tpString);
+    std::string line;
+    while (std::getline(iss, line)) {
+        if (!line.empty()) { ParseTpLine(line, req); }
+    }
+
     Response resp;
-    const Result ret = metaNetClient_->SyncCall(req, resp, static_cast<int32_t>(rpcRetryTimeOut_));
+    const Result ret = self->metaNetClient_->SyncCall(req, resp, static_cast<int32_t>(self->rpcRetryTimeOut_));
     if (ret != MMC_OK) {
-        MMC_LOG_DEBUG("client " << name_ << " failed to report metrics to meta, ret=" << ret << ", rank=" << rankId_);
+        MMC_LOG_DEBUG("client " << self->name_ << " failed to report metrics to meta, ret=" << ret
+                                << ", rank=" << self->rankId_);
     }
 }
 

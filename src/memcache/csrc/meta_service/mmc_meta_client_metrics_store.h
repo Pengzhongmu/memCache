@@ -13,46 +13,46 @@
 #ifndef MMC_META_CLIENT_METRICS_STORE_H
 #define MMC_META_CLIENT_METRICS_STORE_H
 
-#include <cstdint>
-#include <ctime>
 #include <mutex>
 #include <unordered_map>
 
 namespace ock {
 namespace mmc {
 
-constexpr int64_t CLIENT_METRICS_TTL_SEC = 25; // 5x 上报周期，超时清理
-
 // PerClientMetrics: 单个 Client 上报的指标快照
 struct PerClientMetrics {
     uint32_t rankId{0};
-    int64_t lastUpdateTimeSec{0}; // 最后更新时间戳 (秒)
-
-    // Swap 带宽 (B/s)
-    uint64_t putBandwidthBps{0};
-    uint64_t getBandwidthBps{0};
 
     // Put 总传输延时 (us)
     double putLatencyP50{0.0};
     double putLatencyP99{0.0};
+    double putLatencyP999{0.0};
     double putLatencyAvg{0.0};
     double putLatencyMax{0.0};
 
     // Get 总传输延时 (us)
     double getLatencyP50{0.0};
     double getLatencyP99{0.0};
+    double getLatencyP999{0.0};
     double getLatencyAvg{0.0};
     double getLatencyMax{0.0};
 
     // Batch 传输大小 (bytes)
+    double putSizeP50{0.0};
+    double putSizeP99{0.0};
+    double putSizeP999{0.0};
     double putSizeAvg{0.0};
     double putSizeMax{0.0};
 
+    double getSizeP50{0.0};
+    double getSizeP99{0.0};
+    double getSizeP999{0.0};
     double getSizeAvg{0.0};
     double getSizeMax{0.0};
 };
 
 // MmcMetaClientMetricsStore: 线程安全的 Client 指标存储 (单例)
+// RPC 上报后存入，Prometheus 拉取时返回并立即清空，保证每次 scrape 拿到最新数据。
 class MmcMetaClientMetricsStore {
 public:
     static MmcMetaClientMetricsStore &GetInstance()
@@ -65,50 +65,16 @@ public:
     void UpdateMetrics(uint32_t rankId, const PerClientMetrics &metrics)
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        auto entry = metrics;
-        entry.lastUpdateTimeSec = static_cast<int64_t>(std::time(nullptr));
-        metricsMap_[rankId] = entry;
+        metricsMap_[rankId] = metrics;
     }
 
-    // 获取所有 rank 的指标快照，同时清理过期条目
+    // 获取所有 rank 的指标快照，并立即清空
     std::unordered_map<uint32_t, PerClientMetrics> GetAllMetrics()
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        const auto now = static_cast<int64_t>(std::time(nullptr));
-        // 清理过期条目
-        for (auto it = metricsMap_.begin(); it != metricsMap_.end();) {
-            if (now - it->second.lastUpdateTimeSec > CLIENT_METRICS_TTL_SEC) {
-                it = metricsMap_.erase(it);
-            } else {
-                ++it;
-            }
-        }
-        return metricsMap_;
-    }
-
-    // 获取指定 rank 的指标
-    PerClientMetrics GetMetrics(uint32_t rankId) const
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        auto it = metricsMap_.find(rankId);
-        if (it != metricsMap_.end()) {
-            return it->second;
-        }
-        return PerClientMetrics{};
-    }
-
-    // 清理断连 Client 的数据
-    void RemoveMetrics(uint32_t rankId)
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        metricsMap_.erase(rankId);
-    }
-
-    // 清空所有指标
-    void Clear()
-    {
-        std::lock_guard<std::mutex> lock(mutex_);
-        metricsMap_.clear();
+        std::unordered_map<uint32_t, PerClientMetrics> result;
+        result.swap(metricsMap_);
+        return result;
     }
 
 private:
