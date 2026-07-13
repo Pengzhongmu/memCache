@@ -39,16 +39,14 @@ struct RecordedEvent {
 
 class FakeMetaChangeSink {
 public:
-    MmcMetaChangeCallbacks Callbacks()
+    void FillCallbacks(MmcMetaChangeCallbacks &callbacks)
     {
-        MmcMetaChangeCallbacks callbacks;
         callbacks.stored = [this](const std::string &key, uint32_t rank, uint16_t mediaType) {
             Record("stored", key, rank, mediaType);
         };
         callbacks.removed = [this](const std::string &key, uint32_t rank, uint16_t mediaType) {
             Record("removed", key, rank, mediaType);
         };
-        return callbacks;
     }
 
     void Record(const std::string &type, const std::string &key, uint32_t rank, uint16_t mediaType)
@@ -108,7 +106,9 @@ TEST_F(TestMetaManagerKvEvents, UpdateStateEmitsStored)
     metaMng->Mount(loc, locInfo, blobList, false);
 
     FakeMetaChangeSink sink;
-    metaMng->SetChangeCallbacks(sink.Callbacks());
+    MmcMetaChangeCallbacks callbacks;
+    sink.FillCallbacks(callbacks);
+    metaMng->SetChangeCallbacks(callbacks);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -140,7 +140,9 @@ TEST_F(TestMetaManagerKvEvents, RemoveEmitsRemoved)
     metaMng->Mount(loc, locInfo, blobList, false);
 
     FakeMetaChangeSink sink;
-    metaMng->SetChangeCallbacks(sink.Callbacks());
+    MmcMetaChangeCallbacks callbacks;
+    sink.FillCallbacks(callbacks);
+    metaMng->SetChangeCallbacks(callbacks);
 
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
     MmcMemMetaDesc objMeta;
@@ -194,7 +196,9 @@ TEST_F(TestMetaManagerKvEvents, RemoveAllEmitsRemovedPerKey)
     metaMng->Mount(loc, locInfo, blobList, false);
 
     FakeMetaChangeSink sink;
-    metaMng->SetChangeCallbacks(sink.Callbacks());
+    MmcMetaChangeCallbacks callbacks;
+    sink.FillCallbacks(callbacks);
+    metaMng->SetChangeCallbacks(callbacks);
 
     const int numKeys = 5;
     AllocOptions allocReq{SIZE_32K, 1, MEDIA_DRAM, {0}, 0};
