@@ -47,7 +47,7 @@ public:
         ock::mf::WriteGuard lockGuard(metaLock_);
         auto iter = metaMap_.find(key);
         if (iter != metaMap_.end()) {
-            MMC_LOG_WARN("Fail to insert "
+            MMC_LOG_WARN("Unable to insert "
                          << key << " into MmcMetaContainer. Key already exists. ErrCode: " << MMC_DUPLICATED_OBJECT);
             return MMC_DUPLICATED_OBJECT;
         }
@@ -104,7 +104,7 @@ public:
         auto valueItem = iter->second;
         value = valueItem.value_;
         if (metaMap_.erase(key) == 0) {
-            MMC_LOG_ERROR("Fail to erase " << key << " from MmcMetaContainer map. ErrCode: " << MMC_ERROR);
+            MMC_LOG_ERROR("Failed to erase " << key << " from MmcMetaContainer map. ErrCode: " << MMC_ERROR);
             return MMC_ERROR;
         }
         if (valueItem.mediaType_ != MEDIA_NONE) {
