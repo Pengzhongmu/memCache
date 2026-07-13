@@ -24,7 +24,7 @@ std::mutex MMCMetaBackUpMgrFactory::instanceMutex_;
 
 void MMCMetaBackUpMgrDefault::BackupThreadFunc()
 {
-    auto interval = std::chrono::milliseconds(flushIntervalMs_);
+    auto interval = std::chrono::milliseconds(asyncFlushIntervalMs_);
     while (true) {
         {
             std::unique_lock<std::mutex> lock(backupThreadLock_);
@@ -108,7 +108,7 @@ uint32_t MMCMetaBackUpMgrDefault::PopMetas2Backup(std::vector<uint32_t> &ops, st
         } else {
             ++it;
         }
-        if (count >= flushBatchLimit_) {
+        if (count >= asyncFlushBatchLimit_) {
             break;
         }
     }

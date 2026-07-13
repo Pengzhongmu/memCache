@@ -37,8 +37,8 @@ struct MetaBackUpOperate {
 
 struct MMCMetaBackUpConfDefault : public MMCMetaBackUpConf {
     MetaNetServerPtr serverPtr_;
-    uint32_t flushIntervalMs_ = 0;
-    uint32_t flushBatchLimit_ = 0;
+    uint32_t asyncFlushIntervalMs_ = 0;
+    uint32_t asyncFlushBatchLimit_ = 0;
     bool asyncFlushEnabled_ = false;
     std::function<bool(uint32_t)> isSsdAvailableFunc_;
     std::function<void(uint32_t, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &)> onAsyncFlushComplete_;
@@ -46,12 +46,12 @@ struct MMCMetaBackUpConfDefault : public MMCMetaBackUpConf {
     explicit MMCMetaBackUpConfDefault(MetaNetServerPtr serverPtr) : serverPtr_(serverPtr) {}
 
     void Setup(
-        uint32_t flushIntervalMs, uint32_t flushBatchLimit, bool asyncFlushEnabled,
+        uint32_t asyncFlushIntervalMs, uint32_t asyncFlushBatchLimit, bool asyncFlushEnabled,
         std::function<bool(uint32_t)> isSsdAvailableFunc,
         std::function<void(uint32_t, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &)> onAsyncFlushComplete)
     {
-        flushIntervalMs_ = flushIntervalMs;
-        flushBatchLimit_ = flushBatchLimit;
+        asyncFlushIntervalMs_ = asyncFlushIntervalMs;
+        asyncFlushBatchLimit_ = asyncFlushBatchLimit;
         asyncFlushEnabled_ = asyncFlushEnabled;
         isSsdAvailableFunc_ = std::move(isSsdAvailableFunc);
         onAsyncFlushComplete_ = std::move(onAsyncFlushComplete);
@@ -81,8 +81,8 @@ public:
             return MMC_INVALID_PARAM;
         }
         metaNetServer_ = defaultPtr->serverPtr_;
-        flushIntervalMs_ = defaultPtr->flushIntervalMs_;
-        flushBatchLimit_ = defaultPtr->flushBatchLimit_;
+        asyncFlushIntervalMs_ = defaultPtr->asyncFlushIntervalMs_;
+        asyncFlushBatchLimit_ = defaultPtr->asyncFlushBatchLimit_;
         asyncFlushEnabled_ = defaultPtr->asyncFlushEnabled_;
         isSsdAvailableFunc_ = defaultPtr->isSsdAvailableFunc_;
         onAsyncFlushComplete_ = defaultPtr->onAsyncFlushComplete_;
@@ -153,7 +153,7 @@ public:
 
     bool ShouldNotify(size_t queueSize) const
     {
-        return !asyncFlushEnabled_ || queueSize >= flushBatchLimit_;
+        return !asyncFlushEnabled_ || queueSize >= asyncFlushBatchLimit_;
     }
 
 private:
@@ -169,8 +169,8 @@ private:
     std::condition_variable backupThreadCv_;
     std::mutex backupListLock_;
     std::list<MetaBackUpOperate> backupList_;
-    uint32_t flushIntervalMs_ = 0;
-    uint32_t flushBatchLimit_ = 0;
+    uint32_t asyncFlushIntervalMs_ = 0;
+    uint32_t asyncFlushBatchLimit_ = 0;
     bool asyncFlushEnabled_ = false;
     std::function<bool(uint32_t)> isSsdAvailableFunc_;
     std::function<void(uint32_t, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &)> onAsyncFlushComplete_;
