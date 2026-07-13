@@ -70,7 +70,7 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
                 request.asyncFlush_ = isSsdAvailableFunc_(rank);
             }
             MMC_LOG_DEBUG("Backup flush rank=" << rank << " keys=" << request.keys_.size()
-                                              << " asyncFlush=" << request.asyncFlush_);
+                                               << " asyncFlush=" << request.asyncFlush_);
             TP_TRACE_BEGIN(TP_MMC_META_ASYNC_FLUSH_RPC);
             Result ret = metaNetServer_->SyncCall(rank, request, response, 60);
             TP_TRACE_END(TP_MMC_META_ASYNC_FLUSH_RPC, ret);

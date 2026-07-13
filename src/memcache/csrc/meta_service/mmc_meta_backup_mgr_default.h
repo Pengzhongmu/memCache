@@ -45,9 +45,10 @@ struct MMCMetaBackUpConfDefault : public MMCMetaBackUpConf {
 
     explicit MMCMetaBackUpConfDefault(MetaNetServerPtr serverPtr) : serverPtr_(serverPtr) {}
 
-    void Setup(uint32_t flushIntervalMs, uint32_t flushBatchLimit, bool asyncFlushEnabled,
-               std::function<bool(uint32_t)> isSsdAvailableFunc,
-               std::function<void(uint32_t, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &)> onAsyncFlushComplete)
+    void Setup(
+        uint32_t flushIntervalMs, uint32_t flushBatchLimit, bool asyncFlushEnabled,
+        std::function<bool(uint32_t)> isSsdAvailableFunc,
+        std::function<void(uint32_t, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &)> onAsyncFlushComplete)
     {
         flushIntervalMs_ = flushIntervalMs;
         flushBatchLimit_ = flushBatchLimit;

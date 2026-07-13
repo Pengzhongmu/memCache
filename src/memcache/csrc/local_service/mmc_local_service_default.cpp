@@ -401,8 +401,8 @@ void MmcLocalServiceDefault::BatchFlushToSsd(const std::vector<size_t> &indices,
             flushedBlobs.push_back({flushKeys[i], ssdDesc});
             ++successCnt;
         } else {
-            MMC_LOG_WARN("Failed to flush blob to SSD, key=" << flushKeys[i]
-                         << ", batchRet=" << batchRet << ", result=" << batchResults[i]);
+            MMC_LOG_WARN("Failed to flush blob to SSD, key=" << flushKeys[i] << ", batchRet=" << batchRet
+                                                             << ", result=" << batchResults[i]);
         }
     }
     if (successCnt < indices.size()) {

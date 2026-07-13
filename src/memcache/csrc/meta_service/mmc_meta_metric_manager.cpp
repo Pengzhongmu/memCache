@@ -120,8 +120,7 @@ MmcMetaMetricManager::MmcMetaMetricManager()
       keyCountGauge_("memcache_stored_keys", "Current number of stored keys"),
       asyncFlushBlobAddedCounter_("memcache_async_flush_blobs_added_total",
                                   "Total number of SSD blobs registered via async flush"),
-      asyncFlushBlobBytesCounter_("memcache_async_flush_bytes_total",
-                                  "Total bytes flushed to SSD via async flush")
+      asyncFlushBlobBytesCounter_("memcache_async_flush_bytes_total", "Total bytes flushed to SSD via async flush")
 // per-rank counters (pure data, metric names passed at serialization time)
 {}
 

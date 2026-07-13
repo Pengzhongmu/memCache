@@ -84,12 +84,9 @@ constexpr auto OCK_MMC_REWARM_DRAM_WATERMARK =
     std::make_pair("ock.mmc.rewarm.dram_watermark", DEFAULT_REWARM_WATERMARK_VAL);
 constexpr auto OCK_MMC_PREFETCH_ENABLED = std::make_pair("ock.mmc.storage.prefetch.enabled", false);
 constexpr auto OCK_MMC_LOCAL_SERVICE_STORAGE_ENABLED = std::make_pair("ock.mmc.local_service.storage.enabled", false);
-constexpr auto OCK_MMC_ASYNC_FLUSH_ENABLED =
-    std::make_pair("ock.mmc.storage.async_flush.enabled", false);
-constexpr auto OCK_MMC_ASYNC_FLUSH_INTERVAL_MS =
-    std::make_pair("ock.mmc.storage.async_flush.interval_ms", 1000);
-constexpr auto OCK_MMC_ASYNC_FLUSH_BATCH_LIMIT =
-    std::make_pair("ock.mmc.storage.async_flush.batch_limit", 1024);
+constexpr auto OCK_MMC_ASYNC_FLUSH_ENABLED = std::make_pair("ock.mmc.storage.async_flush.enabled", false);
+constexpr auto OCK_MMC_ASYNC_FLUSH_INTERVAL_MS = std::make_pair("ock.mmc.storage.async_flush.interval_ms", 1000);
+constexpr auto OCK_MMC_ASYNC_FLUSH_BATCH_LIMIT = std::make_pair("ock.mmc.storage.async_flush.batch_limit", 1024);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;
