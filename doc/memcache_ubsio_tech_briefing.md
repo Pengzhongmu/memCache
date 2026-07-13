@@ -81,7 +81,12 @@ UBSIO 是 MemCache 三级内存池(HBM → DRAM → SSD)中**最底层 SSD 层�
      |          |<--------------------|   写成功
      |<---------|          |          |   完成(淘到 ≤ low 80% 停)
 ```
-分支判定:① SSD 不可用 → 直接删除;② DRAM > rewarm(95%) → 先 Backup 再删除、跳过下沉 SSD;③ DRAM ≤ rewarm(正常) → 下沉 SSD。
+**水线窗口:** DRAM 使用率 ≥ 高水线 `evict_threshold_high`(90%)才触发淘汰,之后边淘边降,直到 ≤ 低水线 `evict_threshold_low`(80%)停止。
+
+**每条被淘汰冷数据的下沉判定:**
+- SSD 可用 且 DRAM ≤ 临界水线 `rewarm.dram_watermark`(95%) → 写入 SSD(MOVE_DOWN,正常下沉);
+- DRAM > 临界水线(95%) → 跳过写 SSD,直接删除(内存已到临界,连搬迁开销都省掉;若已有 SSD 副本则先 Backup);
+- SSD 不可用 / 无下层介质 / 写 SSD 失败 → 直接删除源数据。
 
 **② Get 命中在 SSD(回温 rewarm):** DRAM 没有、只在 SSD 有时,把数据搬回 DRAM 再返回(`TryRewarmForGet`)。
 
