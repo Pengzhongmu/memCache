@@ -165,7 +165,7 @@ bash memcache_hybrid-*_linux_aarch64.run --install-path=${your_path}
 
 ### 4.3 卸载
 
-卸载脚本在安装目录下,直接执行即可:
+卸载脚本 `uninstall.sh` 在安装目录下,去对应安装目录执行即可(默认路径如下;自定义安装路径时把 `/usr/local` 换成实际路径):
 
 ```bash
 bash /usr/local/memcache_hybrid/latest/uninstall.sh
