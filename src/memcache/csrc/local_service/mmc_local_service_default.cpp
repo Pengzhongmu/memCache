@@ -288,10 +288,10 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
     const auto keyCount = keys.size();
     const auto blobCount = blobs.size();
     auto length = keyCount;
-    if (keyCount != blobCount || keyCount != opCount || opCount != blobCount) {
-        MMC_LOG_ERROR("Local service replicate warning, length is not equal: opSize="
+    if (keyCount != blobCount || keyCount != opCount) {
+        MMC_LOG_ERROR("Local service replicate error, length mismatch: opSize="
                       << opCount << ", keySize=" << keyCount << ", blobSize=" << blobCount);
-        length = std::min({opCount, keyCount, blobCount});
+        return MMC_INVALID_PARAM;
     }
 
     std::vector<size_t> flushTasks = ProcessBackupMetadata(ops, keys, blobs, asyncFlush, length);
