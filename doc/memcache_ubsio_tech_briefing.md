@@ -100,7 +100,7 @@ UBSIO 是 MemCache 三级内存池(HBM → DRAM → SSD)中**最底层 SSD 层�
      |          |<--------------------|   写回完成
      |<---------|          |          |   返回给应用(计 GetHitSsd)
 ```
-注:同 key 已在回温(pendingBlob)时,后到的 Get 最多等 500ms。
+注:同 key 已在回温(pendingBlob)时,后到的 Get 最多等 300ms。
 
 **③ 预取(prefetch,开关 `ock.mmc.storage.prefetch.enabled`,默认关):** Exist 命中且数据只在 SSD 时,异步提前回温(`ExistKey` → `TriggerPrefetch`)。
 
