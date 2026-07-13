@@ -313,7 +313,7 @@ Result MmcBmProxy::BatchPut(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_PUT);
     auto ret = MFSmemApi::SmemBmCopyBatch(handle_, &batch_params, type, 0);
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_PUT, ret);
-    TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_PUT_BLOB_SIZE, blob.size_ * ock::mmc::kPtracerPrecision, 0);
+    TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_PUT_SIZE, blob.size_ * ock::mmc::kPtracerPrecision, 0);
     totalPutBytes_.fetch_add(static_cast<int64_t>(blob.size_), std::memory_order_relaxed);
     return ret;
 }
@@ -354,7 +354,7 @@ Result MmcBmProxy::BatchGet(const MmcBufferArray &bufArr, const MmcMemBlobDesc &
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_GET);
     auto ret = MFSmemApi::SmemBmCopyBatch(handle_, &batch_params, type, 0);
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_GET, ret);
-    TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_GET_BLOB_SIZE, blob.size_ * ock::mmc::kPtracerPrecision, 0);
+    TP_TRACE_RECORD(TP_MMC_LOCAL_BATCH_GET_SIZE, blob.size_ * ock::mmc::kPtracerPrecision, 0);
     totalGetBytes_.fetch_add(static_cast<int64_t>(blob.size_), std::memory_order_relaxed);
     return ret;
 }

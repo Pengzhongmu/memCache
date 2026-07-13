@@ -1027,19 +1027,13 @@ void MmcClientDefault::FillRequestLatencyMetrics(ReportMetricsRequest &req, Ptra
     req.getLatencyAvg = getTotal.avg;
     req.getLatencyMax = getTotal.max;
 
-    // Put Size：聚合路径优先，单 blob 路径兜底 (ptracer 内部 ×1000，/1000 还原)
+    // Put Size：单次 SmemBmCopyBatch 调用传输字节数
     auto putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_SIZE");
-    if (!putSize.valid) {
-        putSize = parser.GetValues("TP_MMC_LOCAL_BATCH_PUT_BLOB_SIZE");
-    }
     req.putSizeAvg = putSize.avg / static_cast<double>(ock::mmc::kPtracerPrecision);
     req.putSizeMax = putSize.max / static_cast<double>(ock::mmc::kPtracerPrecision);
 
     // Get Size：同上
     auto getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_SIZE");
-    if (!getSize.valid) {
-        getSize = parser.GetValues("TP_MMC_LOCAL_BATCH_GET_BLOB_SIZE");
-    }
     req.getSizeAvg = getSize.avg / static_cast<double>(ock::mmc::kPtracerPrecision);
     req.getSizeMax = getSize.max / static_cast<double>(ock::mmc::kPtracerPrecision);
 }
