@@ -46,9 +46,7 @@ Result MmcMemBlob::UpdateState(const std::string &key, uint32_t rankId, uint32_t
     auto oldState = state_;
     state_ = retIter->second.state_;
     if (retIter->second.action_) {
-        TP_TRACE_BEGIN(TP_MMC_META_LEASE_ACTION);
         auto res = retIter->second.action_(metaLeaseManager_, rankId, operateId);
-        TP_TRACE_END(TP_MMC_META_LEASE_ACTION, res);
         if (res != MMC_OK) {
             MMC_LOG_ERROR("Blob update current state is " << std::to_string(state_) << " by ret(" << std::to_string(ret)
                                                           << ") failed! key=" << key << ", gva=" << gva_
@@ -103,10 +101,7 @@ Result MmcMemBlob::Backup(const std::string &key)
     }
     MmcMemBlobDesc desc = GetDesc();
     MMC_LOG_DEBUG("Backup add " << key << " for blob: " << desc);
-    TP_TRACE_BEGIN(TP_MMC_META_BACKUP_ADD);
-    auto ret = mmcBackupPtr->Add(key, desc);
-    TP_TRACE_END(TP_MMC_META_BACKUP_ADD, ret);
-    return ret;
+    return mmcBackupPtr->Add(key, desc);
 }
 
 Result MmcMemBlob::BackupRemove(const std::string &key)

@@ -531,7 +531,6 @@ Result MmcMetaManager::SendBatchRpc(uint32_t rank, const std::vector<std::string
 void MmcMetaManager::RollbackEntry(const std::string &key, const RewarmEntry &entry, MmcMemBlobPtr &dstBlob,
                                    const MmcMemBlobDesc &dstDesc, MediaType dstMedia)
 {
-    TP_TRACE_BEGIN(TP_MMC_META_ROLLBACK_ENTRY);
     std::unique_lock<std::mutex> guard(entry.memObj->Mutex());
     MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(dstDesc.rank_, dstMedia, NONE);
     entry.memObj->FreeBlobs(key, globalAllocator_, rbFilter, false);
@@ -540,7 +539,6 @@ void MmcMetaManager::RollbackEntry(const std::string &key, const RewarmEntry &en
     if (finishRet != MMC_OK) {
         MMC_LOG_WARN("Failed to release SSD read lease during rewarm rollback, key=" << key << ", ret=" << finishRet);
     }
-    TP_TRACE_END(TP_MMC_META_ROLLBACK_ENTRY, MMC_OK);
 
     MMC_LOG_DEBUG("rollback failed rewarm for key=" << key);
 }
@@ -550,18 +548,12 @@ Result MmcMetaManager::ApplyRewarm(const std::string &key, RewarmEntry &entry, M
 {
     std::unique_lock<std::mutex> guard(entry.memObj->Mutex());
 
-    TP_TRACE_BEGIN(TP_MMC_META_REWARM_DST_UPDATE);
     Result ret = dstBlob->UpdateState(key, entry.ssdDesc.rank_, 0, MMC_WRITE_OK);
-    TP_TRACE_END(TP_MMC_META_REWARM_DST_UPDATE, ret);
     if (ret != MMC_OK) {
         MMC_LOG_WARN("WRITE_OK failed for key=" << key << ", ret=" << ret);
         MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(dstBlob->GetDesc().rank_, ctx.dstMedia, NONE);
-        TP_TRACE_BEGIN(TP_MMC_META_FREE_BLOBS);
         entry.memObj->FreeBlobs(key, globalAllocator_, rbFilter, false);
-        TP_TRACE_END(TP_MMC_META_FREE_BLOBS, ret);
-        TP_TRACE_BEGIN(TP_MMC_META_REWARM_SSD_FINISH);
         auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
-        TP_TRACE_END(TP_MMC_META_REWARM_SSD_FINISH, finishRet);
         if (finishRet != MMC_OK) {
             MMC_LOG_WARN("Failed to release SSD read lease after WRITE_OK failed, key=" << key
                                                                                         << ", ret=" << finishRet);
@@ -576,9 +568,7 @@ Result MmcMetaManager::ApplyRewarm(const std::string &key, RewarmEntry &entry, M
     objMeta.blobs_.push_back(dstBlob->GetDesc());
     objMeta.numBlobs_ = objMeta.blobs_.size();
 
-    TP_TRACE_BEGIN(TP_MMC_META_REWARM_SSD_FINISH);
     auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
-    TP_TRACE_END(TP_MMC_META_REWARM_SSD_FINISH, finishRet);
     if (finishRet != MMC_OK) {
         MMC_LOG_WARN("Failed to release SSD read lease after rewarm, key=" << key << ", ret=" << finishRet);
     }
@@ -635,9 +625,7 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
             MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
             continue;
         }
-        TP_TRACE_BEGIN(TP_MMC_META_REWARM_APPLY);
         Result ret = ApplyRewarm(keys[group[j].index], group[j], group[j].dstBlob, ctx, objMetas[group[j].index]);
-        TP_TRACE_END(TP_MMC_META_REWARM_APPLY, ret);
         if (ret == MMC_OK) {
             okCnt++;
         } else {
@@ -994,28 +982,23 @@ Result MmcMetaManager::RemoveSsdBlob(const std::string &key, uint32_t rank)
 
 Result MmcMetaManager::AddSsdBlob(const std::string &key, const MmcMemBlobDesc &desc)
 {
-    TP_TRACE_BEGIN(TP_MMC_META_ADD_SSD_BLOB);
     MmcMemObjMetaPtr objMeta;
     if (metaContainer_->Get(key, objMeta) != MMC_OK || objMeta == nullptr) {
         MMC_LOG_WARN("Key not found for adding SSD blob, key=" << key);
-        TP_TRACE_END(TP_MMC_META_ADD_SSD_BLOB, MMC_UNMATCHED_KEY);
         return MMC_UNMATCHED_KEY;
     }
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     auto ssdBlob = MmcMakeRef<MmcMemBlob>(desc.rank_, 0, desc.size_, MEDIA_SSD, READABLE);
     if (ssdBlob == nullptr) {
         MMC_LOG_ERROR("Failed to create SSD blob, key=" << key);
-        TP_TRACE_END(TP_MMC_META_ADD_SSD_BLOB, MMC_MALLOC_FAILED);
         return MMC_MALLOC_FAILED;
     }
     Result ret = objMeta->AddBlob(ssdBlob);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("Failed to add SSD blob to meta object, key=" << key << ", ret=" << ret);
-        TP_TRACE_END(TP_MMC_META_ADD_SSD_BLOB, ret);
         return ret;
     }
     MMC_LOG_DEBUG("Added SSD blob, key=" << key << ", rank=" << desc.rank_ << ", size=" << desc.size_);
-    TP_TRACE_END(TP_MMC_META_ADD_SSD_BLOB, MMC_OK);
     return MMC_OK;
 }
 
@@ -1337,11 +1320,9 @@ Result MmcMetaManager::AddLease(const std::string &key, uint64_t operateId, uint
 
 Result MmcMetaManager::RemoveLease(const std::string &key, uint64_t operateId)
 {
-    TP_TRACE_BEGIN(TP_MMC_META_REMOVE_LEASE);
     MmcMemObjMetaPtr objMeta;
     if (metaContainer_->Get(key, objMeta) != MMC_OK || objMeta == nullptr) {
         MMC_LOG_WARN("Cannot find MmcMemObjMeta with key : " << key);
-        TP_TRACE_END(TP_MMC_META_REMOVE_LEASE, MMC_UNMATCHED_KEY);
         return MMC_UNMATCHED_KEY;
     }
 
@@ -1352,7 +1333,6 @@ Result MmcMetaManager::RemoveLease(const std::string &key, uint64_t operateId)
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("RemoveLease requires one readable GVA blob, optionally with one SSD blob, key:"
                       << key << ", blobNum:" << blobs.size());
-        TP_TRACE_END(TP_MMC_META_REMOVE_LEASE, ret);
         return ret;
     }
 
@@ -1361,10 +1341,8 @@ Result MmcMetaManager::RemoveLease(const std::string &key, uint64_t operateId)
     ret = selectedBlob->UpdateState(key, opRankId, opSeq, MMC_READ_FINISH);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("RemoveLease failed for key:" << key << ", ret:" << ret);
-        TP_TRACE_END(TP_MMC_META_REMOVE_LEASE, ret);
         return ret;
     }
-    TP_TRACE_END(TP_MMC_META_REMOVE_LEASE, MMC_OK);
     return MMC_OK;
 }
 
