@@ -9,6 +9,7 @@
 # See the Mulan PSL v2 for more details.
 
 cmake_minimum_required(VERSION 3.12.0)
+set(CMAKE_POLICY_VERSION_MINIMUM 3.5)
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/VERSION" VERSION_CONTENT)
 string(STRIP "${VERSION_CONTENT}" PROJECT_VERSION_RAW)
 if (NOT PROJECT_VERSION_RAW MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
