@@ -76,8 +76,9 @@ lcov -e "$COVERAGE_PATH"/coverage.info "*/src/memcache/*" -o "$COVERAGE_PATH"/co
 lcov -r "$COVERAGE_PATH"/coverage.info "*/3rdparty/*" "*/src/hybm/csrc/driver/*" -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1
 genhtml -o "$COVERAGE_PATH"/result "$COVERAGE_PATH"/coverage.info --show-details --legend --rc lcov_branch_coverage=1
 
-lines_rate=`lcov -r "$COVERAGE_PATH"/coverage.info -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 | grep lines | grep -Eo "[0-9\.]+%" | tr -d '%'`
-branches_rate=`lcov -r "$COVERAGE_PATH"/coverage.info -o "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1 | grep branches | grep -Eo "[0-9\.]+%" | tr -d '%'`
+coverage_summary=$(lcov --summary "$COVERAGE_PATH"/coverage.info --rc lcov_branch_coverage=1)
+lines_rate=$(printf '%s\n' "$coverage_summary" | grep lines | grep -Eo "[0-9\.]+%" | tr -d '%')
+branches_rate=$(printf '%s\n' "$coverage_summary" | grep branches | grep -Eo "[0-9\.]+%" | tr -d '%')
 echo "lines    coverage rate: ${lines_rate}%"
 echo "branches coverage rate: ${branches_rate}%"
 
