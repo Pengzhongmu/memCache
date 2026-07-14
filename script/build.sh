@@ -90,7 +90,7 @@ cmake \
 ${MAKE_CMD} install -j"${MMC_BUILD_JOBS}" -C build/
 
 if [ "${BUILD_PYTHON}" != "ON" ]; then
-    cd ${CURRENT_DIR}
+    cd "${CURRENT_DIR}"
     exit 0
 fi
 
