@@ -327,44 +327,6 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
         TP_TRACE_END(TP_MMC_META_BATCH_GET_REWARM_WAIT, MMC_OK);
     }
 
-    size_t metaCount = objMetas.size();
-    TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET_READ_START);
-    for (size_t i = 0; i < keys.size() && i < metaCount; ++i) {
-        auto &objMeta = objMetas[i];
-        if (objMeta.numBlobs_ == 0 || objMeta.blobs_.empty()) {
-            continue;
-        }
-        MmcMemObjMetaPtr memObj;
-        if (metaContainer_->Get(keys[i], memObj) != MMC_OK || memObj == nullptr) {
-            MMC_LOG_WARN("GetByRank: deferred READ_START memObj not found for key=" << keys[i]);
-            objMeta.blobs_.clear();
-            objMeta.numBlobs_ = 0;
-            continue;
-        }
-        {
-            std::unique_lock<std::mutex> guard(memObj->Mutex());
-            for (auto &desc : objMeta.blobs_) {
-                MmcBlobFilterPtr filter =
-                    MmcMakeRef<MmcBlobFilter>(desc.rank_, static_cast<MediaType>(desc.mediaType_), READABLE);
-                auto blobs = memObj->GetBlobs(filter);
-                if (blobs.empty()) {
-                    MMC_LOG_WARN("GetByRank: deferred READ_START blob not found for key=" << keys[i]);
-                    objMeta.blobs_.clear();
-                    objMeta.numBlobs_ = 0;
-                    break;
-                }
-                auto ret = blobs[0]->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
-                if (ret != MMC_OK) {
-                    MMC_LOG_WARN("GetByRank: deferred READ_START failed for key=" << keys[i] << ", ret=" << ret);
-                    objMeta.blobs_.clear();
-                    objMeta.numBlobs_ = 0;
-                    break;
-                }
-            }
-        }
-    }
-    TP_TRACE_END(TP_MMC_META_BATCH_GET_READ_START, MMC_OK);
-
     return MMC_OK;
 }
 
@@ -415,17 +377,25 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
             }
         }
 
+        bool resolved = false;
         if (selectedBlob != nullptr) {
-            MmcMetaMetricManager::GetInstance().IncrementGetHitDramCounter(selectedBlob->GetDesc().rank_);
-            objMetas[i].prot_ = memObj->Prot();
-            objMetas[i].priority_ = memObj->Priority();
-            objMetas[i].size_ = memObj->Size();
-            objMetas[i].blobs_.push_back(selectedBlob->GetDesc());
-            objMetas[i].numBlobs_ = 1;
-        } else if (pendingBlob != nullptr) {
+            auto readRet = selectedBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
+            if (readRet == MMC_OK) {
+                MmcMetaMetricManager::GetInstance().IncrementGetHitDramCounter(selectedBlob->GetDesc().rank_);
+                objMetas[i].prot_ = memObj->Prot();
+                objMetas[i].priority_ = memObj->Priority();
+                objMetas[i].size_ = memObj->Size();
+                objMetas[i].blobs_.push_back(selectedBlob->GetDesc());
+                objMetas[i].numBlobs_ = 1;
+                resolved = true;
+            }
+        }
+        if (!resolved && pendingBlob != nullptr) {
             // rewarm already in progress by another thread, wait concurrently
             pendingWaitList.push_back({i, memObj, pendingBlob});
-        } else if (lowerBlob != nullptr && pendingBlob == nullptr) {
+            resolved = true;
+        }
+        if (!resolved && lowerBlob != nullptr) {
             MediaType srcMedia = static_cast<MediaType>(lowerBlob->Type());
             MediaType dstMedia = MoveUp(srcMedia);
             if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
@@ -562,6 +532,19 @@ Result MmcMetaManager::ApplyRewarm(const std::string &key, RewarmEntry &entry, M
         return ret;
     }
 
+    ret = dstBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_START);
+    if (ret != MMC_OK) {
+        MMC_LOG_WARN("READ_START failed after WRITE_OK for key=" << key << ", ret=" << ret);
+        MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(dstBlob->GetDesc().rank_, ctx.dstMedia, NONE);
+        entry.memObj->FreeBlobs(key, globalAllocator_, rbFilter, false);
+        auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
+        if (finishRet != MMC_OK) {
+            MMC_LOG_WARN("Failed to release SSD read lease after READ_START failed, key=" << key
+                                                                                          << ", ret=" << finishRet);
+        }
+        return ret;
+    }
+
     // 保留源 SSD blob 作为冗余副本，若 DRAM 被淘汰则无需重复 CopyBlob
     objMeta.prot_ = entry.memObj->Prot();
     objMeta.priority_ = entry.memObj->Priority();
@@ -648,12 +631,17 @@ void MmcMetaManager::PendingWaitAndFill(const std::vector<std::string> &keys, ui
     }
 
     if (w.pendingBlob->State() == READABLE) {
-        objMetas[w.index].prot_ = w.memObj->Prot();
-        objMetas[w.index].priority_ = w.memObj->Priority();
-        objMetas[w.index].size_ = w.memObj->Size();
-        objMetas[w.index].blobs_.push_back(w.pendingBlob->GetDesc());
-        objMetas[w.index].numBlobs_ = 1;
-        MmcMetaMetricManager::GetInstance().IncrementGetHitDramCounter(w.pendingBlob->GetDesc().rank_);
+        auto readRet = w.pendingBlob->UpdateState(keys[w.index], opRankId, opSeq, MMC_READ_START);
+        if (readRet == MMC_OK) {
+            objMetas[w.index].prot_ = w.memObj->Prot();
+            objMetas[w.index].priority_ = w.memObj->Priority();
+            objMetas[w.index].size_ = w.memObj->Size();
+            objMetas[w.index].blobs_.push_back(w.pendingBlob->GetDesc());
+            objMetas[w.index].numBlobs_ = 1;
+            MmcMetaMetricManager::GetInstance().IncrementGetHitDramCounter(w.pendingBlob->GetDesc().rank_);
+        } else {
+            MMC_LOG_WARN("key: " << keys[w.index] << " pending rewarm READ_START failed, ret=" << readRet);
+        }
     } else {
         MMC_LOG_WARN("key: " << keys[w.index] << " pending rewarm timeout or state not readable, state="
                              << static_cast<int>(w.pendingBlob->State()));
