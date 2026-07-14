@@ -104,6 +104,7 @@ struct MmcMemMetaDesc {
 struct MmcMetaExtConfig {
     bool prefetchEnabled = false;
     bool asyncFlushEnabled = false;
+    uint32_t pendingWaitTimeoutMs = 300;
 };
 
 class MmcMetaManager : public MmcReferable {

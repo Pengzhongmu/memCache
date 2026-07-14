@@ -640,7 +640,7 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
 void MmcMetaManager::PendingWaitAndFill(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                                         std::vector<MmcMemMetaDesc> &objMetas, PendingRewarmWait &w)
 {
-    static constexpr auto kPendingWaitTimeout = std::chrono::milliseconds(300);
+    static const auto kPendingWaitTimeout = std::chrono::milliseconds(extConfig_.pendingWaitTimeoutMs);
     std::unique_lock<std::mutex> guard(w.memObj->Mutex());
     if (w.pendingBlob->State() != READABLE) {
         w.pendingBlob->WaitUntilReadable(guard, kPendingWaitTimeout);
@@ -1651,17 +1651,9 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
         }
         srcRank = srcInfo.srcRank;
 
-        if (HandleMoveBlobExistingDst(key, objMeta, src, dst, srcRank, guard)) {
-            TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_OK);
-            return MMC_OK;
-        }
-
-        MmcLocation dstSameRank{srcRank, dst.mediaType_};
-
         if (extConfig_.asyncFlushEnabled && dst.mediaType_ == MEDIA_SSD) {
             MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
             if (filter == nullptr) {
-                MMC_LOG_ERROR("Fail to malloc filter");
                 TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_MALLOC_FAILED);
                 return MMC_MALLOC_FAILED;
             }
@@ -1671,36 +1663,42 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
             MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(srcRank);
             TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_OK);
             return MMC_OK;
-        } else {
-            TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_COPY);
-            ret = CopyBlob(key, objMeta, guard, srcInfo.blobDesc, dstSameRank);
-            TP_TRACE_END(TP_MMC_META_MOVEBLOB_COPY, ret);
+        }
 
-            MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
-            if (filter == nullptr) {
-                MMC_LOG_ERROR("Fail to malloc filter");
-                TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_MALLOC_FAILED);
-                return MMC_MALLOC_FAILED;
-            }
+        if (HandleMoveBlobExistingDst(key, objMeta, src, dst, srcRank, guard)) {
+            TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_OK);
+            return MMC_OK;
+        }
 
-            if (ret != MMC_OK) {
-                MMC_LOG_WARN("key: " << key << " copy blob failed, ret " << ret);
-                auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter);
-                guard.unlock();
-                for (auto &blob : blobs) {
-                    UnregisterGvaPendingWriteBlob(blob);
-                }
-                TP_TRACE_END(TP_MMC_META_MOVEBLOB, ret);
-                return ret;
-            }
+        MmcLocation dstSameRank{srcRank, dst.mediaType_};
+        TP_TRACE_BEGIN(TP_MMC_META_MOVEBLOB_COPY);
+        ret = CopyBlob(key, objMeta, guard, srcInfo.blobDesc, dstSameRank);
+        TP_TRACE_END(TP_MMC_META_MOVEBLOB_COPY, ret);
 
+        MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
+        if (filter == nullptr) {
+            MMC_LOG_ERROR("Fail to malloc filter");
+            TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_MALLOC_FAILED);
+            return MMC_MALLOC_FAILED;
+        }
+
+        if (ret != MMC_OK) {
+            MMC_LOG_WARN("key: " << key << " copy blob failed, ret " << ret);
             auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter);
-            MMC_LOG_INFO("move " << key << " from " << src << " to " << dstSameRank << " " << srcInfo.blobDesc << ", "
-                                 << objMeta);
             guard.unlock();
             for (auto &blob : blobs) {
                 UnregisterGvaPendingWriteBlob(blob);
             }
+            TP_TRACE_END(TP_MMC_META_MOVEBLOB, ret);
+            return ret;
+        }
+
+        auto blobs = objMeta->FreeBlobs(key, globalAllocator_, filter);
+        MMC_LOG_INFO("move " << key << " from " << src << " to " << dstSameRank << " " << srcInfo.blobDesc << ", "
+                             << objMeta);
+        guard.unlock();
+        for (auto &blob : blobs) {
+            UnregisterGvaPendingWriteBlob(blob);
         }
         {
             std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
