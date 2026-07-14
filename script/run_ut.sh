@@ -28,6 +28,11 @@ readonly MOCK_MMC_UBSIO_PATH="$BUILD_PATH/test/ut/mock/ubsio"
 readonly MMC_BUILD_JOBS="${MMC_BUILD_JOBS:-32}"
 
 TEST_FILTER="*$1*"
+if ! command -v dos2unix >/dev/null 2>&1; then
+    echo "dos2unix is required to run unit tests. Please install dos2unix."
+    exit 1
+fi
+
 cd ${PROJECT_FULL_PATH}
 rm -rf ${COVERAGE_PATH}
 rm -rf ${TEST_REPORT_PATH}

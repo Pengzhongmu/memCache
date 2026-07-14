@@ -54,7 +54,7 @@ if [ ! -d "${SECODE_FUZZZ_PATH}" ] || ! check_files_exist; then
 
     # 拉取 secodefuzz 代码
     cd "${TEST_3RD_PATH}"
-    git clone secodefuzz.git # use fuzz git repo as neccessary
+    git clone secodefuzz.git # use fuzz git repo as necessary
     if [ $? -ne 0 ]; then
         echo "Failed to clone secodefuzz repository."
         exit 1
@@ -84,12 +84,17 @@ if [ ! -d "${SECODE_FUZZZ_PATH}" ] || ! check_files_exist; then
 
     echo "secodefuzz installed to ${SECODE_FUZZZ_PATH} successfully."
 else
-    echo "secodefuzz directory and required files already exist at ${SECODE_FUZZZ_PATH}. Skipping clone and build."
+        echo "secodefuzz directory and required files already exist at ${SECODE_FUZZZ_PATH}. Skipping clone and build."
 fi
 cd ${PROJECT_FULL_PATH}/test/3rdparty/
 [[ ! -d "googletest" ]] && git clone --branch v1.14.0 --depth 1 https://github.com/google/googletest.git
 [[ ! -d "mockcpp" ]] && git clone --branch v2.7 --depth 1 https://github.com/sinojelly/mockcpp.git
 cd -
+
+if ! command -v dos2unix >/dev/null 2>&1; then
+    echo "dos2unix is required to run fuzz tests. Please install dos2unix."
+    exit 1
+fi
 
 cd ${PROJECT_FULL_PATH}
 rm -rf ${COVERAGE_PATH}

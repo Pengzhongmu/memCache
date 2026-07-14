@@ -22,9 +22,13 @@ readonly PROJECT_FULL_PATH=$(dirname "$SCRIPT_FULL_PATH")
 readonly MMC_BUILD_JOBS="${MMC_BUILD_JOBS:-32}"
 
 if [ "${BUILD_TESTS}" == "ON" ]; then
-  readonly MOCKCPP_PATH="$PROJECT_FULL_PATH/test/3rdparty/mockcpp"
-  readonly TEST_3RD_PATCH_PATH="$PROJECT_FULL_PATH/test/3rdparty/patch"
-  dos2unix "$MOCKCPP_PATH/include/mockcpp/JmpCode.h"
+    readonly MOCKCPP_PATH="$PROJECT_FULL_PATH/test/3rdparty/mockcpp"
+    readonly TEST_3RD_PATCH_PATH="$PROJECT_FULL_PATH/test/3rdparty/patch"
+    if ! command -v dos2unix >/dev/null 2>&1; then
+        echo "dos2unix is required when BUILD_TESTS=ON. Please install dos2unix."
+        exit 1
+    fi
+    dos2unix "$MOCKCPP_PATH/include/mockcpp/JmpCode.h"
   dos2unix "$MOCKCPP_PATH/include/mockcpp/mockcpp.h"
   dos2unix "$MOCKCPP_PATH/src/JmpCode.cpp"
   dos2unix "$MOCKCPP_PATH/src/JmpCodeArch.h"
