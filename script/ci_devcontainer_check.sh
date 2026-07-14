@@ -104,7 +104,7 @@ run_in_container() {
     info "Starting container..."
 
     local inner="bash .devcontainer/post_create.sh"
-    inner+=" && bash script/run_all_examples.sh"
+    inner+=" && bash script/run_all_examples.sh --verbose"
 
     # Mounts, devices, env from .devcontainer/devcontainer.json
     local run_args=(
@@ -131,13 +131,35 @@ run_in_container() {
         -w /workspaces/memcache
     )
 
-    docker "${run_args[@]}" "$IMAGE_NAME" bash -c "$inner"
-    local rc=$?
+    local log_file="/tmp/memcache_ci_$(date +%Y%m%d_%H%M%S).log"
+    info "Logging container output to: $log_file"
+    docker "${run_args[@]}" "$IMAGE_NAME" bash -c "$inner" 2>&1 | tee "$log_file"
+    local rc=${PIPESTATUS[0]}
     if [[ $rc -ne 0 ]]; then
         err "Container exited with code $rc"
+        err "Full log: $log_file"
         exit $rc
     fi
-    ok "Container run completed"
+    ok "Container run completed (log: $log_file)"
+}
+
+# -- Cleanup stale host MetaService --------------------------------------------
+# The container runs with --network=host and shares the host's port 5000.
+# run_all_examples.sh reuses any process already listening on port 5000 as the
+# MetaService. A stale host MetaService from a previous run is usually a
+# different build than the freshly source-built client inside the container,
+# so every alloc RPC fails (error -1) and all Python examples fail. Kill any
+# stale MemCache MetaService so the container starts its own matching one.
+cleanup_stale_meta() {
+    local pids
+    pids=$(pgrep -f "mmc_meta_service|from memcache_hybrid import MetaService" 2>/dev/null || true)
+    if [[ -n "$pids" ]]; then
+        info "Killing stale MemCache MetaService on host (PID: $(echo $pids | tr '\n' ' '))"
+        kill $pids 2>/dev/null || true
+        sleep 2
+        kill -9 $pids 2>/dev/null || true
+        sleep 1
+    fi
 }
 
 # -- Main ---------------------------------------------------------------------
@@ -150,6 +172,9 @@ echo "============================================"
 
 header "Step 1: Check prerequisites"
 check_prerequisites
+
+header "Step 1.5: Cleanup stale MetaService on host"
+cleanup_stale_meta
 
 header "Step 2: Build Docker image (Dockerfile)"
 build_image
