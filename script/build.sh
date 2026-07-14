@@ -48,24 +48,6 @@ if [ "${INCREMENTAL}" != "ON" ]; then
 fi
 mkdir -p "${PROJ_DIR}/build"
 
-if [ "${BUILD_PYTHON}" != "ON" ]; then
-    echo "========= [warning] cannot skip build python for meta HA ============"
-    BUILD_PYTHON=ON
-fi
-
-VERSION="$(cat VERSION | tr -d '[:space:]')"
-export MEMCACHE_VERSION="${VERSION}"
-echo "VERSION IS ${VERSION}"
-GIT_COMMIT=`git rev-parse HEAD` || true
-{
-  echo "memcache_hybrid version info:"
-  echo "memcache_hybrid version: ${MEMCACHE_VERSION}"
-  echo "git: ${GIT_COMMIT}"
-} > "${PROJ_DIR}/output/VERSION"
-
-cp -f "${PROJ_DIR}/output/VERSION" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/"
-rm -f "${PROJ_DIR}/output/VERSION"
-
 readonly BACK_PATH_EVN=$PATH
 
 # 如果 PYTHON_HOME 不存在，则设置默认值
@@ -106,6 +88,24 @@ cmake \
     -S . -B build/
 
 ${MAKE_CMD} install -j"${MMC_BUILD_JOBS}" -C build/
+
+if [ "${BUILD_PYTHON}" != "ON" ]; then
+    cd ${CURRENT_DIR}
+    exit 0
+fi
+
+VERSION="$(cat VERSION | tr -d '[:space:]')"
+export MEMCACHE_VERSION="${VERSION}"
+echo "VERSION IS ${VERSION}"
+GIT_COMMIT=`git rev-parse HEAD` || true
+{
+  echo "memcache_hybrid version info:"
+  echo "memcache_hybrid version: ${MEMCACHE_VERSION}"
+  echo "git: ${GIT_COMMIT}"
+} > "${PROJ_DIR}/output/VERSION"
+
+cp -f "${PROJ_DIR}/output/VERSION" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/"
+rm -f "${PROJ_DIR}/output/VERSION"
 
 FABRIC_PROJ_DIR=${PROJ_DIR}/3rdparty/memfabric_hybrid
 
