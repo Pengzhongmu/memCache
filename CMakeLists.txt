@@ -207,12 +207,12 @@ else ()
     message(STATUS "Not set CMAKE_PREFIX_PATH, and initialize to: ${CMAKE_PREFIX_PATH}")
 endif ()
 
+add_subdirectory(3rdparty)
+
 include_directories(
         ${PROJECT_SMEM_SRC_BASE}/include/host
         ${PROJECT_UTIL_SRC_BASE}
 )
-
-add_subdirectory(3rdparty)
 
 # include ubs-io cmake after TARGET_INSTALL_DIR set
 include(cmake/config_ubsio.cmake)
