@@ -27,7 +27,7 @@ if (BUILD_UBSIO)
     FetchContent_Declare(
         ubs-io
         GIT_REPOSITORY https://gitcode.com/openeuler/ubs-io.git
-        GIT_TAG develop
+        GIT_TAG 28e3b44e865981a617e6229c3c36fe045102357e
     )
 
     FetchContent_GetProperties(ubs-io)
