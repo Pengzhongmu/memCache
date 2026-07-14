@@ -86,7 +86,6 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
 uint32_t MMCMetaBackUpMgrDefault::PopMetas2Backup(std::vector<uint32_t> &ops, std::vector<std::string> &keys,
                                                   std::vector<MmcMemBlobDesc> &blobs)
 {
-    TP_TRACE_BEGIN(TP_MMC_META_POP_BACKUP);
     ops.clear();
     keys.clear();
     blobs.clear();
@@ -113,7 +112,6 @@ uint32_t MMCMetaBackUpMgrDefault::PopMetas2Backup(std::vector<uint32_t> &ops, st
             break;
         }
     }
-    TP_TRACE_END(TP_MMC_META_POP_BACKUP, rank != UINT32_MAX ? MMC_OK : MMC_UNMATCHED_KEY);
     return rank;
 }
 
