@@ -133,8 +133,19 @@ run_in_container() {
 
     local log_file="/tmp/memcache_ci_$(date +%Y%m%d_%H%M%S).log"
     info "Logging container output to: $log_file"
-    docker "${run_args[@]}" "$IMAGE_NAME" bash -c "$inner" 2>&1 | tee "$log_file"
-    local rc=${PIPESTATUS[0]}
+    # Redirect docker output to the log file (NOT piped through tee) so that a
+    # closed/slow stdout cannot break the pipe and SIGPIPE the in-container
+    # run_all_examples.sh. A background `tail -f` streams the file to stdout
+    # for live visibility; if it dies, docker keeps writing to the file.
+    : > "$log_file"
+    docker "${run_args[@]}" "$IMAGE_NAME" bash -c "$inner" >"$log_file" 2>&1 &
+    local docker_pid=$!
+    tail -f "$log_file" 2>/dev/null &
+    local tail_pid=$!
+    local rc=0
+    wait "$docker_pid" || rc=$?
+    kill "$tail_pid" 2>/dev/null || true
+    wait "$tail_pid" 2>/dev/null || true
     if [[ $rc -ne 0 ]]; then
         err "Container exited with code $rc"
         err "Full log: $log_file"
