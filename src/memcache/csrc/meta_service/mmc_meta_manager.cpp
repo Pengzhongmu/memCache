@@ -448,6 +448,7 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
                 allocOpt.flags_ = ALLOC_FORCE_BY_RANK;
                 allocOpt.preferredRank_.push_back(lowerBlob->GetDesc().rank_);
                 std::vector<MmcMemBlobPtr> newBlobs;
+                CheckAndEvict(dstMedia, lowerBlob->Size());
                 auto allocRet = globalAllocator_->Alloc(allocOpt, newBlobs);
                 if (allocRet != MMC_OK || newBlobs.empty()) {
                     MMC_LOG_WARN("key: " << keys[i] << " rewarm alloc failed, ret: " << allocRet);
@@ -1904,6 +1905,7 @@ Result MmcMetaManager::RewarmAllocBlob(const std::string &key, const MmcMemBlobD
     }
 
     std::vector<MmcMemBlobPtr> newBlobs;
+    CheckAndEvict(dstMediaType, srcDesc.size_);
     TP_TRACE_BEGIN(TP_MMC_META_REWARM_ALLOC_BLOB);
     auto ret = globalAllocator_->Alloc(allocOpt, newBlobs);
     TP_TRACE_END(TP_MMC_META_REWARM_ALLOC_BLOB, ret);
