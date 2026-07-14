@@ -117,6 +117,12 @@ endif ()
 ####################################################################
 # Prometheus-cpp-lite (metrics)
 ####################################################################
+set(_MMC_PROMETHEUS_SRC_DIR ${PROJECT_3RDPARTY_SRC_DIR}/prometheus-cpp-lite)
+if (NOT EXISTS "${_MMC_PROMETHEUS_SRC_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR
+        "3rdparty prometheus-cpp-lite submodule not found at ${_MMC_PROMETHEUS_SRC_DIR}.\n"
+        "Run: git submodule update --init 3rdparty/prometheus-cpp-lite")
+endif ()
 add_subdirectory(prometheus-cpp-lite)
 
 ####################################################################
