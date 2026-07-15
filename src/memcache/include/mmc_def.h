@@ -77,6 +77,7 @@ typedef struct {
     bool asyncFlushEnabled;
     uint32_t asyncFlushIntervalMs;
     uint32_t asyncFlushBatchLimit;
+    uint32_t pendingWaitTimeoutMs;
 } mmc_meta_service_config_t;
 
 typedef struct {
