@@ -112,7 +112,7 @@ FABRIC_PROJ_DIR=${PROJ_DIR}/3rdparty/memfabric_hybrid
 mkdir -p "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
 \cp -v "${PROJ_DIR}/output/memcache/lib64/libmf_memcache.so" "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib"
 if [ "${BUILD_UBSIO:-OFF}" == "ON" ]; then
-    \cp -v "${PROJ_DIR}/output/3rdparty/ubsio/lib/"*.so* "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib" 2>/dev/null || true
+    \cp -d -v "${PROJ_DIR}/output/3rdparty/ubsio/lib/"*.so* "${PROJ_DIR}/src/memcache/python/memcache_hybrid/lib" 2>/dev/null || true
 fi
 mkdir -p "${PROJ_DIR}/src/memcache/python/memcache_hybrid/config"
 \cp -v "${PROJ_DIR}"/config/* "${PROJ_DIR}/src/memcache/python/memcache_hybrid/config"
