@@ -475,7 +475,7 @@ void MmcHttpServer::RegisterMetricsEndpoint()
         }
         return ReplyTextOk(ctx, result);
     };
-    server_->RegisterHttpHandler(acc::AccHttpMethod::GET, "/metrics/ptracer_parsed", ptracerParsedHandler);
+    server_->RegisterHttpHandler(acc::AccHttpMethod::GET, "/metrics/io_perf_trace", ptracerParsedHandler);
 
     auto allocFreeLatencyHandler = [this](acc::AccHttpRequestContext &ctx) -> int32_t {
         if (restApiFacade_ == nullptr) {

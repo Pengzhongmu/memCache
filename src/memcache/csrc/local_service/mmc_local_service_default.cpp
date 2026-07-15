@@ -38,14 +38,6 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
     if (options_.logFunc != nullptr) {
         ock::mmc::MmcOutLogger::Instance().SetExternalLogFunction(options_.logFunc);
     }
-
-    ptracer_config_t ptraceConfig{.tracerType = 1, .dumpFilePath = "/var/log/memfabric_hybrid"};
-    const auto ptraceResult = ptracer_init(&ptraceConfig);
-    if (ptraceResult != 0) {
-        MMC_LOG_WARN("ptracer init failed, ret=" << ptraceResult << ", err=" << ptracer_get_last_err_msg()
-                                                 << " — client TP_TRACE will be disabled");
-    }
-
     MMC_RETURN_ERROR(InitBm(), "Failed to init bm of local service " << name_);
 
     metaNetClient_ = MetaNetClientFactory::GetInstance(this->options_.discoveryURL, "MetaClientCommon").Get();

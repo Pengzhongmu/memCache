@@ -28,7 +28,6 @@
 #include "mmc_thread_pool.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_periodic_task.h"
-#include "ptracer_format_parser.h"
 
 namespace ock {
 namespace mmc {
@@ -163,11 +162,7 @@ private:
                                  const std::vector<BlobActionResult> &actions);
     Result RegisterPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void ProcessExpiredReadLeases();
-    void CollectAndReportMetrics();
-    // 根据 BM 字节计数器计算 swap 带宽 (B/s), 更新内部跟踪状态
-    void CalculateSwapBandwidth(uint64_t &putBandwidthBps, uint64_t &getBandwidthBps);
-    // 从 ptracer 数据填充 ReportMetricsRequest 的延时和 size 字段
-    void FillRequestLatencyMetrics(ReportMetricsRequest &req, PtracerFormatParser &parser);
+    static void OnPostDump(const char *tpString);
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
                                const std::vector<size_t> &sizes, bool isPut, MediaType mediaType, size_t chunkSize);
     void BuildReadFinishRequestsByOperateId(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos,
@@ -207,11 +202,6 @@ private:
     uint64_t batchChunkSize_ = 0;
     uint32_t batchChunkCount_ = 0;
     LocalGvaBlobTracker gvaBlobTracker_{};
-    // 指标上报
-    int64_t lastPutBytes_{0};
-    int64_t lastGetBytes_{0};
-    bool firstReportDone_{false};
-    std::chrono::steady_clock::time_point lastReportTime_{std::chrono::steady_clock::now()};
 };
 
 uint32_t MmcClientDefault::RankId(const affinity_policy &policy)
