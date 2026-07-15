@@ -13,6 +13,7 @@
 #ifndef MF_HYBRID_MMC_MSG_CLIENT_META_H
 #define MF_HYBRID_MMC_MSG_CLIENT_META_H
 
+#include <array>
 #include "mmc_mem_blob.h"
 #include "mmc_msg_base.h"
 #include "mmc_msg_packer.h"
@@ -1255,6 +1256,50 @@ struct UbsIoMetaDeleteResponse : MsgBase {
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
         packer.Deserialize(ret_);
+        return MMC_OK;
+    }
+};
+
+// Client 周期性 (约 10s，由 ptracer dump 线程驱动) 采集 ptracer 数据，通过 SyncCall 上报。
+inline constexpr size_t kQuantileCount = 5;
+
+// per-Client 指标快照，Client 解析、RPC 传输、Meta 存储共用
+struct PerClientMetrics {
+    uint32_t rankId{0};
+    std::array<double, kQuantileCount> putLatency{};
+    std::array<double, kQuantileCount> getLatency{};
+    std::array<double, kQuantileCount> putSize{};
+    std::array<double, kQuantileCount> getSize{};
+};
+
+struct ReportMetricsRequest : MsgBase {
+    PerClientMetrics metrics;
+
+    ReportMetricsRequest() : MsgBase{0, ML_REPORT_METRICS_REQ, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(metrics.rankId);
+        packer.Serialize(metrics.putLatency);
+        packer.Serialize(metrics.getLatency);
+        packer.Serialize(metrics.putSize);
+        packer.Serialize(metrics.getSize);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(metrics.rankId);
+        packer.Deserialize(metrics.putLatency);
+        packer.Deserialize(metrics.getLatency);
+        packer.Deserialize(metrics.putSize);
+        packer.Deserialize(metrics.getSize);
         return MMC_OK;
     }
 };
