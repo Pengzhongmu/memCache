@@ -65,6 +65,7 @@ bool Configuration::Setup(const local_config *config)
     bool res{true};
     res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_META_SERVICE_URL.first, config->meta_service_url);
     res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_IP_PORT.first, config->config_store_url);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_BACKEND_ID.first, config->backend_id);
     res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_LOG_LEVEL.first, config->log_level);
     res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_WORLD_SIZE.first, config->world_size);
     res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL.first, config->protocol);
@@ -521,6 +522,18 @@ void Configuration::GetConfigStoreTlsConfig(mmc_tls_config &tlsConfig)
     SafeCopy(GetString(ConfConstant::OCK_MMC_CS_TLS_KEY_PASS_PATH), tlsConfig.keyPassPath, TLS_PATH_SIZE);
     SafeCopy(GetString(ConfConstant::OCK_MMC_CS_TLS_PACKAGE_PATH), tlsConfig.packagePath, TLS_PATH_SIZE);
     SafeCopy(GetString(ConfConstant::OCK_MMC_CS_TLS_DECRYPTER_PATH), tlsConfig.decrypterLibPath, TLS_PATH_SIZE);
+}
+
+void Configuration::GetMetricsTlsConfig(mmc_tls_config &tlsConfig)
+{
+    tlsConfig.tlsEnable = GetBool(ConfConstant::OCK_MMC_METRICS_TLS_ENABLE);
+    SafeCopy(GetString(ConfConstant::OCK_MMC_METRICS_TLS_CA_PATH), tlsConfig.caPath, TLS_PATH_SIZE);
+    SafeCopy(GetString(ConfConstant::OCK_MMC_METRICS_TLS_CRL_PATH), tlsConfig.crlPath, TLS_PATH_SIZE);
+    SafeCopy(GetString(ConfConstant::OCK_MMC_METRICS_TLS_CERT_PATH), tlsConfig.certPath, TLS_PATH_SIZE);
+    SafeCopy(GetString(ConfConstant::OCK_MMC_METRICS_TLS_KEY_PATH), tlsConfig.keyPath, TLS_PATH_SIZE);
+    SafeCopy(GetString(ConfConstant::OCK_MMC_METRICS_TLS_KEY_PASS_PATH), tlsConfig.keyPassPath, TLS_PATH_SIZE);
+    SafeCopy(GetString(ConfConstant::OCK_MMC_METRICS_TLS_PACKAGE_PATH), tlsConfig.packagePath, TLS_PATH_SIZE);
+    SafeCopy(GetString(ConfConstant::OCK_MMC_METRICS_TLS_DECRYPTER_PATH), tlsConfig.decrypterLibPath, TLS_PATH_SIZE);
 }
 
 int Configuration::ValidateTLSConfig(const mmc_tls_config &tlsConfig)

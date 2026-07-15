@@ -12,11 +12,14 @@
 #ifndef MEM_FABRIC_MMC_META_MANAGER_H
 #define MEM_FABRIC_MMC_META_MANAGER_H
 
+#include <cstdint>
 #include <functional>
-#include <thread>
 #include <list>
 #include <mutex>
 #include <atomic>
+#include <string>
+#include <thread>
+#include <utility>
 
 #include "mmc_global_allocator.h"
 #include "mmc_mem_obj_meta.h"
@@ -35,6 +38,14 @@ constexpr uint16_t DEFAULT_REWARM_HIGH_WATERMARK = 95U;
 constexpr uint16_t REWARM_WATERMARK_DELTA = 5U;
 constexpr uint16_t REWARM_WATERMARK_MIN = 10U;
 constexpr uint16_t REWARM_WATERMARK_MAX = 95U;
+
+struct MmcMetaChangeCallbacks {
+    using Callback = std::function<void(const std::string &key, uint32_t rank, uint16_t mediaType)>;
+
+    mutable std::mutex mutex;
+    Callback stored;
+    Callback removed;
+};
 
 struct MmcMemMetaDesc {
     uint16_t prot_{0};
@@ -328,6 +339,13 @@ public:
         metaNetServer_ = metaNetServer;
     }
 
+    void SetChangeCallbacks(const MmcMetaChangeCallbacks &callbacks)
+    {
+        std::lock_guard<std::mutex> lock(changeCallbacks_.mutex);
+        changeCallbacks_.stored = callbacks.stored;
+        changeCallbacks_.removed = callbacks.removed;
+    }
+
     // UBS IO metadata event handlers
     Result RemoveSsdBlob(const std::string &key, uint32_t rank);
 
@@ -386,6 +404,8 @@ private:
         MmcMemObjMetaPtr memObj;
         MmcMemBlobPtr ssdBlob;
         MmcMemBlobDesc ssdDesc;
+        MmcMemBlobPtr dstBlob;
+        MmcMemBlobDesc dstDesc;
         uint32_t opRankId = 0;
         uint32_t opSeq = 0;
     };
@@ -394,12 +414,6 @@ private:
         size_t index;
         MmcMemObjMetaPtr memObj;
         MmcMemBlobPtr pendingBlob;
-    };
-
-    struct AllocResults {
-        std::vector<MmcMemBlobPtr> dstBlobs;
-        std::vector<MmcMemBlobDesc> dstDescs;
-        std::vector<bool> allocOk;
     };
 
     struct BatchRpcData {
@@ -427,14 +441,8 @@ private:
     void PendingWaitAndFill(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                             std::vector<MmcMemMetaDesc> &objMetas, PendingRewarmWait &w);
 
-    size_t BatchAllocForRewarm(const std::vector<std::string> &keys, const std::vector<RewarmEntry> &group,
-                               AllocResults &results);
-
-    size_t AttachAndCollectBatch(const std::vector<std::string> &keys, const std::vector<RewarmEntry> &group,
-                                 AllocResults &results, BatchRpcData &batch);
-
     Result SendBatchRpc(uint32_t rank, const std::vector<std::string> &keys, const std::vector<RewarmEntry> &group,
-                        BatchRpcData &batch, AllocResults &results);
+                        BatchRpcData &batch, size_t groupSize, std::vector<bool> &copyOk);
 
     void RollbackEntry(const std::string &key, const RewarmEntry &entry, MmcMemBlobPtr &dstBlob,
                        const MmcMemBlobDesc &dstDesc, MediaType dstMedia);
@@ -464,6 +472,8 @@ private:
     MmcMetaExtConfig extConfig_;
     MetaNetServerPtr metaNetServer_;
     MmcThreadPoolPtr threadPool_;
+
+    MmcMetaChangeCallbacks changeCallbacks_;
     MmcThreadPoolPtr rewarmThreadPool_;
     std::unordered_set<uint32_t> ssdEnabledRanks_;
     mutable std::mutex ssdMutex_;
