@@ -100,17 +100,6 @@ public:
     std::string GetDataOpType() const;
     inline uint32_t RankId() const;
 
-    // Bandwidth counters: accumulated Put/Get bytes since last query.
-    // Callers should read then diff to compute bytes-per-second.
-    int64_t GetTotalPutBytes() const
-    {
-        return totalPutBytes_.load(std::memory_order_relaxed);
-    }
-    int64_t GetTotalGetBytes() const
-    {
-        return totalGetBytes_.load(std::memory_order_relaxed);
-    }
-
 private:
     Result InternalCreateBm(const mmc_bm_create_config_t &createConfig, uint32_t worldSize);
 
@@ -123,11 +112,6 @@ private:
     uint32_t bmRankId_;
     MediaType mediaType_{MEDIA_NONE};
     mmc_bm_create_config_t createConfig_{};
-
-    // Accumulated bytes transferred via BatchDataPut / BatchDataGet.
-    // Use std::atomic for lock-free writes from multiple threads.
-    std::atomic<int64_t> totalPutBytes_{0};
-    std::atomic<int64_t> totalGetBytes_{0};
 };
 
 uint32_t MmcBmProxy::RankId() const

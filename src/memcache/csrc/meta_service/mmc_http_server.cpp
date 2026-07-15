@@ -453,6 +453,21 @@ void MmcHttpServer::RegisterMetricsEndpoint()
         ReplyTextOk(res, result);
     });
 
+    server_.Get("/metrics/io_perf_trace", [this](const httplib::Request &, httplib::Response &res) {
+        if (restApiFacade_ == nullptr) {
+            ReplyJsonError200(res, kErrorInternalServer);
+            return;
+        }
+
+        std::string result;
+        const Result ret = restApiFacade_->BuildPtracerParsedMetrics(result);
+        if (ret != MMC_OK) {
+            ReplyJsonError200(res, kErrorInternalServer);
+            return;
+        }
+        ReplyTextOk(res, result, kContentTypePrometheus);
+    });
+
     server_.Get("/metrics/ptracer", [this](const httplib::Request &, httplib::Response &res) {
         if (restApiFacade_ == nullptr) {
             ReplyJsonError200(res, kErrorInternalServer);
@@ -466,21 +481,6 @@ void MmcHttpServer::RegisterMetricsEndpoint()
             return;
         }
         ReplyTextOk(res, result);
-    });
-
-    server_.Get("/metrics/ptracer_parsed", [this](const httplib::Request &, httplib::Response &res) {
-        if (restApiFacade_ == nullptr) {
-            ReplyJsonError200(res, kErrorInternalServer);
-            return;
-        }
-
-        std::string result;
-        const Result ret = restApiFacade_->BuildPtracerParsedMetrics(result);
-        if (ret != MMC_OK) {
-            ReplyJsonError200(res, kErrorInternalServer);
-            return;
-        }
-        ReplyTextOk(res, result, kContentTypePrometheus);
     });
 
     server_.Get("/api/v1/analysis/alloc_free_latency", [this](const httplib::Request &, httplib::Response &res) {

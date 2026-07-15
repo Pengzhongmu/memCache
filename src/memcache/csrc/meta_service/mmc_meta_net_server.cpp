@@ -173,8 +173,6 @@ Result MetaNetServer::HandleLinkBroken(const NetLinkPtr &link)
     TP_TRACE_BEGIN(TP_MMC_META_CLEAR_RESOURCE);
     auto ret = metaService_->ClearResource(rankId);
     TP_TRACE_END(TP_MMC_META_CLEAR_RESOURCE, ret);
-    // 清理该 Client 上报的指标数据
-    MmcMetaClientMetricsStore::GetInstance().RemoveMetrics(static_cast<uint32_t>(rankId));
     return ret;
 }
 
@@ -463,20 +461,10 @@ Result MetaNetServer::HandleReportMetrics(const NetContextPtr &context)
 
     PerClientMetrics metrics;
     metrics.rankId = req.rankId;
-    metrics.putBandwidthBps = req.putBandwidthBps;
-    metrics.getBandwidthBps = req.getBandwidthBps;
-    metrics.putLatencyP50 = req.putLatencyP50;
-    metrics.putLatencyP99 = req.putLatencyP99;
-    metrics.putLatencyAvg = req.putLatencyAvg;
-    metrics.putLatencyMax = req.putLatencyMax;
-    metrics.getLatencyP50 = req.getLatencyP50;
-    metrics.getLatencyP99 = req.getLatencyP99;
-    metrics.getLatencyAvg = req.getLatencyAvg;
-    metrics.getLatencyMax = req.getLatencyMax;
-    metrics.putSizeAvg = req.putSizeAvg;
-    metrics.putSizeMax = req.putSizeMax;
-    metrics.getSizeAvg = req.getSizeAvg;
-    metrics.getSizeMax = req.getSizeMax;
+    metrics.putLatency = req.putLatency;
+    metrics.getLatency = req.getLatency;
+    metrics.putSize = req.putSize;
+    metrics.getSize = req.getSize;
 
     MmcMetaClientMetricsStore::GetInstance().UpdateMetrics(req.rankId, metrics);
 

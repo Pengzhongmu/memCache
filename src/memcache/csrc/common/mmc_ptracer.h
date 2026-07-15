@@ -21,7 +21,6 @@
 namespace ock {
 namespace mmc {
 
-// ptracer 统计内部以整数存储，乘/除此值以保留 3 位小数的精度（例如传输大小）
 constexpr uint64_t kPtracerPrecision = 1000ULL;
 
 } // namespace mmc
@@ -60,13 +59,11 @@ enum TP_MMC_MOD {
 
     TP_MMC_LOCAL_PUT,
     TP_MMC_LOCAL_BATCH_PUT,
-    TP_MMC_LOCAL_BATCH_PUT_SIZE,      // 聚合多 blob 路径的传输大小
-    TP_MMC_LOCAL_BATCH_PUT_BLOB_SIZE, // 单 blob 路径的传输大小
+    TP_MMC_LOCAL_BATCH_PUT_SIZE,
     TP_MMC_LOCAL_BATCH_PUT_SYNC,
     TP_MMC_LOCAL_GET,
     TP_MMC_LOCAL_BATCH_GET,
-    TP_MMC_LOCAL_BATCH_GET_SIZE,      // 聚合多 blob 路径的传输大小
-    TP_MMC_LOCAL_BATCH_GET_BLOB_SIZE, // 单 blob 路径的传输大小
+    TP_MMC_LOCAL_BATCH_GET_SIZE,
     TP_MMC_LOCAL_BATCH_GET_SYNC,
     TP_MMC_LOCAL_UPDATE,
     TP_MMC_LOCAL_BATCH_UPDATE,
