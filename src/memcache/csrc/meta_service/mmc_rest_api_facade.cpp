@@ -21,7 +21,6 @@
 
 #include "ptracer.h"
 
-#include "ptracer_format_parser.h"
 #include "mmc_logger.h"
 #include "mmc_meta_client_metrics_store.h"
 #include "mmc_meta_metric_manager.h"
@@ -855,135 +854,35 @@ Result MmcRestApiFacade::GetAllocFreeLatencyText(std::string &result) const
     return MMC_OK;
 }
 
-// 输出带 label 的 Prometheus double gauge 指标行
-constexpr int K_DOUBLE_OUTPUT_PRECISION = 3; // double 输出精度
-
-namespace {
-void AppendGaugeDouble(std::ostringstream &oss, const std::string &metricName, const std::string &labels, double value)
-{
-    oss << metricName;
-    if (!labels.empty()) {
-        oss << '{' << labels << '}';
-    }
-    oss << ' ' << std::fixed << std::setprecision(K_DOUBLE_OUTPUT_PRECISION) << value << '\n';
-}
-} // namespace
-
-void MmcRestApiFacade::AppendPtracerLatencyMetrics(std::ostringstream &oss, PtracerFormatParser &parser) const
-{
-    // HELP/TYPE 头部
-    oss << "# HELP memcache_put_latency_us Put (Alloc) operation latency in microseconds from Meta ptracer\n";
-    oss << "# TYPE memcache_put_latency_us gauge\n";
-    oss << "# HELP memcache_get_latency_us Get operation latency in microseconds from Meta ptracer\n";
-    oss << "# TYPE memcache_get_latency_us gauge\n";
-    oss << "# HELP memcache_exist_latency_us Exist operation latency in microseconds from Meta ptracer\n";
-    oss << "# TYPE memcache_exist_latency_us gauge\n";
-
-    // Put 延时
-    {
-        auto v = parser.GetValues("TP_MMC_META_BATCH_PUT");
-        if (!v.valid) {
-            v = parser.GetValues("TP_MMC_META_PUT");
-        }
-        AppendGaugeDouble(oss, "memcache_put_latency_us", "quantile=\"p50\"", v.p50);
-        AppendGaugeDouble(oss, "memcache_put_latency_us", "quantile=\"p99\"", v.p99);
-        AppendGaugeDouble(oss, "memcache_put_latency_us", "quantile=\"p999\"", v.p999);
-        AppendGaugeDouble(oss, "memcache_put_latency_us", "quantile=\"avg\"", v.avg);
-        AppendGaugeDouble(oss, "memcache_put_latency_us", "quantile=\"max\"", v.max);
-    }
-
-    // Get 延时
-    {
-        auto v = parser.GetValues("TP_MMC_META_BATCH_GET");
-        if (!v.valid) {
-            v = parser.GetValues("TP_MMC_META_GET");
-        }
-        AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"p50\"", v.p50);
-        AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"p99\"", v.p99);
-        AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"p999\"", v.p999);
-        AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"avg\"", v.avg);
-        AppendGaugeDouble(oss, "memcache_get_latency_us", "quantile=\"max\"", v.max);
-    }
-
-    // Exist 延时
-    {
-        auto v = parser.GetValues("TP_MMC_META_BATCH_EXIST");
-        if (!v.valid) {
-            v = parser.GetValues("TP_MMC_META_EXIST");
-        }
-        AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"p50\"", v.p50);
-        AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"p99\"", v.p99);
-        AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"p999\"", v.p999);
-        AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"avg\"", v.avg);
-        AppendGaugeDouble(oss, "memcache_exist_latency_us", "quantile=\"max\"", v.max);
-    }
-}
-
-void MmcRestApiFacade::AppendClientTransferMetrics(std::ostringstream &oss) const
-{
-    oss << "# HELP memcache_swap_bandwidth_bps Swap data bandwidth in bytes per second, reported by clients\n";
-    oss << "# TYPE memcache_swap_bandwidth_bps gauge\n";
-    oss << "# HELP memcache_transfer_latency_us Transfer total latency in microseconds, reported by clients\n";
-    oss << "# TYPE memcache_transfer_latency_us gauge\n";
-    oss << "# HELP memcache_transfer_size_bytes Batch transfer data size in bytes, reported by clients\n";
-    oss << "# TYPE memcache_transfer_size_bytes gauge\n";
-
-    const auto &allMetrics = MmcMetaClientMetricsStore::GetInstance().GetAllMetrics();
-    for (const auto &[rankId, m] : allMetrics) {
-        const std::string rankLabel = "rank=\"" + std::to_string(rankId) + "\"";
-
-        // 带宽 (B/s)
-        AppendGaugeDouble(oss, "memcache_swap_bandwidth_bps", rankLabel + ",direction=\"put\"",
-                          static_cast<double>(m.putBandwidthBps));
-        AppendGaugeDouble(oss, "memcache_swap_bandwidth_bps", rankLabel + ",direction=\"get\"",
-                          static_cast<double>(m.getBandwidthBps));
-
-        // Put 传输延时
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"put\",quantile=\"p50\"",
-                          m.putLatencyP50);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"put\",quantile=\"p99\"",
-                          m.putLatencyP99);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"put\",quantile=\"avg\"",
-                          m.putLatencyAvg);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"put\",quantile=\"max\"",
-                          m.putLatencyMax);
-
-        // Get 传输延时
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"get\",quantile=\"p50\"",
-                          m.getLatencyP50);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"get\",quantile=\"p99\"",
-                          m.getLatencyP99);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"get\",quantile=\"avg\"",
-                          m.getLatencyAvg);
-        AppendGaugeDouble(oss, "memcache_transfer_latency_us", rankLabel + ",operation=\"get\",quantile=\"max\"",
-                          m.getLatencyMax);
-
-        // Batch 传输大小 — Put
-        AppendGaugeDouble(oss, "memcache_transfer_size_bytes", rankLabel + ",operation=\"put\",quantile=\"avg\"",
-                          m.putSizeAvg);
-        AppendGaugeDouble(oss, "memcache_transfer_size_bytes", rankLabel + ",operation=\"put\",quantile=\"max\"",
-                          m.putSizeMax);
-
-        // Batch 传输大小 — Get
-        AppendGaugeDouble(oss, "memcache_transfer_size_bytes", rankLabel + ",operation=\"get\",quantile=\"avg\"",
-                          m.getSizeAvg);
-        AppendGaugeDouble(oss, "memcache_transfer_size_bytes", rankLabel + ",operation=\"get\",quantile=\"max\"",
-                          m.getSizeMax);
-    }
-}
-
 Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
 {
     std::ostringstream oss;
+    oss << "# HELP memcache_transfer_latency_us Transfer total latency (us)\n"
+        << "# TYPE memcache_transfer_latency_us gauge\n"
+        << "# HELP memcache_transfer_size_bytes Batch transfer size (bytes)\n"
+        << "# TYPE memcache_transfer_size_bytes gauge\n";
 
-    // ---- 第一部分: Meta 自身操作延时 ----
-    const char *ptracerText = ptracer_get_all_tp_string();
-    PtracerFormatParser parser(ptracerText);
-    AppendPtracerLatencyMetrics(oss, parser);
+    static constexpr const char *kQuantileNames[] = {"p50", "p99", "p999", "avg", "max"};
 
-    // ---- 第二部分: Client 上报的带宽/传输延时/batch大小 ----
-    AppendClientTransferMetrics(oss);
-
+    const auto &all = MmcMetaClientMetricsStore::GetInstance().GetAllMetrics();
+    for (const auto &[rankId, m] : all) {
+        auto g = [&](const char *metric, const char *op, const char *q, double v) {
+            oss << metric << "{rank=\"" << rankId << "\",operation=\"" << op << "\",quantile=\"" << q << "\"} "
+                << std::fixed << std::setprecision(3) << v << '\n';
+        };
+        auto putMetric = [&](const char *metric, const std::array<double, kQuantileCount> &vals) {
+            for (size_t qi = 0; qi < kQuantileCount; ++qi)
+                g(metric, "put", kQuantileNames[qi], vals[qi]);
+        };
+        auto getMetric = [&](const char *metric, const std::array<double, kQuantileCount> &vals) {
+            for (size_t qi = 0; qi < kQuantileCount; ++qi)
+                g(metric, "get", kQuantileNames[qi], vals[qi]);
+        };
+        putMetric("memcache_transfer_latency_us", m.putLatency);
+        getMetric("memcache_transfer_latency_us", m.getLatency);
+        putMetric("memcache_transfer_size_bytes", m.putSize);
+        getMetric("memcache_transfer_size_bytes", m.getSize);
+    }
     result = oss.str();
     return MMC_OK;
 }

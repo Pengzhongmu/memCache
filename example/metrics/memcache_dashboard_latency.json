@@ -12,7 +12,7 @@
       }
     ]
   },
-  "description": "MemFabric Memcache latency, bandwidth, and transfer size dashboard. Requires GET /metrics/ptracer_parsed endpoint.",
+  "description": "MemCache client PUT/GET transfer latency and size dashboard. Latency from outermost pybind entry point. Size per SmemBmCopyBatch call. Bandwidth = Size / Time derived by Grafana.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -21,7 +21,7 @@
   "panels": [
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Meta Put (Alloc) RPC handler latency. Source: Meta ptracer TP_MMC_META_BATCH_PUT + TP_MMC_META_PUT. Use $quantile dropdown to filter percentile lines.",
+      "description": "Client PUT end-to-end latency (from pybind batch_put_from_layers entry to completion). Source: Client ptracer TP_MMC_PYBIND_BATCH_PUT_LAYERS → 10s dump callback RPC to Meta.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -39,100 +39,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 9, "w": 8, "x": 0, "y": 0 }, "id": 1,
-      "options": {
-        "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "multi", "sort": "desc" }
-      },
-      "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_put_latency_us{quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
-      ],
-      "title": "Meta Put Latency",
-      "type": "timeseries"
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Meta Get RPC handler latency. Source: Meta ptracer TP_MMC_META_BATCH_GET + TP_MMC_META_GET. Use $quantile dropdown to filter percentile lines.",
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "palette-classic" },
-          "custom": {
-            "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto",
-            "drawStyle": "line", "fillOpacity": 0, "gradientMode": "none",
-            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
-            "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5,
-            "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false,
-            "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" }
-          },
-          "mappings": [], "noValue": "-",
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
-          "unit": "µs"
-        },
-        "overrides": []
-      },
-      "gridPos": { "h": 9, "w": 8, "x": 8, "y": 0 }, "id": 2,
-      "options": {
-        "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "multi", "sort": "desc" }
-      },
-      "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_get_latency_us{quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
-      ],
-      "title": "Meta Get Latency",
-      "type": "timeseries"
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Meta Exist RPC handler latency. Source: Meta ptracer TP_MMC_META_BATCH_EXIST + TP_MMC_META_EXIST.",
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "palette-classic" },
-          "custom": {
-            "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto",
-            "drawStyle": "line", "fillOpacity": 0, "gradientMode": "none",
-            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
-            "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5,
-            "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false,
-            "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" }
-          },
-          "mappings": [], "noValue": "-",
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
-          "unit": "µs"
-        },
-        "overrides": []
-      },
-      "gridPos": { "h": 9, "w": 8, "x": 16, "y": 0 }, "id": 3,
-      "options": {
-        "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
-        "tooltip": { "mode": "multi", "sort": "desc" }
-      },
-      "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_exist_latency_us{quantile=~\"$quantile\"}", "legendFormat": "{{quantile}}", "range": true, "refId": "A" }
-      ],
-      "title": "Meta Exist Latency",
-      "type": "timeseries"
-    },
-    {
-      "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Client Put total transfer latency (from first batch submit to all futures complete). Source: Client ptracer → 5s RPC report to Meta.",
-      "fieldConfig": {
-        "defaults": {
-          "color": { "mode": "palette-classic" },
-          "custom": {
-            "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto",
-            "drawStyle": "line", "fillOpacity": 0, "gradientMode": "none",
-            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
-            "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5,
-            "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false,
-            "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" }
-          },
-          "mappings": [], "noValue": "-",
-          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
-          "unit": "µs"
-        },
-        "overrides": []
-      },
-      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 10 }, "id": 4,
+      "gridPos": { "h": 12, "w": 12, "x": 0, "y": 0 }, "id": 1,
       "options": {
         "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
         "tooltip": { "mode": "multi", "sort": "desc" }
@@ -140,12 +47,12 @@
       "targets": [
         { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", quantile=~\"$quantile\"}", "legendFormat": "{{quantile}} @ {{rank}}", "range": true, "refId": "A" }
       ],
-      "title": "Client Put Transfer Latency",
+      "title": "Client PUT Latency",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Client Get total transfer latency (from first batch submit to all futures complete). Source: Client ptracer → 5s RPC report to Meta.",
+      "description": "Client GET end-to-end latency (from pybind batch_get_into_layers entry to completion). Source: Client ptracer TP_MMC_PYBIND_BATCH_GET_LAYERS → 10s dump callback RPC to Meta.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -163,7 +70,7 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 10 }, "id": 5,
+      "gridPos": { "h": 12, "w": 12, "x": 12, "y": 0 }, "id": 2,
       "options": {
         "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
         "tooltip": { "mode": "multi", "sort": "desc" }
@@ -171,12 +78,12 @@
       "targets": [
         { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", quantile=~\"$quantile\"}", "legendFormat": "{{quantile}} @ {{rank}}", "range": true, "refId": "A" }
       ],
-      "title": "Client Get Transfer Latency",
+      "title": "Client GET Latency",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Client Swap throughput. Thin lines = per rank, thick lines = total across all clients. Source: Client MmcBmProxy byte counters.",
+      "description": "Client PUT derived bandwidth: Size / Latency × 1,000,000 = B/s. Uses same quantile from both size and latency metrics.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -192,30 +99,53 @@
           "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
           "unit": "Bps"
         },
-        "overrides": [
-          {
-            "matcher": { "id": "byName", "options": "TOTAL" },
-            "properties": [ { "id": "custom.lineWidth", "value": 2 } ]
-          }
-        ]
+        "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 20 }, "id": 6,
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 10 }, "id": 3,
       "options": {
         "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_swap_bandwidth_bps{rank=~\"$rank\", direction=\"put\"}", "legendFormat": "Put @ {{rank}}", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_swap_bandwidth_bps{rank=~\"$rank\", direction=\"get\"}", "legendFormat": "Get @ {{rank}}", "range": true, "refId": "B" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "sum(memcache_swap_bandwidth_bps{direction=\"put\"})", "legendFormat": "Put TOTAL", "range": true, "refId": "C" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "sum(memcache_swap_bandwidth_bps{direction=\"get\"})", "legendFormat": "Get TOTAL", "range": true, "refId": "D" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=~\"$quantile\"} / on(rank,quantile) memcache_transfer_latency_us{rank=~\"$rank\", operation=\"put\", quantile=~\"$quantile\"} * 1000000", "legendFormat": "{{quantile}} @ {{rank}}", "range": true, "refId": "A" }
       ],
-      "title": "Client Swap Bandwidth",
+      "title": "Client PUT Bandwidth",
       "type": "timeseries"
     },
     {
       "datasource": { "type": "prometheus", "uid": "${datasource}" },
-      "description": "Client per-call transfer data size — avg for typical size, max for largest single call. Source: Client ptracer TP_MMC_LOCAL_BATCH_PUT_SIZE / TP_MMC_LOCAL_BATCH_GET_SIZE.",
+      "description": "Client GET derived bandwidth: Size / Latency × 1,000,000 = B/s. Uses same quantile from both size and latency metrics.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto",
+            "drawStyle": "line", "fillOpacity": 0, "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5,
+            "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" }
+          },
+          "mappings": [], "noValue": "-",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
+          "unit": "Bps"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 10 }, "id": 4,
+      "options": {
+        "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=~\"$quantile\"} / on(rank,quantile) memcache_transfer_latency_us{rank=~\"$rank\", operation=\"get\", quantile=~\"$quantile\"} * 1000000", "legendFormat": "{{quantile}} @ {{rank}}", "range": true, "refId": "A" }
+      ],
+      "title": "Client GET Bandwidth",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "description": "Client PUT per-call transfer data size — P50 typical size, P999 tail, MAX peak. Source: Client ptracer TP_MMC_LOCAL_BATCH_PUT_SIZE.",
       "fieldConfig": {
         "defaults": {
           "color": { "mode": "palette-classic" },
@@ -233,22 +163,52 @@
         },
         "overrides": []
       },
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 20 }, "id": 7,
+      "gridPos": { "h": 10, "w": 12, "x": 0, "y": 20 }, "id": 5,
       "options": {
         "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
         "tooltip": { "mode": "multi", "sort": "desc" }
       },
       "targets": [
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=~\"avg|max\"}", "legendFormat": "Put {{quantile}} @ {{rank}}", "range": true, "refId": "A" },
-        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=~\"avg|max\"}", "legendFormat": "Get {{quantile}} @ {{rank}}", "range": true, "refId": "B" }
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"put\", quantile=~\"$quantile\"}", "legendFormat": "{{quantile}} @ {{rank}}", "range": true, "refId": "A" }
       ],
-      "title": "Client Transfer Size",
+      "title": "Client PUT Size",
+      "type": "timeseries"
+    },
+    {
+      "datasource": { "type": "prometheus", "uid": "${datasource}" },
+      "description": "Client GET per-call transfer data size — P50 typical size, P999 tail, MAX peak. Source: Client ptracer TP_MMC_LOCAL_BATCH_GET_SIZE.",
+      "fieldConfig": {
+        "defaults": {
+          "color": { "mode": "palette-classic" },
+          "custom": {
+            "axisBorderShow": false, "axisCenteredZero": false, "axisColorMode": "text", "axisLabel": "", "axisPlacement": "auto",
+            "drawStyle": "line", "fillOpacity": 0, "gradientMode": "none",
+            "hideFrom": { "legend": false, "tooltip": false, "viz": false },
+            "insertNulls": false, "lineInterpolation": "linear", "lineWidth": 1, "pointSize": 5,
+            "scaleDistribution": { "type": "linear" }, "showPoints": "auto", "spanNulls": false,
+            "stacking": { "group": "A", "mode": "none" }, "thresholdsStyle": { "mode": "off" }
+          },
+          "mappings": [], "noValue": "-",
+          "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null } ] },
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "gridPos": { "h": 10, "w": 12, "x": 12, "y": 20 }, "id": 6,
+      "options": {
+        "legend": { "calcs": ["mean", "lastNotNull"], "displayMode": "table", "placement": "bottom", "showLegend": true },
+        "tooltip": { "mode": "multi", "sort": "desc" }
+      },
+      "targets": [
+        { "datasource": { "type": "prometheus", "uid": "${datasource}" }, "editorMode": "code", "expr": "memcache_transfer_size_bytes{rank=~\"$rank\", operation=\"get\", quantile=~\"$quantile\"}", "legendFormat": "{{quantile}} @ {{rank}}", "range": true, "refId": "A" }
+      ],
+      "title": "Client GET Size",
       "type": "timeseries"
     }
   ],
   "refresh": "30s",
   "schemaVersion": 39,
-  "tags": ["MemCache", "latency", "bandwidth", "transfer"],
+  "tags": ["MemCache", "latency", "size", "client"],
   "templating": {
     "list": [
       {
@@ -262,20 +222,20 @@
         "allValue": ".*",
         "current": { "selected": true, "text": "All", "value": "$__all" },
         "datasource": { "type": "prometheus", "uid": "${datasource}" },
-        "definition": "label_values(memcache_swap_bandwidth_bps, rank)",
+        "definition": "label_values(memcache_transfer_latency_us, rank)",
         "hide": 0, "includeAll": true, "label": "Rank (Client)", "multi": true,
         "name": "rank", "options": [],
-        "query": { "query": "label_values(memcache_swap_bandwidth_bps, rank)", "refId": "StandardVariableQuery" },
+        "query": { "query": "label_values(memcache_transfer_latency_us, rank)", "refId": "StandardVariableQuery" },
         "refresh": 2, "regex": "", "skipUrlSync": false, "sort": 1, "type": "query"
       },
       {
         "allValue": ".*",
         "current": { "selected": true, "text": ["All"], "value": ["$__all"] },
         "datasource": { "type": "prometheus", "uid": "${datasource}" },
-        "definition": "label_values(memcache_put_latency_us, quantile)",
+        "definition": "label_values(memcache_transfer_latency_us, quantile)",
         "hide": 0, "includeAll": true, "label": "Quantile", "multi": true,
         "name": "quantile", "options": [],
-        "query": { "query": "label_values(memcache_put_latency_us, quantile)", "refId": "StandardVariableQuery" },
+        "query": { "query": "label_values(memcache_transfer_latency_us, quantile)", "refId": "StandardVariableQuery" },
         "refresh": 1, "regex": "", "skipUrlSync": false, "sort": 0, "type": "query"
       }
     ]
@@ -283,8 +243,8 @@
   "time": { "from": "now-30m", "to": "now" },
   "timepicker": {},
   "timezone": "",
-  "title": "MemCache Latency / Bandwidth / Transfer Size",
+  "title": "Memcache Client Performance Panel",
   "uid": "memcache-dashboard-latency",
-  "version": 3,
+  "version": 1,
   "weekStart": ""
 }

@@ -13,6 +13,7 @@
 #ifndef MF_HYBRID_MMC_MSG_CLIENT_META_H
 #define MF_HYBRID_MMC_MSG_CLIENT_META_H
 
+#include <array>
 #include "mmc_mem_blob.h"
 #include "mmc_msg_base.h"
 #include "mmc_msg_packer.h"
@@ -1259,30 +1260,20 @@ struct UbsIoMetaDeleteResponse : MsgBase {
     }
 };
 
-// ============================================================================
-// Client → Meta: 上报带宽和传输延时指标
-// ============================================================================
-// Client 周期性 (5s) 采集 ptracer 数据和 BM 字节计数器，通过 SyncCall 上报。
-struct ReportMetricsRequest : MsgBase {
+// Client 周期性 (约 10s，由 ptracer dump 线程驱动) 采集 ptracer 数据，通过 SyncCall 上报。
+inline constexpr size_t kQuantileCount = 5;
+
+// per-Client 指标快照，Client 解析、RPC 传输、Meta 存储共用
+struct PerClientMetrics {
     uint32_t rankId{0};
-    // Swap 带宽 (B/s)
-    uint64_t putBandwidthBps{0};
-    uint64_t getBandwidthBps{0};
-    // Put 总传输延时 (us)
-    double putLatencyP50{0.0};
-    double putLatencyP99{0.0};
-    double putLatencyAvg{0.0};
-    double putLatencyMax{0.0};
-    // Get 总传输延时 (us)
-    double getLatencyP50{0.0};
-    double getLatencyP99{0.0};
-    double getLatencyAvg{0.0};
-    double getLatencyMax{0.0};
-    // Batch 传输大小 (bytes)
-    double putSizeAvg{0.0};
-    double putSizeMax{0.0};
-    double getSizeAvg{0.0};
-    double getSizeMax{0.0};
+    std::array<double, kQuantileCount> putLatency{};
+    std::array<double, kQuantileCount> getLatency{};
+    std::array<double, kQuantileCount> putSize{};
+    std::array<double, kQuantileCount> getSize{};
+};
+
+struct ReportMetricsRequest : MsgBase {
+    PerClientMetrics metrics;
 
     ReportMetricsRequest() : MsgBase{0, ML_REPORT_METRICS_REQ, 0} {}
 
@@ -1291,21 +1282,11 @@ struct ReportMetricsRequest : MsgBase {
         packer.Serialize(msgVer);
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
-        packer.Serialize(rankId);
-        packer.Serialize(putBandwidthBps);
-        packer.Serialize(getBandwidthBps);
-        packer.Serialize(putLatencyP50);
-        packer.Serialize(putLatencyP99);
-        packer.Serialize(putLatencyAvg);
-        packer.Serialize(putLatencyMax);
-        packer.Serialize(getLatencyP50);
-        packer.Serialize(getLatencyP99);
-        packer.Serialize(getLatencyAvg);
-        packer.Serialize(getLatencyMax);
-        packer.Serialize(putSizeAvg);
-        packer.Serialize(putSizeMax);
-        packer.Serialize(getSizeAvg);
-        packer.Serialize(getSizeMax);
+        packer.Serialize(metrics.rankId);
+        packer.Serialize(metrics.putLatency);
+        packer.Serialize(metrics.getLatency);
+        packer.Serialize(metrics.putSize);
+        packer.Serialize(metrics.getSize);
         return MMC_OK;
     }
 
@@ -1314,21 +1295,11 @@ struct ReportMetricsRequest : MsgBase {
         packer.Deserialize(msgVer);
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
-        packer.Deserialize(rankId);
-        packer.Deserialize(putBandwidthBps);
-        packer.Deserialize(getBandwidthBps);
-        packer.Deserialize(putLatencyP50);
-        packer.Deserialize(putLatencyP99);
-        packer.Deserialize(putLatencyAvg);
-        packer.Deserialize(putLatencyMax);
-        packer.Deserialize(getLatencyP50);
-        packer.Deserialize(getLatencyP99);
-        packer.Deserialize(getLatencyAvg);
-        packer.Deserialize(getLatencyMax);
-        packer.Deserialize(putSizeAvg);
-        packer.Deserialize(putSizeMax);
-        packer.Deserialize(getSizeAvg);
-        packer.Deserialize(getSizeMax);
+        packer.Deserialize(metrics.rankId);
+        packer.Deserialize(metrics.putLatency);
+        packer.Deserialize(metrics.getLatency);
+        packer.Deserialize(metrics.putSize);
+        packer.Deserialize(metrics.getSize);
         return MMC_OK;
     }
 };
