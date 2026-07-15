@@ -91,6 +91,7 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     MmcMetaExtConfig extConfig{};
     extConfig.prefetchEnabled = options.prefetchEnabled;
     extConfig.asyncFlushEnabled = options_.asyncFlushEnabled;
+    extConfig.pendingWaitTimeoutMs = options_.pendingWaitTimeoutMs;
     MMC_RETURN_ERROR(metaMgrProxy_->Start(options_.leaseTtlMs, options.evictThresholdHigh, options.evictThresholdLow,
                                           options.rewarmDramWatermark, extConfig),
                      "Failed to start meta mgr proxy of meta service " << name_);
