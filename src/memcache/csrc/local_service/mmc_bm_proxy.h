@@ -12,6 +12,7 @@
 #ifndef MEM_FABRIC_MMC_BM_PROXY_H
 #define MEM_FABRIC_MMC_BM_PROXY_H
 
+#include <atomic>
 #include <mutex>
 #include <map>
 #include <vector>

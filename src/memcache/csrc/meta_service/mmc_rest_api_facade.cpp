@@ -16,11 +16,13 @@
 #include <chrono>
 #include <cctype>
 #include <ctime>
+#include <iomanip>
 #include <sstream>
 
 #include "ptracer.h"
 
 #include "mmc_logger.h"
+#include "mmc_meta_client_metrics_store.h"
 #include "mmc_meta_metric_manager.h"
 #include "smem_config_store_errno.h"
 
@@ -847,6 +849,39 @@ Result MmcRestApiFacade::GetAllocFreeLatencyText(std::string &result) const
         if (line.find(kPtracerAllocName) != std::string::npos || line.find(kPtracerRemoveName) != std::string::npos) {
             oss << line << '\n';
         }
+    }
+    result = oss.str();
+    return MMC_OK;
+}
+
+Result MmcRestApiFacade::BuildPtracerParsedMetrics(std::string &result) const
+{
+    std::ostringstream oss;
+    oss << "# HELP memcache_transfer_latency_us Transfer total latency (us)\n"
+        << "# TYPE memcache_transfer_latency_us gauge\n"
+        << "# HELP memcache_transfer_size_bytes Batch transfer size (bytes)\n"
+        << "# TYPE memcache_transfer_size_bytes gauge\n";
+
+    static constexpr const char *kQuantileNames[] = {"p50", "p99", "p999", "avg", "max"};
+
+    const auto &all = MmcMetaClientMetricsStore::GetInstance().GetAllMetrics();
+    for (const auto &[rankId, m] : all) {
+        auto g = [&](const char *metric, const char *op, const char *q, double v) {
+            oss << metric << "{rank=\"" << rankId << "\",operation=\"" << op << "\",quantile=\"" << q << "\"} "
+                << std::fixed << std::setprecision(3) << v << '\n';
+        };
+        auto putMetric = [&](const char *metric, const std::array<double, kQuantileCount> &vals) {
+            for (size_t qi = 0; qi < kQuantileCount; ++qi)
+                g(metric, "put", kQuantileNames[qi], vals[qi]);
+        };
+        auto getMetric = [&](const char *metric, const std::array<double, kQuantileCount> &vals) {
+            for (size_t qi = 0; qi < kQuantileCount; ++qi)
+                g(metric, "get", kQuantileNames[qi], vals[qi]);
+        };
+        putMetric("memcache_transfer_latency_us", m.putLatency);
+        getMetric("memcache_transfer_latency_us", m.getLatency);
+        putMetric("memcache_transfer_size_bytes", m.putSize);
+        getMetric("memcache_transfer_size_bytes", m.getSize);
     }
     result = oss.str();
     return MMC_OK;
