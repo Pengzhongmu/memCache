@@ -15,7 +15,7 @@ export BUILD_OPEN_ABI=${3:-OFF}
 export BUILD_PYTHON=${4:-ON}
 export ENABLE_PTRACER=${5:-ON}
 export INCREMENTAL=${6:-OFF}
-export BUILD_UBSIO=${7:-OFF}
+export BUILD_UBSIO=${7:-ON}
 
 readonly SCRIPT_FULL_PATH=$(dirname $(readlink -f "$0"))
 readonly PROJECT_FULL_PATH=$(dirname "$SCRIPT_FULL_PATH")
