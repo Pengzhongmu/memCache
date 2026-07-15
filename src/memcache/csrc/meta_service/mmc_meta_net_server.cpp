@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_meta_net_server.h"
+#include "mmc_meta_client_metrics_store.h"
 #include "mmc_msg_base.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_meta_service.h"
@@ -89,6 +90,8 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BATCH_BLOB_COPY_REQ, nullptr);
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UBSIO_META_DELETE_REQ,
                                       std::bind(&MetaNetServer::HandleUbsIoMetaDelete, this, std::placeholders::_1));
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_REPORT_METRICS_REQ,
+                                      std::bind(&MetaNetServer::HandleReportMetrics, this, std::placeholders::_1));
     server->RegNewLinkHandler(std::bind(&MetaNetServer::HandleNewLink, this, std::placeholders::_1));
     server->RegLinkBrokenHandler(std::bind(&MetaNetServer::HandleLinkBroken, this, std::placeholders::_1));
 
@@ -447,6 +450,19 @@ Result MetaNetServer::HandleBatchUpdateLease(const NetContextPtr &context)
     (void)ret;
     MMC_LOG_DEBUG("HandleBatchUpdateLease keys (size " << req.keys_.size() << ") finish: " << Join(req.keys_));
 
+    return context->Reply(req.msgId, resp);
+}
+
+Result MetaNetServer::HandleReportMetrics(const NetContextPtr &context)
+{
+    MMC_ASSERT_LOG_AND_RETURN(context != nullptr, "context is nullptr", MMC_ERROR);
+    ReportMetricsRequest req;
+    context->GetRequest<ReportMetricsRequest>(req);
+
+    MmcMetaClientMetricsStore::GetInstance().UpdateMetrics(req.metrics.rankId, req.metrics);
+
+    Response resp;
+    resp.ret_ = MMC_OK;
     return context->Reply(req.msgId, resp);
 }
 

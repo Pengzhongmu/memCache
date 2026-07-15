@@ -88,6 +88,7 @@ public:
 
     Result GetPtracerText(std::string &result) const;
     Result GetAllocFreeLatencyText(std::string &result) const;
+    Result BuildPtracerParsedMetrics(std::string &result) const;
 
 private:
     RestHaSnapshot GetHaSnapshot() const;
