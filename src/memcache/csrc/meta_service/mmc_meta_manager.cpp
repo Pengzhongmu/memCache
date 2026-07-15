@@ -84,6 +84,7 @@ void FillSingleBlobQueryInfo(const MmcMemObjMetaPtr &objMeta, const MmcMemBlobPt
     queryInfo.prot_ = objMeta->Prot();
     queryInfo.valid_ = true;
 }
+
 } // namespace
 
 Result MmcMetaManager::RegisterGvaPendingWriteBlob(const std::string &key, uint64_t operateId,
@@ -297,9 +298,10 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
     uint32_t opSeq = GetSequenceByOperateId(operateId);
 
     std::map<uint32_t, std::vector<RewarmEntry>> rankGroups;
+    std::vector<SelectedBlobEntry> selectedBlobs;
     std::vector<PendingRewarmWait> pendingWaitList;
     TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET_CLASSIFY);
-    ClassifyAndGroupKeys(keys, opRankId, opSeq, objMetas, rankGroups, pendingWaitList);
+    ClassifyAndGroupKeys(keys, opRankId, opSeq, objMetas, rankGroups, selectedBlobs, pendingWaitList);
     TP_TRACE_END(TP_MMC_META_BATCH_GET_CLASSIFY, MMC_OK);
 
     std::vector<std::future<void>> futures;
@@ -327,12 +329,15 @@ Result MmcMetaManager::GetByRank(const std::vector<std::string> &keys, uint64_t 
         TP_TRACE_END(TP_MMC_META_BATCH_GET_REWARM_WAIT, MMC_OK);
     }
 
+    ApplySelectedBlobs(keys, opRankId, opSeq, objMetas, selectedBlobs);
+
     return MMC_OK;
 }
 
 void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                                           std::vector<MmcMemMetaDesc> &objMetas,
                                           std::map<uint32_t, std::vector<RewarmEntry>> &rankGroups,
+                                          std::vector<SelectedBlobEntry> &selectedBlobs,
                                           std::vector<PendingRewarmWait> &pendingWaitList)
 {
     size_t keyCount = keys.size();
@@ -348,75 +353,30 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
         metaContainer_->Promote(keys[i]);
 
         std::unique_lock<std::mutex> guard(memObj->Mutex());
-        MmcBlobFilterPtr filterPtr = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, MEDIA_NONE, NONE);
-        auto blobs = memObj->GetBlobs(filterPtr);
+        auto classification = ClassifyBlobs(memObj);
+        auto &selectedBlob = classification.upperBlob;
+        auto &pendingBlob = classification.pendingBlob;
+        auto &lowerBlob = classification.lowerBlob;
 
-        MmcMemBlobPtr selectedBlob = nullptr;
-        MmcMemBlobPtr pendingBlob = nullptr;
-        MmcMemBlobPtr lowerBlob = nullptr;
-
-        for (auto &blob : blobs) {
-            if (blob == nullptr) {
-                continue;
-            }
-            MediaType type = static_cast<MediaType>(blob->Type());
-            bool isLowestTier = (MoveDown(type) == MEDIA_NONE);
-            if (isLowestTier) {
-                if (blob->State() == READABLE && lowerBlob == nullptr) {
-                    lowerBlob = blob;
-                }
-            } else if (type != MEDIA_NONE) {
-                auto state = blob->State();
-                if (state == READABLE) {
-                    selectedBlob = blob;
-                    break;
-                }
-                if (state == ALLOCATED && pendingBlob == nullptr) {
-                    pendingBlob = blob;
-                }
-            }
-        }
-
-        bool resolved = false;
-        if (selectedBlob != nullptr) {
-            auto readRet = selectedBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
-            if (readRet == MMC_OK) {
-                MmcMetaMetricManager::GetInstance().IncrementGetHitDramCounter(selectedBlob->GetDesc().rank_);
-                objMetas[i].prot_ = memObj->Prot();
-                objMetas[i].priority_ = memObj->Priority();
-                objMetas[i].size_ = memObj->Size();
-                objMetas[i].blobs_.push_back(selectedBlob->GetDesc());
-                objMetas[i].numBlobs_ = 1;
-                resolved = true;
-            }
-        }
-        if (!resolved && pendingBlob != nullptr) {
-            // rewarm already in progress by another thread, wait concurrently
+        if (selectedBlob != nullptr && metaContainer_->GetMediaType(keys[i]) != MEDIA_NONE) {
+            selectedBlobs.push_back({i, memObj, selectedBlob, opRankId, opSeq});
+        } else if (pendingBlob != nullptr) {
+            // 其他线程正在回温，并发等待
             pendingWaitList.push_back({i, memObj, pendingBlob});
-            resolved = true;
-        }
-        if (!resolved && lowerBlob != nullptr) {
+        } else if (lowerBlob != nullptr) {
             MediaType srcMedia = static_cast<MediaType>(lowerBlob->Type());
             MediaType dstMedia = MoveUp(srcMedia);
             if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
                 MmcMetaMetricManager::GetInstance().IncrementGetHitDramCounter(lowerBlob->GetDesc().rank_);
-                objMetas[i].prot_ = memObj->Prot();
-                objMetas[i].priority_ = memObj->Priority();
-                objMetas[i].size_ = memObj->Size();
-                objMetas[i].blobs_.push_back(lowerBlob->GetDesc());
-                objMetas[i].numBlobs_ = 1;
+                objMetas[i].FillFromMeta(memObj,{lowerBlob->GetDesc()});
             } else {
                 auto readRet = lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
                 if (readRet != MMC_OK) {
                     MMC_LOG_WARN("key: " << keys[i] << " lowerBlob READ_START failed (rewarm), ret: " << readRet);
                     continue;
                 }
-                AllocOptions allocOpt{};
-                allocOpt.blobSize_ = lowerBlob->Size();
-                allocOpt.numBlobs_ = 1;
-                allocOpt.mediaType_ = dstMedia;
-                allocOpt.flags_ = ALLOC_FORCE_BY_RANK;
-                allocOpt.preferredRank_.push_back(lowerBlob->GetDesc().rank_);
+                AllocOptions allocOpt(lowerBlob->Size(), 1, dstMedia,
+                                      {lowerBlob->GetDesc().rank_}, ALLOC_FORCE_BY_RANK);
                 std::vector<MmcMemBlobPtr> newBlobs;
                 CheckAndEvict(dstMedia, lowerBlob->Size());
                 auto allocRet = globalAllocator_->Alloc(allocOpt, newBlobs);
@@ -446,16 +406,9 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
                 // 与 FreeBlobs 的 DecrementRewarmBytesCurrent 配对，否则量表下溢
                 MmcMetaMetricManager::GetInstance().IncrementRewarmBytesCurrent(newBlobs[0]->Size(),
                                                                                 newBlobs[0]->GetDesc().rank_);
-                RewarmEntry entry;
-                entry.index = i;
-                entry.memObj = memObj;
-                entry.ssdBlob = lowerBlob;
-                entry.ssdDesc = lowerBlob->GetDesc();
-                entry.dstBlob = newBlobs[0];
-                entry.dstDesc = newBlobs[0]->GetDesc();
-                entry.opRankId = opRankId;
-                entry.opSeq = opSeq;
-                rankGroups[entry.ssdDesc.rank_].push_back(std::move(entry));
+                rankGroups[lowerBlob->GetDesc().rank_].emplace_back(i, memObj, lowerBlob,
+                                                                    lowerBlob->GetDesc(), newBlobs[0],
+                                                                    newBlobs[0]->GetDesc(), opRankId, opSeq);
             }
         }
     }
@@ -502,13 +455,19 @@ Result MmcMetaManager::SendBatchRpc(uint32_t rank, const std::vector<std::string
 void MmcMetaManager::RollbackEntry(const std::string &key, const RewarmEntry &entry, MmcMemBlobPtr &dstBlob,
                                    const MmcMemBlobDesc &dstDesc, MediaType dstMedia)
 {
+    if (entry.memObj == nullptr) {
+        MMC_LOG_ERROR("rewarm rollback: memObj is null, key=" << key);
+        return;
+    }
     std::unique_lock<std::mutex> guard(entry.memObj->Mutex());
     MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(dstDesc.rank_, dstMedia, NONE);
     entry.memObj->FreeBlobs(key, globalAllocator_, rbFilter, false);
 
-    auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
-    if (finishRet != MMC_OK) {
-        MMC_LOG_WARN("Failed to release SSD read lease during rewarm rollback, key=" << key << ", ret=" << finishRet);
+    if (entry.ssdBlob != nullptr) {
+        auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
+        if (finishRet != MMC_OK) {
+            MMC_LOG_WARN("Failed to release SSD read lease during rewarm rollback, key=" << key << ", ret=" << finishRet);
+        }
     }
 
     MMC_LOG_DEBUG("rollback failed rewarm for key=" << key);
@@ -517,18 +476,28 @@ void MmcMetaManager::RollbackEntry(const std::string &key, const RewarmEntry &en
 Result MmcMetaManager::ApplyRewarm(const std::string &key, RewarmEntry &entry, MmcMemBlobPtr &dstBlob,
                                    const RewarmCtx &ctx, MmcMemMetaDesc &objMeta)
 {
+    if (entry.memObj == nullptr || dstBlob == nullptr) {
+        MMC_LOG_ERROR("rewarm apply: memObj or dstBlob is null, key=" << key);
+        return MMC_ERROR;
+    }
     std::unique_lock<std::mutex> guard(entry.memObj->Mutex());
+
+    auto releaseSsdLease = [&entry, &key](const std::string &context) {
+        if (entry.ssdBlob != nullptr) {
+            auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
+            if (finishRet != MMC_OK) {
+                MMC_LOG_WARN("Failed to release SSD read lease " << context << ", key=" << key
+                                                                  << ", ret=" << finishRet);
+            }
+        }
+    };
 
     Result ret = dstBlob->UpdateState(key, entry.ssdDesc.rank_, 0, MMC_WRITE_OK);
     if (ret != MMC_OK) {
         MMC_LOG_WARN("WRITE_OK failed for key=" << key << ", ret=" << ret);
         MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(dstBlob->GetDesc().rank_, ctx.dstMedia, NONE);
         entry.memObj->FreeBlobs(key, globalAllocator_, rbFilter, false);
-        auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
-        if (finishRet != MMC_OK) {
-            MMC_LOG_WARN("Failed to release SSD read lease after WRITE_OK failed, key=" << key
-                                                                                        << ", ret=" << finishRet);
-        }
+        releaseSsdLease("after WRITE_OK failed");
         return ret;
     }
 
@@ -537,27 +506,16 @@ Result MmcMetaManager::ApplyRewarm(const std::string &key, RewarmEntry &entry, M
         MMC_LOG_WARN("READ_START failed after WRITE_OK for key=" << key << ", ret=" << ret);
         MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(dstBlob->GetDesc().rank_, ctx.dstMedia, NONE);
         entry.memObj->FreeBlobs(key, globalAllocator_, rbFilter, false);
-        auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
-        if (finishRet != MMC_OK) {
-            MMC_LOG_WARN("Failed to release SSD read lease after READ_START failed, key=" << key
-                                                                                          << ", ret=" << finishRet);
-        }
+        releaseSsdLease("after READ_START failed");
         return ret;
     }
 
-    // 保留源 SSD blob 作为冗余副本，若 DRAM 被淘汰则无需重复 CopyBlob
-    objMeta.prot_ = entry.memObj->Prot();
-    objMeta.priority_ = entry.memObj->Priority();
-    objMeta.size_ = entry.memObj->Size();
-    objMeta.blobs_.push_back(dstBlob->GetDesc());
-    objMeta.numBlobs_ = objMeta.blobs_.size();
-
-    auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
-    if (finishRet != MMC_OK) {
-        MMC_LOG_WARN("Failed to release SSD read lease after rewarm, key=" << key << ", ret=" << finishRet);
-    }
+    releaseSsdLease("after rewarm");
 
     guard.unlock();
+
+    // 保留源 SSD blob 作为冗余副本，若 DRAM 被淘汰则无需重复 CopyBlob
+    objMeta.FillFromMeta(entry.memObj, {dstBlob->GetDesc()});
 
     metaContainer_->InsertLru(key, ctx.dstMedia);
     MmcMetaMetricManager::GetInstance().IncrementRewarmCounter(entry.ssdDesc.rank_);
@@ -571,9 +529,10 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
                                      std::vector<MmcMemMetaDesc> &objMetas)
 {
     size_t groupSize = group.size();
-    if (groupSize == 0) { // 防越界：下面 group[0] 及各索引依赖非空
+    if (groupSize == 0) {
         return;
     }
+
     BatchRpcData batch;
     for (size_t j = 0; j < groupSize; ++j) {
         auto &entry = group[j];
@@ -591,40 +550,54 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
     RewarmCtx ctx{opRankId, opSeq, static_cast<MediaType>(group[0].ssdDesc.mediaType_),
                   MoveUp(static_cast<MediaType>(group[0].ssdDesc.mediaType_))};
 
-    size_t okCnt = 0;
     if (rpcRet != MMC_OK) {
         MMC_LOG_ERROR("batch RPC failed for rank=" << rank << ", ret=" << rpcRet);
         for (size_t j = 0; j < groupSize; ++j) {
             RollbackEntry(keys[group[j].index], group[j], group[j].dstBlob, group[j].dstDesc, ctx.dstMedia);
             MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
         }
-        return;
+    } else {
+        TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET_REWARM_FINALIZE);
+        for (size_t j = 0; j < groupSize; ++j) {
+            if (!copyOk[j]) {
+                RollbackEntry(keys[group[j].index], group[j], group[j].dstBlob, group[j].dstDesc, ctx.dstMedia);
+                MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
+                continue;
+            }
+            Result ret =
+                ApplyRewarm(keys[group[j].index], group[j], group[j].dstBlob, ctx, objMetas[group[j].index]);
+            if (ret != MMC_OK) {
+                MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
+            }
+        }
+        TP_TRACE_END(TP_MMC_META_BATCH_GET_REWARM_FINALIZE, MMC_OK);
     }
+}
 
-    TP_TRACE_BEGIN(TP_MMC_META_BATCH_GET_REWARM_FINALIZE);
-    for (size_t j = 0; j < groupSize; ++j) {
-        // 拷贝失败的 key：回滚，不能置 READABLE
-        if (!copyOk[j]) {
-            RollbackEntry(keys[group[j].index], group[j], group[j].dstBlob, group[j].dstDesc, ctx.dstMedia);
-            MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
-            continue;
-        }
-        Result ret = ApplyRewarm(keys[group[j].index], group[j], group[j].dstBlob, ctx, objMetas[group[j].index]);
+void MmcMetaManager::ApplySelectedBlobs(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
+                                        std::vector<MmcMemMetaDesc> &objMetas,
+                                        std::vector<SelectedBlobEntry> &selectedBlobs)
+{
+    for (auto &entry : selectedBlobs) {
+        std::unique_lock<std::mutex> guard(entry.memObj->Mutex());
+        auto ret = entry.dstBlob->UpdateState(keys[entry.index], entry.opRankId, entry.opSeq, MMC_READ_START);
         if (ret == MMC_OK) {
-            okCnt++;
+            objMetas[entry.index].FillFromMeta(entry.memObj, {entry.dstBlob->GetDesc()});
+            MmcMetaMetricManager::GetInstance().IncrementGetHitDramCounter(entry.dstBlob->GetDesc().rank_);
         } else {
-            // ApplyRewarm 失败时已自行回滚，这里只计失败
-            MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
+            MMC_LOG_WARN("Selected blob READ_START failed for key=" << keys[entry.index] << ", ret=" << ret);
         }
     }
-    TP_TRACE_END(TP_MMC_META_BATCH_GET_REWARM_FINALIZE, MMC_OK);
-    MMC_LOG_DEBUG("finalized " << okCnt << "/" << groupSize << " keys for rank=" << rank);
 }
 
 void MmcMetaManager::PendingWaitAndFill(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                                         std::vector<MmcMemMetaDesc> &objMetas, PendingRewarmWait &w)
 {
     static const auto kPendingWaitTimeout = std::chrono::milliseconds(extConfig_.pendingWaitTimeoutMs);
+    if (w.memObj == nullptr || w.pendingBlob == nullptr) {
+        MMC_LOG_ERROR("pending wait: memObj or pendingBlob is null, key=" << keys[w.index]);
+        return;
+    }
     std::unique_lock<std::mutex> guard(w.memObj->Mutex());
     if (w.pendingBlob->State() != READABLE) {
         w.pendingBlob->WaitUntilReadable(guard, kPendingWaitTimeout);
@@ -633,11 +606,7 @@ void MmcMetaManager::PendingWaitAndFill(const std::vector<std::string> &keys, ui
     if (w.pendingBlob->State() == READABLE) {
         auto readRet = w.pendingBlob->UpdateState(keys[w.index], opRankId, opSeq, MMC_READ_START);
         if (readRet == MMC_OK) {
-            objMetas[w.index].prot_ = w.memObj->Prot();
-            objMetas[w.index].priority_ = w.memObj->Priority();
-            objMetas[w.index].size_ = w.memObj->Size();
-            objMetas[w.index].blobs_.push_back(w.pendingBlob->GetDesc());
-            objMetas[w.index].numBlobs_ = 1;
+            objMetas[w.index].FillFromMeta(w.memObj, {w.pendingBlob->GetDesc()});
             MmcMetaMetricManager::GetInstance().IncrementGetHitDramCounter(w.pendingBlob->GetDesc().rank_);
         } else {
             MMC_LOG_WARN("key: " << keys[w.index] << " pending rewarm READ_START failed, ret=" << readRet);
@@ -932,6 +901,7 @@ Result MmcMetaManager::UpdateBlobState(const uint64_t gva, const uint64_t size, 
 void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta,
                                     const MmcBlobFilterPtr &filter, bool triggerSsdPreFree)
 {
+    MMC_LOG_DEBUG("async remove enqueue, key=" << key);
     auto future = threadPool_->Enqueue(
         [&](const std::string keyL, const MmcMemObjMetaPtr metaL, MmcGlobalAllocatorPtr allocator,
             MmcBlobFilterPtr filterL, bool triggerSsdPreFreeL) {
@@ -1445,11 +1415,6 @@ Result MmcMetaManager::CopyBlobToSsd(const std::string &key, const MmcMemObjMeta
         return ret;
     }
 
-    ret = ssdBlob->Backup(key);
-    if (ret != MMC_OK) {
-        MMC_LOG_WARN("CopyBlobToSsd: Backup SSD failed, key=" << key << ", ret=" << ret);
-    }
-
     MMC_LOG_DEBUG("CopyBlobToSsd ok, key=" << key << ", dstRank=" << dstDesc.rank_ << ", size=" << dstDesc.size_);
     return MMC_OK;
 }
@@ -1572,7 +1537,6 @@ bool MmcMetaManager::HandleMoveBlobExistingDst(const std::string &key, const Mmc
         return false;
     }
 
-    dstBlobPtrs[0]->Backup(key);
     MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(src.rank_, src.mediaType_, NONE);
     auto blobs = objMeta->FreeBlobs(key, globalAllocator_, srcFilter);
     MmcLocation dstSameRank{srcRank, dst.mediaType_};
@@ -1779,15 +1743,6 @@ bool MmcMetaManager::HandleEvictSsdBranch(const std::string &key, const MmcMemOb
     uint16_t dramWatermark = GetRewarmWatermark(MEDIA_DRAM);
     if (globalAllocator_->IsAboveUsageRatio(MEDIA_DRAM, dramWatermark)) {
         MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dram_full_skip_ssd");
-        if (evictRank != UINT32_MAX) {
-            MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(evictRank, MEDIA_SSD, NONE);
-            if (ssdFilter != nullptr) {
-                auto ssdBlobs = objMeta->GetBlobs(ssdFilter);
-                if (!ssdBlobs.empty()) {
-                    ssdBlobs[0]->Backup(key);
-                }
-            }
-        }
         outResult = EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, MEDIA_SSD, false);
         return true;
     }
@@ -1845,7 +1800,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     std::vector<MmcMemBlobDesc> evictBlobs;
     objMeta->GetBlobsDesc(evictBlobs, srcFilter);
     if (evictBlobs.empty()) {
-        MMC_LOG_DEBUG("Evict skip key=" << key << " from " << srcMediaType << ", no READABLE blobs");
+        MMC_LOG_WARN("Evict skip key=" << key << " from " << srcMediaType << ", no READABLE blobs");
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictResult::FAIL;
     }
@@ -1918,10 +1873,6 @@ Result MmcMetaManager::RewarmAllocBlob(const std::string &key, const MmcMemBlobD
 void MmcMetaManager::RewarmFinalize(const std::string &key, const MmcMemBlobPtr &blob, MediaType dstMediaType,
                                     uint32_t srcRank)
 {
-    Result ret = blob->Backup(key);
-    if (ret != MMC_OK) {
-        MMC_LOG_WARN("Backup failed for rewarm, key=" << key << ", ret=" << ret);
-    }
     metaContainer_->InsertLru(key, dstMediaType);
     MmcMetaMetricManager::GetInstance().IncrementRewarmCounter(srcRank);
     MMC_LOG_INFO("rewarmed key=" << key << " to " << dstMediaType << ", size=" << blob->Size());

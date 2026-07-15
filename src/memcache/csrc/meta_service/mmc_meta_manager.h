@@ -99,6 +99,15 @@ struct MmcMemMetaDesc {
     {
         return size_;
     };
+
+    void FillFromMeta(const MmcMemObjMetaPtr &memObj, std::vector<MmcMemBlobDesc> blobDescs)
+    {
+        prot_ = memObj->Prot();
+        priority_ = memObj->Priority();
+        size_ = memObj->Size();
+        numBlobs_ = static_cast<uint8_t>(blobDescs.size());
+        blobs_ = std::move(blobDescs);
+    }
 };
 
 struct MmcMetaExtConfig {
@@ -403,12 +412,27 @@ private:
 
 private:
     struct RewarmEntry {
-        size_t index;
-        MmcMemObjMetaPtr memObj;
-        MmcMemBlobPtr ssdBlob;
+        size_t index = 0;
+        MmcMemObjMetaPtr memObj = nullptr;
+        MmcMemBlobPtr ssdBlob = nullptr;
         MmcMemBlobDesc ssdDesc;
-        MmcMemBlobPtr dstBlob;
+        MmcMemBlobPtr dstBlob = nullptr;
         MmcMemBlobDesc dstDesc;
+        uint32_t opRankId = 0;
+        uint32_t opSeq = 0;
+
+        RewarmEntry() = default;
+
+        RewarmEntry(size_t idx, MmcMemObjMetaPtr mo, MmcMemBlobPtr sb, const MmcMemBlobDesc &sd,
+                    MmcMemBlobPtr db, const MmcMemBlobDesc &dd, uint32_t rid, uint32_t seq)
+            : index(idx), memObj(mo), ssdBlob(sb), ssdDesc(sd), dstBlob(db), dstDesc(dd), opRankId(rid), opSeq(seq)
+        {}
+    };
+
+    struct SelectedBlobEntry {
+        size_t index = 0;
+        MmcMemObjMetaPtr memObj = nullptr;
+        MmcMemBlobPtr dstBlob = nullptr;
         uint32_t opRankId = 0;
         uint32_t opSeq = 0;
     };
@@ -436,10 +460,14 @@ private:
     void ClassifyAndGroupKeys(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                               std::vector<MmcMemMetaDesc> &objMetas,
                               std::map<uint32_t, std::vector<RewarmEntry>> &rankGroups,
+                              std::vector<SelectedBlobEntry> &selectedBlobs,
                               std::vector<PendingRewarmWait> &pendingWaitList);
 
     void RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &group, const std::vector<std::string> &keys,
                          uint32_t opRankId, uint32_t opSeq, std::vector<MmcMemMetaDesc> &objMetas);
+
+    void ApplySelectedBlobs(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
+                            std::vector<MmcMemMetaDesc> &objMetas, std::vector<SelectedBlobEntry> &selectedBlobs);
 
     void PendingWaitAndFill(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                             std::vector<MmcMemMetaDesc> &objMetas, PendingRewarmWait &w);
