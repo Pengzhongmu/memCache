@@ -967,7 +967,7 @@ void MmcClientDefault::ProcessExpiredReadLeases()
     }
 }
 
-void MmcClientDefault::OnMetricsCollected(const ClientMetricsData &data)
+void MmcClientDefault::OnMetricsCollected(const std::vector<::MetricSample> &samples)
 {
     auto *self = gClientHandler;
     if (self == nullptr || self->bmProxy_ == nullptr || self->metaNetClient_ == nullptr) {
@@ -976,10 +976,15 @@ void MmcClientDefault::OnMetricsCollected(const ClientMetricsData &data)
 
     ReportMetricsRequest req;
     req.metrics.rankId = self->bmProxy_->RankId();
-    req.metrics.putLatency = data.putLatency;
-    req.metrics.getLatency = data.getLatency;
-    req.metrics.putSize = data.putSize;
-    req.metrics.getSize = data.getSize;
+    req.metrics.samples.resize(samples.size());
+    for (size_t i = 0; i < samples.size(); ++i) {
+        req.metrics.samples[i].name = samples[i].name;
+        req.metrics.samples[i].p50 = samples[i].p50;
+        req.metrics.samples[i].p99 = samples[i].p99;
+        req.metrics.samples[i].p999 = samples[i].p999;
+        req.metrics.samples[i].avg = samples[i].avg;
+        req.metrics.samples[i].max = samples[i].max;
+    }
 
     Response resp;
     const Result ret = self->metaNetClient_->SyncCall(req, resp, static_cast<int32_t>(self->rpcRetryTimeOut_));

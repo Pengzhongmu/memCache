@@ -129,7 +129,7 @@ public:
         return gClientHandler;
     }
 
-    static void OnMetricsCollected(const ClientMetricsData &data);
+    static void OnMetricsCollected(const std::vector<::MetricSample> &samples);
 
 private:
     explicit MmcClientDefault(const std::string &name) : name_(name) {}

@@ -1261,15 +1261,20 @@ struct UbsIoMetaDeleteResponse : MsgBase {
 };
 
 // Client 周期性 (约 10s，由 ptracer dump 线程驱动) 采集 ptracer 数据，通过 SyncCall 上报。
-inline constexpr size_t kQuantileCount = 5;
+// 每个 MetricSample 对应一个 TP 的时段分位数快照
+struct MetricSample {
+    std::string name;
+    double p50{0};
+    double p99{0};
+    double p999{0};
+    double avg{0};
+    double max{0};
+};
 
 // per-Client 指标快照，Client 解析、RPC 传输、Meta 存储共用
 struct PerClientMetrics {
     uint32_t rankId{0};
-    std::array<double, kQuantileCount> putLatency{};
-    std::array<double, kQuantileCount> getLatency{};
-    std::array<double, kQuantileCount> putSize{};
-    std::array<double, kQuantileCount> getSize{};
+    std::vector<MetricSample> samples;
 };
 
 struct ReportMetricsRequest : MsgBase {
@@ -1283,10 +1288,16 @@ struct ReportMetricsRequest : MsgBase {
         packer.Serialize(msgId);
         packer.Serialize(destRankId);
         packer.Serialize(metrics.rankId);
-        packer.Serialize(metrics.putLatency);
-        packer.Serialize(metrics.getLatency);
-        packer.Serialize(metrics.putSize);
-        packer.Serialize(metrics.getSize);
+        const uint32_t count = static_cast<uint32_t>(metrics.samples.size());
+        packer.Serialize(count);
+        for (const auto &s : metrics.samples) {
+            packer.Serialize(s.name);
+            packer.Serialize(s.p50);
+            packer.Serialize(s.p99);
+            packer.Serialize(s.p999);
+            packer.Serialize(s.avg);
+            packer.Serialize(s.max);
+        }
         return MMC_OK;
     }
 
@@ -1296,10 +1307,17 @@ struct ReportMetricsRequest : MsgBase {
         packer.Deserialize(msgId);
         packer.Deserialize(destRankId);
         packer.Deserialize(metrics.rankId);
-        packer.Deserialize(metrics.putLatency);
-        packer.Deserialize(metrics.getLatency);
-        packer.Deserialize(metrics.putSize);
-        packer.Deserialize(metrics.getSize);
+        uint32_t count = 0;
+        packer.Deserialize(count);
+        metrics.samples.resize(count);
+        for (uint32_t i = 0; i < count; ++i) {
+            packer.Deserialize(metrics.samples[i].name);
+            packer.Deserialize(metrics.samples[i].p50);
+            packer.Deserialize(metrics.samples[i].p99);
+            packer.Deserialize(metrics.samples[i].p999);
+            packer.Deserialize(metrics.samples[i].avg);
+            packer.Deserialize(metrics.samples[i].max);
+        }
         return MMC_OK;
     }
 };
