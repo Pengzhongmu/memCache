@@ -13,7 +13,6 @@
 #define MEM_FABRIC_MMC_CLIENT_DEFAULT_H
 
 #include <atomic>
-#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <thread>
@@ -28,6 +27,7 @@
 #include "mmc_thread_pool.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_periodic_task.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
@@ -129,6 +129,8 @@ public:
         return gClientHandler;
     }
 
+    static void OnMetricsCollected(const ClientMetricsData &data);
+
 private:
     explicit MmcClientDefault(const std::string &name) : name_(name) {}
     explicit MmcClientDefault(const MmcClientDefault &) = delete;
@@ -162,7 +164,6 @@ private:
                                  const std::vector<BlobActionResult> &actions);
     Result RegisterPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void ProcessExpiredReadLeases();
-    static void OnPostDump(const char *tpString);
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
                                const std::vector<size_t> &sizes, bool isPut, MediaType mediaType, size_t chunkSize);
     void BuildReadFinishRequestsByOperateId(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos,

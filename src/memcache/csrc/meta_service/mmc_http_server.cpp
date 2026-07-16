@@ -473,7 +473,7 @@ void MmcHttpServer::RegisterMetricsEndpoint()
         if (ret != MMC_OK) {
             return ReplyJsonError200(ctx, kErrorInternalServer);
         }
-        return ReplyTextOk(ctx, result);
+        return ReplyTextOk(ctx, result, kContentTypePrometheus);
     };
     server_->RegisterHttpHandler(acc::AccHttpMethod::GET, "/metrics/io_perf_trace", ptracerParsedHandler);
 
