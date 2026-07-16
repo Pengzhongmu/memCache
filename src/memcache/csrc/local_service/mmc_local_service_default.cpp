@@ -10,6 +10,7 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_local_service_default.h"
+#include "mmc_client_default.h"
 #include "mmc_meta_net_client.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_ptracer.h"
@@ -93,6 +94,16 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         std::bind(&MmcLocalServiceDefault::BlobDelete, this, std::placeholders::_1, std::placeholders::_2),
         std::bind(&MmcLocalServiceDefault::BatchCopyBlob, this, std::placeholders::_1, std::placeholders::_2,
                   std::placeholders::_3));
+
+    static const char *kTpNames[] = {
+        "TP_MMC_PYBIND_BATCH_PUT_LAYERS",
+        "TP_MMC_PYBIND_BATCH_GET_LAYERS",
+        "TP_MMC_LOCAL_BATCH_PUT_SIZE",
+        "TP_MMC_LOCAL_BATCH_GET_SIZE",
+    };
+    ptracer_register_metrics_collector(kTpNames, sizeof(kTpNames) / sizeof(kTpNames[0]),
+                                       MmcClientDefault::OnMetricsCollected);
+
     started_ = true;
     MMC_LOG_INFO("Started LocalService (" << name_ << ") server " << options_.discoveryURL
                                           << ", rank: " << options_.rankId);

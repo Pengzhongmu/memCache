@@ -19,7 +19,6 @@
 
 #include <algorithm>
 #include <chrono>
-#include <sstream>
 
 namespace ock {
 namespace mmc {
@@ -133,7 +132,6 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
     MMC_RETURN_ERROR(RegisterPeriodicTask("client_lease_cleanup", GVA_LEASE_CLEANUP_INTERVAL_SECONDS,
                                           [this]() { ProcessExpiredReadLeases(); }),
                      "Failed to register client periodic task");
-    ptracer_register_post_dump_cb(OnPostDump);
     started_ = true;
     return MMC_OK;
 }
@@ -969,63 +967,19 @@ void MmcClientDefault::ProcessExpiredReadLeases()
     }
 }
 
-namespace {
-
-void FillMetricsFromTpLine(const std::string &line, ReportMetricsRequest &req)
-{
-    static constexpr int K_COL_NAME = 2, K_COL_P50 = 7;
-    std::istringstream iss(line);
-    std::vector<std::string> tokens;
-    std::string t;
-    while (iss >> t) {
-        tokens.push_back(t);
-    }
-    if (tokens.size() < 12) {
-        return;
-    }
-
-    auto stod = [](const std::string &s) { return s.empty() ? 0.0 : std::stod(s); };
-
-    std::array<double, kQuantileCount> *target = nullptr;
-    const std::string &name = tokens[K_COL_NAME];
-    if (name == "TP_MMC_PYBIND_BATCH_PUT_LAYERS") {
-        target = &req.metrics.putLatency;
-    } else if (name == "TP_MMC_PYBIND_BATCH_GET_LAYERS") {
-        target = &req.metrics.getLatency;
-    } else if (name == "TP_MMC_LOCAL_BATCH_PUT_SIZE") {
-        target = &req.metrics.putSize;
-    } else if (name == "TP_MMC_LOCAL_BATCH_GET_SIZE") {
-        target = &req.metrics.getSize;
-    } else {
-        return;
-    }
-
-    for (size_t qi = 0; qi < kQuantileCount; ++qi) {
-        (*target)[qi] = stod(tokens[K_COL_P50 + qi]);
-    }
-}
-} // namespace
-
-void MmcClientDefault::OnPostDump(const char *tpString)
+void MmcClientDefault::OnMetricsCollected(const ClientMetricsData &data)
 {
     auto *self = gClientHandler;
-    if (self == nullptr || tpString == nullptr || tpString[0] == '\0') {
-        return;
-    }
-    if (self->bmProxy_ == nullptr || self->metaNetClient_ == nullptr) {
+    if (self == nullptr || self->bmProxy_ == nullptr || self->metaNetClient_ == nullptr) {
         return;
     }
 
     ReportMetricsRequest req;
     req.metrics.rankId = self->bmProxy_->RankId();
-
-    std::istringstream iss(tpString);
-    std::string line;
-    while (std::getline(iss, line)) {
-        if (!line.empty()) {
-            FillMetricsFromTpLine(line, req);
-        }
-    }
+    req.metrics.putLatency = data.putLatency;
+    req.metrics.getLatency = data.getLatency;
+    req.metrics.putSize = data.putSize;
+    req.metrics.getSize = data.getSize;
 
     Response resp;
     const Result ret = self->metaNetClient_->SyncCall(req, resp, static_cast<int32_t>(self->rpcRetryTimeOut_));
