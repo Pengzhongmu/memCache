@@ -92,13 +92,13 @@ public:
         MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
         metricManager.IncrementRequestCounter(RestMetricType::REMOVE);
         resp.ret_ = metaMangerPtr_->Remove(req.key_);
-        IncrementResultCounter(metricManager, RestMetricType::REMOVE, resp.ret_);
         if (ubsIoEnable_) {
             Result ubsIoRet = ubsIoProxy_->Delete(req.key_);
             if (resp.ret_ != MMC_OK) {
                 resp.ret_ = ubsIoRet;
             }
         }
+        IncrementResultCounter(metricManager, RestMetricType::REMOVE, resp.ret_);
         return resp.ret_;
     }
 
@@ -111,23 +111,34 @@ public:
             metricManager.IncrementRequestCounter(RestMetricType::REMOVE);
             Result metaRet = metaMangerPtr_->Remove(key);
             resp.results_.emplace_back(metaRet);
-            IncrementResultCounter(metricManager, RestMetricType::REMOVE, metaRet);
         }
-        IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_REMOVE, resp.results_);
+
+        bool ubsIoFailed = false;
         if (ubsIoEnable_) {
             std::vector<int> ubsIoResults(req.keys_.size(), MMC_OK);
             Result ret = ubsIoProxy_->BatchDelete(req.keys_, ubsIoResults);
             if (ret != MMC_OK) {
                 MMC_LOG_ERROR("ubsIo batch delete failed, ret: " << ret);
-                return MMC_ERROR;
-            }
-            for (size_t i = 0; i < req.keys_.size(); ++i) {
-                if (resp.results_[i] != MMC_OK) {
-                    resp.results_[i] = ubsIoResults[i];
+                ubsIoFailed = true;
+            } else {
+                for (size_t i = 0; i < req.keys_.size(); ++i) {
+                    if (resp.results_[i] != MMC_OK) {
+                        resp.results_[i] = ubsIoResults[i];
+                    }
                 }
             }
         }
-        return MMC_OK;
+
+        for (size_t i = 0; i < req.keys_.size(); ++i) {
+            IncrementResultCounter(metricManager, RestMetricType::REMOVE, resp.results_[i]);
+        }
+        if (ubsIoFailed) {
+            metricManager.IncrementFailureCounter(RestMetricType::BATCH_REMOVE);
+        } else {
+            IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_REMOVE, resp.results_);
+        }
+
+        return ubsIoFailed ? MMC_ERROR : MMC_OK;
     }
 
     Result RemoveAll(const RemoveAllRequest &req, Response &resp)
@@ -164,10 +175,10 @@ public:
         MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
         metricManager.IncrementRequestCounter(RestMetricType::EXIST_KEY);
         resp.ret_ = metaMangerPtr_->ExistKey(req.key_);
-        IncrementResultCounter(metricManager, RestMetricType::EXIST_KEY, resp.ret_);
         if (ubsIoEnable_ && resp.ret_ == MMC_UNMATCHED_KEY) {
             resp.ret_ = ubsIoProxy_->Exist(req.key_) == 1 ? MMC_OK : MMC_UNMATCHED_KEY;
         }
+        IncrementResultCounter(metricManager, RestMetricType::EXIST_KEY, resp.ret_);
         return resp.ret_;
     }
 
@@ -180,7 +191,7 @@ public:
         MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();
         metricManager.IncrementRequestCounter(RestMetricType::QUERY);
         Result metaRet = metaMangerPtr_->Query(req.key_, resp.queryInfo_);
-        IncrementResultCounter(metricManager, RestMetricType::QUERY, metaRet);
+        Result finalRet = metaRet;
         if (metaRet != MMC_OK && ubsIoEnable_) {
             size_t length = 0;
             Result ubsIoRet = ubsIoProxy_->GetLength(req.key_, length);
@@ -191,12 +202,14 @@ public:
                 resp.queryInfo_.blobRanks_[0] = UINT32_MAX;
                 resp.queryInfo_.blobTypes_[0] = MEDIA_SSD;
                 resp.queryInfo_.prot_ = 0;
-                return MMC_OK;
+                finalRet = MMC_OK;
+            } else {
+                MMC_LOG_WARN("ubsIo get length failed, ret: " << ubsIoRet);
+                finalRet = MMC_UNMATCHED_KEY;
             }
-            MMC_LOG_WARN("ubsIo get length failed, ret: " << ubsIoRet);
-            return MMC_UNMATCHED_KEY;
         }
-        return metaRet;
+        IncrementResultCounter(metricManager, RestMetricType::QUERY, finalRet);
+        return finalRet;
     }
 
     Result BatchQuery(const BatchQueryRequest &req, BatchQueryResponse &resp)
@@ -213,9 +226,9 @@ public:
             Result metaRet = metaMangerPtr_->Query(key, queryInfo);
             results.push_back(metaRet);
             resp.batchQueryInfos_.push_back(queryInfo);
-            IncrementResultCounter(metricManager, RestMetricType::QUERY, metaRet);
         }
-        IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_QUERY, results);
+
+        bool ubsIoFailed = false;
         if (ubsIoEnable_) {
             std::vector<std::string> ubsIoKeys;
             std::vector<size_t> ubsIoIndices;
@@ -233,22 +246,34 @@ public:
                 Result ret = ubsIoProxy_->BatchGetLength(ubsIoKeys, ubsIoLengths, ubsIoResults);
                 if (ret != MMC_OK) {
                     MMC_LOG_ERROR("ubsIo batch get length failed, ret: " << ret);
-                    return MMC_ERROR;
-                }
-                for (size_t idx = 0; idx < ubsIoIndices.size(); ++idx) {
-                    const size_t resultIndex = ubsIoIndices[idx];
-                    if (ubsIoResults[idx] == MMC_OK) {
-                        resp.batchQueryInfos_[resultIndex].valid_ = true;
-                        resp.batchQueryInfos_[resultIndex].size_ = ubsIoLengths[idx];
-                        resp.batchQueryInfos_[resultIndex].numBlobs_ = ssdQueryBlobCount;
-                        resp.batchQueryInfos_[resultIndex].blobRanks_[0] = UINT32_MAX;
-                        resp.batchQueryInfos_[resultIndex].blobTypes_[0] = MEDIA_SSD;
-                        resp.batchQueryInfos_[resultIndex].prot_ = 0;
+                    ubsIoFailed = true;
+                } else {
+                    for (size_t idx = 0; idx < ubsIoIndices.size(); ++idx) {
+                        const size_t resultIndex = ubsIoIndices[idx];
+                        if (ubsIoResults[idx] == MMC_OK) {
+                            resp.batchQueryInfos_[resultIndex].valid_ = true;
+                            resp.batchQueryInfos_[resultIndex].size_ = ubsIoLengths[idx];
+                            resp.batchQueryInfos_[resultIndex].numBlobs_ = ssdQueryBlobCount;
+                            resp.batchQueryInfos_[resultIndex].blobRanks_[0] = UINT32_MAX;
+                            resp.batchQueryInfos_[resultIndex].blobTypes_[0] = MEDIA_SSD;
+                            resp.batchQueryInfos_[resultIndex].prot_ = 0;
+                            results[resultIndex] = MMC_OK;
+                        }
                     }
                 }
             }
         }
-        return MMC_OK;
+
+        for (size_t i = 0; i < req.keys_.size(); ++i) {
+            IncrementResultCounter(metricManager, RestMetricType::QUERY, results[i]);
+        }
+        if (ubsIoFailed) {
+            metricManager.IncrementFailureCounter(RestMetricType::BATCH_QUERY);
+        } else {
+            IncrementBatchResultCounter(metricManager, RestMetricType::BATCH_QUERY, results);
+        }
+
+        return ubsIoFailed ? MMC_ERROR : MMC_OK;
     }
 
     const MmcMetaManagerPtr &GetMetaManager()
