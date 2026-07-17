@@ -76,7 +76,7 @@ private:
     const int32_t blobRebuildSendMaxCount = 10240;
 
     // Dynamic config polling
-    static constexpr const char *CONFIG_POLL_TASK_NAME = "DynamicConfigPolling";
+    static constexpr const char *configPollTaskName = "DynamicConfigPolling";
     time_t lastConfigMtime_{0};
 
     void StartConfigPolling();

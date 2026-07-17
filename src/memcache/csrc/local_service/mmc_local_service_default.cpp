@@ -300,7 +300,7 @@ void MmcLocalServiceDefault::StartConfigPolling()
     }
 
     auto ret = periodicTask->RegisterTask(
-        CONFIG_POLL_TASK_NAME, options_.dynamicConfigInterval,
+        configPollTaskName, options_.dynamicConfigInterval,
         [this]() {
             struct stat fileStat{};
             if (stat(options_.configFilePath, &fileStat) != 0) {
@@ -333,7 +333,7 @@ void MmcLocalServiceDefault::StopConfigPolling()
 {
     auto periodicTask = MmcPeriodicTaskFactory::GetInstance();
     if (periodicTask != nullptr) {
-        periodicTask->UnregisterTask(CONFIG_POLL_TASK_NAME);
+        periodicTask->UnregisterTask(configPollTaskName);
     }
 }
 
