@@ -683,14 +683,21 @@ void MmcLocalServiceDefault::HandleUbsIoMetaEvents(int type, const std::vector<s
     }
 
     if (type == UBSIO_META_DELETE) {
+        TP_TRACE_BEGIN(TP_MMC_UBS_IO_META_DELETE_RPC);
         UbsIoMetaDeleteRequest request;
         request.rank_ = options_.rankId;
         request.keys_ = keys;
+        for (size_t i = 0; i < keys.size(); ++i) {
+            MMC_LOG_INFO("UBS IO meta DELETE key[" << i << "]=" << keys[i]);
+        }
         UbsIoMetaDeleteResponse response;
         Result ret = SyncCallMeta(request, response, TIMEOUT_THIRTY);
+        TP_TRACE_END(TP_MMC_UBS_IO_META_DELETE_RPC, ret);
         if (ret != MMC_OK || response.ret_ != MMC_OK) {
             MMC_LOG_WARN("UBS IO meta DELETE RPC failed, ret=" << ret << ", resp=" << response.ret_
                                                                << ", keyCount=" << keys.size());
+        } else {
+            MMC_LOG_INFO("UBS IO meta DELETE RPC success, keyCount=" << keys.size());
         }
     } else {
         MMC_LOG_ERROR("unknown UBS IO meta event type=" << type << ", keyCount=" << keys.size());
