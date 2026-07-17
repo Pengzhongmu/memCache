@@ -105,7 +105,7 @@ struct MmcMemMetaDesc {
 
 struct MmcMetaExtConfig {
     bool prefetchEnabled = false;
-    uint32_t rewarmTimeoutMs = 300;
+    uint32_t promoteTimeoutMs = 300;
 };
 
 class MmcMetaManager : public MmcReferable {
