@@ -74,6 +74,7 @@ typedef struct {
     /* KV cache event publisher (opt-in, default disabled). */
     mmc_kv_events_config_t kvEvents;
     uint16_t rewarmDramWatermark;
+    uint32_t rewarmTimeoutMs;
     bool prefetchEnabled;
 } mmc_meta_service_config_t;
 

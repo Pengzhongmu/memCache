@@ -229,7 +229,7 @@ Result MmcMetaManager::TryRewarmForGet(const std::string &key, uint64_t operateI
 Result MmcMetaManager::ResolveAndFillMetaDesc(const std::string &key, uint64_t operateId, MmcBlobFilterPtr filterPtr,
                                               const MmcMemObjMetaPtr &memObj, MmcMemMetaDesc &objMeta)
 {
-    constexpr int rewarmWaitMs = 500;
+    int rewarmWaitMs = static_cast<int>(extConfig_.rewarmTimeoutMs);
 
     MMC_LOG_DEBUG("ResolveAndFillMetaDesc key=" << key);
 
@@ -640,10 +640,10 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
 void MmcMetaManager::PendingWaitAndFill(const std::vector<std::string> &keys, uint32_t opRankId, uint32_t opSeq,
                                         std::vector<MmcMemMetaDesc> &objMetas, PendingRewarmWait &w)
 {
-    static constexpr auto kPendingWaitTimeout = std::chrono::milliseconds(300);
+    static const auto pendingWaitTimeout = std::chrono::milliseconds(extConfig_.rewarmTimeoutMs);
     std::unique_lock<std::mutex> guard(w.memObj->Mutex());
     if (w.pendingBlob->State() != READABLE) {
-        w.pendingBlob->WaitUntilReadable(guard, kPendingWaitTimeout);
+        w.pendingBlob->WaitUntilReadable(guard, pendingWaitTimeout);
     }
 
     if (w.pendingBlob->State() == READABLE) {
