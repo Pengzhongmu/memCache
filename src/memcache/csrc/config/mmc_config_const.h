@@ -109,7 +109,7 @@ constexpr auto OCK_MMC_LOCAL_SERVICE_STORAGE_ENABLED = std::make_pair("ock.mmc.l
 constexpr int DEFAULT_REWARM_TIMEOUT_MS = 300;
 constexpr int MAX_REWARM_TIMEOUT_MS = 10000;
 constexpr auto OCK_MMC_REWARM_TIMEOUT_MS =
-    std::make_pair("ock.mmc.rewarm.timeout_ms", DEFAULT_REWARM_TIMEOUT_MS);
+    std::make_pair("ock.mmc.storage.rewarm.timeout_ms", DEFAULT_REWARM_TIMEOUT_MS);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;
