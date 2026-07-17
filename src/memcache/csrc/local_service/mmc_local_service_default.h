@@ -12,9 +12,7 @@
 #ifndef MEM_FABRIC_MMC_LOCAL_SERVICE_DEFAULT_H
 #define MEM_FABRIC_MMC_LOCAL_SERVICE_DEFAULT_H
 
-#include <atomic>
 #include <ctime>
-#include <thread>
 
 #include "mmc_meta_net_client.h"
 #include "mmc_local_service.h"
@@ -22,6 +20,7 @@
 #include "mmc_ubs_io_proxy.h"
 #include "mmc_blob_common.h"
 #include "mmc_def.h"
+#include "mmc_periodic_task.h"
 
 namespace ock {
 namespace mmc {
@@ -77,13 +76,11 @@ private:
     const int32_t blobRebuildSendMaxCount = 10240;
 
     // Dynamic config polling
-    std::thread configPollThread_;
-    std::atomic<bool> configPollRunning_{false};
+    static constexpr const char *CONFIG_POLL_TASK_NAME = "DynamicConfigPolling";
     time_t lastConfigMtime_{0};
 
     void StartConfigPolling();
     void StopConfigPolling();
-    void ConfigPollLoop();
     Result UpdateConfig();
 };
 

@@ -292,48 +292,49 @@ void MmcLocalServiceDefault::StartConfigPolling()
     } else {
         MMC_LOG_WARN("Failed to stat config file: " << options_.configFilePath);
     }
-    configPollRunning_.store(true);
-    configPollThread_ = std::thread(&MmcLocalServiceDefault::ConfigPollLoop, this);
+
+    auto periodicTask = MmcPeriodicTaskFactory::GetInstance();
+    if (periodicTask == nullptr) {
+        MMC_LOG_ERROR("Failed to get periodic task instance for config polling");
+        return;
+    }
+
+    auto ret = periodicTask->RegisterTask(
+        CONFIG_POLL_TASK_NAME, options_.dynamicConfigInterval,
+        [this]() {
+            struct stat fileStat{};
+            if (stat(options_.configFilePath, &fileStat) != 0) {
+                MMC_LOG_WARN("Failed to stat config file: " << options_.configFilePath);
+                return;
+            }
+            if (fileStat.st_mtime == lastConfigMtime_) {
+                return;
+            }
+            lastConfigMtime_ = fileStat.st_mtime;
+            MMC_LOG_INFO("Config file modified, reloading...");
+            auto ret = UpdateConfig();
+            if (ret != MMC_OK) {
+                MMC_LOG_WARN("Failed to update config, will retry next cycle");
+            }
+        });
+    if (!ret) {
+        MMC_LOG_ERROR("Failed to register config polling task");
+        return;
+    }
+    if (!periodicTask->IsRunning() && !periodicTask->Start()) {
+        MMC_LOG_ERROR("Failed to start periodic task scheduler for config polling");
+        return;
+    }
+    MMC_LOG_INFO("Config polling task registered, interval: " << options_.dynamicConfigInterval
+                                                              << "s, file: " << options_.configFilePath);
 }
 
 void MmcLocalServiceDefault::StopConfigPolling()
 {
-    configPollRunning_.store(false);
-    if (configPollThread_.joinable()) {
-        configPollThread_.join();
+    auto periodicTask = MmcPeriodicTaskFactory::GetInstance();
+    if (periodicTask != nullptr) {
+        periodicTask->UnregisterTask(CONFIG_POLL_TASK_NAME);
     }
-}
-
-void MmcLocalServiceDefault::ConfigPollLoop()
-{
-    MMC_LOG_INFO("Config polling thread started, interval: " << options_.dynamicConfigInterval << "s, file: "
-                                                              << options_.configFilePath);
-    while (configPollRunning_.load()) {
-        for (uint32_t i = 0; i < options_.dynamicConfigInterval && configPollRunning_.load(); i++) {
-            std::this_thread::sleep_for(std::chrono::seconds(1));
-        }
-        if (!configPollRunning_.load()) {
-            break;
-        }
-
-        struct stat fileStat;
-        if (stat(options_.configFilePath, &fileStat) != 0) {
-            MMC_LOG_WARN("Failed to stat config file: " << options_.configFilePath);
-            continue;
-        }
-
-        if (fileStat.st_mtime == lastConfigMtime_) {
-            continue;
-        }
-
-        lastConfigMtime_ = fileStat.st_mtime;
-        MMC_LOG_INFO("Config file modified, reloading...");
-        auto ret = UpdateConfig();
-        if (ret != MMC_OK) {
-            MMC_LOG_WARN("Failed to update config, will retry next cycle");
-        }
-    }
-    MMC_LOG_INFO("Config polling thread stopped");
 }
 
 Result MmcLocalServiceDefault::UpdateConfig()
