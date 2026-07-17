@@ -46,7 +46,7 @@ mmc_meta_service_config_t create_default_meta_config()
     config.evictThresholdHigh = 90U;
     config.evictThresholdLow = 80U;
     config.rewarmDramWatermark = DEFAULT_REWARM_HIGH_WATERMARK;
-    config.promoteTimeoutMs = 300;
+    config.promoteConcurrentTimeoutMs = 300;
     config.prefetchEnabled = false;
     config.leaseTtlMs = MMC_DATA_TTL_MS;
     config.accTlsConfig.tlsEnable = false;

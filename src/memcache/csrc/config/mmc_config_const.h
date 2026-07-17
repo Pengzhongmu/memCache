@@ -106,10 +106,10 @@ constexpr auto OCK_MMC_REWARM_DRAM_WATERMARK =
     std::make_pair("ock.mmc.rewarm.dram_watermark", DEFAULT_REWARM_WATERMARK_VAL);
 constexpr auto OCK_MMC_PREFETCH_ENABLED = std::make_pair("ock.mmc.storage.prefetch.enabled", false);
 constexpr auto OCK_MMC_LOCAL_SERVICE_STORAGE_ENABLED = std::make_pair("ock.mmc.local_service.storage.enabled", false);
-constexpr int DEFAULT_PROMOTE_TIMEOUT_MS = 300;
-constexpr int MAX_PROMOTE_TIMEOUT_MS = 10000;
-constexpr auto OCK_MMC_PROMOTE_TIMEOUT_MS =
-    std::make_pair("ock.mmc.storage.promote.timeout_ms", DEFAULT_PROMOTE_TIMEOUT_MS);
+constexpr int DEFAULT_PROMOTE_CONCURRENT_TIMEOUT_MS = 300;
+constexpr int MAX_PROMOTE_CONCURRENT_TIMEOUT_MS = 10000;
+constexpr auto OCK_MMC_PROMOTE_CONCURRENT_TIMEOUT_MS =
+    std::make_pair("ock.mmc.storage.promote.concurrent_timeout_ms", DEFAULT_PROMOTE_CONCURRENT_TIMEOUT_MS);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;
