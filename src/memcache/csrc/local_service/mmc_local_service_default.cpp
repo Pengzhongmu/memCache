@@ -282,7 +282,7 @@ Result MmcLocalServiceDefault::InitUbsIo(int32_t deviceId)
 
 Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops, const std::vector<std::string> &keys,
                                                 const std::vector<MmcMemBlobDesc> &blobs, bool asyncFlush,
-                                                std::vector<std::pair<std::string, MmcMemBlobDesc>> &flushedBlobs)
+                                                std::vector<Result> &keyResults)
 {
     const auto opCount = ops.size();
     const auto keyCount = keys.size();
@@ -294,10 +294,11 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
         return MMC_INVALID_PARAM;
     }
 
-    std::vector<size_t> flushTasks = ProcessBackupMetadata(ops, keys, blobs, asyncFlush, length);
+    std::vector<size_t> flushTasks = ProcessBackupMetadata(ops, keys, blobs, asyncFlush, length, keyResults);
     MMC_LOG_DEBUG("ProcessBackupMetadata done, asyncFlush=" << asyncFlush << ", flushTasks=" << flushTasks.size());
 
-    BatchFlushToSsd(flushTasks, keys, blobs, flushedBlobs);
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> flushedBlobs;
+    BatchFlushToSsd(flushTasks, keys, blobs, flushedBlobs, keyResults);
     MMC_LOG_DEBUG("BatchFlushToSsd done, flushed=" << flushedBlobs.size() << "/" << flushTasks.size());
 
     SyncSsdDescToBlobMap(flushedBlobs);
@@ -306,56 +307,82 @@ Result MmcLocalServiceDefault::UpdateMetaBackup(const std::vector<uint32_t> &ops
     return MMC_OK;
 }
 
+static bool AddDesc(std::vector<MmcMemBlobDesc> &descs, const MmcMemBlobDesc &blob)
+{
+    for (auto &d : descs) {
+        if (d.mediaType_ == blob.mediaType_) {
+            if (d != blob) {
+                MMC_LOG_WARN("duplicate blob desc for same mediaType, old=" << d << ", new=" << blob);
+                return false;
+            }
+            return true;
+        }
+    }
+    descs.push_back(blob);
+    return true;
+}
+
+static bool EraseDesc(std::map<std::string, std::vector<MmcMemBlobDesc>> &blobMap,
+                      const std::string &key, const MmcMemBlobDesc &blob)
+{
+    auto it = blobMap.find(key);
+    if (it == blobMap.end()) {
+        MMC_LOG_WARN("backup remove key not found in blobMap, key=" << key);
+        return false;
+    }
+    auto &descs = it->second;
+    for (auto dit = descs.begin(); dit != descs.end(); ++dit) {
+        if (*dit == blob) {
+            descs.erase(dit);
+            if (descs.empty()) {
+                blobMap.erase(it);
+            }
+            return true;
+        }
+    }
+    MMC_LOG_WARN("backup remove blob desc mismatch in blobMap, key=" << key << ", blob=" << blob);
+    return false;
+}
+
+
 std::vector<size_t> MmcLocalServiceDefault::ProcessBackupMetadata(const std::vector<uint32_t> &ops,
                                                                    const std::vector<std::string> &keys,
                                                                    const std::vector<MmcMemBlobDesc> &blobs,
-                                                                   bool asyncFlush, size_t length)
+                                                                   bool asyncFlush, size_t length,
+                                                                   std::vector<Result> &keyResults)
 {
+    keyResults.resize(length, MMC_ERROR);
     std::vector<size_t> flushTasks;
     std::lock_guard<std::mutex> guard(blobMutex_);
     size_t unexpectedOps = 0;
-
     for (size_t i = 0; i < length; i++) {
         if (ops[i] == META_BACKUP_ADD) {
             auto &descs = blobMap_[keys[i]];
-            bool found = false;
-            for (auto &desc : descs) {
-                if (desc.mediaType_ == blobs[i].mediaType_) {
-                    if (!(desc == blobs[i])) {
-                        desc = blobs[i];
-                    }
-                    found = true;
-                    break;
-                }
+            if (!AddDesc(descs, blobs[i])) {
+                keyResults[i] = MMC_DUPLICATED_OBJECT;
+                continue;
             }
-            if (!found) {
-                descs.push_back(blobs[i]);
-            }
-
-            if (asyncFlush && blobs[i].mediaType_ == MEDIA_DRAM && ubsIoProxyPtr_ != nullptr &&
-                bmProxyPtr_ != nullptr) {
+            if (asyncFlush && blobs[i].mediaType_ == MEDIA_DRAM &&
+                ubsIoProxyPtr_ != nullptr && bmProxyPtr_ != nullptr) {
                 flushTasks.push_back(i);
+            } else if (asyncFlush && blobs[i].mediaType_ == MEDIA_DRAM) {
+                MMC_LOG_WARN("async flush skipped, ubs or bm not available, key=" << keys[i]);
+            }
+        } else if (ops[i] == META_BACKUP_ADD_REWARM) {
+            auto &descs = blobMap_[keys[i]];
+            if (AddDesc(descs, blobs[i])) {
+                keyResults[i] = MMC_OK;
+            } else {
+                keyResults[i] = MMC_DUPLICATED_OBJECT;
             }
         } else if (ops[i] == META_BACKUP_REMOVE) {
-            auto it = blobMap_.find(keys[i]);
-            if (it != blobMap_.end()) {
-                auto &descs = it->second;
-                for (auto dit = descs.begin(); dit != descs.end(); ++dit) {
-                    if (*dit == blobs[i]) {
-                        descs.erase(dit);
-                        break;
-                    }
-                }
-                if (descs.empty()) {
-                    blobMap_.erase(it);
-                }
-            }
+            bool removed = EraseDesc(blobMap_, keys[i], blobs[i]);
+            keyResults[i] = removed ? MMC_OK : MMC_UNMATCHED_KEY;
         } else {
             ++unexpectedOps;
             MMC_LOG_ERROR("meta backup error, key: " << keys[i]);
         }
     }
-
     if (unexpectedOps > 0) {
         MMC_LOG_ERROR("ProcessBackupMetadata unexpected op count=" << unexpectedOps << "/" << length);
     }
@@ -378,7 +405,7 @@ void MmcLocalServiceDefault::SyncSsdDescToBlobMap(
     }
     ubsioEventPool_->Enqueue([this, addOps = std::move(addOps), ssdKeys = std::move(ssdKeys),
                               ssdDescs = std::move(ssdDescs)]() {
-        std::vector<std::pair<std::string, MmcMemBlobDesc>> dummy;
+        std::vector<Result> dummy;
         Result ret = UpdateMetaBackup(addOps, ssdKeys, ssdDescs, false, dummy);
         if (ret != MMC_OK) {
             MMC_LOG_WARN("Failed to update blobMap after async flush, count=" << ssdKeys.size() << ", ret=" << ret);
@@ -388,7 +415,8 @@ void MmcLocalServiceDefault::SyncSsdDescToBlobMap(
 
 void MmcLocalServiceDefault::BatchFlushToSsd(const std::vector<size_t> &indices, const std::vector<std::string> &keys,
                                              const std::vector<MmcMemBlobDesc> &blobs,
-                                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &flushedBlobs)
+                                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &flushedBlobs,
+                                             std::vector<Result> &keyResults)
 {
     std::vector<std::string> flushKeys;
     std::vector<void *> vas;
@@ -402,6 +430,7 @@ void MmcLocalServiceDefault::BatchFlushToSsd(const std::vector<size_t> &indices,
         TP_TRACE_END(TP_MMC_META_ASYNC_FLUSH_RESOLVE_VA, gvaRet);
         if (gvaRet != MMC_OK) {
             MMC_LOG_WARN("Failed to resolve VA for SSD flush, key=" << keys[idx] << ", gva=" << blobs[idx].gva_);
+            keyResults[idx] = gvaRet;
             continue;
         }
         flushKeys.push_back(keys[idx]);
@@ -411,6 +440,9 @@ void MmcLocalServiceDefault::BatchFlushToSsd(const std::vector<size_t> &indices,
     }
 
     if (flushKeys.empty()) {
+        if (!indices.empty()) {
+            MMC_LOG_WARN("BatchFlushToSsd all GvaToVa failed, count=" << indices.size());
+        }
         return;
     }
 
@@ -423,10 +455,12 @@ void MmcLocalServiceDefault::BatchFlushToSsd(const std::vector<size_t> &indices,
             ssdDesc.mediaType_ = MEDIA_SSD;
             ssdDesc.gva_ = 0;
             flushedBlobs.push_back({flushKeys[i], ssdDesc});
+            keyResults[validIdx[i]] = MMC_OK;
             ++successCnt;
         } else {
             MMC_LOG_WARN("Failed to flush blob to SSD, key=" << flushKeys[i] << ", batchRet=" << batchRet
                                                              << ", result=" << batchResults[i]);
+            keyResults[validIdx[i]] = batchRet != MMC_OK ? batchRet : static_cast<Result>(batchResults[i]);
         }
     }
     if (successCnt < indices.size()) {

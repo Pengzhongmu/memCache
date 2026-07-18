@@ -113,9 +113,9 @@ Result MetaNetClient::HandleMetaReplicate(const NetContextPtr &context)
             Response resp;
             ctx->GetRequest<MetaReplicateRequest>(req);
             if (replicateHandler_ != nullptr) {
-                std::vector<std::pair<std::string, MmcMemBlobDesc>> flushedBlobs;
-                resp.ret_ = replicateHandler_(req.ops_, req.keys_, req.blobs_, req.asyncFlush_, flushedBlobs);
-                resp.asyncFlushBlobs_ = std::move(flushedBlobs);
+                std::vector<Result> keyResults;
+                resp.ret_ = replicateHandler_(req.ops_, req.keys_, req.blobs_, req.asyncFlush_, keyResults);
+                resp.keyResults_ = std::move(keyResults);
             } else {
                 MMC_LOG_ERROR("replicateHandler_ is nullptr");
                 resp.ret_ = MMC_ERROR;
@@ -129,9 +129,9 @@ Result MetaNetClient::HandleMetaReplicate(const NetContextPtr &context)
     Response resp;
     context->GetRequest<MetaReplicateRequest>(req);
     if (replicateHandler_ != nullptr) {
-        std::vector<std::pair<std::string, MmcMemBlobDesc>> flushedBlobs;
-        resp.ret_ = replicateHandler_(req.ops_, req.keys_, req.blobs_, req.asyncFlush_, flushedBlobs);
-        resp.asyncFlushBlobs_ = std::move(flushedBlobs);
+        std::vector<Result> keyResults;
+        resp.ret_ = replicateHandler_(req.ops_, req.keys_, req.blobs_, req.asyncFlush_, keyResults);
+        resp.keyResults_ = std::move(keyResults);
     } else {
         MMC_LOG_ERROR("replicateHandler_ is nullptr");
         resp.ret_ = MMC_ERROR;

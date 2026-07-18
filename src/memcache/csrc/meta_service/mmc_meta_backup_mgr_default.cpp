@@ -76,8 +76,33 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
             TP_TRACE_END(TP_MMC_META_ASYNC_FLUSH_RPC, ret);
             if (ret != MMC_OK) {
                 MMC_LOG_ERROR("mmc meta back up failed, bm rank " << rank << ", keys: " << request.KeysString());
-            } else if (!response.asyncFlushBlobs_.empty() && onAsyncFlushComplete_) {
-                onAsyncFlushComplete_(rank, response.asyncFlushBlobs_);
+            } else if (onAsyncFlushComplete_) {
+                if (response.keyResults_.size() != request.ops_.size()) {
+                    MMC_LOG_ERROR("keyResults size mismatch, response=" << response.keyResults_.size()
+                                                                        << ", request=" << request.ops_.size());
+                    return;
+                }
+                std::vector<std::pair<std::string, MmcMemBlobDesc>> flushedBlobs;
+                for (size_t i = 0; i < response.keyResults_.size(); ++i) {
+                    if (request.ops_[i] == META_BACKUP_ADD) {
+                        if (response.keyResults_[i] == MMC_OK) {
+                            MmcMemBlobDesc ssdDesc = request.blobs_[i];
+                            ssdDesc.mediaType_ = MEDIA_SSD;
+                            ssdDesc.gva_ = 0;
+                            flushedBlobs.emplace_back(request.keys_[i], ssdDesc);
+                        } else {
+                            MMC_LOG_WARN("async flush failed for key=" << request.keys_[i]
+                                                                       << ", ret=" << response.keyResults_[i]);
+                        }
+                    } else if (response.keyResults_[i] != MMC_OK) {
+                        MMC_LOG_WARN("backup op failed, op=" << request.ops_[i]
+                                                             << ", key=" << request.keys_[i]
+                                                             << ", ret=" << response.keyResults_[i]);
+                    }
+                }
+                if (!flushedBlobs.empty()) {
+                    onAsyncFlushComplete_(rank, flushedBlobs);
+                }
             }
         }
     }
