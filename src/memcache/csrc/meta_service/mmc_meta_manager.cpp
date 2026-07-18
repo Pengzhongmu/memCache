@@ -252,7 +252,7 @@ Result MmcMetaManager::ResolveAndFillMetaDesc(const std::string &key, uint64_t o
     }
 
     if (selectedBlob == nullptr && pendingBlob != nullptr) {
-        MMC_LOG_WARN("Get: key " << key << " has ALLOCATED blob without lower tier companion, write in progress");
+        MMC_LOG_WARN("key " << key << " has ALLOCATED blob without lower tier companion, write in progress");
         objMeta.prot_ = memObj->Prot();
         objMeta.priority_ = memObj->Priority();
         objMeta.size_ = memObj->Size();
@@ -266,6 +266,11 @@ Result MmcMetaManager::ResolveAndFillMetaDesc(const std::string &key, uint64_t o
             MMC_LOG_ERROR("rewarm failed for key=" << key << ", ret=" << ret);
             return ret;
         }
+    }
+
+    if (selectedBlob == nullptr) {
+        MMC_LOG_ERROR("key " << key << " has no readable or allocated blob");
+        return MMC_UNMATCHED_STATE;
     }
 
     objMeta.prot_ = memObj->Prot();
@@ -983,7 +988,7 @@ Result MmcMetaManager::RemoveSsdBlob(const std::string &key, uint32_t rank)
     if (objMeta->NumBlobs() == 0) {
         guard.unlock();
         metaContainer_->Erase(key);
-        MMC_LOG_INFO("RemoveSsdBlob: key=" << key << " fully removed (no remaining blobs)");
+        MMC_LOG_DEBUG("RemoveSsdBlob: key=" << key << " fully removed (no remaining blobs)");
     }
     return MMC_OK;
 }
@@ -1595,7 +1600,7 @@ Result MmcMetaManager::MoveBlob(const std::string &key, const MmcLocation &src, 
                 TP_TRACE_END(TP_MMC_META_MOVEBLOB, MMC_MALLOC_FAILED);
                 return MMC_MALLOC_FAILED;
             }
-            MMC_LOG_INFO("async flush enabled, skip SSD copy, key=" << key);
+            MMC_LOG_DEBUG("async flush enabled, skip SSD copy, key=" << key);
             PushRemoveList(key, objMeta, filter);
             guard.unlock();
             MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(srcRank);
