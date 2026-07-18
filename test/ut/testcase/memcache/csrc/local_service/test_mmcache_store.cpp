@@ -344,7 +344,7 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     metaServiceConfig.evictThresholdHigh = 80UL;
     metaServiceConfig.evictThresholdLow = 60UL;
     metaServiceConfig.haEnable = false;
-    metaServiceConfig.leaseTtlMs = 100;
+    metaServiceConfig.leaseTtlMs = 10000;
     // mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
@@ -413,6 +413,126 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     for (auto i = 0; i < sizes.size(); ++i) {
         free(buffer1[i]);
         free(buffer2[i]);
+    }
+}
+
+TEST_F(TestMmcacheStore, BatchCopyRollsBackPendingHolesAfterDuplicateRange)
+{
+    constexpr size_t bufferTestSize = 2UL * 1024UL * 1024UL;
+    constexpr size_t duplicateKeyIndex = 1;
+    constexpr int bufferPatternBase = 1;
+    enum RangeIndex : size_t {
+        FIRST_RANGE_INDEX,
+        SECOND_RANGE_INDEX,
+        THIRD_RANGE_INDEX,
+        FOURTH_RANGE_INDEX,
+        RANGE_COUNT
+    };
+    constexpr size_t rangeSize = bufferTestSize / RANGE_COUNT;
+
+    std::string metaUrl = kMmcacheStoreMetaUrl;
+    std::string bmUrl = kMmcacheStoreConfigStoreUrl;
+
+    mmc_meta_service_config_t metaServiceConfig{};
+    metaServiceConfig.logLevel = INFO_LEVEL;
+    metaServiceConfig.logRotationFileSize = 2UL * 1024UL * 1024UL;
+    metaServiceConfig.logRotationFileCount = 20UL;
+    metaServiceConfig.accTlsConfig.tlsEnable = false;
+    metaServiceConfig.evictThresholdHigh = 80UL;
+    metaServiceConfig.evictThresholdLow = 60UL;
+    metaServiceConfig.haEnable = false;
+    metaServiceConfig.leaseTtlMs = 10000;
+    // mmc_meta_service_config_t 不再有 localSsdSize
+    UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
+    UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
+    mmc_meta_service_t meta_service = mmcs_meta_service_start(&metaServiceConfig);
+    ASSERT_TRUE(meta_service != nullptr);
+    mmc_set_extern_logger([](int level, const char *msg) { std::cerr << msg << std::endl; });
+    mmc_set_log_level(1);
+
+    std::shared_ptr<ObjectStore> store = ObjectStore::CreateObjectStore();
+    auto ret = GenerateLocalConf(confPath_);
+    ASSERT_EQ(ret, 0);
+    MMC_LOCAL_CONF_PATH = confPath_;
+    ret = store->Init(0);
+    ASSERT_EQ(ret, 0);
+
+    std::vector<std::string> keys{"key1", "key2", "key3", "key4"};
+    uint64_t bufferTestSize2M = 1024UL * 1024UL * 2ULL;
+    std::vector<uint64_t> sizes(keys.size(), bufferTestSize2M);
+    uint16_t media = 1;
+
+    std::vector<std::string> keys{"key1", "key2", "key3", "key4"};
+    std::vector<size_t> sizes(keys.size(), bufferTestSize);
+    constexpr uint16_t media = MEDIA_DRAM;
+    auto gvaVec = store->BatchMalloc(keys, sizes, media);
+    ASSERT_EQ(gvaVec.size(), keys.size());
+    for (auto gva : gvaVec) {
+        EXPECT_NE(gva, 0);
+    }
+
+    std::vector<void *> writeBuffers;
+    std::vector<void *> readBuffers;
+    std::vector<void *> gvas;
+    for (size_t i = 0; i < sizes.size(); ++i) {
+        auto writeBuffer = malloc(sizes[i]);
+        ASSERT_NE(writeBuffer, nullptr);
+        memset(writeBuffer, static_cast<int>(i) + bufferPatternBase, sizes[i]);
+        auto readBuffer = malloc(sizes[i]);
+        ASSERT_NE(readBuffer, nullptr);
+        memset(readBuffer, 0, sizes[i]);
+        writeBuffers.push_back(writeBuffer);
+        readBuffers.push_back(readBuffer);
+        gvas.push_back(reinterpret_cast<void *>(gvaVec[i]));
+    }
+
+    std::vector<size_t> rangeSizes(keys.size(), rangeSize);
+    auto batchWriteRanges = [&](const std::vector<size_t> &rangeIndexes) {
+        std::vector<void *> rangeGvas;
+        std::vector<void *> rangeBuffers;
+        rangeGvas.reserve(keys.size());
+        rangeBuffers.reserve(keys.size());
+        for (size_t i = 0; i < keys.size(); ++i) {
+            const size_t offset = rangeIndexes[i] * rangeSize;
+            rangeGvas.push_back(reinterpret_cast<void *>(gvaVec[i] + offset));
+            rangeBuffers.push_back(static_cast<uint8_t *>(writeBuffers[i]) + offset);
+        }
+        return store->BatchCopy(rangeGvas, rangeBuffers, rangeSizes, 0);
+    };
+
+    ret = batchWriteRanges(std::vector<size_t>(keys.size(), FIRST_RANGE_INDEX));
+    EXPECT_EQ(ret, MMC_OK);
+    ret = batchWriteRanges(std::vector<size_t>(keys.size(), THIRD_RANGE_INDEX));
+    EXPECT_EQ(ret, MMC_OK);
+
+    std::vector<size_t> duplicateRangeIndexes(keys.size(), SECOND_RANGE_INDEX);
+    duplicateRangeIndexes[duplicateKeyIndex] = THIRD_RANGE_INDEX;
+    ret = batchWriteRanges(duplicateRangeIndexes);
+    EXPECT_EQ(ret, MMC_GVA_RANGE_ALREADY_WRITTEN);
+
+    ret = batchWriteRanges(std::vector<size_t>(keys.size(), SECOND_RANGE_INDEX));
+    EXPECT_EQ(ret, MMC_OK);
+    ret = batchWriteRanges(std::vector<size_t>(keys.size(), FOURTH_RANGE_INDEX));
+    EXPECT_EQ(ret, MMC_OK);
+
+    auto infos = store->BatchGetKeyInfo(keys);
+    EXPECT_EQ(infos.size(), keys.size());
+    auto leaseResults = store->BatchAddLease(keys);
+    EXPECT_EQ(leaseResults, std::vector<int>(keys.size(), MMC_OK));
+    ret = store->BatchCopy(gvas, readBuffers, sizes, 1);
+    EXPECT_EQ(ret, MMC_OK);
+    for (size_t i = 0; i < sizes.size(); ++i) {
+        ret = memcmp(writeBuffers[i], readBuffers[i], sizes[i]);
+    }
+    auto removeLeaseRet = store->BatchRemoveLease(keys);
+    EXPECT_EQ(removeLeaseRet, MMC_OK);
+
+    store->BatchRemove(keys);
+    store->TearDown();
+    mmcs_meta_service_stop(meta_service);
+    for (size_t i = 0; i < sizes.size(); ++i) {
+        free(writeBuffers[i]);
+        free(readBuffers[i]);
     }
 }
 

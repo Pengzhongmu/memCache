@@ -178,6 +178,40 @@ Result LocalGvaBlobInfo::ConsumePendingHole(uint64_t gva, uint64_t size, size_t 
     return MMC_OK;
 }
 
+void LocalGvaBlobInfo::RestorePendingHole(uint64_t gva, uint64_t size)
+{
+    if (blob.gva_ == UINT64_MAX || blob.size_ == 0 || size == 0 || gva < blob.gva_ ||
+        gva > std::numeric_limits<uint64_t>::max() - size) {
+        return;
+    }
+    const uint64_t blobOffset = gva - blob.gva_;
+    if (blobOffset > blob.size_ || size > (blob.size_ - blobOffset)) {
+        return;
+    }
+
+    uint64_t rangeStart = gva;
+    uint64_t rangeEnd = gva + size;
+    std::lock_guard<std::mutex> guard(mutex);
+    if (removed.load()) {
+        return;
+    }
+
+    auto it = holes.lower_bound(rangeStart);
+    if (it != holes.begin()) {
+        auto prev = std::prev(it);
+        if (prev->second >= rangeStart) {
+            rangeStart = prev->first;
+            rangeEnd = std::max(rangeEnd, prev->second);
+            it = holes.erase(prev);
+        }
+    }
+    while (it != holes.end() && it->first <= rangeEnd) {
+        rangeEnd = std::max(rangeEnd, it->second);
+        it = holes.erase(it);
+    }
+    holes[rangeStart] = rangeEnd;
+}
+
 bool LocalGvaBlobInfo::TryClaimReadFinish()
 {
     if (removed.load()) {
@@ -252,10 +286,20 @@ Result LocalGvaBlobTracker::FinalizeWriteTracking(const std::vector<void *> &gva
     }
 
     if (putResult == MMC_OK) {
+        std::vector<size_t> consumedIndexes;
+        consumedIndexes.reserve(writeInfos.size());
+        auto rollbackConsumedRanges = [&]() {
+            for (auto it = consumedIndexes.rbegin(); it != consumedIndexes.rend(); ++it) {
+                const size_t index = *it;
+                writeInfos[index]->RestorePendingHole(reinterpret_cast<uint64_t>(gvas[index]), sizes[index]);
+            }
+        };
+
         std::vector<uint64_t> completedBlobStarts;
         completedBlobStarts.reserve(writeInfos.size());
         for (size_t i = 0; i < writeInfos.size(); ++i) {
             if (writeInfos[i] == nullptr) {
+                rollbackConsumedRanges();
                 MMC_LOG_ERROR("client " << name_ << " finalize write tracking hit null local gva info, gva:"
                                         << reinterpret_cast<uint64_t>(gvas[i]) << ", size:" << sizes[i]);
                 return MMC_UNMATCHED_KEY;
@@ -267,8 +311,10 @@ Result LocalGvaBlobTracker::FinalizeWriteTracking(const std::vector<void *> &gva
                 MMC_LOG_ERROR("client " << name_ << " mark batch copy write range failed, gva:"
                                         << reinterpret_cast<uint64_t>(gvas[i]) << ", size:" << sizes[i]
                                         << ", ret:" << trackRet);
+                rollbackConsumedRanges();
                 return trackRet;
             }
+            consumedIndexes.push_back(i);
             if (remainingHoleCount == 0) {
                 const uint64_t blobStartGva = writeInfos[i]->blob.gva_;
                 bool existed = false;
@@ -284,7 +330,7 @@ Result LocalGvaBlobTracker::FinalizeWriteTracking(const std::vector<void *> &gva
             }
         }
         for (const auto &blobStartGva : completedBlobStarts) {
-            MarkWriteSuccess(blobStartGva);
+            Remove(blobStartGva);
         }
         return MMC_OK;
     }

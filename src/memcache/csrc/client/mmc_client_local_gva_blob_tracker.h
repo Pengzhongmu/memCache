@@ -38,6 +38,7 @@ struct LocalGvaBlobInfo : public MmcReferable {
     bool IsReadable() const;
     bool IsLeaseExpired(uint64_t nowMs) const;
     Result ConsumePendingHole(uint64_t gva, uint64_t size, size_t &remainingHoleCount);
+    void RestorePendingHole(uint64_t gva, uint64_t size);
     bool TryClaimReadFinish();
 };
 using LocalGvaBlobInfoPtr = MmcRef<LocalGvaBlobInfo>;
