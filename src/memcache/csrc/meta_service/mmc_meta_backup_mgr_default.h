@@ -109,7 +109,7 @@ public:
     }
     void BackupThreadFunc();
 
-    Result Add(const std::string &key, MmcMemBlobDesc &blobDesc) override
+    Result Add(const std::string &key, MmcMemBlobDesc &blobDesc, uint32_t op) override
     {
         if (!started_) {
             return MMC_OK;
@@ -118,7 +118,7 @@ public:
         size_t size = 0;
         {
             std::lock_guard<std::mutex> lg(backupListLock_);
-            backupList_.push_back({META_BACKUP_ADD, key, blobDesc});
+            backupList_.push_back({op, key, blobDesc});
             size = backupList_.size();
         }
         if (ShouldNotify(size)) {
