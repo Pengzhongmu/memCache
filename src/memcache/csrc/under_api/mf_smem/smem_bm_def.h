@@ -32,7 +32,9 @@ typedef void *smem_bm_t;
 #define SMEM_BM_BIND_NUMA_AUTO_AFFINITY_FLAG ((1U << SMEM_BM_BIND_NUMA_FLAG_LEN) - 1)
 #define SMEM_BM_FLAG_CREATE_WITH_SHM         (1U << 8)
 // SMEM_BM_FLAG_DRAM_MAP_HOST_VA map host virtual address space
-#define SMEM_BM_FLAG_DRAM_MAP_HOST_VA (1U << 9)
+#define SMEM_BM_FLAG_DRAM_MAP_HOST_VA  (1U << 9)
+// SMEM_BM_FLAG_DRAM_BEST_EFFORT alloc DRAM with best-effort strategy
+#define SMEM_BM_FLAG_DRAM_BEST_EFFORT  (1U << 10)
 
 /**
 * @brief Smem memory type
