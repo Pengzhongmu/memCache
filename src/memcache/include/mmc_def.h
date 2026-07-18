@@ -75,6 +75,10 @@ typedef struct {
     mmc_kv_events_config_t kvEvents;
     uint16_t rewarmDramWatermark;
     bool prefetchEnabled;
+    /* Node heartbeat detection */
+    bool heartbeatEnabled;
+    uint32_t heartbeatIntervalMs;
+    uint32_t heartbeatMaxMissed;
 } mmc_meta_service_config_t;
 
 typedef struct {

@@ -84,6 +84,68 @@ struct PingMsg : public MsgBase {
     }
 };
 
+// heartbeat probe sent periodically between nodes
+struct HeartBeatMsg : public MsgBase {
+    uint64_t seq = 0;
+    uint64_t timestamp = 0;
+    uint32_t fromRank = 0;
+
+    HeartBeatMsg() : MsgBase{0, ML_HEARTBEAT_REQ, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(seq);
+        packer.Serialize(timestamp);
+        packer.Serialize(fromRank);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(seq);
+        packer.Deserialize(timestamp);
+        packer.Deserialize(fromRank);
+        return MMC_OK;
+    }
+};
+
+// heartbeat ack sent in response to HeartBeatMsg
+struct HeartBeatAckMsg : public MsgBase {
+    uint64_t seq = 0;
+    uint64_t timestamp = 0;
+    uint32_t fromRank = 0;
+
+    HeartBeatAckMsg() : MsgBase{0, ML_HEARTBEAT_ACK_RESP, 0} {}
+
+    Result Serialize(NetMsgPacker &packer) const override
+    {
+        packer.Serialize(msgVer);
+        packer.Serialize(msgId);
+        packer.Serialize(destRankId);
+        packer.Serialize(seq);
+        packer.Serialize(timestamp);
+        packer.Serialize(fromRank);
+        return MMC_OK;
+    }
+
+    Result Deserialize(NetMsgUnpacker &packer) override
+    {
+        packer.Deserialize(msgVer);
+        packer.Deserialize(msgId);
+        packer.Deserialize(destRankId);
+        packer.Deserialize(seq);
+        packer.Deserialize(timestamp);
+        packer.Deserialize(fromRank);
+        return MMC_OK;
+    }
+};
+
 struct AllocRequest : MsgBase {
     uint64_t operateId_;
     std::string key_;

@@ -28,6 +28,8 @@
 #include "smem_config_store.h"
 #include "kv_event/mmc_kv_event_runtime.h"
 
+#include "mmc_heartbeat_manager.h"
+
 namespace ock {
 namespace mmc {
 class MmcMetaService : public MmcReferable {
@@ -83,6 +85,9 @@ private:
     ock::smem::StorePtr confStore_ = nullptr;
     MmcKvEventRuntime kvEvents_;
     bool kvEventsPublishActive_{false};
+
+    // 节点心跳检测
+    HeartBeatManagerPtr heartBeatManager_{nullptr};
 
     bool StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void StopPeriodicTask();

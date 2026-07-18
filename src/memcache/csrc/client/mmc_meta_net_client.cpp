@@ -55,6 +55,8 @@ Result MetaNetClient::Start(const NetEngineOptions &config)
     client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_UPDATE_BLOB_REQ, nullptr);
     client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_PING_REQ,
                                       std::bind(&MetaNetClient::HandlePing, this, std::placeholders::_1));
+    client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_HEARTBEAT_REQ,
+                                      std::bind(&MetaNetClient::HandleHeartBeat, this, std::placeholders::_1));
     client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_META_REPLICATE_REQ,
                                       std::bind(&MetaNetClient::HandleMetaReplicate, this, std::placeholders::_1));
     client->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::LM_BLOB_COPY_REQ,
@@ -150,6 +152,26 @@ Result MetaNetClient::HandlePing(const NetContextPtr &context)
     std::string serializedData = packer.String();
     uint32_t retSize = serializedData.length();
     return context->Reply(req.msgId, serializedData.c_str(), retSize);
+}
+
+Result MetaNetClient::HandleHeartBeat(const NetContextPtr &context)
+{
+    std::string str{static_cast<char *>(context->Data()), context->DataLen()};
+    NetMsgUnpacker unpacker(str);
+    HeartBeatMsg req;
+    req.Deserialize(unpacker);
+    MMC_LOG_DEBUG("HandleHeartBeat from rank=" << req.fromRank << ", seq=" << req.seq);
+
+    // 回复 ACK
+    HeartBeatAckMsg ack;
+    ack.seq = req.seq;
+    ack.timestamp = 0;
+    ack.fromRank = rankId_;
+
+    NetMsgPacker packer;
+    ack.Serialize(packer);
+    std::string data = packer.String();
+    return context->Reply(req.msgId, data.c_str(), data.length());
 }
 
 Result MetaNetClient::HandleLinkBroken(const NetLinkPtr &link)

@@ -48,6 +48,8 @@ private:
 
     Result HandlePing(const NetContextPtr &context);
 
+    Result HandleHeartBeat(const NetContextPtr &context);
+
     Result HandleUpdate(const NetContextPtr &context);
 
     Result HandleBatchUpdate(const NetContextPtr &context);
@@ -76,6 +78,12 @@ private:
 
     Result HandleUbsIoMetaDelete(const NetContextPtr &context);
 
+    // 获取网络引擎
+    NetEnginePtr GetEngine() const
+    {
+        return engine_;
+    }
+
 private:
     NetEnginePtr engine_;
     MmcMetaServicePtr metaService_;
@@ -84,6 +92,7 @@ private:
     std::mutex mutex_;
     bool started_ = false;
     std::string name_;
+    uint32_t localRank_ = 0;  // 本地节点的 rankId
 };
 using MetaNetServerPtr = MmcRef<MetaNetServer>;
 } // namespace mmc

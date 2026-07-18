@@ -106,6 +106,11 @@ constexpr auto OCK_MMC_REWARM_DRAM_WATERMARK =
     std::make_pair("ock.mmc.rewarm.dram_watermark", DEFAULT_REWARM_WATERMARK_VAL);
 constexpr auto OCK_MMC_PREFETCH_ENABLED = std::make_pair("ock.mmc.storage.prefetch.enabled", false);
 constexpr auto OCK_MMC_LOCAL_SERVICE_STORAGE_ENABLED = std::make_pair("ock.mmc.local_service.storage.enabled", false);
+
+// HeartBeat config
+constexpr auto OCK_MMC_HEARTBEAT_ENABLED = std::make_pair("mmc.meta.heartbeat.enabled", true);
+constexpr auto OCK_MMC_HEARTBEAT_INTERVAL_MS = std::make_pair("mmc.meta.heartbeat.interval_ms", 2000);
+constexpr auto OCK_MMC_HEARTBEAT_MAX_MISSED = std::make_pair("mmc.meta.heartbeat.max_missed", 3);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;

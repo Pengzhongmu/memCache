@@ -138,6 +138,7 @@ public:
 private:
     Result HandleMetaReplicate(const NetContextPtr &context);
     Result HandlePing(const NetContextPtr &context);
+    Result HandleHeartBeat(const NetContextPtr &context);
     Result HandleLinkBroken(const NetLinkPtr &link);
     Result HandleBlobCopy(const NetContextPtr &context);
     Result HandleBlobDelete(const NetContextPtr &context);

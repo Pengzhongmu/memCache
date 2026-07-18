@@ -115,6 +115,42 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     MMC_LOG_INFO("Started MetaService (" << name_ << ") at " << options_.discoveryURL);
 
     StartMetricsReportTask();
+
+    // 启动节点心跳检测
+    if (options_.heartbeatEnabled && metaNetServer_ != nullptr) {
+        auto engine = metaNetServer_->GetEngine();
+        if (engine != nullptr) {
+            heartBeatManager_ = MmcMakeRef<HeartBeatManager>(engine, 0).Get();
+            MMC_ASSERT_LOG_AND_RETURN(heartBeatManager_ != nullptr,
+                                      "heartBeatManager_ is nullptr", MMC_MALLOC_FAILED);
+
+            HeartBeatConfig hbConfig;
+            hbConfig.intervalMs = options_.heartbeatIntervalMs;
+            hbConfig.callTimeoutSec = 1;
+            hbConfig.maxMissed = options_.heartbeatMaxMissed;
+            hbConfig.enabled = true;
+
+            MMC_RETURN_ERROR(heartBeatManager_->Start(hbConfig),
+                             "Failed to start heartbeat manager");
+
+            // 注册心跳超时回调 → ClearResource
+            heartBeatManager_->SetTimeoutCallback(
+                [this](uint32_t rankId) {
+                    MMC_LOG_WARN("HeartBeat timeout, clearing resource for rank=" << rankId);
+                    (void)ClearResource(rankId);
+                });
+
+            // 注册已有 peer
+            {
+                std::lock_guard<std::mutex> guard(mutex_);
+                for (const auto &[rank, _] : rankMediaTypeMap_) {
+                    heartBeatManager_->WatchPeer(rank);
+                }
+            }
+            MMC_LOG_INFO("HeartBeatManager initialized, watching "
+                         << rankMediaTypeMap_.size() << " peers");
+        }
+    }
     return MMC_OK;
 }
 
@@ -158,6 +194,11 @@ Result MmcMetaService::BmRegister(uint32_t rank, std::vector<uint16_t> mediaType
         for (size_t i = 0; i < typeNum; i++) {
             rankMediaTypeMap_[rank].insert(mediaType[i]);
         }
+    }
+
+    // 新 peer 加入心跳监控
+    if (heartBeatManager_ != nullptr) {
+        heartBeatManager_->WatchPeer(rank);
     }
 
     if (!backendId.empty()) {
@@ -213,6 +254,11 @@ Result MmcMetaService::ClearResource(uint32_t rank)
         MMC_LOG_INFO("Clear resource {rank, mediaType} -> { " << rank << ", " << mediaType << " }");
         BmUnregister(rank, mediaType);
     }
+
+    // rank 所有资源清除后，移除心跳监控
+    if (heartBeatManager_ != nullptr) {
+        heartBeatManager_->UnwatchPeer(rank);
+    }
     return MMC_OK;
 }
 
@@ -254,6 +300,10 @@ void MmcMetaService::Stop()
     metaMgrProxy_->Stop();
     metaNetServer_->Stop();
     kvEvents_.Shutdown();
+    if (heartBeatManager_ != nullptr) {
+        heartBeatManager_->Stop();
+        heartBeatManager_ = nullptr;
+    }
     confStore_ = nullptr;
     metadata_.clear();
     ock::smem::StoreFactory::DestroyStore(options_.configStoreURL);

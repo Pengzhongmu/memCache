@@ -53,6 +53,8 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
                                       std::bind(&MetaNetServer::HandleBmRegister, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_PING_REQ,
                                       std::bind(&MetaNetServer::HandlePing, this, std::placeholders::_1));
+    server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_HEARTBEAT_REQ,
+                                      std::bind(&MetaNetServer::HandleHeartBeat, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_UPDATE_REQ,
                                       std::bind(&MetaNetServer::HandleUpdate, this, std::placeholders::_1));
     server->RegRequestReceivedHandler(LOCAL_META_OPCODE_REQ::ML_BATCH_UPDATE_REQ,
@@ -98,7 +100,8 @@ Result ock::mmc::MetaNetServer::Start(NetEngineOptions &options)
 
     engine_ = server;
     started_ = true;
-    MMC_LOG_INFO("initialize meta net server success [" << name_ << "]");
+    localRank_ = options.rankId;
+    MMC_LOG_INFO("initialize meta net server success [" << name_ << "], rank=" << localRank_);
     return MMC_OK;
 }
 
@@ -154,6 +157,26 @@ Result MetaNetServer::HandlePing(const NetContextPtr &context)
     std::string serializedData = packer.String();
     uint32_t retSize = serializedData.length();
     return context->Reply(req.msgId, serializedData.c_str(), retSize);
+}
+
+Result MetaNetServer::HandleHeartBeat(const NetContextPtr &context)
+{
+    std::string str{static_cast<char *>(context->Data()), context->DataLen()};
+    NetMsgUnpacker unpacker(str);
+    HeartBeatMsg req;
+    req.Deserialize(unpacker);
+    MMC_LOG_DEBUG("HandleHeartBeat from rank=" << req.fromRank << ", seq=" << req.seq);
+
+    // 回复 ACK（通过 context->Reply 供 engine_->Call 收取）
+    HeartBeatAckMsg ack;
+    ack.seq = req.seq;
+    ack.timestamp = 0;
+    ack.fromRank = localRank_;
+
+    NetMsgPacker packer;
+    ack.Serialize(packer);
+    std::string data = packer.String();
+    return context->Reply(req.msgId, data.c_str(), data.length());
 }
 
 Result MetaNetServer::HandleNewLink(const NetLinkPtr &link)
