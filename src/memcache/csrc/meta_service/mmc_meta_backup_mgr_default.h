@@ -13,6 +13,7 @@
 #ifndef MF_HYBRID_MMC_META_BACKUP_MGR_DEFAULT_H
 #define MF_HYBRID_MMC_META_BACKUP_MGR_DEFAULT_H
 
+#include <atomic>
 #include <mutex>
 #include <thread>
 #include <functional>
@@ -98,7 +99,7 @@ public:
             return;
         }
         {
-            std::lock_guard<std::mutex> lk(backupThreadLock_);
+            std::lock_guard<std::mutex> lk(backupListLock_);
             started_ = false;
             backupThreadCv_.notify_all();
         }
@@ -120,10 +121,9 @@ public:
             std::lock_guard<std::mutex> lg(backupListLock_);
             backupList_.push_back({op, key, blobDesc});
             size = backupList_.size();
-        }
-        if (ShouldNotify(size)) {
-            std::lock_guard<std::mutex> lk(backupThreadLock_);
-            backupThreadCv_.notify_all();
+            if (ShouldNotify(size)) {
+                backupThreadCv_.notify_all();
+            }
         }
         return MMC_OK;
     }
@@ -138,10 +138,9 @@ public:
             std::lock_guard<std::mutex> lg(backupListLock_);
             backupList_.push_back({META_BACKUP_REMOVE, key, blobDesc});
             size = backupList_.size();
-        }
-        if (ShouldNotify(size)) {
-            std::lock_guard<std::mutex> lk(backupThreadLock_);
-            backupThreadCv_.notify_all();
+            if (ShouldNotify(size)) {
+                backupThreadCv_.notify_all();
+            }
         }
         return MMC_OK;
     }
@@ -163,9 +162,8 @@ private:
 
     MetaNetServerPtr metaNetServer_;
     std::mutex mutex_;
-    bool started_ = false;
+    std::atomic<bool> started_{false};
     std::thread backupThread_;
-    std::mutex backupThreadLock_;
     std::condition_variable backupThreadCv_;
     std::mutex backupListLock_;
     std::list<MetaBackUpOperate> backupList_;

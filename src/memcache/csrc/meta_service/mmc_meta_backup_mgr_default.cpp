@@ -27,8 +27,8 @@ void MMCMetaBackUpMgrDefault::BackupThreadFunc()
     auto interval = std::chrono::milliseconds(asyncFlushIntervalMs_);
     while (true) {
         {
-            std::unique_lock<std::mutex> lock(backupThreadLock_);
-            backupThreadCv_.wait_for(lock, interval, [this] { return backupList_.size() || !started_; });
+            std::unique_lock<std::mutex> lock(backupListLock_);
+            backupThreadCv_.wait_for(lock, interval, [this] { return !backupList_.empty() || !started_; });
         }
         if (!started_) {
             MMC_LOG_INFO("backup thread destroy, thread id " << pthread_self());
