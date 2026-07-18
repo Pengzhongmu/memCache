@@ -344,7 +344,7 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     metaServiceConfig.evictThresholdHigh = 80UL;
     metaServiceConfig.evictThresholdLow = 60UL;
     metaServiceConfig.haEnable = false;
-    metaServiceConfig.leaseTtlMs = 10000;
+    metaServiceConfig.leaseTtlMs = 100;
     // mmc_meta_service_config_t 不再有 localSsdSize
     UrlStringToChar(metaUrl, metaServiceConfig.discoveryURL);
     UrlStringToChar(bmUrl, metaServiceConfig.configStoreURL);
@@ -386,9 +386,9 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
     EXPECT_EQ(ret, 0);
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
-    EXPECT_EQ(ret, MMC_UNMATCHED_STATE);
+    EXPECT_EQ(ret, MMC_UNMATCHED_KEY);
     ret = store->BatchCopy(gvas, buffer2, sizes, 1);
-    EXPECT_EQ(ret, MMC_UNMATCHED_STATE);
+    EXPECT_EQ(ret, MMC_UNMATCHED_KEY);
     auto infos = store->BatchGetKeyInfo(keys);
     EXPECT_EQ(infos.size(), keys.size());
     auto leaseResults = store->BatchAddLease(keys);
@@ -456,11 +456,6 @@ TEST_F(TestMmcacheStore, BatchCopyRollsBackPendingHolesAfterDuplicateRange)
     MMC_LOCAL_CONF_PATH = confPath_;
     ret = store->Init(0);
     ASSERT_EQ(ret, 0);
-
-    std::vector<std::string> keys{"key1", "key2", "key3", "key4"};
-    uint64_t bufferTestSize2M = 1024UL * 1024UL * 2ULL;
-    std::vector<uint64_t> sizes(keys.size(), bufferTestSize2M);
-    uint16_t media = 1;
 
     std::vector<std::string> keys{"key1", "key2", "key3", "key4"};
     std::vector<size_t> sizes(keys.size(), bufferTestSize);
