@@ -385,6 +385,15 @@ TEST_F(TestMmcacheStore, BatchMalloc)
 
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
     EXPECT_EQ(ret, 0);
+    // New behavior: BatchCopy write no longer flips blob state to READABLE.
+    // Writing to the same blob again is allowed (still ALLOCATED).
+    ret = store->BatchCopy(gvas, buffer1, sizes, 0);
+    EXPECT_EQ(ret, 0);
+    // Caller must explicitly notify write finish to flip blob state to READABLE.
+    std::vector<int32_t> writeOkResults(keys.size(), MMC_OK);
+    auto finishResults = store->BatchWriteFinish(keys, writeOkResults);
+    EXPECT_EQ(finishResults, std::vector<int>(keys.size(), MMC_OK));
+    // After BatchWriteFinish, the blob is READABLE and IsWritable() returns false.
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
     EXPECT_EQ(ret, MMC_UNMATCHED_STATE);
     ret = store->BatchCopy(gvas, buffer2, sizes, 1);
@@ -878,6 +887,10 @@ TEST_F(TestMmcacheStore, BatchMallocLeaseCleanUp)
 
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
     EXPECT_EQ(ret, 0);
+    // Caller must explicitly notify write finish to flip blob state to READABLE.
+    std::vector<int32_t> writeOkResults(keys.size(), MMC_OK);
+    auto finishResults = store->BatchWriteFinish(keys, writeOkResults);
+    EXPECT_EQ(finishResults, std::vector<int>(keys.size(), MMC_OK));
 
     auto infos = store->BatchGetKeyInfo(keys);
     EXPECT_EQ(infos.size(), keys.size());

@@ -84,100 +84,6 @@ bool LocalGvaBlobInfo::IsLeaseExpired(uint64_t nowMs) const
     return leaseDeadlineMs != 0 && nowMs > leaseDeadlineMs;
 }
 
-Result LocalGvaBlobInfo::ConsumePendingHole(uint64_t gva, uint64_t size, size_t &remainingHoleCount)
-{
-    remainingHoleCount = 0;
-    if (removed.load()) {
-        MMC_LOG_ERROR("ConsumePendingHole hit removed blob before lock, key:"
-                      << key << ", blobGva:" << blob.gva_ << ", blobSize:" << blob.size_ << ", reqGva:" << gva
-                      << ", reqSize:" << size);
-        return MMC_UNMATCHED_KEY;
-    }
-    if (blob.gva_ == UINT64_MAX || blob.size_ == 0 || size == 0 || gva < blob.gva_) {
-        MMC_LOG_ERROR("ConsumePendingHole got invalid range, key:" << key << ", blobGva:" << blob.gva_
-                                                                   << ", blobSize:" << blob.size_ << ", reqGva:" << gva
-                                                                   << ", reqSize:" << size);
-        return MMC_INVALID_PARAM;
-    }
-    if (gva > std::numeric_limits<uint64_t>::max() - size) {
-        MMC_LOG_ERROR("ConsumePendingHole range overflow, key:" << key << ", blobGva:" << blob.gva_
-                                                                << ", blobSize:" << blob.size_ << ", reqGva:" << gva
-                                                                << ", reqSize:" << size);
-        return MMC_INVALID_PARAM;
-    }
-    const uint64_t blobOffset = gva - blob.gva_;
-    if (blobOffset > blob.size_ || size > (blob.size_ - blobOffset)) {
-        MMC_LOG_ERROR("ConsumePendingHole range exceeds blob, key:"
-                      << key << ", blobGva:" << blob.gva_ << ", blobSize:" << blob.size_ << ", reqGva:" << gva
-                      << ", reqSize:" << size << ", blobOffset:" << blobOffset);
-        return MMC_INVALID_PARAM;
-    }
-
-    const uint64_t rangeStart = gva;
-    const uint64_t rangeEnd = gva + size;
-    std::lock_guard<std::mutex> guard(mutex);
-    if (removed.load()) {
-        MMC_LOG_ERROR("ConsumePendingHole hit removed blob after lock, key:"
-                      << key << ", blobGva:" << blob.gva_ << ", blobSize:" << blob.size_ << ", reqGva:" << gva
-                      << ", reqSize:" << size);
-        return MMC_UNMATCHED_KEY;
-    }
-
-    uint64_t coveredUpTo = rangeStart;
-    auto validateIt = holes.upper_bound(rangeStart);
-    if (validateIt != holes.begin()) {
-        auto prev = std::prev(validateIt);
-        if (prev->second > rangeStart) {
-            validateIt = prev;
-        }
-    }
-
-    while (coveredUpTo < rangeEnd) {
-        if (validateIt == holes.end() || validateIt->first > coveredUpTo || validateIt->second <= coveredUpTo) {
-            remainingHoleCount = holes.size();
-            MMC_LOG_ERROR("ConsumePendingHole validation failed, key:"
-                          << key << ", blobGva:" << blob.gva_ << ", blobSize:" << blob.size_
-                          << ", rangeStart:" << rangeStart << ", rangeEnd:" << rangeEnd
-                          << ", coveredUpTo:" << coveredUpTo << ", holeCount:" << holes.size());
-            return MMC_GVA_RANGE_ALREADY_WRITTEN;
-        }
-        coveredUpTo = std::min(rangeEnd, validateIt->second);
-        ++validateIt;
-    }
-
-    auto it = holes.upper_bound(rangeStart);
-    if (it != holes.begin()) {
-        auto prev = std::prev(it);
-        if (prev->second > rangeStart) {
-            it = prev;
-        }
-    }
-
-    while (it != holes.end()) {
-        const uint64_t holeStart = it->first;
-        const uint64_t holeEnd = it->second;
-        if (holeStart >= rangeEnd) {
-            break;
-        }
-        if (holeEnd <= rangeStart) {
-            ++it;
-            continue;
-        }
-
-        auto eraseIt = it++;
-        holes.erase(eraseIt);
-        if (holeStart < rangeStart) {
-            holes[holeStart] = rangeStart;
-        }
-        if (rangeEnd < holeEnd) {
-            holes[rangeEnd] = holeEnd;
-        }
-    }
-
-    remainingHoleCount = holes.size();
-    return MMC_OK;
-}
-
 bool LocalGvaBlobInfo::TryClaimReadFinish()
 {
     if (removed.load()) {
@@ -205,6 +111,24 @@ Result LocalGvaBlobTracker::FindReadLeaseByKey(const std::string &key, LocalGvaB
     if (!info->IsReadable()) {
         return MMC_UNMATCHED_STATE;
     }
+    return MMC_OK;
+}
+
+Result LocalGvaBlobTracker::FindBlobByKey(const std::string &key, LocalGvaBlobInfoPtr &info)
+{
+    info = nullptr;
+    std::lock_guard<std::mutex> guard(mutex_);
+    auto keyIt = blobStartByKey_.find(key);
+    if (keyIt == blobStartByKey_.end()) {
+        return MMC_UNMATCHED_KEY;
+    }
+
+    auto blobIt = blobsByStart_.find(keyIt->second);
+    if (blobIt == blobsByStart_.end() || blobIt->second == nullptr) {
+        return MMC_UNMATCHED_KEY;
+    }
+
+    info = blobIt->second;
     return MMC_OK;
 }
 
@@ -243,74 +167,6 @@ Result LocalGvaBlobTracker::FindWritable(uint64_t gva, uint64_t size, LocalGvaBl
     return MMC_OK;
 }
 
-Result LocalGvaBlobTracker::FinalizeWriteTracking(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
-                                                  const std::vector<LocalGvaBlobInfoPtr> &writeInfos, Result putResult,
-                                                  Result updateRet)
-{
-    if (updateRet != MMC_OK) {
-        return MMC_OK;
-    }
-
-    if (putResult == MMC_OK) {
-        std::vector<uint64_t> completedBlobStarts;
-        completedBlobStarts.reserve(writeInfos.size());
-        for (size_t i = 0; i < writeInfos.size(); ++i) {
-            if (writeInfos[i] == nullptr) {
-                MMC_LOG_ERROR("client " << name_ << " finalize write tracking hit null local gva info, gva:"
-                                        << reinterpret_cast<uint64_t>(gvas[i]) << ", size:" << sizes[i]);
-                return MMC_UNMATCHED_KEY;
-            }
-            size_t remainingHoleCount = 0;
-            Result trackRet =
-                writeInfos[i]->ConsumePendingHole(reinterpret_cast<uint64_t>(gvas[i]), sizes[i], remainingHoleCount);
-            if (trackRet != MMC_OK) {
-                MMC_LOG_ERROR("client " << name_ << " mark batch copy write range failed, gva:"
-                                        << reinterpret_cast<uint64_t>(gvas[i]) << ", size:" << sizes[i]
-                                        << ", ret:" << trackRet);
-                return trackRet;
-            }
-            if (remainingHoleCount == 0) {
-                const uint64_t blobStartGva = writeInfos[i]->blob.gva_;
-                bool existed = false;
-                for (const auto &completedBlobStart : completedBlobStarts) {
-                    if (completedBlobStart == blobStartGva) {
-                        existed = true;
-                        break;
-                    }
-                }
-                if (!existed) {
-                    completedBlobStarts.push_back(blobStartGva);
-                }
-            }
-        }
-        for (const auto &blobStartGva : completedBlobStarts) {
-            MarkWriteSuccess(blobStartGva);
-        }
-        return MMC_OK;
-    }
-
-    std::vector<uint64_t> removedBlobStarts;
-    removedBlobStarts.reserve(writeInfos.size());
-    for (const auto &info : writeInfos) {
-        if (info == nullptr) {
-            continue;
-        }
-        const uint64_t blobStartGva = info->blob.gva_;
-        bool existed = false;
-        for (const auto &removedBlobStart : removedBlobStarts) {
-            if (removedBlobStart == blobStartGva) {
-                existed = true;
-                break;
-            }
-        }
-        if (!existed) {
-            removedBlobStarts.push_back(blobStartGva);
-            Remove(blobStartGva);
-        }
-    }
-    return MMC_OK;
-}
-
 void LocalGvaBlobTracker::CollectExpiredReadFinishClaims(uint64_t nowMs, std::vector<LocalGvaBlobInfoPtr> &claimedInfos)
 {
     std::vector<LocalGvaBlobInfoPtr> expiredInfos;
@@ -323,40 +179,6 @@ void LocalGvaBlobTracker::CollectExpiredReadFinishClaims(uint64_t nowMs, std::ve
         }
         claimedInfos.push_back(info);
     }
-}
-
-Result LocalGvaBlobTracker::ConsumeReadRangesAndCollectClaims(const std::vector<void *> &gvas,
-                                                              const std::vector<size_t> &sizes,
-                                                              const std::vector<LocalGvaBlobInfoPtr> &readInfos,
-                                                              bool &hasLeaseExpired,
-                                                              std::vector<LocalGvaBlobInfoPtr> &claimedInfos)
-{
-    hasLeaseExpired = false;
-    claimedInfos.clear();
-    claimedInfos.reserve(readInfos.size());
-    const uint64_t nowMs = NowMs();
-    for (size_t i = 0; i < gvas.size(); ++i) {
-        const auto &info = readInfos[i];
-        if (info == nullptr) {
-            MMC_LOG_ERROR("client " << name_ << " consume read ranges hit null local gva info, gva:"
-                                    << reinterpret_cast<uint64_t>(gvas[i]) << ", size:" << sizes[i]);
-            return MMC_UNMATCHED_KEY;
-        }
-        hasLeaseExpired = hasLeaseExpired || info->IsLeaseExpired(nowMs);
-
-        size_t remainingHoleCount = 0;
-        Result updateRet = info->ConsumePendingHole(reinterpret_cast<uint64_t>(gvas[i]), sizes[i], remainingHoleCount);
-        if (updateRet != MMC_OK) {
-            MMC_LOG_ERROR("client " << name_
-                                    << " mark batch copy read range failed, gva:" << reinterpret_cast<uint64_t>(gvas[i])
-                                    << ", size:" << sizes[i] << ", ret:" << updateRet);
-            return updateRet;
-        }
-        if (remainingHoleCount == 0 && info->TryClaimReadFinish()) {
-            claimedInfos.push_back(info);
-        }
-    }
-    return MMC_OK;
 }
 
 void LocalGvaBlobTracker::CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos)
@@ -404,7 +226,6 @@ void LocalGvaBlobTracker::MarkWriteSuccess(uint64_t blobStartGva)
     info.leaseDeadlineMs = 0;
     info.readStartSent = false;
     info.readFinishInFlight.store(false);
-    ResetReadHoles(info);
 }
 
 void LocalGvaBlobTracker::Clear()
@@ -447,7 +268,6 @@ Result LocalGvaBlobTracker::UpsertBlobLocked(const LocalGvaBlobInfoPtr &info)
     RemoveBlobLocked(info->blob.gva_);
     info->removed.store(false);
     info->readFinishInFlight.store(false);
-    ResetReadHoles(*info.Get());
     if (!intervals_.Add(info->blob.gva_, info->blob.size_, info)) {
         MMC_LOG_ERROR("failed to register gva interval, gva:" << info->blob.gva_ << ", size:" << info->blob.size_);
         return MMC_ERROR;
@@ -455,15 +275,6 @@ Result LocalGvaBlobTracker::UpsertBlobLocked(const LocalGvaBlobInfoPtr &info)
     blobsByStart_[info->blob.gva_] = info;
     blobStartByKey_[info->key] = info->blob.gva_;
     return MMC_OK;
-}
-
-void LocalGvaBlobTracker::ResetReadHoles(LocalGvaBlobInfo &info)
-{
-    info.holes.clear();
-    if (info.blob.size_ == 0 || info.blob.gva_ == UINT64_MAX) {
-        return;
-    }
-    info.holes[info.blob.gva_] = info.blob.gva_ + info.blob.size_;
 }
 } // namespace mmc
 } // namespace ock

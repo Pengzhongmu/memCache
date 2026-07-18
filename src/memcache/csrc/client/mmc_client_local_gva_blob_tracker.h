@@ -31,13 +31,10 @@ struct LocalGvaBlobInfo : public MmcReferable {
     bool readStartSent{false};
     std::atomic<bool> readFinishInFlight{false};
     std::atomic<bool> removed{false};
-    std::map<uint64_t, uint64_t> holes{};
-    mutable std::mutex mutex{};
 
     bool IsWritable() const;
     bool IsReadable() const;
     bool IsLeaseExpired(uint64_t nowMs) const;
-    Result ConsumePendingHole(uint64_t gva, uint64_t size, size_t &remainingHoleCount);
     bool TryClaimReadFinish();
 };
 using LocalGvaBlobInfoPtr = MmcRef<LocalGvaBlobInfo>;
@@ -49,15 +46,10 @@ public:
     Result UpdateFromQuery(const std::string &key, const MmcMemBlobDesc &blob, uint64_t operateId,
                            uint64_t leaseDeadlineMs);
     Result FindReadLeaseByKey(const std::string &key, LocalGvaBlobInfoPtr &info);
+    Result FindBlobByKey(const std::string &key, LocalGvaBlobInfoPtr &info);
     Result FindWritable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info);
     Result FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info);
-    Result FinalizeWriteTracking(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
-                                 const std::vector<LocalGvaBlobInfoPtr> &writeInfos, Result putResult,
-                                 Result updateRet);
     void CollectExpiredReadFinishClaims(uint64_t nowMs, std::vector<LocalGvaBlobInfoPtr> &claimedInfos);
-    Result ConsumeReadRangesAndCollectClaims(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
-                                             const std::vector<LocalGvaBlobInfoPtr> &readInfos, bool &hasLeaseExpired,
-                                             std::vector<LocalGvaBlobInfoPtr> &claimedInfos);
     void MarkWriteSuccess(uint64_t blobStartGva);
     void CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos);
     void Remove(uint64_t blobStartGva);
@@ -65,7 +57,6 @@ public:
     void Clear();
 
 private:
-    static void ResetReadHoles(LocalGvaBlobInfo &info);
     void RemoveBlobLocked(uint64_t blobStartGva);
     Result UpsertBlobLocked(const LocalGvaBlobInfoPtr &info);
 
