@@ -85,6 +85,9 @@ public:
     Result BatchCopy(std::vector<void *> &gvas, std::vector<void *> &buffers, std::vector<size_t> &sizes,
                      const int32_t direct);
 
+    Result BatchWriteFinish(const std::vector<std::string> &keys, const std::vector<int32_t> &writeResults,
+                            std::vector<int32_t> &outResults);
+
     Result RegisterBuffer(uint64_t addr, uint64_t size);
 
     Result UnRegisterBuffer(uint64_t addr, uint64_t size);
@@ -148,7 +151,6 @@ private:
     void AsyncUpdateState(BatchUpdateRequest &updateRequest);
     void SyncUpdateLease(BatchUpdateLeaseRequest &request);
     void AsyncUpdateLease(BatchUpdateLeaseRequest &request);
-    Result SyncUpdateBlobByGva(BatchUpdateBlobRequest &updateRequest);
     std::future<int32_t> SubmitPutTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     std::future<int32_t> SubmitGetTask(BatchCopyDesc &copyDesc, MediaType mediaType, bool asyncExec);
     Result BatchDataOperation(std::vector<void *> &gvas, std::vector<void *> &buffers, std::vector<size_t> &sizes,
@@ -157,8 +159,6 @@ private:
                               int32_t direct);
     Result BatchCopyReadPath(std::vector<void *> &gvas, std::vector<void *> &buffers, std::vector<size_t> &sizes,
                              int32_t direct);
-    Result NotifyUpdateBlobByGva(const std::vector<void *> &gvas, const std::vector<size_t> &sizes,
-                                 const std::vector<BlobActionResult> &actions);
     Result RegisterPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void ProcessExpiredReadLeases();
     Result ExecuteConcurrently(const std::vector<void *> &gvas, const std::vector<void *> &buffers,
