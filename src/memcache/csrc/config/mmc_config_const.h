@@ -167,6 +167,9 @@ constexpr int MAX_FLUSH_INTERVAL_MS = 60000;
 constexpr int MIN_FLUSH_BATCH_LIMIT = 1;
 constexpr int MAX_FLUSH_BATCH_LIMIT = 65536;
 
+constexpr int MIN_PENDING_WAIT_TIMEOUT_MS = 1;
+constexpr int MAX_PENDING_WAIT_TIMEOUT_MS = 60000;
+
 } // namespace mmc
 } // namespace ock
 

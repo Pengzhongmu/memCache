@@ -217,6 +217,10 @@ public:
                    VIntRange::Create(OCK_MMC_ASYNC_FLUSH_BATCH_LIMIT.first, MIN_FLUSH_BATCH_LIMIT,
                                      MAX_FLUSH_BATCH_LIMIT),
                    0);
+        AddIntConf(OCK_MMC_GET_PENDING_WAIT_TIMEOUT_MS,
+                   VIntRange::Create(OCK_MMC_GET_PENDING_WAIT_TIMEOUT_MS.first, MIN_PENDING_WAIT_TIMEOUT_MS,
+                                     MAX_PENDING_WAIT_TIMEOUT_MS),
+                   0);
         AddIntConf(OCK_MMC_META_LEASE_TTL_MS,
                    VIntRange::Create(OCK_MMC_META_LEASE_TTL_MS.first, MIN_LEASE_TTL_MS, MAX_LEASE_TTL_MS), 0);
 

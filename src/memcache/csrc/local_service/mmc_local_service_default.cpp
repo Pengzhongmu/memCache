@@ -721,9 +721,6 @@ void MmcLocalServiceDefault::HandleUbsIoMetaEvents(int type, const std::vector<s
         UbsIoMetaDeleteRequest request;
         request.rank_ = options_.rankId;
         request.keys_ = keys;
-        for (size_t i = 0; i < keys.size(); ++i) {
-            MMC_LOG_INFO("UBS IO meta DELETE key[" << i << "]=" << keys[i]);
-        }
         UbsIoMetaDeleteResponse response;
         Result ret = SyncCallMeta(request, response, TIMEOUT_THIRTY);
         TP_TRACE_END(TP_MMC_UBS_IO_META_DELETE_RPC, ret);
