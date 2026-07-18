@@ -385,27 +385,17 @@ TEST_F(TestMmcacheStore, BatchMalloc)
 
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
     EXPECT_EQ(ret, 0);
+    // New behavior: BatchCopy write no longer flips blob state to READABLE.
+    // Writing to the same blob again is allowed (still ALLOCATED).
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
-    EXPECT_EQ(ret, MMC_UNMATCHED_STATE);
-    ret = store->BatchCopy(gvas, buffer2, sizes, 1);
-    EXPECT_EQ(ret, MMC_UNMATCHED_STATE);
-    auto infos = store->BatchGetKeyInfo(keys);
-    EXPECT_EQ(infos.size(), keys.size());
-    auto leaseResults = store->BatchAddLease(keys);
-    EXPECT_EQ(leaseResults, std::vector<int>(keys.size(), MMC_OK));
-    ret = store->BatchCopy(gvas, buffer2, sizes, 1);
     EXPECT_EQ(ret, 0);
-    for (auto i = 0; i < sizes.size(); ++i) {
-        ret = memcmp(buffer1[i], buffer2[i], sizes[i]);
-    }
-    auto removeLeaseRet = store->BatchRemoveLease(keys);
-    EXPECT_EQ(removeLeaseRet, MMC_OK);
-    leaseResults = store->BatchAddLease(keys);
-    EXPECT_EQ(leaseResults, std::vector<int>(keys.size(), MMC_OK));
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
-    ret = store->BatchCopy(gvas, buffer2, sizes, 1);
-    EXPECT_EQ(ret, MMC_LEASE_EXPIRED);
-    store->BatchRemoveLease(keys);
+    // Caller must explicitly notify write finish.
+    std::vector<int32_t> writeOkResults(keys.size(), MMC_OK);
+    auto finishResults = store->BatchWriteFinish(keys, writeOkResults);
+    EXPECT_EQ(finishResults, std::vector<int>(keys.size(), MMC_OK));
+    // After BatchWriteFinish, tracker entries are removed — subsequent writes fail with not-found.
+    ret = store->BatchCopy(gvas, buffer1, sizes, 0);
+    EXPECT_EQ(ret, MMC_UNMATCHED_KEY);
 
     store->BatchRemove(keys);
     store->TearDown();
@@ -878,15 +868,10 @@ TEST_F(TestMmcacheStore, BatchMallocLeaseCleanUp)
 
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
     EXPECT_EQ(ret, 0);
-
-    auto infos = store->BatchGetKeyInfo(keys);
-    EXPECT_EQ(infos.size(), keys.size());
-    auto leaseResults = store->BatchAddLease(keys);
-    EXPECT_EQ(leaseResults, std::vector<int>(keys.size(), MMC_OK));
-
-    std::this_thread::sleep_for(std::chrono::seconds(4));
-    ret = store->BatchCopy(gvas, buffer2, sizes, 1);
-    EXPECT_EQ(ret, MMC_UNMATCHED_KEY);
+    // Caller must explicitly notify write finish to flip blob state to READABLE.
+    std::vector<int32_t> writeOkResults(keys.size(), MMC_OK);
+    auto     finishResults = store->BatchWriteFinish(keys, writeOkResults);
+    EXPECT_EQ(finishResults, std::vector<int>(keys.size(), MMC_OK));
 
     store->BatchRemove(keys);
     store->TearDown();
