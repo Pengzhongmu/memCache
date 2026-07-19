@@ -160,7 +160,7 @@ void LocalGvaBlobTracker::CollectExpiredReadFinishClaims(uint64_t nowMs, std::ve
     claimedInfos.clear();
     claimedInfos.reserve(expiredInfos.size());
     for (const auto &info : expiredInfos) {
-        if (info == nullptr || !info->IsLeaseExpired(nowMs) || !info->TryClaimReadFinish()) {
+        if (info == nullptr || !info->IsLeaseExpired(nowMs)) {
             continue;
         }
         claimedInfos.push_back(info);
@@ -231,7 +231,6 @@ void LocalGvaBlobTracker::RemoveBlobLocked(uint64_t blobStartGva)
         if (keyIt != blobStartByKey_.end() && keyIt->second == blobStartGva) {
             blobStartByKey_.erase(keyIt);
         }
-        it->second->removed.store(true);
         (void)intervals_.Remove(it->second->blob.gva_, it->second->blob.size_);
     }
     blobsByStart_.erase(it);
