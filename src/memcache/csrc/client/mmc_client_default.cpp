@@ -1231,6 +1231,9 @@ Result MmcClientDefault::BatchCopyWritePath(std::vector<void *> &gvas, std::vect
         toBuffers.push_back(buffers[i]);
         toSizes.push_back(sizes[i]);
     }
+    if (toGvas.empty()) {
+        return MMC_OK;
+    }
     MMC_LOG_DEBUG("client " << name_ << " batch copy write path, count=" << gvas.size() << ", direct=" << direct
                             << ", state flip deferred to BatchWriteFinish");
     return BatchDataOperation(toGvas, toBuffers, toSizes, direct);
