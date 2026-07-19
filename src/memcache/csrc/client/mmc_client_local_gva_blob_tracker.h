@@ -45,7 +45,6 @@ public:
     Result FindWritable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info);
     Result FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info);
     void CollectExpiredReadFinishClaims(uint64_t nowMs, std::vector<LocalGvaBlobInfoPtr> &claimedInfos);
-    void MarkWriteSuccess(uint64_t blobStartGva);
     void CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos);
     void Remove(uint64_t blobStartGva);
     void RemoveByKey(const std::string &key);

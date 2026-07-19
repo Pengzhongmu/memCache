@@ -85,12 +85,12 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
                                              << ", insert gva:" << info->blob.gva_);
             return MMC_ERROR;
         }
-        auto blobIt = blobsByStart_.find(keyIt->second);
-        if (blobIt == blobsByStart_.end() || blobIt->second == nullptr) {
+        auto *blobInfo = intervals_.Query(keyIt->second);
+        if (blobInfo == nullptr || *blobInfo == nullptr) {
             MMC_LOG_ERROR("unexpected! key:" << info->key << ", gva:" << keyIt->second);
             return MMC_UNMATCHED_KEY;
         }
-        if (!blobIt->second->IsReadable()) {
+        if (!(*blobInfo)->IsReadable()) {
             MMC_LOG_ERROR("unexpected! read before write finish, key:" << info->key << ", gva:" << keyIt->second);
             return MMC_UNMATCHED_STATE;
         }
@@ -117,7 +117,7 @@ bool LocalGvaBlobInfo::IsWritable() const
 
 bool LocalGvaBlobInfo::IsLeaseExpired(uint64_t nowMs) const
 {
-    return nowMs > leaseDeadlineMs;
+    return leaseDeadlineMs != 0 && nowMs > leaseDeadlineMs;
 }
 
 Result LocalGvaBlobTracker::FindReadLeaseByKey(const std::string &key, LocalGvaBlobInfoPtr &info)
@@ -145,7 +145,7 @@ Result LocalGvaBlobTracker::FindBlobByKey(const std::string &key, LocalGvaBlobIn
 
     auto *blobInfo = intervals_.Query(keyIt->second);
     if (blobInfo == nullptr || *blobInfo == nullptr) {
-        MMC_LOG_ERROR("unexcept! key:" << key << ", gva:" << keyIt->second);
+        MMC_LOG_ERROR("unexpected! key:" << key << ", gva:" << keyIt->second);
         return MMC_UNMATCHED_KEY;
     }
     info = *blobInfo;
@@ -214,7 +214,7 @@ void LocalGvaBlobTracker::CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos
     for (auto &item : blobStartByKey_) {
         auto *blobInfo = intervals_.Query(item.second);
         if (blobInfo == nullptr || *blobInfo == nullptr) {
-            MMC_LOG_ERROR("unexcept! key:" << item.first << ", gva:" << item.second);
+            MMC_LOG_ERROR("unexpected! key:" << item.first << ", gva:" << item.second);
             continue;
         }
         LocalGvaBlobInfoPtr record = *blobInfo;
@@ -233,7 +233,7 @@ void LocalGvaBlobTracker::Remove(uint64_t blobStartGva)
     auto *blobInfo = intervals_.Query(blobStartGva);
     if (blobInfo == nullptr || *blobInfo == nullptr) {
         MMC_LOG_ERROR("unexcept! key:" << key << ", gva:" << keyIt->second);
-        return MMC_UNMATCHED_KEY;
+        return;
     }
     LocalGvaBlobInfoPtr info = *blobInfo;
 
@@ -248,7 +248,7 @@ void LocalGvaBlobTracker::RemoveByKey(const std::string &key)
     if (keyIt == blobStartByKey_.end()) {
         return;
     }
-    (void)intervals_.Remove(keyIt->second->blob.gva_, keyIt->second->blob.size_);
+    (void)intervals_.RemoveAt(keyIt->second);
     blobStartByKey_.erase(keyIt);
 }
 
