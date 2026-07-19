@@ -1173,20 +1173,20 @@ void MmcClientDefault::BuildReadFinishRequestsByOperateId(const std::vector<Loca
     for (const auto &claimedInfo : claimedInfos) {
         size_t groupIndex = requests.size();
         for (size_t i = 0; i < requests.size(); ++i) {
-            if (requests[i].operateId_ == claimedinfo.operateId) {
+            if (requests[i].operateId_ == claimedInfo.operateId) {
                 groupIndex = i;
                 break;
             }
         }
         if (groupIndex == requests.size()) {
             requests.emplace_back();
-            requests.back().operateId_ = claimedinfo.operateId;
+            requests.back().operateId_ = claimedInfo.operateId;
         }
 
         requests[groupIndex].actionResults_.push_back(MMC_READ_FINISH);
-        requests[groupIndex].keys_.push_back(claimedinfo.key);
-        requests[groupIndex].ranks_.push_back(claimedinfo.blob.rank_);
-        requests[groupIndex].mediaTypes_.push_back(claimedinfo.blob.mediaType_);
+        requests[groupIndex].keys_.push_back(claimedInfo.key);
+        requests[groupIndex].ranks_.push_back(claimedInfo.blob.rank_);
+        requests[groupIndex].mediaTypes_.push_back(claimedInfo.blob.mediaType_);
     }
 }
 
