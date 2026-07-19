@@ -54,7 +54,7 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
     }
     for (auto it = drained.begin(); it != drained.end();) {
         auto &group = rankGroups[it->desc_.rank_];
-        if (group.size() < asyncFlushBatchLimit_) {
+        if (!asyncFlushEnabled_ || group.size() < asyncFlushBatchLimit_) {
             group.push_back(std::move(*it));
             it = drained.erase(it);
         } else {
