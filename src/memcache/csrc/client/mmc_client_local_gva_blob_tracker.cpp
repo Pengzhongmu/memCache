@@ -30,7 +30,8 @@ void LocalGvaBlobTracker::SetName(const std::string &name)
     name_ = name;
 }
 
-Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const MmcMemBlobDesc &blob)
+Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const MmcMemBlobDesc &blob,
+                                                   uint64_t operateId)
 {
     if (blob.gva_ == UINT64_MAX || blob.size_ == 0) {
         return MMC_INVALID_PARAM;
@@ -41,7 +42,7 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
     info->key = key;
     info->blob = blob;
     info->readable = (blob.state_ == READABLE);
-    info->operateId = 0;
+    info->operateId = operateId;
     info->leaseDeadlineMs = 0;
     info->readStartSent = false;
     info->readFinishInFlight.store(false);

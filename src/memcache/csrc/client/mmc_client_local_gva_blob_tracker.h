@@ -42,7 +42,7 @@ using LocalGvaBlobInfoPtr = MmcRef<LocalGvaBlobInfo>;
 class LocalGvaBlobTracker {
 public:
     void SetName(const std::string &name);
-    Result RegisterFromBatchAlloc(const std::string &key, const MmcMemBlobDesc &blob);
+    Result RegisterFromBatchAlloc(const std::string &key, const MmcMemBlobDesc &blob, uint64_t operateId);
     Result UpdateFromQuery(const std::string &key, const MmcMemBlobDesc &blob, uint64_t operateId,
                            uint64_t leaseDeadlineMs);
     Result FindReadLeaseByKey(const std::string &key, LocalGvaBlobInfoPtr &info);

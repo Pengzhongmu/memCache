@@ -1148,7 +1148,7 @@ Result MmcClientDefault::BatchMalloc(const std::vector<std::string> &keys, const
         }
 
         gvas[i] = blobs[0].gva_;
-        Result trackRet = gvaBlobTracker_.RegisterFromBatchAlloc(key, blobs[0]);
+        Result trackRet = gvaBlobTracker_.RegisterFromBatchAlloc(key, blobs[0], operateId);
         if (trackRet != MMC_OK) {
             MMC_LOG_ERROR("Register batch alloc gva info failed for key " << key << ", ret:" << trackRet);
         }
@@ -1284,14 +1284,18 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
 
     outResults.assign(keys.size(), MMC_INVALID_PARAM);
 
-    BatchUpdateBlobRequest updateRequest{};
+    BatchUpdateRequest updateRequest{};
     std::vector<size_t> sentIndices;
     std::vector<bool> sentIsWriteOk;
-    updateRequest.gvas_.reserve(keys.size());
-    updateRequest.sizes_.reserve(keys.size());
+    std::vector<uint64_t> sentGvaStarts;
+    uint64_t firstOperateId = 0;
+    updateRequest.keys_.reserve(keys.size());
+    updateRequest.ranks_.reserve(keys.size());
+    updateRequest.mediaTypes_.reserve(keys.size());
     updateRequest.actionResults_.reserve(keys.size());
     sentIndices.reserve(keys.size());
     sentIsWriteOk.reserve(keys.size());
+    sentGvaStarts.reserve(keys.size());
 
     size_t notFoundCount = 0;
     size_t alreadyFinishedCount = 0;
@@ -1308,27 +1312,33 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
             alreadyFinishedCount++;
             continue;
         }
-        updateRequest.gvas_.push_back(info->blob.gva_);
-        updateRequest.sizes_.push_back(info->blob.size_);
+        updateRequest.keys_.push_back(keys[i]);
+        updateRequest.ranks_.push_back(info->blob.rank_);
+        updateRequest.mediaTypes_.push_back(info->blob.mediaType_);
         const bool isWriteOk = (writeResults[i] == MMC_OK);
         updateRequest.actionResults_.push_back(isWriteOk ? MMC_WRITE_OK : MMC_WRITE_FAIL);
         sentIndices.push_back(i);
         sentIsWriteOk.push_back(isWriteOk);
+        sentGvaStarts.push_back(info->blob.gva_);
+        if (sentIndices.size() == 1) {
+            firstOperateId = info->operateId;
+        }
     }
 
     MMC_LOG_INFO("client " << name_ << " batch write finish: keys=" << keys.size() << ", sent=" << sentIndices.size()
                            << ", notFound=" << notFoundCount << ", alreadyFinished=" << alreadyFinishedCount);
 
-    if (updateRequest.gvas_.empty()) {
+    if (updateRequest.keys_.empty()) {
         return MMC_OK;
     }
+    updateRequest.operateId_ = firstOperateId;
 
-    TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_UPDATE_BLOB);
+    TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_UPDATE);
     BatchUpdateResponse updateResponse;
     Result updateResult = metaNetClient_->SyncCall(updateRequest, updateResponse, rpcRetryTimeOut_);
-    TP_TRACE_END(TP_MMC_LOCAL_BATCH_UPDATE_BLOB, updateResult);
+    TP_TRACE_END(TP_MMC_LOCAL_BATCH_UPDATE, updateResult);
     if (updateResult != MMC_OK || updateResponse.results_.size() != sentIndices.size()) {
-        MMC_LOG_ERROR("client " << name_ << " batch write finish update failed:" << updateResult << ", gva size:"
+        MMC_LOG_ERROR("client " << name_ << " batch write finish update failed:" << updateResult << ", key size:"
                                 << sentIndices.size() << ", ret size:" << updateResponse.results_.size());
         for (size_t i = 0; i < sentIndices.size(); ++i) {
             outResults[sentIndices[i]] = (updateResult == MMC_OK ? MMC_ERROR : updateResult);
@@ -1346,10 +1356,10 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
             continue;
         }
         if (sentIsWriteOk[i]) {
-            gvaBlobTracker_.MarkWriteSuccess(updateRequest.gvas_[i]);
+            gvaBlobTracker_.MarkWriteSuccess(sentGvaStarts[i]);
             markedReadableCount++;
         } else {
-            gvaBlobTracker_.Remove(updateRequest.gvas_[i]);
+            gvaBlobTracker_.Remove(sentGvaStarts[i]);
             removedCount++;
         }
     }
