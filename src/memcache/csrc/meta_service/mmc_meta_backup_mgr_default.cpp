@@ -45,19 +45,25 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
         return;
     }
 
-    // 锁内：一次性捞出所有待备份项，按 rank 分组
+    // 锁内 splice 移出全部（O(1)），锁外按 rank 分组
     std::map<uint32_t, std::vector<MetaBackUpOperate>> rankGroups;
+    std::list<MetaBackUpOperate> drained;
     {
         std::lock_guard<std::mutex> lg(backupListLock_);
-        for (auto it = backupList_.begin(); it != backupList_.end();) {
-            auto &group = rankGroups[it->desc_.rank_];
-            if (group.size() < asyncFlushBatchLimit_) {
-                group.push_back(std::move(*it));
-                it = backupList_.erase(it);
-            } else {
-                ++it;
-            }
+        drained.splice(drained.begin(), backupList_);
+    }
+    for (auto it = drained.begin(); it != drained.end();) {
+        auto &group = rankGroups[it->desc_.rank_];
+        if (group.size() < asyncFlushBatchLimit_) {
+            group.push_back(std::move(*it));
+            it = drained.erase(it);
+        } else {
+            ++it;
         }
+    }
+    if (!drained.empty()) {
+        std::lock_guard<std::mutex> lg(backupListLock_);
+        backupList_.splice(backupList_.begin(), drained);
     }
 
     if (rankGroups.empty()) {
