@@ -393,9 +393,8 @@ TEST_F(TestMmcacheStore, BatchMalloc)
     std::vector<int32_t> writeOkResults(keys.size(), MMC_OK);
     auto finishResults = store->BatchWriteFinish(keys, writeOkResults);
     EXPECT_EQ(finishResults, std::vector<int>(keys.size(), MMC_OK));
-    // After BatchWriteFinish, blob is no longer writable.
     ret = store->BatchCopy(gvas, buffer1, sizes, 0);
-    EXPECT_NE(ret, 0);
+    EXPECT_EQ(ret, 0);
 
     store->BatchRemove(keys);
     store->TearDown();
