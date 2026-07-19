@@ -17,10 +17,20 @@
 #include "mmc_msg_client_meta.h"
 #include "mmc_locality_strategy.h"
 #include "mmc_mem_obj_meta.h"
+#include "common/mmc_functions.h"
+#include "../common/mock_smem_bm_capture.h"
 
 using namespace testing;
 using namespace std;
 using namespace ock::mmc;
+using ock::mmc::test::GetLastCreate2Option;
+using ock::mmc::test::IsCreate2CaptureAvailable;
+using ock::mmc::test::ResetLastCreate2Option;
+
+namespace {
+constexpr uint32_t kTestWorldSize = 1;
+constexpr uint64_t kTestLocalHbmSize = 1024ULL * 1024ULL * 1024ULL;
+}
 
 class TestBmInit : public testing::Test {
 public:
@@ -54,6 +64,7 @@ static void UrlStringToChar(std::string &urlString, char *urlChar)
 
 TEST_F(TestBmInit, Init)
 {
+    ASSERT_TRUE(IsCreate2CaptureAvailable());
     std::string metaUrl = "tcp://127.0.0.1:5678";
     std::string bmUrl = "tcp://127.0.0.1:5681";
     std::string hcomUrl = "tcp://127.0.0.1:5682";
@@ -72,16 +83,27 @@ TEST_F(TestBmInit, Init)
     MmcMetaServicePtr metaServicePtr = Convert<MmcMetaService, MmcMetaService>(metaServiceDefault);
     ASSERT_TRUE(metaServicePtr->Start(metaServiceConfig) == MMC_OK);
 
-    mmc_local_service_config_t localServiceConfig1 = {
-        "", 0, 0, 1, "", "", "", 0, "device_sdma", 0, 0, 104857600, 104857600, 0, 0, {}, 0, nullptr, {}, {}};
+    mmc_local_service_config_t localServiceConfig1{};
+    localServiceConfig1.worldSize = kTestWorldSize;
+    SafeCopy("device_sdma", localServiceConfig1.dataOpType, sizeof(localServiceConfig1.dataOpType));
+    localServiceConfig1.localHBMSize = kTestLocalHbmSize;
+    localServiceConfig1.localMaxHBMSize = localServiceConfig1.localHBMSize;
     localServiceConfig1.logLevel = INFO_LEVEL;
     localServiceConfig1.accTlsConfig.tlsEnable = false;
+    SafeCopy("SUPER_NODE_0", localServiceConfig1.tag, sizeof(localServiceConfig1.tag));
+    SafeCopy("SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1", localServiceConfig1.tagOpInfo,
+             sizeof(localServiceConfig1.tagOpInfo));
     UrlStringToChar(metaUrl, localServiceConfig1.discoveryURL);
     UrlStringToChar(bmUrl, localServiceConfig1.bmIpPort);
     UrlStringToChar(hcomUrl, localServiceConfig1.bmHcomUrl);
     auto localServiceDefault1 = MmcMakeRef<MmcLocalServiceDefault>("testLocalService1");
     MmcLocalServicePtr localServicePtr1 = Convert<MmcLocalServiceDefault, MmcLocalService>(localServiceDefault1);
+    ResetLastCreate2Option();
     ASSERT_TRUE(localServicePtr1->Start(localServiceConfig1) == MMC_OK);
+    const auto *option = GetLastCreate2Option();
+    ASSERT_NE(option, nullptr);
+    EXPECT_STREQ(option->tag, "SUPER_NODE_0");
+    EXPECT_STREQ(option->tagOpInfo, "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1");
 
     PingMsg req;
     req.msgId = ML_PING_REQ;
@@ -98,4 +120,21 @@ TEST_F(TestBmInit, Init)
     ASSERT_TRUE(response.blobs_[0].size_ == SIZE_32K);
     localServicePtr1->Stop();
     metaServicePtr->Stop();
+}
+
+TEST_F(TestBmInit, StartRejectsInvalidTagRouteBeforeCreate2)
+{
+    mmc_local_service_config_t config{};
+    config.worldSize = kTestWorldSize;
+    SafeCopy("device_sdma", config.dataOpType, sizeof(config.dataOpType));
+    config.localHBMSize = kTestLocalHbmSize;
+    config.localMaxHBMSize = kTestLocalHbmSize;
+    SafeCopy("SUPER_NODE_0", config.tag, sizeof(config.tag));
+    SafeCopy("SUPER_NODE_0:device_rdma:SUPER_NODE_1", config.tagOpInfo, sizeof(config.tagOpInfo));
+
+    ASSERT_TRUE(IsCreate2CaptureAvailable());
+    ResetLastCreate2Option();
+    auto localService = MmcMakeRef<MmcLocalServiceDefault>("invalidTagRouteLocalService");
+    EXPECT_EQ(localService->Start(config), MMC_INVALID_PARAM);
+    EXPECT_EQ(GetLastCreate2Option(), nullptr);
 }

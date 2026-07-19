@@ -25,13 +25,13 @@ MemFabric 当前代码已经以 `tag` 表达拓扑域、以 `tagOpInfo` 表达�
 
 | 模块 | 当前现状 | 适配结论 |
 | --- | --- | --- |
-| MemCache BM 创建 | 已调用 `smem_bm_create2` | 不需要替换创建接口，只需补齐拓扑字段传递 |
-| MemCache C/C++ 配置链路 | 内外部配置结构尚无拓扑字段，创建 BM 时主动清空 `tag`、`tagOpInfo` | 增加字段、校验和逐层透传 |
+| MemCache BM 创建 | 已调用 `smem_bm_create2`，并透传 `tag`、`tagOpInfo` | 创建接口与拓扑参数填充已完成 |
+| MemCache C/C++ 配置链路 | 配置键、内外部结构、严格校验和逐层透传均已接通 | 可通过配置文件或 C/C++ `local_config` 使用 |
 | MemCache Python 配置 | `LocalConfig` 尚未暴露 `tag`、`tag_op_info` | 这两个 Python 参数本阶段暂不更新，后续同步补齐 |
 | MemFabric BM option | 已定义 `tag[32]`、`tagOpInfo[256]` | MemCache 按底层长度约束传参 |
 | MemFabric copy 路由 | 已按源、目的 rank 的 tag 关系选择 operator | MemCache 继续复用现有 copy API，不在热路径重复选路 |
 
-当前实施重点是 MemCache 的配置文件、C/C++ 配置结构和 BM 创建链路。Python 入口待补的两个参数为
+当前代码已完成 MemCache 配置文件、C/C++ 配置结构和 BM 创建链路。Python 入口待补的两个参数为
 `tag` 与 `tag_op_info`；其中 `tag_op_info` 映射到底层 C/C++ 字段 `tagOpInfo`，将在后续 Python 绑定更新时
 一并补充 API 文档和测试，不能把当前 Python 接口描述为已经支持异构拓扑配置。
 
@@ -40,9 +40,9 @@ MemFabric 当前代码已经以 `tag` 表达拓扑域、以 `tagOpInfo` 表达�
 1. **MemCache 已经调用 `smem_bm_create2`。**
    `MmcBmProxy::InternalCreateBm` 已填充容量、`dataOpType`、56 位 GVA 和 flags，并通过动态加载层调用
    `smem_bm_create2`；本次不需要替换创建接口。
-2. **当前阻断点是拓扑字段被主动清空。**
-   `src/memcache/csrc/local_service/mmc_bm_proxy.cpp` 当前把 `option.tag[0]` 和
-   `option.tagOpInfo[0]` 都设为 `\0`，导致所有部署只能表现为单协议模式。
+2. **拓扑字段清空的阻断点已经解除。**
+   `src/memcache/csrc/local_service/mmc_bm_proxy.cpp` 已对长度做防御性检查，并把 `tag`、`tagOpInfo`
+   复制到 `smem_bm_create_option_t`；空配置仍保持原单协议行为。
 3. **现有数据通路可以保持不变。**
    单次 put/get、G2G 搬迁和批量接口最终都进入 `smem_bm_copy` 或 `smem_bm_copy_batch`。协议应由
    MemFabric 根据 GVA 对应的 rank 和 tag 选择，MemCache 不应新增逐次选路逻辑。
@@ -162,10 +162,11 @@ flowchart LR
 
 关键现状：
 
-- `mmc_config_const.h` 只有单值 `ock.mmc.local_service.protocol`，没有拓扑字段；
-- `Configuration::GetLocalServiceConfig` 只填充 `dataOpType`、容量和 flags；
-- `mmc_local_service_config_t`、`mmc_bm_create_config_t` 没有 tag 和 route 成员；
-- `MmcBmProxy::InternalCreateBm` 已构造 `smem_bm_create_option_t`，但明确清空两个拓扑字段；
+- `mmc_config_const.h` 已注册 `ock.mmc.local_service.tag` 和 `tag_op_info` 两个可选配置键；
+- `Configuration::Setup`、`GetLocalServiceConfig` 和 `ValidateLocalServiceConfig` 已完成映射与严格校验；
+- `local_config`、`mmc_local_service_config_t`、`mmc_bm_create_config_t` 已增加 tag 和 route 成员；
+- `MmcLocalServiceDefault::Start` 对直接 Local Service 调用同样执行异构配置校验；
+- `MmcBmProxy::InternalCreateBm` 已把两个字段安全复制到 `smem_bm_create_option_t`；
 - Python `LocalConfig` 当前也没有 `tag`、`tag_op_info` 两个属性，后续更新 Python 绑定时再接入该链路；
 - `SafeCopy` 会截断超长字符串且不返回错误，因此必须在复制前完成严格长度校验。
 
@@ -532,7 +533,7 @@ mmc_setup(local_config) / mmc_init(config file)
 #define MMC_TAG_SIZE             32
 #define MMC_TAG_MAX_LEN          30
 #define MMC_TAG_OP_INFO_SIZE     256
-#define MMC_TAG_OP_INFO_MAX_LEN  255
+#define MMC_TAG_OP_INFO_MAX_LEN  (MMC_TAG_OP_INFO_SIZE - 1)
 ```
 
 `tag` 的数组容量虽然是 32，但 MemFabric 语法只允许 1～30 个字符，因此不能简单使用
@@ -561,7 +562,7 @@ AddStrConf(OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO,
 
 #### 5.2.2 三层配置结构
 
-若本期开放 C/C++ 程序化配置，在 `src/memcache/include/mmc.h` 的 `local_config` 末尾追加：
+当前已在 `src/memcache/include/mmc.h` 的 `local_config` 末尾追加：
 
 ```cpp
 char tag[MMC_TAG_SIZE];
@@ -571,14 +572,14 @@ char tag_op_info[MMC_TAG_OP_INFO_SIZE];
 字段应追加在结构体末尾，避免改变已有成员偏移；结构体总大小仍会变化，调用方必须使用配套头文件重新编译。
 若必须支持旧二进制，应新增带 `struct_size` 的版本化结构或新 setup API，不能直接让旧调用方访问新增尾部字段。
 
-在 `src/memcache/include/mmc_def.h` 的 `mmc_local_service_config_t` 末尾追加内部字段：
+在 `src/memcache/include/mmc_def.h` 的 `mmc_local_service_config_t` 末尾已追加内部字段：
 
 ```cpp
 char tag[MMC_TAG_SIZE];
 char tagOpInfo[MMC_TAG_OP_INFO_SIZE];
 ```
 
-在 `src/memcache/csrc/local_service/mmc_bm_proxy.h` 的 `mmc_bm_create_config_t` 增加：
+在 `src/memcache/csrc/local_service/mmc_bm_proxy.h` 的 `mmc_bm_create_config_t` 已增加：
 
 ```cpp
 std::string tag;
@@ -590,11 +591,12 @@ std::string tagOpInfo;
 
 #### 5.2.3 程序化配置和配置文件汇合
 
-在 `Configuration::Setup(const local_config *)` 的 `protocol` 映射后增加：
+`Configuration::Setup(const local_config *)` 先有界读取定长数组，再映射三个字段：
 
 ```cpp
-res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG.first, config->tag);
-res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO.first, config->tag_op_info);
+res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL.first, protocol);
+res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG.first, tag);
+res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO.first, tagOpInfo);
 ```
 
 在 `ClientConfig::GetLocalServiceConfig()` 中增加：
@@ -623,7 +625,8 @@ oss << "  tag_op_info: " << config.tag_op_info << "\n";
 #### 5.2.4 启动期组合校验
 
 现有 `SafeCopy()` 会把输入截断到 `dstSize - 1` 并补 `\0`，但不会报告截断，因此必须在复制前完成严格
-校验。建议在 `ClientConfig` 中新增 `ValidateTagConfig()`，由 `ValidateLocalServiceConfig()` 在启动阶段调用。
+校验。当前 `ClientConfig::ValidateTagConfig()` 由 `ValidateLocalServiceConfig()` 和直接 Local Service 启动入口
+共同调用。
 
 核心校验逻辑如下：
 
@@ -639,7 +642,7 @@ static bool IsValidTag(const std::string &tag)
     });
 }
 
-static Result ValidateRouteItems(const std::string &localTag, const std::string &route)
+static Result ValidateTagRoute(const std::string &localTag, const std::string &route)
 {
     std::set<std::pair<std::string, std::string>> routePairs;
     bool containsLocalTag = false;
@@ -683,8 +686,15 @@ static Result ValidateRouteItems(const std::string &localTag, const std::string 
 
 static Result ValidateTagConfig(const mmc_local_service_config_t &config)
 {
-    const std::string localTag(config.tag);
-    const std::string route(config.tagOpInfo);
+    std::string localTag;
+    std::string route;
+    std::string protocol;
+    MMC_VALIDATE_RETURN(ReadBoundedString(config.tag, localTag),
+                        "tag is not null-terminated", MMC_INVALID_PARAM);
+    MMC_VALIDATE_RETURN(ReadBoundedString(config.tagOpInfo, route),
+                        "tag_op_info is not null-terminated", MMC_INVALID_PARAM);
+    MMC_VALIDATE_RETURN(ReadBoundedString(config.dataOpType, protocol),
+                        "protocol is not null-terminated", MMC_INVALID_PARAM);
 
     if (localTag.empty() && route.empty()) {
         return MMC_OK; // 兼容现有单协议模式
@@ -700,12 +710,17 @@ static Result ValidateTagConfig(const mmc_local_service_config_t &config)
                         "tag_op_info is too long", MMC_INVALID_PARAM);
     MMC_VALIDATE_RETURN(route.back() != ',' && route.find_first_of(" \t\r\n") == std::string::npos,
                         "tag_op_info contains an empty item or whitespace", MMC_INVALID_PARAM);
-    MMC_VALIDATE_RETURN(std::string(config.dataOpType) == "device_sdma",
+    MMC_VALIDATE_RETURN(protocol == "device_sdma",
                         "heterogeneous mode requires protocol=device_sdma", MMC_INVALID_PARAM);
-    MMC_VALIDATE_RETURN(config.localHBMSize > 0 && config.localDRAMSize == 0,
-                        "heterogeneous mode requires HBM > 0 and DRAM = 0", MMC_INVALID_PARAM);
+    MMC_VALIDATE_RETURN(config.localHBMSize > 0 && config.localDRAMSize == 0 &&
+                            config.localMaxDRAMSize == 0,
+                        "heterogeneous mode requires HBM > 0 and DRAM/max DRAM = 0",
+                        MMC_INVALID_PARAM);
+    MMC_VALIDATE_RETURN(config.localMaxHBMSize >= config.localHBMSize,
+                        "heterogeneous mode requires max HBM >= local HBM",
+                        MMC_INVALID_PARAM);
 
-    return ValidateRouteItems(localTag, route);
+    return ValidateTagRoute(localTag, route);
 }
 ```
 
@@ -736,15 +751,14 @@ mmc_bm_create_config_t createConfig = {
 
 #### 5.2.6 `smem_bm_create2` 参数填充
 
-`MmcBmProxy::InternalCreateBm()` 已经使用 `smem_bm_create_option_t option{}`，必须保留零初始化。将当前清空
-字段的逻辑：
+`MmcBmProxy::InternalCreateBm()` 使用 `smem_bm_create_option_t option{}` 保留零初始化。原先清空字段的逻辑：
 
 ```cpp
 option.tag[0] = '\0';
 option.tagOpInfo[0] = '\0';
 ```
 
-替换为带防御性长度检查的复制：
+当前已替换为带防御性长度检查的复制：
 
 ```cpp
 if (createConfig.tag.size() > MMC_TAG_MAX_LEN ||
@@ -984,15 +998,15 @@ bash script/build_and_pack_run.sh --build_mode RELEASE --build_test OFF
 
 此阶段未完成前，MemCache 只能开发配置透传和 mock UT，不能完成真实链路验收。
 
-### 阶段 1：配置与透传
+### 阶段 1：配置与透传（当前代码已完成）
 
 1. 新增两个配置键、长度常量和内部字段；
 2. 实现解析、规范化和 P0 组合校验；
 3. 从 `Configuration` 传到 `MmcBmProxy`；
-4. 替换当前清空 `option.tag`/`tagOpInfo` 的逻辑；
+4. 将 `option.tag`/`tagOpInfo` 从清空改为安全透传；
 5. 增加 create2 option 捕获断言。
 
-### 阶段 2：C/C++ 公共 API 与文档
+### 阶段 2：C/C++ 公共 API 与文档（当前代码已完成）
 
 1. 明确 `local_config` ABI 策略；
 2. 同步 C/C++ 配置入口；

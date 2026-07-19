@@ -14,13 +14,17 @@
 
 #include <stdint.h>
 
-#define DISCOVERY_URL_SIZE  1024
-#define PATH_MAX_SIZE       1024
-#define PROTOCOL_SIZE       64
-#define KV_EVENT_FIELD_SIZE 256
-#define MAX_BATCH_OP_COUNT  16384
-#define TLS_PATH_SIZE       256
-#define TLS_PATH_MAX_LEN    (TLS_PATH_SIZE - 1)
+#define DISCOVERY_URL_SIZE       1024
+#define PATH_MAX_SIZE            1024
+#define PROTOCOL_SIZE            64
+#define MMC_TAG_SIZE             32
+#define MMC_TAG_MAX_LEN          30
+#define MMC_TAG_OP_INFO_SIZE     256
+#define MMC_TAG_OP_INFO_MAX_LEN  (MMC_TAG_OP_INFO_SIZE - 1)
+#define KV_EVENT_FIELD_SIZE      256
+#define MAX_BATCH_OP_COUNT       16384
+#define TLS_PATH_SIZE            256
+#define TLS_PATH_MAX_LEN         (TLS_PATH_SIZE - 1)
 
 #ifdef __cplusplus
 extern "C" {
@@ -98,6 +102,8 @@ typedef struct {
     ExternalLog logFunc;
     mmc_tls_config hcomTlsConfig;
     mmc_tls_config configStoreTlsConfig;
+    char tag[MMC_TAG_SIZE];
+    char tagOpInfo[MMC_TAG_OP_INFO_SIZE];
 } mmc_local_service_config_t;
 
 typedef struct {

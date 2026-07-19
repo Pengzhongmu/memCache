@@ -451,6 +451,20 @@ int32_t mmc_set_log_level(int level);
 
 ## 数据结构
 
+### local_config
+
+`mmc_setup` 使用的高层本地配置结构。异构传输相关字段如下：
+
+- `tag`: 当前进程所属的传输域标签；为空时保持原有单协议行为，非空时只允许字母、数字和下划线，长度为1～30。
+- `tag_op_info`: tag之间的传输规则，格式为逗号分隔的 `tag:DEVICE_RDMA:tag`，最大长度为255字节。
+
+当 `tag_op_info` 非空时，`tag` 必须非空，`protocol` 必须为 `device_sdma`，并且仅支持
+`dram_size`、`max_dram_size` 均为0、`hbm_size` 大于0且 `max_hbm_size` 不小于 `hbm_size` 的内存池。
+所有rank应使用相同的
+`tag_op_info`。
+
+这两个字段追加在 `local_config` 末尾，会改变结构体总大小。C/C++调用方必须使用与运行时库配套的头文件重新编译，并使用零初始化或 `create_default_local_config()` 初始化结构体。
+
 ### mmc_client_config_t
 客户端配置结构体，包含以下字段：
 - `discoveryURL`: 发现服务URL
@@ -496,13 +510,21 @@ int32_t mmc_set_log_level(int level);
 - `createId`: 创建ID
 - `dataOpType`: 数据操作类型
 - `localDRAMSize`: 本地DRAM大小
+- `localMaxDRAMSize`: 所有本地服务可使用的DRAM总上限
 - `localHBMSize`: 本地HBM大小
+- `localMaxHBMSize`: 所有本地服务可使用的HBM总上限
 - `flags`: 标志
 - `accTlsConfig`: 本地服务的TLS配置
 - `logLevel`: 日志级别
 - `logFunc`: 外部日志函数
 - `hcomTlsConfig`: 本地服务的TLS配置
 - `configStoreTlsConfig`: config store的TLS配置
+- `tag`: 当前本地服务所属的传输域标签
+- `tagOpInfo`: tag之间的Device RDMA路由规则
+
+`mmc_local_service_config_t` 同样是公开服务接口使用的结构体，新增字段位于结构体末尾；直接调用
+`mmcs_local_service_start()` 时也会在创建BM前执行相同的异构配置校验。调用方需要使用配套头文件重新编译
+并零初始化该结构体。
 
 ### mmc_buffer
 内存缓冲区结构体，包含内存地址、类型和长度信息。

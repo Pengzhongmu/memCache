@@ -9,17 +9,27 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
+#include <atomic>
 #include <iostream>
+#include <thread>
+
 #include "gtest/gtest.h"
+#include "../common/mock_smem_bm_capture.h"
 #include "mmc_ref.h"
 #include "mmc_blob_allocator.h"
 #include "mmc_bm_proxy.h"
-#include <thread>
-#include <atomic>
 
 using namespace testing;
 using namespace std;
 using namespace ock::mmc;
+using ock::mmc::test::GetLastCreate2Option;
+using ock::mmc::test::IsCreate2CaptureAvailable;
+using ock::mmc::test::ResetLastCreate2Option;
+
+namespace {
+constexpr size_t kOverlongTagSize = MMC_TAG_MAX_LEN + 1;
+constexpr size_t kOverlongTagOpInfoSize = MMC_TAG_OP_INFO_MAX_LEN + 1;
+}
 
 class TestBmProxy : public testing::Test {
 public:
@@ -30,8 +40,8 @@ public:
     void TearDown() override;
 
 protected:
-    mmc_bm_init_config_t initConfig_;
-    mmc_bm_create_config_t createConfig_;
+    mmc_bm_init_config_t initConfig_{};
+    mmc_bm_create_config_t createConfig_{};
     MmcRef<MmcBmProxy> proxy_;
 };
 
@@ -51,7 +61,9 @@ void TestBmProxy::SetUp()
     createConfig_.memberSize = 1;
     createConfig_.dataOpType = "device_sdma";
     createConfig_.localDRAMSize = 1024 * 1024;
+    createConfig_.localMaxDRAMSize = createConfig_.localDRAMSize;
     createConfig_.localHBMSize = 0;
+    createConfig_.localMaxHBMSize = 0;
     createConfig_.flags = 0;
 
     proxy_ = MmcBmProxyFactory::GetInstance("test_proxy");
@@ -171,6 +183,67 @@ TEST_F(TestBmProxy, InitBm_Success)
 {
     Result ret = proxy_->InitBm(initConfig_, createConfig_);
     ASSERT_EQ(ret, MMC_OK);
+}
+
+TEST_F(TestBmProxy, InitBmPassesTagConfigToCreate2)
+{
+    ASSERT_TRUE(IsCreate2CaptureAvailable());
+    ResetLastCreate2Option();
+    createConfig_.tag = "SUPER_NODE_0";
+    createConfig_.tagOpInfo = "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1";
+
+    ASSERT_EQ(proxy_->InitBm(initConfig_, createConfig_), MMC_OK);
+    const auto *option = GetLastCreate2Option();
+    ASSERT_NE(option, nullptr);
+    EXPECT_EQ(option->dataOpType, SMEMB_DATA_OP_SDMA);
+    EXPECT_STREQ(option->tag, "SUPER_NODE_0");
+    EXPECT_STREQ(option->tagOpInfo, "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1");
+}
+
+TEST_F(TestBmProxy, InitBmKeepsLegacyTagConfigEmpty)
+{
+    ASSERT_TRUE(IsCreate2CaptureAvailable());
+    ResetLastCreate2Option();
+
+    ASSERT_EQ(proxy_->InitBm(initConfig_, createConfig_), MMC_OK);
+    const auto *option = GetLastCreate2Option();
+    ASSERT_NE(option, nullptr);
+    EXPECT_STREQ(option->tag, "");
+    EXPECT_STREQ(option->tagOpInfo, "");
+}
+
+TEST_F(TestBmProxy, InitBmRejectsOverlongTagConfig)
+{
+    ASSERT_TRUE(IsCreate2CaptureAvailable());
+    ResetLastCreate2Option();
+    createConfig_.tag.assign(kOverlongTagSize, 'A');
+
+    EXPECT_EQ(proxy_->InitBm(initConfig_, createConfig_), MMC_INVALID_PARAM);
+    EXPECT_EQ(GetLastCreate2Option(), nullptr);
+}
+
+TEST_F(TestBmProxy, InitBmRejectsOverlongTagOpInfo)
+{
+    ASSERT_TRUE(IsCreate2CaptureAvailable());
+    ResetLastCreate2Option();
+    createConfig_.tag = "SUPER_NODE_0";
+    createConfig_.tagOpInfo.assign(kOverlongTagOpInfoSize, 'A');
+
+    EXPECT_EQ(proxy_->InitBm(initConfig_, createConfig_), MMC_INVALID_PARAM);
+    EXPECT_EQ(GetLastCreate2Option(), nullptr);
+}
+
+TEST_F(TestBmProxy, InitBmPassesMaximumLengthRawTagOpInfo)
+{
+    ASSERT_TRUE(IsCreate2CaptureAvailable());
+    ResetLastCreate2Option();
+    createConfig_.tag = "SUPER_NODE_0";
+    createConfig_.tagOpInfo.assign(MMC_TAG_OP_INFO_MAX_LEN, 'A');
+
+    ASSERT_EQ(proxy_->InitBm(initConfig_, createConfig_), MMC_OK);
+    const auto *option = GetLastCreate2Option();
+    ASSERT_NE(option, nullptr);
+    EXPECT_EQ(std::string(option->tagOpInfo), createConfig_.tagOpInfo);
 }
 
 TEST_F(TestBmProxy, DoubleInit)

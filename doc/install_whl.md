@@ -47,6 +47,9 @@ MemFabric详细安装方法可参考[MemFabric使用指导](https://gitcode.com/
 
 如果安装的MemCache是1.0.x版本，只能选择方式二，1.1.x及以上版本，您可以根据需要选择其中一种启动方式即可
 
+当前Python `LocalConfig` 的 `tag`、`tag_op_info` 两个参数尚未更新。启用同一HBM池内的SDMA + Device RDMA
+异构传输时，请先使用方式二，在 `mmc-local.conf` 中配置这两个参数；Python参数将在后续版本补齐。
+
 #### 方式一：通过Python接口直接设置配置项（推荐）
 
 **1. 启动MetaService**

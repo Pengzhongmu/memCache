@@ -137,6 +137,10 @@ LocalService作为客户端，以共享库的形式提供API供应用进程调�
 
 运行前需要根据 [LocalService配置项](./memcache_config.md) 对配置文件 mmc-local.conf 进行相关配置
 
+若启用同一HBM池内的SDMA + Device RDMA异构传输，还需要配置 `ock.mmc.local_service.tag` 和
+`ock.mmc.local_service.tag_op_info`，并确保运行时MemFabric库支持tag路由。所有rank使用相同的路由字符串，
+各rank的tag必须与真实HCCS域一致。
+
 **2. 设置配置文件路径**
 
 ```bash

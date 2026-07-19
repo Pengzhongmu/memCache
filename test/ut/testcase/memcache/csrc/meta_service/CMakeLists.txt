@@ -68,6 +68,10 @@ ADD_UNIT_TEST(test_bm_init
         LINK_LIBRARIES ${TEST_DEPEND_LIBS}
         BUILD_FLAGS -fpermissive --coverage
 )
+add_dependencies(test_bm_init mock_mf_smem)
+set_tests_properties(test_bm_init PROPERTIES
+        ENVIRONMENT "MEMFABRIC_HYBRID_EXTEND_LIB_PATH=${PROJECT_OUTPUT_PATH}/test/mock_mf_smem/lib64"
+)
 
 file(GLOB_RECURSE bm_proxy_src
         ${CMAKE_CURRENT_SOURCE_DIR}/test_bm_proxy.cpp
@@ -79,6 +83,10 @@ ADD_UNIT_TEST(test_bm_proxy
         INCLUDE_PATHS ${TEST_INCLUDE_PATHS}
         LINK_LIBRARIES ${TEST_DEPEND_LIBS}
         BUILD_FLAGS -fpermissive --coverage
+)
+add_dependencies(test_bm_proxy mock_mf_smem)
+set_tests_properties(test_bm_proxy PROPERTIES
+        ENVIRONMENT "MEMFABRIC_HYBRID_EXTEND_LIB_PATH=${PROJECT_OUTPUT_PATH}/test/mock_mf_smem/lib64"
 )
 
 file(GLOB_RECURSE global_allocator_thread_src

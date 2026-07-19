@@ -58,6 +58,8 @@
 | ock.mmc.local_service.world_size              | integer    | optional     | 256                     | [1, 1024]                                                     | The maximum supported rank count; once ranks are connected, no further modifications are allowed — a meta restart is required                                                                                      |
 |                                               |            |              |                         |                                                               |                                                                                                                                                                                                                    |
 | ock.mmc.local_service.protocol                | string     | **required** | host_rdma               | host_rdma/host_urma/host_tcp/host_shm/device_sdma/device_rdma/device_urma/device_uboe | host_shm requires DRAM > 0, HBM = 0, and no hcom.                                                                                                                                                                  |
+| ock.mmc.local_service.tag                     | string     | optional     |                         | empty or `[A-Za-z0-9_]{1,30}`                               | Local transport-domain tag. Ranks in the same HCCS domain must use the same tag. An empty value keeps the legacy single-protocol behavior.                                                                         |
+| ock.mmc.local_service.tag_op_info             | string     | optional     |                         | up to 255 bytes; comma-separated `tag:DEVICE_RDMA:tag`      | Cross-tag routes. When set, `tag` is required, `protocol` must be `device_sdma`, HBM must be greater than 0, max HBM must cover local HBM, and both DRAM size fields must be 0. All ranks must receive the same value. |
 | ock.mmc.local_service.hcom_url                | string     | optional     | tcp://127.0.0.1:7000    | tcp://\<host>\<port>                                            | used in dram pool, host supports ip and domain, port in [1024, 65535]                                                                                                                                                                           |
 | ock.mmc.local_service.backend_id              | string     | optional     |                         | 0 <= len < 256                                                | Backend identity for kv_event (e.g. pod IP); if empty, falls back to env var MMC_LOCAL_SERVICE_BACKEND_ID                                                                                                      |
 |                                               |            |              |                         |                                                               |                                                                                                                                                                                                                    |
@@ -102,6 +104,23 @@
 | ock.mmc.local_service.hcom.tls.key.path       | string     | optional     |                         | 0 <= len < 256                                                | client private key path for hcom                                                                                                                                                                                   |
 | ock.mmc.local_service.hcom.tls.key.pass.path  | string     | optional     |                         | 0 <= len < 256                                                | client private key passphrase path for hcom (leave empty if the private key is not encrypted)                                                                                                                      |
 | ock.mmc.local_service.hcom.tls.decrypter.path | string     | optional     |                         | 0 <= len < 256                                                | the keypass decrypter library path for hcom (leave empty if the password is not encrypted)                                                                                                                         |
+
+For an HBM pool that uses SDMA inside each HCCS domain and Device RDMA between two domains, configure every rank
+with the same route and set its local tag according to its physical domain:
+
+```properties
+ock.mmc.local_service.protocol = device_sdma
+ock.mmc.local_service.dram.size = 0
+ock.mmc.local_service.max.dram.size = 0
+ock.mmc.local_service.hbm.size = 16GB
+ock.mmc.local_service.max.hbm.size = 16GB
+ock.mmc.local_service.tag = SUPER_NODE_0
+ock.mmc.local_service.tag_op_info = SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1
+```
+
+Ranks in the second domain use `SUPER_NODE_1` as `tag` while keeping the same `tag_op_info`. Each rank's tag must
+appear in the route. Route strings are case-sensitive, must not contain whitespace or trailing commas, and each
+unordered tag pair may appear only once.
 
                                                                      |
 

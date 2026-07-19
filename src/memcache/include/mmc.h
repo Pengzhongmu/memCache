@@ -123,6 +123,12 @@ typedef struct {
     char hcom_tls_key_path[TLS_PATH_SIZE];
     char hcom_tls_key_pass_path[TLS_PATH_SIZE];
     char hcom_tls_decrypter_path[TLS_PATH_SIZE];
+
+    // Optional local transport-domain tag. Empty keeps the legacy single-protocol behavior.
+    char tag[MMC_TAG_SIZE];
+
+    // Optional comma-separated tag-to-tag routes, for example: TAG_0:DEVICE_RDMA:TAG_1.
+    char tag_op_info[MMC_TAG_OP_INFO_SIZE];
 } local_config;
 
 /**

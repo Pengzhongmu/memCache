@@ -21,6 +21,24 @@ using namespace testing;
 using namespace std;
 using namespace ock::mmc;
 
+namespace {
+constexpr const char *kTestTag = "SUPER_NODE_0";
+constexpr const char *kTestTagOpInfo = "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1";
+constexpr size_t kMaxRouteItemCount = 4;
+constexpr size_t kPeerTagPrefixLength = 19;
+
+mmc_local_service_config_t CreateValidTagConfig()
+{
+    mmc_local_service_config_t config{};
+    SafeCopy("device_sdma", config.dataOpType, sizeof(config.dataOpType));
+    SafeCopy(kTestTag, config.tag, sizeof(config.tag));
+    SafeCopy(kTestTagOpInfo, config.tagOpInfo, sizeof(config.tagOpInfo));
+    config.localHBMSize = GB_MEM_BYTES;
+    config.localMaxHBMSize = GB_MEM_BYTES;
+    return config;
+}
+} // namespace
+
 class TestMmcConfiguration : public testing::Test {
 public:
     TestMmcConfiguration();
@@ -60,6 +78,8 @@ static local_config CreateLocalConfigWithCurrentDefaults()
     config.tls_enable = false;
     config.config_store_tls_enable = false;
     config.hcom_tls_enable = false;
+    SafeCopy("", config.tag, sizeof(config.tag));
+    SafeCopy("", config.tag_op_info, sizeof(config.tag_op_info));
     return config;
 }
 
@@ -251,6 +271,155 @@ TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigTest)
     ASSERT_EQ(ret, MMC_OK);
     ASSERT_EQ(zeroConfig.localDRAMSize, 2ULL * 1024 * 1024); // 2MB
     ASSERT_EQ(zeroConfig.localHBMSize, 0);                   // 保持为0
+}
+
+TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigAcceptsLegacyAndHeterogeneousModes)
+{
+    auto legacyConfig = CreateValidTagConfig();
+    legacyConfig.tag[0] = '\0';
+    legacyConfig.tagOpInfo[0] = '\0';
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(legacyConfig), MMC_OK);
+
+    auto tagOnlyConfig = CreateValidTagConfig();
+    tagOnlyConfig.tagOpInfo[0] = '\0';
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(tagOnlyConfig), MMC_OK);
+
+    auto heterogeneousConfig = CreateValidTagConfig();
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(heterogeneousConfig), MMC_OK);
+}
+
+TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigRejectsInvalidTagsAndRoutes)
+{
+    auto config = CreateValidTagConfig();
+    config.tag[0] = '\0';
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    config = CreateValidTagConfig();
+    SafeCopy("SUPER-NODE-0", config.tag, sizeof(config.tag));
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    config = CreateValidTagConfig();
+    SafeCopy("SUPER_NODE_0:device_rdma:SUPER_NODE_1", config.tagOpInfo, sizeof(config.tagOpInfo));
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    config = CreateValidTagConfig();
+    SafeCopy("SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1,", config.tagOpInfo, sizeof(config.tagOpInfo));
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    config = CreateValidTagConfig();
+    SafeCopy("SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1,SUPER_NODE_1:DEVICE_RDMA:SUPER_NODE_0",
+             config.tagOpInfo, sizeof(config.tagOpInfo));
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    config = CreateValidTagConfig();
+    SafeCopy("SUPER_NODE_2:DEVICE_RDMA:SUPER_NODE_1", config.tagOpInfo, sizeof(config.tagOpInfo));
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    const std::vector<std::string> invalidRoutes = {
+        "SUPER_NODE_0:DEVICE_RDMA",
+        "SUPER-NODE-0:DEVICE_RDMA:SUPER_NODE_1",
+        "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_0",
+        ",SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1",
+    };
+    for (const auto &route : invalidRoutes) {
+        config = CreateValidTagConfig();
+        SafeCopy(route, config.tagOpInfo, sizeof(config.tagOpInfo));
+        EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM) << route;
+    }
+}
+
+TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigEnforcesProtocolAndHbmPool)
+{
+    auto config = CreateValidTagConfig();
+    SafeCopy("device_rdma", config.dataOpType, sizeof(config.dataOpType));
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    config = CreateValidTagConfig();
+    config.localDRAMSize = GB_MEM_BYTES;
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    config = CreateValidTagConfig();
+    config.localMaxDRAMSize = GB_MEM_BYTES;
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    config = CreateValidTagConfig();
+    config.localHBMSize = 0;
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    config = CreateValidTagConfig();
+    config.localMaxHBMSize = config.localHBMSize - 1;
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+}
+
+TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigAcceptsLengthBoundaries)
+{
+    auto config = CreateValidTagConfig();
+    const std::string maxTag(MMC_TAG_MAX_LEN, 'A');
+    SafeCopy(maxTag, config.tag, sizeof(config.tag));
+
+    std::string maxRoute;
+    for (size_t index = 0; index < kMaxRouteItemCount; ++index) {
+        if (!maxRoute.empty()) {
+            maxRoute.push_back(',');
+        }
+        std::string peerTag(kPeerTagPrefixLength, 'B');
+        peerTag.push_back(static_cast<char>('0' + index));
+        maxRoute.append(maxTag).append(":DEVICE_RDMA:").append(peerTag);
+    }
+    ASSERT_EQ(maxRoute.size(), MMC_TAG_OP_INFO_MAX_LEN);
+    SafeCopy(maxRoute, config.tagOpInfo, sizeof(config.tagOpInfo));
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_OK);
+
+    std::fill(config.tagOpInfo, config.tagOpInfo + sizeof(config.tagOpInfo), 'A');
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+
+    config = CreateValidTagConfig();
+    std::fill(config.dataOpType, config.dataOpType + sizeof(config.dataOpType), 'A');
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(config), MMC_INVALID_PARAM);
+}
+
+TEST_F(TestMmcConfiguration, SetupRejectsOverlongTag)
+{
+    ClientConfig clientConfig;
+    auto config = CreateLocalConfigWithCurrentDefaults();
+    const std::string overlongTag(MMC_TAG_MAX_LEN + 1, 'A');
+    SafeCopy(overlongTag, config.tag, sizeof(config.tag));
+
+    ASSERT_TRUE(clientConfig.Setup(&config));
+    EXPECT_FALSE(clientConfig.ValidateConf().empty());
+}
+
+TEST_F(TestMmcConfiguration, SetupRejectsNonTerminatedTag)
+{
+    ClientConfig clientConfig;
+    auto config = CreateLocalConfigWithCurrentDefaults();
+    std::fill(config.tag, config.tag + sizeof(config.tag), 'A');
+
+    EXPECT_FALSE(clientConfig.Setup(&config));
+}
+
+TEST_F(TestMmcConfiguration, SetupWithTagConfigProducesLocalServiceConfig)
+{
+    ClientConfig clientConfig;
+    auto config = CreateLocalConfigWithCurrentDefaults();
+    SafeCopy("device_sdma", config.protocol, sizeof(config.protocol));
+    SafeCopy("0", config.dram_size, sizeof(config.dram_size));
+    SafeCopy("0", config.max_dram_size, sizeof(config.max_dram_size));
+    SafeCopy("1GB", config.hbm_size, sizeof(config.hbm_size));
+    SafeCopy("1GB", config.max_hbm_size, sizeof(config.max_hbm_size));
+    SafeCopy(kTestTag, config.tag, sizeof(config.tag));
+    SafeCopy(kTestTagOpInfo, config.tag_op_info, sizeof(config.tag_op_info));
+
+    ASSERT_TRUE(clientConfig.Setup(&config));
+    EXPECT_TRUE(clientConfig.ValidateConf().empty());
+    EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG), kTestTag);
+    EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO), kTestTagOpInfo);
+
+    mmc_local_service_config_t localServiceConfig{};
+    clientConfig.GetLocalServiceConfig(localServiceConfig);
+    EXPECT_STREQ(localServiceConfig.tag, kTestTag);
+    EXPECT_STREQ(localServiceConfig.tagOpInfo, kTestTagOpInfo);
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(localServiceConfig), MMC_OK);
 }
 
 TEST_F(TestMmcConfiguration, SetTest)

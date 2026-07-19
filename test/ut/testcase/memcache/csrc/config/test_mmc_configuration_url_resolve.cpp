@@ -33,6 +33,8 @@ constexpr const char *LOCAL_HCOM_URL = "tcp://localhost:7000";
 constexpr const char *INVALID_META_URL = "tcp://not-exist-domain-for-mmc-test.invalid:5000";
 constexpr const char *INVALID_CFG_URL = "tcp://not-exist-domain-for-mmc-test.invalid:6000";
 constexpr const char *INVALID_HCOM_URL = "tcp://not-exist-domain-for-mmc-test.invalid:7000";
+constexpr const char *kLocalTag = "SUPER_NODE_0";
+constexpr const char *kLocalTagOpInfo = "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1";
 
 local_config CreateLocalConfigForUrlResolveTest()
 {
@@ -70,7 +72,7 @@ void ExpectResolvedUrl(const std::string &url, const std::string &scheme, uint16
     EXPECT_FALSE(parser.GetIp().empty());
 }
 
-std::string WriteTempConfigFile()
+std::string WriteTempConfigFile(const std::string &tagOpInfo = kLocalTagOpInfo)
 {
     char fileNameTemplate[] = "/tmp/mmc_config_test_url_resolve_XXXXXX";
     int fd = mkstemp(fileNameTemplate);
@@ -88,8 +90,13 @@ std::string WriteTempConfigFile()
     ofs << "ock.mmc.meta_service.config_store_url=tcp://localhost:6000\n";
     ofs << "ock.mmc.local_service.config_store_url=tcp://localhost:6000\n";
     ofs << "ock.mmc.local_service.hcom_url=tcp://localhost:7000\n";
-    ofs << "ock.mmc.local_service.protocol=host_rdma\n";
-    ofs << "ock.mmc.local_service.dram.size=1GB\n";
+    ofs << "ock.mmc.local_service.protocol=device_sdma\n";
+    ofs << "ock.mmc.local_service.tag=" << kLocalTag << "\n";
+    ofs << "ock.mmc.local_service.tag_op_info=" << tagOpInfo << "\n";
+    ofs << "ock.mmc.local_service.dram.size=0\n";
+    ofs << "ock.mmc.local_service.max.dram.size=0\n";
+    ofs << "ock.mmc.local_service.hbm.size=1GB\n";
+    ofs << "ock.mmc.local_service.max.hbm.size=1GB\n";
     ofs.close();
 
     // 删除 mkstemp 创建的临时文件
@@ -181,6 +188,29 @@ TEST_F(TestMmcConfigurationUrlResolve, Setup_LoadFromFile_ResolvesConfiguredUrls
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OCK_MMC_META_SERVICE_CONFIG_STORE_URL), "tcp://", 6000U);
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_IP_PORT), "tcp://", 6000U);
     ExpectResolvedUrl(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL), "tcp://", 7000U);
+
+    mmc_local_service_config_t localServiceConfig{};
+    clientConfig.GetLocalServiceConfig(localServiceConfig);
+    EXPECT_STREQ(localServiceConfig.tag, kLocalTag);
+    EXPECT_STREQ(localServiceConfig.tagOpInfo, kLocalTagOpInfo);
+    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(localServiceConfig), MMC_OK);
+
+    std::remove(filePath.c_str());
+}
+
+TEST_F(TestMmcConfigurationUrlResolve, SetupLoadFromFileRejectsOverlongTagOpInfo)
+{
+    ClientConfig clientConfig;
+    local_config config{};
+    const std::string overlongTagOpInfo(MMC_TAG_OP_INFO_MAX_LEN + 1, 'A');
+    const std::string filePath = WriteTempConfigFile(overlongTagOpInfo);
+    if (filePath.empty()) {
+        GTEST_SKIP() << "Failed to create temp config file";
+    }
+    SafeCopy(filePath, config.config_path, sizeof(config.config_path));
+
+    ASSERT_TRUE(clientConfig.Setup(&config));
+    EXPECT_FALSE(clientConfig.ValidateConf().empty());
 
     std::remove(filePath.c_str());
 }

@@ -13,12 +13,17 @@
 #include <algorithm>
 #include <numeric>
 #include "mmc_logger.h"
+#include "common/mmc_functions.h"
 #include "mmc_smem_bm_helper.h"
 #include "mmc_ptracer.h"
 #include "smem_bm_api.h"
 
 namespace ock {
 namespace mmc {
+static_assert(sizeof(smem_bm_create_option_t{}.tag) == MMC_TAG_SIZE, "MemFabric tag ABI size mismatch");
+static_assert(sizeof(smem_bm_create_option_t{}.tagOpInfo) == MMC_TAG_OP_INFO_SIZE,
+              "MemFabric tag_op_info ABI size mismatch");
+
 std::map<std::string, MmcRef<MmcBmProxy>> MmcBmProxyFactory::instances_;
 std::mutex MmcBmProxyFactory::instanceMutex_;
 
@@ -120,8 +125,12 @@ Result MmcBmProxy::InternalCreateBm(const mmc_bm_create_config_t &createConfig, 
                      << createConfig.localMaxHBMSize << "), worldSize(" << worldSize << ").");
     }
     option.flags = createConfig.flags;
-    option.tag[0] = '\0';
-    option.tagOpInfo[0] = '\0';
+    if (createConfig.tag.size() > MMC_TAG_MAX_LEN || createConfig.tagOpInfo.size() > MMC_TAG_OP_INFO_MAX_LEN) {
+        MMC_LOG_ERROR("Invalid tag or tag_op_info length");
+        return MMC_INVALID_PARAM;
+    }
+    SafeCopy(createConfig.tag, option.tag, sizeof(option.tag));
+    SafeCopy(createConfig.tagOpInfo, option.tagOpInfo, sizeof(option.tagOpInfo));
     handle_ = MFSmemApi::SmemBmCreate2(createConfig.id, &option);
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to create smem bm");
