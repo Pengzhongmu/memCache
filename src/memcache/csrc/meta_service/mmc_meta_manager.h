@@ -423,8 +423,8 @@ private:
 
         RewarmEntry() = default;
 
-        RewarmEntry(size_t idx, MmcMemObjMetaPtr mo, MmcMemBlobPtr sb, const MmcMemBlobDesc &sd,
-                    MmcMemBlobPtr db, const MmcMemBlobDesc &dd, uint32_t rid, uint32_t seq)
+        RewarmEntry(size_t idx, MmcMemObjMetaPtr mo, MmcMemBlobPtr sb, const MmcMemBlobDesc &sd, MmcMemBlobPtr db,
+                    const MmcMemBlobDesc &dd, uint32_t rid, uint32_t seq)
             : index(idx), memObj(mo), ssdBlob(sb), ssdDesc(sd), dstBlob(db), dstDesc(dd), opRankId(rid), opSeq(seq)
         {}
     };

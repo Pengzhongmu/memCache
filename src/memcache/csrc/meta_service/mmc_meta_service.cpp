@@ -80,9 +80,10 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     if (options_.haEnable || options_.backupEnable || options_.asyncFlushEnabled) {
         MMC_LOG_INFO("Meta backup channel starting, ha=" << options_.haEnable << ", backup=" << options_.backupEnable
                                                          << ", async_flush=" << options_.asyncFlushEnabled);
-        backupConf->Setup(options.asyncFlushIntervalMs, options.asyncFlushBatchLimit, options.asyncFlushEnabled,
-                          std::bind(&MmcMetaService::IsSsdAvailable, this, std::placeholders::_1),
-                          std::bind(&MmcMetaService::OnAsyncFlushComplete, this, std::placeholders::_1, std::placeholders::_2));
+        backupConf->Setup(
+            options.asyncFlushIntervalMs, options.asyncFlushBatchLimit, options.asyncFlushEnabled,
+            std::bind(&MmcMetaService::IsSsdAvailable, this, std::placeholders::_1),
+            std::bind(&MmcMetaService::OnAsyncFlushComplete, this, std::placeholders::_1, std::placeholders::_2));
         MMCMetaBackUpConfPtr defaultPtr = Convert<MMCMetaBackUpConfDefault, MMCMetaBackUpConf>(backupConf);
         MMC_RETURN_ERROR(metaBackUpMgrPtr_->Start(defaultPtr), "metaBackUpMgr start failed");
     }
@@ -366,7 +367,8 @@ bool MmcMetaService::IsSsdAvailable(uint32_t rank) const
            metaMgrProxy_->GetMetaManager()->IsSsdAvailable(rank);
 }
 
-void MmcMetaService::OnAsyncFlushComplete(uint32_t rank, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobs)
+void MmcMetaService::OnAsyncFlushComplete(uint32_t rank,
+                                          const std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobs)
 {
     auto &metricMgr = MmcMetaMetricManager::GetInstance();
     if (metaMgrProxy_.Get() != nullptr && metaMgrProxy_->GetMetaManager().Get() != nullptr) {

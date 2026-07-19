@@ -351,15 +351,15 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
             MediaType dstMedia = MoveUp(srcMedia);
             if (dstMedia == MEDIA_HBM || dstMedia == MEDIA_NONE) {
                 MmcMetaMetricManager::GetInstance().IncrementGetHitDramCounter(lowerBlob->GetDesc().rank_);
-                objMetas[i].FillFromMeta(memObj,{lowerBlob->GetDesc()});
+                objMetas[i].FillFromMeta(memObj, {lowerBlob->GetDesc()});
             } else {
                 auto readRet = lowerBlob->UpdateState(keys[i], opRankId, opSeq, MMC_READ_START);
                 if (readRet != MMC_OK) {
                     MMC_LOG_WARN("key: " << keys[i] << " lowerBlob READ_START failed (rewarm), ret: " << readRet);
                     continue;
                 }
-                AllocOptions allocOpt(lowerBlob->Size(), 1, dstMedia,
-                                      {lowerBlob->GetDesc().rank_}, ALLOC_FORCE_BY_RANK);
+                AllocOptions allocOpt(lowerBlob->Size(), 1, dstMedia, {lowerBlob->GetDesc().rank_},
+                                      ALLOC_FORCE_BY_RANK);
                 std::vector<MmcMemBlobPtr> newBlobs;
                 CheckAndEvict(dstMedia, lowerBlob->Size());
                 auto allocRet = globalAllocator_->Alloc(allocOpt, newBlobs);
@@ -389,9 +389,8 @@ void MmcMetaManager::ClassifyAndGroupKeys(const std::vector<std::string> &keys, 
                 // 与 FreeBlobs 的 DecrementRewarmBytesCurrent 配对，否则量表下溢
                 MmcMetaMetricManager::GetInstance().IncrementRewarmBytesCurrent(newBlobs[0]->Size(),
                                                                                 newBlobs[0]->GetDesc().rank_);
-                rankGroups[lowerBlob->GetDesc().rank_].emplace_back(i, memObj, lowerBlob,
-                                                                    lowerBlob->GetDesc(), newBlobs[0],
-                                                                    newBlobs[0]->GetDesc(), opRankId, opSeq);
+                rankGroups[lowerBlob->GetDesc().rank_].emplace_back(
+                    i, memObj, lowerBlob, lowerBlob->GetDesc(), newBlobs[0], newBlobs[0]->GetDesc(), opRankId, opSeq);
             }
         }
     }
@@ -449,7 +448,8 @@ void MmcMetaManager::RollbackEntry(const std::string &key, const RewarmEntry &en
     if (entry.ssdBlob != nullptr) {
         auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
         if (finishRet != MMC_OK) {
-            MMC_LOG_WARN("Failed to release SSD read lease during rewarm rollback, key=" << key << ", ret=" << finishRet);
+            MMC_LOG_WARN("Failed to release SSD read lease during rewarm rollback, key=" << key
+                                                                                         << ", ret=" << finishRet);
         }
     }
 
@@ -470,7 +470,7 @@ Result MmcMetaManager::ApplyRewarm(const std::string &key, RewarmEntry &entry, M
             auto finishRet = entry.ssdBlob->UpdateState(key, entry.opRankId, entry.opSeq, MMC_READ_FINISH);
             if (finishRet != MMC_OK) {
                 MMC_LOG_WARN("Failed to release SSD read lease " << context << ", key=" << key
-                                                                  << ", ret=" << finishRet);
+                                                                 << ", ret=" << finishRet);
             }
         }
     };
@@ -547,8 +547,7 @@ void MmcMetaManager::RewarmRankGroup(uint32_t rank, std::vector<RewarmEntry> &gr
                 MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
                 continue;
             }
-            Result ret =
-                ApplyRewarm(keys[group[j].index], group[j], group[j].dstBlob, ctx, objMetas[group[j].index]);
+            Result ret = ApplyRewarm(keys[group[j].index], group[j], group[j].dstBlob, ctx, objMetas[group[j].index]);
             if (ret != MMC_OK) {
                 MmcMetaMetricManager::GetInstance().IncrementRewarmFailCounter(group[j].ssdDesc.rank_);
             }

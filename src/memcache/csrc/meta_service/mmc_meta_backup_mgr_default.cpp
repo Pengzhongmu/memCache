@@ -67,8 +67,7 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
                 request.asyncFlush_ = isSsdAvailableFunc_(rank);
             }
             MMC_LOG_DEBUG("Backup flush rank=" << rank << " keys=" << request.keys_.size()
-                                              << " asyncFlush=" << request.asyncFlush_);
-            TP_TRACE_BEGIN(TP_MMC_META_ASYNC_FLUSH_RPC);
+                                               << " asyncFlush=" << request.asyncFlush_);            TP_TRACE_BEGIN(TP_MMC_META_ASYNC_FLUSH_RPC);
             Result ret = metaNetServer_->SyncCall(rank, request, response, 60);
             TP_TRACE_END(TP_MMC_META_ASYNC_FLUSH_RPC, ret);
             if (ret != MMC_OK) {
@@ -92,9 +91,8 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
                                                                        << ", ret=" << response.keyResults_[i]);
                         }
                     } else if (response.keyResults_[i] != MMC_OK) {
-                        MMC_LOG_WARN("backup op failed, op=" << request.ops_[i]
-                                                             << ", key=" << request.keys_[i]
-                                                             << ", ret=" << response.keyResults_[i]);
+                        MMC_LOG_WARN("backup op failed, op=" << request.ops_[i] << ", key=" << request.keys_[i]
+                                                              << ", ret=" << response.keyResults_[i]);
                     }
                 }
                 if (!flushedBlobs.empty()) {

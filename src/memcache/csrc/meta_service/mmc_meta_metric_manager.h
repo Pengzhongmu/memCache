@@ -253,8 +253,8 @@ struct MmcMetaMetricSnapshot {
     uint64_t rewarmBytesCount{0};    // total bytes rewarmed from SSD to DRAM
     uint64_t rewarmBytesCurrent{0};  // current inflight rewarm bytes
     uint64_t keyCount{0};            // current number of stored keys
-    uint64_t asyncFlushBlobAdded{0};      // SSD blobs successfully registered via async flush callback
-    uint64_t asyncFlushBlobBytes{0};      // total bytes flushed via async flush
+    uint64_t asyncFlushBlobAdded{0}; // SSD blobs successfully registered via async flush callback
+    uint64_t asyncFlushBlobBytes{0}; // total bytes flushed via async flush
 
     // per-rank internal counters: key = rank ID, value = counter value
     // Only populated when MMC_ENABLE_PER_RANK_METRICS is enabled.
@@ -265,12 +265,12 @@ struct MmcMetaMetricSnapshot {
     std::unordered_map<uint32_t, uint64_t> getHitDramCountByRank;     // Get requests that hit DRAM per rank
     // Get requests that hit SSD (triggered rewarm) per rank
     std::unordered_map<uint32_t, uint64_t> getHitSsdCountByRank;
-    std::unordered_map<uint32_t, uint64_t> rewarmCountByRank;        // rewarm operations per rank
-    std::unordered_map<uint32_t, uint64_t> rewarmFailCountByRank;    // failed rewarm operations per rank
-    std::unordered_map<uint32_t, uint64_t> rewarmBytesByRank;        // total bytes rewarmed per rank
-    std::unordered_map<uint32_t, uint64_t> rewarmBytesCurrentByRank; // current inflight rewarm bytes per rank
-    std::unordered_map<uint32_t, uint64_t> asyncFlushBlobAddedByRank;  // SSD blobs added via async flush per rank
-    std::unordered_map<uint32_t, uint64_t> asyncFlushBlobBytesByRank;  // bytes flushed via async flush per rank
+    std::unordered_map<uint32_t, uint64_t> rewarmCountByRank;         // rewarm operations per rank
+    std::unordered_map<uint32_t, uint64_t> rewarmFailCountByRank;     // failed rewarm operations per rank
+    std::unordered_map<uint32_t, uint64_t> rewarmBytesByRank;         // total bytes rewarmed per rank
+    std::unordered_map<uint32_t, uint64_t> rewarmBytesCurrentByRank;  // current inflight rewarm bytes per rank
+    std::unordered_map<uint32_t, uint64_t> asyncFlushBlobAddedByRank; // SSD blobs added via async flush per rank
+    std::unordered_map<uint32_t, uint64_t> asyncFlushBlobBytesByRank; // bytes flushed via async flush per rank
 };
 
 class MmcMetaMetricManager {
