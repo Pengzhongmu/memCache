@@ -1,11 +1,5 @@
 # MemCache HCCS + RoCE 异构传输适配设计
 
-**作者：** MemCache Community
-
-**创建日期：** 2026-07-19
-
-**更新日期：** 2026-07-19
-
 **关联 Issue：** [Ascend/memcache#31](https://gitcode.com/Ascend/memcache/issues/31)
 
 ---
