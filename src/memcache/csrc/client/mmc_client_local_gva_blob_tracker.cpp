@@ -41,11 +41,8 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
     MMC_VALIDATE_RETURN(info != nullptr, "failed to alloc LocalGvaBlobInfo", MMC_MALLOC_FAILED);
     info->key = key;
     info->blob = blob;
-    info->readable = (blob.state_ == READABLE);
     info->operateId = operateId;
     info->leaseDeadlineMs = 0;
-    info->readStartSent = false;
-    info->readFinishInFlight.store(false);
     std::lock_guard<std::mutex> guard(mutex_);
     return UpsertBlobLocked(info);
 }
@@ -61,37 +58,25 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
     MMC_VALIDATE_RETURN(info != nullptr, "failed to alloc LocalGvaBlobInfo", MMC_MALLOC_FAILED);
     info->key = key;
     info->blob = blob;
-    info->readable = (blob.state_ == READABLE);
     info->operateId = operateId;
     info->leaseDeadlineMs = leaseDeadlineMs;
-    info->readStartSent = true;
-    info->readFinishInFlight.store(false);
     std::lock_guard<std::mutex> guard(mutex_);
     return UpsertBlobLocked(info);
 }
 
 bool LocalGvaBlobInfo::IsReadable() const
 {
-    return !removed.load() && readable && readStartSent;
+    return blob.state_ == READABLE;
 }
 
 bool LocalGvaBlobInfo::IsWritable() const
 {
-    return !removed.load() && blob.state_ == ALLOCATED;
+    return blob.state_ == ALLOCATED;
 }
 
 bool LocalGvaBlobInfo::IsLeaseExpired(uint64_t nowMs) const
 {
-    return leaseDeadlineMs != 0 && nowMs > leaseDeadlineMs;
-}
-
-bool LocalGvaBlobInfo::TryClaimReadFinish()
-{
-    if (removed.load()) {
-        return false;
-    }
-    bool expected = false;
-    return readFinishInFlight.compare_exchange_strong(expected, true);
+    return nowMs > leaseDeadlineMs;
 }
 
 Result LocalGvaBlobTracker::FindReadLeaseByKey(const std::string &key, LocalGvaBlobInfoPtr &info)
@@ -222,21 +207,13 @@ void LocalGvaBlobTracker::MarkWriteSuccess(uint64_t blobStartGva)
 
     auto &info = *it->second.Get();
     info.blob.state_ = READABLE;
-    info.readable = true;
     info.operateId = 0;
     info.leaseDeadlineMs = 0;
-    info.readStartSent = false;
-    info.readFinishInFlight.store(false);
 }
 
 void LocalGvaBlobTracker::Clear()
 {
     std::lock_guard<std::mutex> guard(mutex_);
-    for (auto &item : blobsByStart_) {
-        if (item.second != nullptr) {
-            item.second->removed.store(true);
-        }
-    }
     blobsByStart_.clear();
     blobStartByKey_.clear();
     intervals_.Clear();
@@ -267,8 +244,6 @@ Result LocalGvaBlobTracker::UpsertBlobLocked(const LocalGvaBlobInfoPtr &info)
         RemoveBlobLocked(keyIt->second);
     }
     RemoveBlobLocked(info->blob.gva_);
-    info->removed.store(false);
-    info->readFinishInFlight.store(false);
     if (!intervals_.Add(info->blob.gva_, info->blob.size_, info)) {
         MMC_LOG_ERROR("failed to register gva interval, gva:" << info->blob.gva_ << ", size:" << info->blob.size_);
         return MMC_ERROR;

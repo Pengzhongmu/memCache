@@ -25,17 +25,12 @@ namespace mmc {
 struct LocalGvaBlobInfo : public MmcReferable {
     std::string key{};
     MmcMemBlobDesc blob{};
-    bool readable{false};
     uint64_t operateId{0};
     uint64_t leaseDeadlineMs{0};
-    bool readStartSent{false};
-    std::atomic<bool> readFinishInFlight{false};
-    std::atomic<bool> removed{false};
 
     bool IsWritable() const;
     bool IsReadable() const;
     bool IsLeaseExpired(uint64_t nowMs) const;
-    bool TryClaimReadFinish();
 };
 using LocalGvaBlobInfoPtr = MmcRef<LocalGvaBlobInfo>;
 
