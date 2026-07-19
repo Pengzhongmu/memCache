@@ -90,6 +90,11 @@ class TestBatchAllocCopyFinish(unittest.TestCase):
             src_layers.append(layers)
 
         # 3) batch_copy_layers write.
+        print("\n--- write: src layer data_ptr() ---")
+        for k in range(len(keys)):
+            for l in range(NUM_LAYERS):
+                ptr = src_layers[k][l].data_ptr()
+                print(f"  key={keys[k]} layer={l} gva={hex(gvas[k])} src_ptr={hex(ptr)} size={layer_sizes[k][l]}")
         write_ret = self.store.batch_copy_layers(
             gva_ptrs=gvas,
             buffer_ptrs=[[layer.data_ptr() for layer in layers] for layers in src_layers],
@@ -112,6 +117,12 @@ class TestBatchAllocCopyFinish(unittest.TestCase):
             layers = [torch.zeros(size=(BLOCK_SIZE,), dtype=torch.uint8, device="npu") for _ in range(NUM_LAYERS)]
             dst_layers.append(layers)
 
+        # 6) batch_copy_layers read into zero-filled destination layers.
+        print("\n--- read: dst layer data_ptr() ---")
+        for k in range(len(keys)):
+            for l in range(NUM_LAYERS):
+                ptr = dst_layers[k][l].data_ptr()
+                print(f"  key={keys[k]} layer={l} gva={hex(gvas[k])} dst_ptr={hex(ptr)} size={layer_sizes[k][l]}")
         read_ret = self.store.batch_copy_layers(
             gva_ptrs=gvas,
             buffer_ptrs=[[layer.data_ptr() for layer in layers] for layers in dst_layers],
