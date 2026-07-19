@@ -54,7 +54,6 @@ public:
 private:
     std::mutex mutex_{};
     std::string name_{};
-    std::unordered_map<uint64_t, LocalGvaBlobInfoPtr> blobsByStart_{};
     std::unordered_map<std::string, uint64_t> blobStartByKey_{};
     MmcIntervalMap<LocalGvaBlobInfoPtr> intervals_{};
 };

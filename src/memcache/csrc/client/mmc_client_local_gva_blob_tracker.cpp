@@ -60,7 +60,6 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
         MMC_LOG_ERROR("failed to register gva interval, gva:" << info->blob.gva_ << ", size:" << info->blob.size_);
         return MMC_ERROR;
     }
-    blobsByStart_[info->blob.gva_] = info;
     blobStartByKey_[info->key] = info->blob.gva_;
     return MMC_OK;
 }
@@ -102,7 +101,6 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
         MMC_LOG_ERROR("failed to register gva interval, gva:" << info->blob.gva_ << ", size:" << info->blob.size_);
         return MMC_ERROR;
     }
-    blobsByStart_[info->blob.gva_] = info;
     blobStartByKey_[info->key] = info->blob.gva_;
     return MMC_OK;
 }
@@ -124,21 +122,11 @@ bool LocalGvaBlobInfo::IsLeaseExpired(uint64_t nowMs) const
 
 Result LocalGvaBlobTracker::FindReadLeaseByKey(const std::string &key, LocalGvaBlobInfoPtr &info)
 {
-    info = nullptr;
-    std::lock_guard<std::mutex> guard(mutex_);
-    auto keyIt = blobStartByKey_.find(key);
-    if (keyIt == blobStartByKey_.end()) {
-        MMC_LOG_ERROR("unexpected! key:" << key);
-        return MMC_UNMATCHED_KEY;
+    auto ret = FindBlobByKey(key, info);
+    if (ret != MMC_OK) {
+        return ret;
     }
 
-    auto blobIt = blobsByStart_.find(keyIt->second);
-    if (blobIt == blobsByStart_.end() || blobIt->second == nullptr) {
-        MMC_LOG_ERROR("unexpected! key:" << key << ", gva:" << keyIt->second);
-        return MMC_UNMATCHED_KEY;
-    }
-
-    info = blobIt->second;
     if (!info->IsReadable()) {
         MMC_LOG_ERROR("unexpected! key:" << key << ", state:" << info->blob.state_ << ", gva:" << info->blob.gva_);
         return MMC_UNMATCHED_STATE;
@@ -155,12 +143,12 @@ Result LocalGvaBlobTracker::FindBlobByKey(const std::string &key, LocalGvaBlobIn
         return MMC_UNMATCHED_KEY;
     }
 
-    auto blobIt = blobsByStart_.find(keyIt->second);
-    if (blobIt == blobsByStart_.end() || blobIt->second == nullptr) {
+    auto *blobInfo = intervals_.Query(keyIt->second);
+    if (blobInfo == nullptr || *blobInfo == nullptr) {
+        MMC_LOG_ERROR("unexcept! key:" << key << ", gva:" << keyIt->second);
         return MMC_UNMATCHED_KEY;
     }
-
-    info = blobIt->second;
+    info = *blobInfo;
     return MMC_OK;
 }
 
@@ -223,8 +211,14 @@ void LocalGvaBlobTracker::CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos
     infos.clear();
     std::lock_guard<std::mutex> guard(mutex_);
     const uint64_t nowMs = NowMs();
-    for (auto &item : blobsByStart_) {
-        auto &record = item.second;
+    for (auto &item : blobStartByKey_) {
+        auto *blobInfo = intervals_.Query(item.second);
+        if (blobInfo == nullptr || *blobInfo == nullptr) {
+            MMC_LOG_ERROR("unexcept! key:" << item.first << ", gva:" << item.second);
+            continue;
+        }
+        LocalGvaBlobInfoPtr record = *blobInfo;
+
         if (record == nullptr || !record->IsReadable() || !record->IsLeaseExpired(nowMs)) {
             continue;
         }
@@ -235,13 +229,16 @@ void LocalGvaBlobTracker::CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos
 void LocalGvaBlobTracker::Remove(uint64_t blobStartGva)
 {
     std::lock_guard<std::mutex> guard(mutex_);
-    auto keyIt = blobsByStart_.find(blobStartGva);
-    if (keyIt == blobsByStart_.end()) {
-        return;
+
+    auto *blobInfo = intervals_.Query(blobStartGva);
+    if (blobInfo == nullptr || *blobInfo == nullptr) {
+        MMC_LOG_ERROR("unexcept! key:" << key << ", gva:" << keyIt->second);
+        return MMC_UNMATCHED_KEY;
     }
-    (void)intervals_.Remove(keyIt->second->blob.gva_, keyIt->second->blob.size_);
-    blobStartByKey_.erase(keyIt->second->key);
-    blobsByStart_.erase(keyIt);
+    LocalGvaBlobInfoPtr info = *blobInfo;
+
+    (void)intervals_.RemoveAt(blobStartGva);
+    blobStartByKey_.erase(info->key);
 }
 
 void LocalGvaBlobTracker::RemoveByKey(const std::string &key)
@@ -251,32 +248,13 @@ void LocalGvaBlobTracker::RemoveByKey(const std::string &key)
     if (keyIt == blobStartByKey_.end()) {
         return;
     }
-    uint64_t gva = keyIt->second;
-    auto blobIt = blobsByStart_.find(gva);
-    if (blobIt != blobsByStart_.end() && blobIt->second != nullptr) {
-        (void)intervals_.Remove(gva, blobIt->second->blob.size_);
-    }
-    blobsByStart_.erase(gva);
+    (void)intervals_.Remove(keyIt->second->blob.gva_, keyIt->second->blob.size_);
     blobStartByKey_.erase(keyIt);
-}
-
-void LocalGvaBlobTracker::MarkWriteSuccess(uint64_t blobStartGva)
-{
-    std::lock_guard<std::mutex> guard(mutex_);
-    auto it = blobsByStart_.find(blobStartGva);
-    if (it == blobsByStart_.end() || it->second == nullptr) {
-        return;
-    }
-
-    auto &info = *it->second.Get();
-    info.blob.state_ = READABLE;
-    info.leaseDeadlineMs = NowMs() + kWriteFinishLeaseMs;
 }
 
 void LocalGvaBlobTracker::Clear()
 {
     std::lock_guard<std::mutex> guard(mutex_);
-    blobsByStart_.clear();
     blobStartByKey_.clear();
     intervals_.Clear();
 }
