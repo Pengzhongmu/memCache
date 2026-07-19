@@ -1318,6 +1318,7 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
         Result findRet = gvaBlobTracker_.FindBlobByKey(keys[i], info);
         if (findRet == MMC_OK && info.IsReadable()) {
             outResults[i] = MMC_OK;
+            gvaBlobTracker_.MarkWriteSuccess(keys[i]);
             continue;
         }
         if (findRet == MMC_OK) {
