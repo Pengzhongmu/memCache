@@ -74,9 +74,7 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
     if (rewarmPool_ != nullptr) {
         std::vector<std::future<void>> futures;
         for (auto &[rank, entries] : rankGroups) {
-            futures.push_back(rewarmPool_->Enqueue([this, rank, &entries]() {
-                SendBackupForRank(rank, entries);
-            }));
+            futures.push_back(rewarmPool_->Enqueue([this, rank, &entries]() { SendBackupForRank(rank, entries); }));
         }
         for (auto &f : futures) {
             f.wait();
@@ -136,12 +134,11 @@ void MMCMetaBackUpMgrDefault::SendBackupForRank(uint32_t rank, std::vector<MetaB
                 ssdDesc.gva_ = 0;
                 flushedBlobs.emplace_back(request.keys_[i], ssdDesc);
             } else {
-                MMC_LOG_WARN("async flush failed for key=" << request.keys_[i]
-                                                           << ", ret=" << response.keyResults_[i]);
+                MMC_LOG_WARN("async flush failed for key=" << request.keys_[i] << ", ret=" << response.keyResults_[i]);
             }
         } else if (response.keyResults_[i] != MMC_OK) {
             MMC_LOG_WARN("backup op failed, op=" << request.ops_[i] << ", key=" << request.keys_[i]
-                                                  << ", ret=" << response.keyResults_[i]);
+                                                 << ", ret=" << response.keyResults_[i]);
         }
     }
     if (!flushedBlobs.empty()) {
