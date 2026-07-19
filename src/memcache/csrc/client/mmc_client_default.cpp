@@ -1213,7 +1213,7 @@ Result MmcClientDefault::BatchCopyWritePath(std::vector<void *> &gvas, std::vect
 {
     std::vector<void *> toGvas{};
     std::vector<void *> toBuffers{};
-    std::vector<void *> toSizes{};
+    std::vector<size_t> toSizes{};
 
     for (size_t i = 0; i < gvas.size(); ++i) {
         LocalGvaBlobInfoPtr info{};
