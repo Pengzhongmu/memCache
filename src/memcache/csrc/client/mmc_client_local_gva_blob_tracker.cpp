@@ -19,8 +19,6 @@
 namespace ock {
 namespace mmc {
 namespace {
-constexpr uint64_t kWriteFinishLeaseMs = 300UL * 1000UL;
-
 uint64_t NowMs()
 {
     return ock::dagger::Monotonic::TimeUs() / 1000ULL;

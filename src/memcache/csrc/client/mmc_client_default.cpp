@@ -1327,17 +1327,17 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
     BatchUpdateResponse updateResponse;
     Result updateResult = metaNetClient_->SyncCall(updateRequest, updateResponse, rpcRetryTimeOut_);
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_UPDATE, updateResult);
+    for (size_t i = 0; i < keys.size(); ++i) {
+        gvaBlobTracker_.RemoveByKey(keys[i]);
+    }
     if (updateResult != MMC_OK || updateResponse.results_.size() != keys.size()) {
         MMC_LOG_ERROR("client " << name_ << " batch write finish failed:" << updateResult << ", keysCnt:" << keys.size()
                                 << ", retSize:" << updateResponse.results_.size());
-        for (size_t i = 0; i < keys.size(); ++i) {
-            outResults[i] = (updateResult == MMC_OK ? MMC_ERROR : updateResult);
-        }
+        return MMC_ERROR;
     }
 
     for (size_t i = 0; i < keys.size(); ++i) {
         outResults[i] = updateResponse.results_[i];
-        gvaBlobTracker_.RemoveByKey(keys[i]);
     }
     MMC_LOG_DEBUG("client " << name_ << " batch write finish done: keysCnt=" << keys.size());
     return MMC_OK;
