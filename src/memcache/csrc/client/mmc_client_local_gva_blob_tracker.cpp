@@ -120,23 +120,22 @@ bool LocalGvaBlobInfo::IsLeaseExpired(uint64_t nowMs) const
     return leaseDeadlineMs != 0 && nowMs > leaseDeadlineMs;
 }
 
-Result LocalGvaBlobTracker::FindReadLeaseByKey(const std::string &key, LocalGvaBlobInfoPtr &info)
+Result LocalGvaBlobTracker::FindReadLeaseByKey(const std::string &key, LocalGvaBlobInfo &info)
 {
     auto ret = FindBlobByKey(key, info);
     if (ret != MMC_OK) {
         return ret;
     }
 
-    if (!info->IsReadable()) {
-        MMC_LOG_ERROR("unexpected! key:" << key << ", state:" << info->blob.state_ << ", gva:" << info->blob.gva_);
+    if (!info.IsReadable()) {
+        MMC_LOG_ERROR("unexpected! key:" << key << ", state:" << info.blob.state_ << ", gva:" << info.blob.gva_);
         return MMC_UNMATCHED_STATE;
     }
     return MMC_OK;
 }
 
-Result LocalGvaBlobTracker::FindBlobByKey(const std::string &key, LocalGvaBlobInfoPtr &info)
+Result LocalGvaBlobTracker::FindBlobByKey(const std::string &key, LocalGvaBlobInfo &info)
 {
-    info = nullptr;
     std::lock_guard<std::mutex> guard(mutex_);
     auto keyIt = blobStartByKey_.find(key);
     if (keyIt == blobStartByKey_.end()) {
@@ -148,65 +147,70 @@ Result LocalGvaBlobTracker::FindBlobByKey(const std::string &key, LocalGvaBlobIn
         MMC_LOG_ERROR("unexpected! key:" << key << ", gva:" << keyIt->second);
         return MMC_UNMATCHED_KEY;
     }
-    info = *blobInfo;
+    info.key = (*blobInfo)->key;
+    info.blob = (*blobInfo)->blob;
+    info.operateId = (*blobInfo)->operateId;
+    info.leaseDeadlineMs = (*blobInfo)->leaseDeadlineMs;
     return MMC_OK;
 }
 
-Result LocalGvaBlobTracker::FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info)
+Result LocalGvaBlobTracker::FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info)
 {
-    info = nullptr;
     std::lock_guard<std::mutex> guard(mutex_);
     auto *blobInfo = intervals_.Query(gva, size);
     if (blobInfo == nullptr || *blobInfo == nullptr) {
         return MMC_UNMATCHED_KEY;
     }
 
-    info = *blobInfo;
-    if (!info->IsReadable()) {
+    info.key = (*blobInfo)->key;
+    info.blob = (*blobInfo)->blob;
+    info.operateId = (*blobInfo)->operateId;
+    info.leaseDeadlineMs = (*blobInfo)->leaseDeadlineMs;
+    if (!info.IsReadable()) {
         return MMC_UNMATCHED_STATE;
     }
-    if (info->IsLeaseExpired(NowMs())) {
+    if (info.IsLeaseExpired(NowMs())) {
         return MMC_LEASE_EXPIRED;
     }
     return MMC_OK;
 }
 
-Result LocalGvaBlobTracker::FindWritable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info)
+Result LocalGvaBlobTracker::FindWritable(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info)
 {
-    info = nullptr;
     std::lock_guard<std::mutex> guard(mutex_);
     auto *blobInfo = intervals_.Query(gva, size);
     if (blobInfo == nullptr || *blobInfo == nullptr) {
         return MMC_UNMATCHED_KEY;
     }
 
-    info = *blobInfo;
-    if (!info->IsWritable()) {
-        if (info->IsReadable()) {
+    info.key = (*blobInfo)->key;
+    info.blob = (*blobInfo)->blob;
+    info.operateId = (*blobInfo)->operateId;
+    info.leaseDeadlineMs = (*blobInfo)->leaseDeadlineMs;
+    if (!info.IsWritable()) {
+        if (info.IsReadable()) {
             return MMC_WRITE_READABLE_BLOB;
         }
-        MMC_LOG_ERROR("unexpected! key:" << info->key << ", state:" << info->blob.state_
-                                         << ", gva:" << info->blob.gva_);
+        MMC_LOG_ERROR("unexpected! key:" << info.key << ", state:" << info.blob.state_ << ", gva:" << info.blob.gva_);
         return MMC_UNMATCHED_STATE;
     }
     return MMC_OK;
 }
-
-void LocalGvaBlobTracker::CollectExpiredReadFinishClaims(uint64_t nowMs, std::vector<LocalGvaBlobInfoPtr> &claimedInfos)
+void LocalGvaBlobTracker::CollectExpiredReadFinishClaims(uint64_t nowMs, std::vector<LocalGvaBlobInfo> &claimedInfos)
 {
-    std::vector<LocalGvaBlobInfoPtr> expiredInfos;
+    std::vector<LocalGvaBlobInfo> expiredInfos;
     CollectExpired(expiredInfos);
     claimedInfos.clear();
     claimedInfos.reserve(expiredInfos.size());
     for (const auto &info : expiredInfos) {
-        if (info == nullptr || !info->IsLeaseExpired(nowMs)) {
+        if (!info.IsLeaseExpired(nowMs)) {
             continue;
         }
         claimedInfos.push_back(info);
     }
 }
 
-void LocalGvaBlobTracker::CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos)
+void LocalGvaBlobTracker::CollectExpired(std::vector<LocalGvaBlobInfo> &infos)
 {
     infos.clear();
     std::lock_guard<std::mutex> guard(mutex_);
@@ -217,12 +221,16 @@ void LocalGvaBlobTracker::CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos
             MMC_LOG_ERROR("unexpected! key:" << item.first << ", gva:" << item.second);
             continue;
         }
-        LocalGvaBlobInfoPtr record = *blobInfo;
+        LocalGvaBlobInfo info{};
+        info.key = (*blobInfo)->key;
+        info.blob = (*blobInfo)->blob;
+        info.operateId = (*blobInfo)->operateId;
+        info.leaseDeadlineMs = (*blobInfo)->leaseDeadlineMs;
 
-        if (record == nullptr || !record->IsReadable() || !record->IsLeaseExpired(nowMs)) {
+        if (!info.IsReadable() || !info.IsLeaseExpired(nowMs)) {
             continue;
         }
-        infos.push_back(record);
+        infos.push_back(info);
     }
 }
 
@@ -232,7 +240,6 @@ void LocalGvaBlobTracker::Remove(uint64_t blobStartGva)
 
     auto *blobInfo = intervals_.Query(blobStartGva);
     if (blobInfo == nullptr || *blobInfo == nullptr) {
-        MMC_LOG_ERROR("unexcept! key:" << key << ", gva:" << keyIt->second);
         return;
     }
     LocalGvaBlobInfoPtr info = *blobInfo;

@@ -699,9 +699,9 @@ Result MmcClientDefault::BatchAddLease(const std::vector<std::string> &keys, uin
     std::vector<uint64_t> operateIds;
     operateIds.reserve(keys.size());
     for (const auto &key : keys) {
-        LocalGvaBlobInfoPtr info{};
+        LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindReadLeaseByKey(key, info);
-        operateIds.push_back(findRet == MMC_OK && info != nullptr ? info->operateId : newOperateId);
+        operateIds.push_back(findRet == MMC_OK ? info.operateId : newOperateId);
     }
     BatchUpdateLeaseRequest request{keys, operateIds, leaseTtlMs};
     BatchUpdateLeaseResponse response;
@@ -761,14 +761,14 @@ Result MmcClientDefault::BatchRemoveLease(const std::vector<std::string> &keys)
     std::vector<uint64_t> operateIds;
     operateIds.reserve(keys.size());
     for (size_t i = 0; i < keys.size(); ++i) {
-        LocalGvaBlobInfoPtr info{};
+        LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindReadLeaseByKey(keys[i], info);
         if (findRet != MMC_OK) {
             MMC_LOG_ERROR("client " << name_ << " batch remove lease find local gva info failed, key:" << keys[i]
                                     << ", ret:" << findRet);
             return findRet;
         }
-        operateIds.push_back(info->operateId);
+        operateIds.push_back(info.operateId);
     }
 
     BatchUpdateLeaseRequest request{keys, operateIds, 0, 1};
@@ -938,7 +938,7 @@ Result MmcClientDefault::RegisterPeriodicTask(const std::string &taskName, uint3
 void MmcClientDefault::ProcessExpiredReadLeases()
 {
     const uint64_t nowMs = NowMs();
-    std::vector<LocalGvaBlobInfoPtr> claimedInfos;
+    std::vector<LocalGvaBlobInfo> claimedInfos;
     gvaBlobTracker_.CollectExpiredReadFinishClaims(nowMs, claimedInfos);
     if (claimedInfos.empty()) {
         return;
@@ -1165,7 +1165,7 @@ Result MmcClientDefault::BatchMalloc(const std::vector<std::string> &keys, const
     return MMC_OK;
 }
 
-void MmcClientDefault::BuildReadFinishRequestsByOperateId(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos,
+void MmcClientDefault::BuildReadFinishRequestsByOperateId(const std::vector<LocalGvaBlobInfo> &claimedInfos,
                                                           std::vector<BatchUpdateRequest> &requests)
 {
     requests.clear();
@@ -1173,24 +1173,24 @@ void MmcClientDefault::BuildReadFinishRequestsByOperateId(const std::vector<Loca
     for (const auto &claimedInfo : claimedInfos) {
         size_t groupIndex = requests.size();
         for (size_t i = 0; i < requests.size(); ++i) {
-            if (requests[i].operateId_ == claimedInfo->operateId) {
+            if (requests[i].operateId_ == claimedinfo.operateId) {
                 groupIndex = i;
                 break;
             }
         }
         if (groupIndex == requests.size()) {
             requests.emplace_back();
-            requests.back().operateId_ = claimedInfo->operateId;
+            requests.back().operateId_ = claimedinfo.operateId;
         }
 
         requests[groupIndex].actionResults_.push_back(MMC_READ_FINISH);
-        requests[groupIndex].keys_.push_back(claimedInfo->key);
-        requests[groupIndex].ranks_.push_back(claimedInfo->blob.rank_);
-        requests[groupIndex].mediaTypes_.push_back(claimedInfo->blob.mediaType_);
+        requests[groupIndex].keys_.push_back(claimedinfo.key);
+        requests[groupIndex].ranks_.push_back(claimedinfo.blob.rank_);
+        requests[groupIndex].mediaTypes_.push_back(claimedinfo.blob.mediaType_);
     }
 }
 
-Result MmcClientDefault::NotifyReadFinishClaims(const std::vector<LocalGvaBlobInfoPtr> &claimedInfos)
+Result MmcClientDefault::NotifyReadFinishClaims(const std::vector<LocalGvaBlobInfo> &claimedInfos)
 {
     if (claimedInfos.empty()) {
         return MMC_OK;
@@ -1203,7 +1203,7 @@ Result MmcClientDefault::NotifyReadFinishClaims(const std::vector<LocalGvaBlobIn
         AsyncUpdateState(request);
     }
     for (const auto &info : claimedInfos) {
-        gvaBlobTracker_.Remove(info->blob.gva_);
+        gvaBlobTracker_.Remove(info.blob.gva_);
     }
     return MMC_OK;
 }
@@ -1216,7 +1216,7 @@ Result MmcClientDefault::BatchCopyWritePath(std::vector<void *> &gvas, std::vect
     std::vector<size_t> toSizes{};
 
     for (size_t i = 0; i < gvas.size(); ++i) {
-        LocalGvaBlobInfoPtr info{};
+        LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindWritable(reinterpret_cast<uint64_t>(gvas[i]), sizes[i], info);
         if (findRet == MMC_WRITE_READABLE_BLOB) {
             continue;
@@ -1239,10 +1239,10 @@ Result MmcClientDefault::BatchCopyWritePath(std::vector<void *> &gvas, std::vect
 Result MmcClientDefault::BatchCopyReadPath(std::vector<void *> &gvas, std::vector<void *> &buffers,
                                            std::vector<size_t> &sizes, int32_t direct)
 {
-    std::vector<LocalGvaBlobInfoPtr> readInfos;
+    std::vector<LocalGvaBlobInfo> readInfos;
     readInfos.reserve(gvas.size());
     for (size_t i = 0; i < gvas.size(); ++i) {
-        LocalGvaBlobInfoPtr info{};
+        LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindReadable(reinterpret_cast<uint64_t>(gvas[i]), sizes[i], info);
         if (findRet != MMC_OK) {
             MMC_LOG_ERROR("client " << name_ << " batch copy read prepare local gva info failed, gva:"
@@ -1260,7 +1260,7 @@ Result MmcClientDefault::BatchCopyReadPath(std::vector<void *> &gvas, std::vecto
 
     const uint64_t nowMs = NowMs();
     for (const auto &info : readInfos) {
-        if (info != nullptr && info->IsLeaseExpired(nowMs)) {
+        if (info.IsLeaseExpired(nowMs)) {
             MMC_LOG_ERROR("client " << name_ << " batch copy read lease expired.");
             return MMC_LEASE_EXPIRED;
         }
@@ -1309,13 +1309,13 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
     updateRequest.mediaTypes_.resize(keys.size(), static_cast<uint16_t>(MEDIA_DRAM));
     updateRequest.actionResults_.resize(keys.size());
     for (size_t i = 0; i < keys.size(); ++i) {
-        LocalGvaBlobInfoPtr info{};
+        LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindBlobByKey(keys[i], info);
-        if (findRet == MMC_OK && info != nullptr) {
-            updateRequest.ranks_[i] = info->blob.rank_;
-            updateRequest.mediaTypes_[i] = info->blob.mediaType_;
+        if (findRet == MMC_OK) {
+            updateRequest.ranks_[i] = info.blob.rank_;
+            updateRequest.mediaTypes_[i] = info.blob.mediaType_;
             if (i == 0) {
-                updateRequest.operateId_ = info->operateId;
+                updateRequest.operateId_ = info.operateId;
             }
         }
         updateRequest.actionResults_[i] = (writeResults[i] == MMC_OK) ? MMC_WRITE_OK : MMC_WRITE_FAIL;

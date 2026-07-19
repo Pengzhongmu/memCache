@@ -40,12 +40,12 @@ public:
     Result RegisterFromBatchAlloc(const std::string &key, const MmcMemBlobDesc &blob, uint64_t operateId);
     Result UpdateFromQuery(const std::string &key, const MmcMemBlobDesc &blob, uint64_t operateId,
                            uint64_t leaseDeadlineMs);
-    Result FindReadLeaseByKey(const std::string &key, LocalGvaBlobInfoPtr &info);
-    Result FindBlobByKey(const std::string &key, LocalGvaBlobInfoPtr &info);
-    Result FindWritable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info);
-    Result FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfoPtr &info);
-    void CollectExpiredReadFinishClaims(uint64_t nowMs, std::vector<LocalGvaBlobInfoPtr> &claimedInfos);
-    void CollectExpired(std::vector<LocalGvaBlobInfoPtr> &infos);
+    Result FindReadLeaseByKey(const std::string &key, LocalGvaBlobInfo &info);
+    Result FindBlobByKey(const std::string &key, LocalGvaBlobInfo &info);
+    Result FindWritable(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info);
+    Result FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info);
+    void CollectExpiredReadFinishClaims(uint64_t nowMs, std::vector<LocalGvaBlobInfo> &claimedInfos);
+    void CollectExpired(std::vector<LocalGvaBlobInfo> &infos);
     void Remove(uint64_t blobStartGva);
     void RemoveByKey(const std::string &key);
     void Clear();
