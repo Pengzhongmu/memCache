@@ -196,16 +196,7 @@ Result LocalGvaBlobTracker::FindWritable(uint64_t gva, uint64_t size, LocalGvaBl
 }
 void LocalGvaBlobTracker::CollectExpiredReadFinishClaims(uint64_t nowMs, std::vector<LocalGvaBlobInfo> &claimedInfos)
 {
-    std::vector<LocalGvaBlobInfo> expiredInfos;
-    CollectExpired(expiredInfos);
-    claimedInfos.clear();
-    claimedInfos.reserve(expiredInfos.size());
-    for (const auto &info : expiredInfos) {
-        if (!info.IsLeaseExpired(nowMs)) {
-            continue;
-        }
-        claimedInfos.push_back(info);
-    }
+    CollectExpired(claimedInfos);
 }
 
 void LocalGvaBlobTracker::CollectExpired(std::vector<LocalGvaBlobInfo> &infos)
