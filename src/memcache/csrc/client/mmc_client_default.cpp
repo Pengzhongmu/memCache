@@ -1304,86 +1304,42 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
     outResults.assign(keys.size(), MMC_INVALID_PARAM);
 
     BatchUpdateRequest updateRequest{};
-    std::vector<size_t> sentIndices;
-    std::vector<bool> sentIsWriteOk;
-    std::vector<uint64_t> sentGvaStarts;
-    uint64_t firstOperateId = 0;
-    updateRequest.keys_.reserve(keys.size());
-    updateRequest.ranks_.reserve(keys.size());
-    updateRequest.mediaTypes_.reserve(keys.size());
-    updateRequest.actionResults_.reserve(keys.size());
-    sentIndices.reserve(keys.size());
-    sentIsWriteOk.reserve(keys.size());
-    sentGvaStarts.reserve(keys.size());
-
-    size_t notFoundCount = 0;
-    size_t alreadyFinishedCount = 0;
+    updateRequest.keys_ = keys;
+    updateRequest.ranks_.resize(keys.size(), 0);
+    updateRequest.mediaTypes_.resize(keys.size(), static_cast<uint16_t>(MEDIA_DRAM));
+    updateRequest.actionResults_.resize(keys.size());
     for (size_t i = 0; i < keys.size(); ++i) {
         LocalGvaBlobInfoPtr info{};
         Result findRet = gvaBlobTracker_.FindBlobByKey(keys[i], info);
-        if (findRet != MMC_OK || info == nullptr) {
-            outResults[i] = (findRet == MMC_OK ? MMC_UNMATCHED_KEY : findRet);
-            notFoundCount++;
-            continue;
+        if (findRet == MMC_OK && info != nullptr) {
+            updateRequest.ranks_[i] = info->blob.rank_;
+            updateRequest.mediaTypes_[i] = info->blob.mediaType_;
+            if (i == 0) {
+                updateRequest.operateId_ = info->operateId;
+            }
         }
-        if (!info->IsWritable()) {
-            outResults[i] = MMC_OK;
-            alreadyFinishedCount++;
-            continue;
-        }
-        updateRequest.keys_.push_back(keys[i]);
-        updateRequest.ranks_.push_back(info->blob.rank_);
-        updateRequest.mediaTypes_.push_back(info->blob.mediaType_);
-        const bool isWriteOk = (writeResults[i] == MMC_OK);
-        updateRequest.actionResults_.push_back(isWriteOk ? MMC_WRITE_OK : MMC_WRITE_FAIL);
-        sentIndices.push_back(i);
-        sentIsWriteOk.push_back(isWriteOk);
-        sentGvaStarts.push_back(info->blob.gva_);
-        if (sentIndices.size() == 1) {
-            firstOperateId = info->operateId;
-        }
+        updateRequest.actionResults_[i] = (writeResults[i] == MMC_OK) ? MMC_WRITE_OK : MMC_WRITE_FAIL;
     }
 
-    MMC_LOG_DEBUG("client " << name_ << " batch write finish: keys=" << keys.size() << ", sent=" << sentIndices.size()
-                            << ", notFound=" << notFoundCount << ", alreadyFinished=" << alreadyFinishedCount);
-
-    if (updateRequest.keys_.empty()) {
-        return MMC_OK;
-    }
-    updateRequest.operateId_ = firstOperateId;
+    MMC_LOG_DEBUG("client " << name_ << " batch write finish: keysCnt=" << keys.size());
 
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_UPDATE);
     BatchUpdateResponse updateResponse;
     Result updateResult = metaNetClient_->SyncCall(updateRequest, updateResponse, rpcRetryTimeOut_);
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_UPDATE, updateResult);
-    if (updateResult != MMC_OK || updateResponse.results_.size() != sentIndices.size()) {
-        MMC_LOG_ERROR("client " << name_ << " batch write finish update failed:" << updateResult << ", key size:"
-                                << sentIndices.size() << ", ret size:" << updateResponse.results_.size());
-        for (size_t i = 0; i < sentIndices.size(); ++i) {
-            outResults[sentIndices[i]] = (updateResult == MMC_OK ? MMC_ERROR : updateResult);
+    if (updateResult != MMC_OK || updateResponse.results_.size() != keys.size()) {
+        MMC_LOG_ERROR("client " << name_ << " batch write finish failed:" << updateResult << ", keysCnt:" << keys.size()
+                                << ", retSize:" << updateResponse.results_.size());
+        for (size_t i = 0; i < keys.size(); ++i) {
+            outResults[i] = (updateResult == MMC_OK ? MMC_ERROR : updateResult);
         }
-        return updateResult != MMC_OK ? updateResult : MMC_ERROR;
     }
 
-    size_t markedReadableCount = 0;
-    size_t removedCount = 0;
-    for (size_t i = 0; i < sentIndices.size(); ++i) {
-        const size_t keyIdx = sentIndices[i];
-        const Result perRet = updateResponse.results_[i];
-        outResults[keyIdx] = perRet;
-        if (perRet != MMC_OK) {
-            continue;
-        }
-        if (sentIsWriteOk[i]) {
-            gvaBlobTracker_.MarkWriteSuccess(sentGvaStarts[i]);
-            markedReadableCount++;
-        } else {
-            gvaBlobTracker_.Remove(sentGvaStarts[i]);
-            removedCount++;
-        }
+    for (size_t i = 0; i < keys.size(); ++i) {
+        outResults[i] = updateResponse.results_[i];
+        gvaBlobTracker_.RemoveByKey(keys[i]);
     }
-    MMC_LOG_DEBUG("client " << name_ << " batch write finish done: markedReadable=" << markedReadableCount
-                            << ", removed=" << removedCount);
+    MMC_LOG_DEBUG("client " << name_ << " batch write finish done: keysCnt=" << keys.size());
     return MMC_OK;
 }
 
