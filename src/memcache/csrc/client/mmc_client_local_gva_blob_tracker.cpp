@@ -42,7 +42,7 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
     info->key = key;
     info->blob = blob;
     info->operateId = operateId;
-    info->leaseDeadlineMs = 0;
+    info->leaseDeadlineMs = NowMs() + 10 * 1000UL; // 如果拿回来的是readable的，那么要允许他被淘汰
     std::lock_guard<std::mutex> guard(mutex_);
     auto keyIt = blobStartByKey_.find(info->key);
     if (keyIt != blobStartByKey_.end()) {
@@ -216,10 +216,9 @@ void LocalGvaBlobTracker::CollectExpired(std::vector<LocalGvaBlobInfo> &infos)
         info.operateId = (*blobInfo)->operateId;
         info.leaseDeadlineMs = (*blobInfo)->leaseDeadlineMs;
 
-        if (!info.IsReadable() || !info.IsLeaseExpired(nowMs)) {
-            continue;
+        if (info.IsReadable() && info.IsLeaseExpired(nowMs)) {
+            infos.push_back(info);
         }
-        infos.push_back(info);
     }
 }
 
