@@ -19,10 +19,13 @@
 #include <functional>
 #include <list>
 #include <condition_variable>
+#include <future>
+#include <map>
 #include "mmc_ref.h"
 #include "mmc_logger.h"
 #include "mmc_types.h"
 #include "mmc_blob_common.h"
+#include "mmc_thread_pool.h"
 #include "mmc_meta_net_server.h"
 #include "mmc_meta_backup_mgr.h"
 
@@ -41,6 +44,7 @@ struct MMCMetaBackUpConfDefault : public MMCMetaBackUpConf {
     uint32_t asyncFlushIntervalMs_ = 0;
     uint32_t asyncFlushBatchLimit_ = 0;
     bool asyncFlushEnabled_ = false;
+    MmcThreadPoolPtr rewarmPool_;
     std::function<bool(uint32_t)> isSsdAvailableFunc_;
     std::function<void(uint32_t, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &)> onAsyncFlushComplete_;
 
@@ -85,6 +89,7 @@ public:
         asyncFlushIntervalMs_ = defaultPtr->asyncFlushIntervalMs_;
         asyncFlushBatchLimit_ = defaultPtr->asyncFlushBatchLimit_;
         asyncFlushEnabled_ = defaultPtr->asyncFlushEnabled_;
+        rewarmPool_ = defaultPtr->rewarmPool_;
         isSsdAvailableFunc_ = defaultPtr->isSsdAvailableFunc_;
         onAsyncFlushComplete_ = defaultPtr->onAsyncFlushComplete_;
         started_ = true;
@@ -156,9 +161,8 @@ public:
     }
 
 private:
-    uint32_t PopMetas2Backup(std::vector<uint32_t> &ops, std::vector<std::string> &keys,
-                             std::vector<MmcMemBlobDesc> &blobs);
     void SendBackup2Local();
+    void SendBackupForRank(uint32_t rank, std::vector<MetaBackUpOperate> &entries);
 
     MetaNetServerPtr metaNetServer_;
     std::mutex mutex_;
@@ -170,6 +174,7 @@ private:
     uint32_t asyncFlushIntervalMs_ = 0;
     uint32_t asyncFlushBatchLimit_ = 0;
     bool asyncFlushEnabled_ = false;
+    MmcThreadPoolPtr rewarmPool_;
     std::function<bool(uint32_t)> isSsdAvailableFunc_;
     std::function<void(uint32_t, const std::vector<std::pair<std::string, MmcMemBlobDesc>> &)> onAsyncFlushComplete_;
 };

@@ -40,99 +40,107 @@ void MMCMetaBackUpMgrDefault::BackupThreadFunc()
 
 void MMCMetaBackUpMgrDefault::SendBackup2Local()
 {
-    MetaReplicateRequest request;
-    Response response;
-    uint32_t haveCount = 1;
-    std::vector<uint32_t> ops;
-    std::vector<std::string> keys;
-    std::vector<MmcMemBlobDesc> blobs;
-    uint32_t rank;
-    while (haveCount && started_) {
-        {
-            std::lock_guard<std::mutex> lg(backupListLock_);
-            rank = PopMetas2Backup(ops, keys, blobs);
-            haveCount = backupList_.size();
-            MMC_LOG_DEBUG("BackupThreadFunc bm rank=" << rank);
-        }
-        if (metaNetServer_ == nullptr) {
-            MMC_LOG_WARN("MMCMetaBackUpMgr back up net not start");
-            continue;
-        }
+    if (metaNetServer_ == nullptr) {
+        MMC_LOG_WARN("MMCMetaBackUpMgr back up net not start");
+        return;
+    }
 
-        if (!keys.empty()) {
-            request.ops_ = std::move(ops);
-            request.keys_ = std::move(keys);
-            request.blobs_ = std::move(blobs);
-            if (asyncFlushEnabled_ && isSsdAvailableFunc_) {
-                request.asyncFlush_ = isSsdAvailableFunc_(rank);
+    // 锁内：一次性捞出所有待备份项，按 rank 分组
+    std::map<uint32_t, std::vector<MetaBackUpOperate>> rankGroups;
+    {
+        std::lock_guard<std::mutex> lg(backupListLock_);
+        for (auto it = backupList_.begin(); it != backupList_.end();) {
+            auto &group = rankGroups[it->desc_.rank_];
+            if (group.size() < asyncFlushBatchLimit_) {
+                group.push_back(std::move(*it));
+                it = backupList_.erase(it);
+            } else {
+                ++it;
             }
-            MMC_LOG_DEBUG("Backup flush rank=" << rank << " keys=" << request.keys_.size()
-                                               << " asyncFlush=" << request.asyncFlush_);            TP_TRACE_BEGIN(TP_MMC_META_ASYNC_FLUSH_RPC);
-            Result ret = metaNetServer_->SyncCall(rank, request, response, 60);
-            TP_TRACE_END(TP_MMC_META_ASYNC_FLUSH_RPC, ret);
-            if (ret != MMC_OK) {
-                MMC_LOG_ERROR("mmc meta back up failed, bm rank " << rank << ", keys: " << request.KeysString());
-            } else if (onAsyncFlushComplete_) {
-                if (response.keyResults_.size() != request.ops_.size()) {
-                    MMC_LOG_ERROR("keyResults size mismatch, response=" << response.keyResults_.size()
-                                                                        << ", request=" << request.ops_.size());
-                    return;
-                }
-                std::vector<std::pair<std::string, MmcMemBlobDesc>> flushedBlobs;
-                for (size_t i = 0; i < response.keyResults_.size(); ++i) {
-                    if (request.ops_[i] == META_BACKUP_ADD) {
-                        if (response.keyResults_[i] == MMC_OK) {
-                            MmcMemBlobDesc ssdDesc = request.blobs_[i];
-                            ssdDesc.mediaType_ = MEDIA_SSD;
-                            ssdDesc.gva_ = 0;
-                            flushedBlobs.emplace_back(request.keys_[i], ssdDesc);
-                        } else {
-                            MMC_LOG_WARN("async flush failed for key=" << request.keys_[i]
-                                                                       << ", ret=" << response.keyResults_[i]);
-                        }
-                    } else if (response.keyResults_[i] != MMC_OK) {
-                        MMC_LOG_WARN("backup op failed, op=" << request.ops_[i] << ", key=" << request.keys_[i]
-                                                              << ", ret=" << response.keyResults_[i]);
-                    }
-                }
-                if (!flushedBlobs.empty()) {
-                    onAsyncFlushComplete_(rank, flushedBlobs);
-                }
-            }
+        }
+    }
+
+    if (rankGroups.empty()) {
+        return;
+    }
+
+    // 锁外：并发（有 rewarm pool 时）或串行发送 RPC
+    if (rewarmPool_ != nullptr) {
+        std::vector<std::future<void>> futures;
+        for (auto &[rank, entries] : rankGroups) {
+            futures.push_back(rewarmPool_->Enqueue([this, rank, &entries]() {
+                SendBackupForRank(rank, entries);
+            }));
+        }
+        for (auto &f : futures) {
+            f.wait();
+        }
+    } else {
+        for (auto &[rank, entries] : rankGroups) {
+            SendBackupForRank(rank, entries);
         }
     }
 }
 
-uint32_t MMCMetaBackUpMgrDefault::PopMetas2Backup(std::vector<uint32_t> &ops, std::vector<std::string> &keys,
-                                                  std::vector<MmcMemBlobDesc> &blobs)
+void MMCMetaBackUpMgrDefault::SendBackupForRank(uint32_t rank, std::vector<MetaBackUpOperate> &entries)
 {
-    ops.clear();
-    keys.clear();
-    blobs.clear();
-
-    uint32_t rank = UINT32_MAX;
-    if (!backupList_.empty()) {
-        rank = backupList_.front().desc_.rank_;
+    MetaReplicateRequest request;
+    request.ops_.reserve(entries.size());
+    request.keys_.reserve(entries.size());
+    request.blobs_.reserve(entries.size());
+    for (auto &e : entries) {
+        request.ops_.push_back(e.op_);
+        request.keys_.push_back(std::move(e.key_));
+        request.blobs_.push_back(e.desc_);
     }
 
-    uint32_t count = 0;
-    auto it = backupList_.begin();
-    while (it != backupList_.end()) {
-        const auto &opInfo = *it;
-        if (opInfo.desc_.rank_ == rank) {
-            ops.push_back(opInfo.op_);
-            keys.push_back(opInfo.key_);
-            blobs.push_back(opInfo.desc_);
-            it = backupList_.erase(it);
-            count++;
-        } else {
-            ++it;
-        }
-        if (count >= asyncFlushBatchLimit_) {
-            break;
+    if (asyncFlushEnabled_ && isSsdAvailableFunc_) {
+        request.asyncFlush_ = isSsdAvailableFunc_(rank);
+    }
+
+    MMC_LOG_DEBUG("Backup flush rank=" << rank << " keys=" << request.keys_.size()
+                                       << " asyncFlush=" << request.asyncFlush_);
+
+    Response response;
+    TP_TRACE_BEGIN(TP_MMC_META_ASYNC_FLUSH_RPC);
+    Result ret = metaNetServer_->SyncCall(rank, request, response, 60);
+    TP_TRACE_END(TP_MMC_META_ASYNC_FLUSH_RPC, ret);
+
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("mmc meta back up failed, bm rank " << rank << ", keys: " << request.KeysString());
+        return;
+    }
+
+    if (!onAsyncFlushComplete_) {
+        return;
+    }
+
+    if (response.keyResults_.size() != request.ops_.size()) {
+        MMC_LOG_ERROR("keyResults size mismatch, response=" << response.keyResults_.size()
+                                                            << ", request=" << request.ops_.size());
+        return;
+    }
+
+    std::vector<std::pair<std::string, MmcMemBlobDesc>> flushedBlobs;
+    for (size_t i = 0; i < response.keyResults_.size(); ++i) {
+        if (request.ops_[i] == META_BACKUP_ADD) {
+            if (response.keyResults_[i] == MMC_OK) {
+                MmcMemBlobDesc ssdDesc = request.blobs_[i];
+                ssdDesc.mediaType_ = MEDIA_SSD;
+                ssdDesc.gva_ = 0;
+                flushedBlobs.emplace_back(request.keys_[i], ssdDesc);
+            } else {
+                MMC_LOG_WARN("async flush failed for key=" << request.keys_[i]
+                                                           << ", ret=" << response.keyResults_[i]);
+            }
+        } else if (response.keyResults_[i] != MMC_OK) {
+            MMC_LOG_WARN("backup op failed, op=" << request.ops_[i] << ", key=" << request.keys_[i]
+                                                  << ", ret=" << response.keyResults_[i]);
         }
     }
-    return rank;
+    if (!flushedBlobs.empty()) {
+        onAsyncFlushComplete_(rank, flushedBlobs);
+    }
 }
 
 } // namespace mmc

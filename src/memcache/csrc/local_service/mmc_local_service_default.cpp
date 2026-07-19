@@ -366,6 +366,8 @@ std::vector<size_t> MmcLocalServiceDefault::ProcessBackupMetadata(const std::vec
                 flushTasks.push_back(i);
             } else if (asyncFlush && blobs[i].mediaType_ == MEDIA_DRAM) {
                 MMC_LOG_WARN("async flush skipped, ubs or bm not available, key=" << keys[i]);
+            } else {
+                keyResults[i] = MMC_OK;
             }
         } else if (ops[i] == META_BACKUP_ADD_REWARM) {
             auto &descs = blobMap_[keys[i]];

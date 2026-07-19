@@ -72,6 +72,15 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
     netOptions.logLevel = options_.logLevel;
     MMC_RETURN_ERROR(metaNetServer_->Start(netOptions), "Failed to start net server of meta service " << name_);
 
+    metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
+    MmcMetaExtConfig extConfig{};
+    extConfig.prefetchEnabled = options.prefetchEnabled;
+    extConfig.asyncFlushEnabled = options_.asyncFlushEnabled;
+    extConfig.pendingWaitTimeoutMs = options_.pendingWaitTimeoutMs;
+    MMC_RETURN_ERROR(metaMgrProxy_->Start(options_.leaseTtlMs, options.evictThresholdHigh, options.evictThresholdLow,
+                                          options.rewarmDramWatermark, extConfig),
+                     "Failed to start meta mgr proxy of meta service " << name_);
+
     metaBackUpMgrPtr_ = MMCMetaBackUpMgrFactory::GetInstance("DefaultMetaBackup");
     auto backupConf = MmcMakeRef<MMCMetaBackUpConfDefault>(metaNetServer_);
     MMC_ASSERT_LOG_AND_RETURN(backupConf.Get() != nullptr, "backupConf.Get() is nullptr", MMC_MALLOC_FAILED);
@@ -84,18 +93,12 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
             options.asyncFlushIntervalMs, options.asyncFlushBatchLimit, options.asyncFlushEnabled,
             std::bind(&MmcMetaService::IsSsdAvailable, this, std::placeholders::_1),
             std::bind(&MmcMetaService::OnAsyncFlushComplete, this, std::placeholders::_1, std::placeholders::_2));
+        if (options.asyncFlushEnabled && metaMgrProxy_ != nullptr && metaMgrProxy_->GetMetaManager() != nullptr) {
+            backupConf->rewarmPool_ = metaMgrProxy_->GetMetaManager()->GetRewarmPool();
+        }
         MMCMetaBackUpConfPtr defaultPtr = Convert<MMCMetaBackUpConfDefault, MMCMetaBackUpConf>(backupConf);
         MMC_RETURN_ERROR(metaBackUpMgrPtr_->Start(defaultPtr), "metaBackUpMgr start failed");
     }
-
-    metaMgrProxy_ = MmcMakeRef<MmcMetaMgrProxy>(metaNetServer_).Get();
-    MmcMetaExtConfig extConfig{};
-    extConfig.prefetchEnabled = options.prefetchEnabled;
-    extConfig.asyncFlushEnabled = options_.asyncFlushEnabled;
-    extConfig.pendingWaitTimeoutMs = options_.pendingWaitTimeoutMs;
-    MMC_RETURN_ERROR(metaMgrProxy_->Start(options_.leaseTtlMs, options.evictThresholdHigh, options.evictThresholdLow,
-                                          options.rewarmDramWatermark, extConfig),
-                     "Failed to start meta mgr proxy of meta service " << name_);
 
     NetEngineOptions configStoreOpt{};
     NetEngineOptions::ExtractIpPortFromUrl(options_.configStoreURL, configStoreOpt);
