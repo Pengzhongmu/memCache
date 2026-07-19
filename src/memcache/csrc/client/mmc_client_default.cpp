@@ -1211,19 +1211,29 @@ Result MmcClientDefault::NotifyReadFinishClaims(const std::vector<LocalGvaBlobIn
 Result MmcClientDefault::BatchCopyWritePath(std::vector<void *> &gvas, std::vector<void *> &buffers,
                                             std::vector<size_t> &sizes, int32_t direct)
 {
+    std::vector<void *> toGvas{};
+    std::vector<void *> toBuffers{};
+    std::vector<void *> toSizes{};
+
     for (size_t i = 0; i < gvas.size(); ++i) {
         LocalGvaBlobInfoPtr info{};
         Result findRet = gvaBlobTracker_.FindWritable(reinterpret_cast<uint64_t>(gvas[i]), sizes[i], info);
+        if (findRet == MMC_WRITE_READABLE_BLOB) {
+            continue;
+        }
         if (findRet != MMC_OK) {
             MMC_LOG_ERROR("client " << name_ << " batch copy write prepare local gva info failed, gva:"
                                     << reinterpret_cast<uint64_t>(gvas[i]) << ", size:" << sizes[i]
                                     << ", ret:" << findRet);
             return findRet;
         }
+        toGvas.push_back(gvas[i]);
+        toBuffers.push_back(buffers[i]);
+        toSizes.push_back(sizes[i]);
     }
     MMC_LOG_DEBUG("client " << name_ << " batch copy write path, count=" << gvas.size() << ", direct=" << direct
                             << ", state flip deferred to BatchWriteFinish");
-    return BatchDataOperation(gvas, buffers, sizes, direct);
+    return BatchDataOperation(toGvas, toBuffers, toSizes, direct);
 }
 
 Result MmcClientDefault::BatchCopyReadPath(std::vector<void *> &gvas, std::vector<void *> &buffers,
