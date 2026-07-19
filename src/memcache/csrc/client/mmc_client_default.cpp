@@ -506,7 +506,7 @@ Result MmcClientDefault::BatchGet(const std::vector<std::string> &keys, const st
     return MMC_OK;
 }
 
-Result MmcClientDefault::Remove(const char *key, uint32_t flags) const
+Result MmcClientDefault::Remove(const char *key, uint32_t flags)
 {
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
 
@@ -514,11 +514,14 @@ Result MmcClientDefault::Remove(const char *key, uint32_t flags) const
     Response response;
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " remove " << key << " failed");
+    if (response.ret_ == MMC_OK) {
+        gvaBlobTracker_.RemoveByKey(std::string(key));
+    }
     return response.ret_;
 }
 
 Result MmcClientDefault::BatchRemove(const std::vector<std::string> &keys, std::vector<Result> &remove_results,
-                                     uint32_t flags) const
+                                     uint32_t flags)
 {
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
 
@@ -536,10 +539,15 @@ Result MmcClientDefault::BatchRemove(const std::vector<std::string> &keys, std::
     }
 
     remove_results = response.results_;
+    for (size_t i = 0; i < keys.size(); ++i) {
+        if (remove_results[i] == MMC_OK) {
+            gvaBlobTracker_.RemoveByKey(keys[i]);
+        }
+    }
     return MMC_OK;
 }
 
-Result MmcClientDefault::RemoveAll(uint32_t flags) const
+Result MmcClientDefault::RemoveAll(uint32_t flags)
 {
     MMC_VALIDATE_RETURN(metaNetClient_ != nullptr, "MetaNetClient is null", MMC_CLIENT_NOT_INIT);
 
@@ -549,6 +557,7 @@ Result MmcClientDefault::RemoveAll(uint32_t flags) const
     MMC_RETURN_ERROR(metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_),
                      "client " << name_ << " RemoveAll failed");
 
+    gvaBlobTracker_.Clear();
     return MMC_OK;
 }
 

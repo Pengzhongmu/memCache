@@ -60,11 +60,11 @@ public:
     Result BatchGet(const std::vector<std::string> &keys, const std::vector<MmcBufferArray> &bufArrs, uint32_t flags,
                     std::vector<int> &batchResult);
 
-    Result Remove(const char *key, uint32_t flags) const;
+    Result Remove(const char *key, uint32_t flags);
 
-    Result BatchRemove(const std::vector<std::string> &keys, std::vector<Result> &remove_results, uint32_t flags) const;
+    Result BatchRemove(const std::vector<std::string> &keys, std::vector<Result> &remove_results, uint32_t flags);
 
-    Result RemoveAll(uint32_t flags) const;
+    Result RemoveAll(uint32_t flags);
 
     Result IsExist(const std::string &key, uint32_t flags) const;
 
