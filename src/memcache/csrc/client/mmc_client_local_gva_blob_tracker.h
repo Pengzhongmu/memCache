@@ -52,8 +52,6 @@ public:
     void Clear();
 
 private:
-    Result UpsertBlobLocked(const LocalGvaBlobInfoPtr &info);
-
     std::mutex mutex_{};
     std::string name_{};
     std::unordered_map<uint64_t, LocalGvaBlobInfoPtr> blobsByStart_{}; // todo 冗余的，intervals_ 可查
