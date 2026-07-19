@@ -34,14 +34,6 @@ void MMCMetaBackUpMgrDefault::BackupThreadFunc()
             MMC_LOG_INFO("backup thread destroy, thread id " << pthread_self());
             break;
         }
-        size_t backupCount;
-        {
-            std::lock_guard<std::mutex> lg(backupListLock_);
-            backupCount = backupList_.size();
-        }
-        MMC_LOG_DEBUG("MMCMetaBackU thread will backup count " << backupCount << " thread id "
-                                                               << pthread_self());
-
         SendBackup2Local();
     }
 }
