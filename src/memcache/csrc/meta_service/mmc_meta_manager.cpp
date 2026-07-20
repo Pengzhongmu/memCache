@@ -1668,8 +1668,6 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         return EvictResult::FAIL;
     }
 
-    MMC_LOG_INFO("Evict key=" << key << " from " << srcMediaType);
-
     TP_TRACE_BEGIN(TP_MMC_META_EVICT);
 
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
