@@ -94,11 +94,18 @@ Result MmcMetaService::Start(const mmc_meta_service_config_t &options)
 
     // 注册心跳超时回调：mf 的 AccStoreServer 检测到 rank 心跳超时后，
     // 通过 GetRankIdByLinkId 映射到 rankId，触发 ClearResource 踢出集群
-    confStore_->RegisterServerBrokenHandler([this](uint32_t linkId, ock::smem::StoreBackendPtr) {
+    confStore_->RegisterServerBrokenHandler([this](uint32_t linkId, ock::smem::StoreBackendPtr backend) {
         uint32_t rankId = confStore_->GetRankIdByLinkId(linkId);
         if (rankId != UINT32_MAX) {
             MMC_LOG_WARN("HeartBeat timeout for rank=" << rankId << ", linkId=" << linkId << ", clearing resource");
             (void)ClearResource(rankId);
+            {
+                std::lock_guard<std::mutex> guard(mutex_);
+                if (started_ && rankMediaTypeMap_.empty()) {
+                    MMC_LOG_INFO("All ranks have left, clearing config store backend");
+                    backend->Clear();
+                }
+            }
         } else {
             MMC_LOG_DEBUG("HeartBeat timeout for unknown linkId=" << linkId);
         }
