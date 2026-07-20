@@ -182,13 +182,15 @@ TEST_F(TestMmcBmProxy, InitBm_PassesTagConfig)
 {
     MockSmemBmResetLastCreate2Option();
     createConfig.tag = "SUPER_NODE_0";
-    createConfig.tagOpInfo = "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1";
+    createConfig.tagOpInfo =
+        "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1,SUPER_NODE_1:DEVICE_RDMA:SUPER_NODE_2";
 
     ASSERT_EQ(InitBmWithConfig(), MMC_OK);
     const auto *option = MockSmemBmGetLastCreate2Option();
     ASSERT_NE(option, nullptr);
     EXPECT_STREQ(option->tag, "SUPER_NODE_0");
-    EXPECT_STREQ(option->tagOpInfo, "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1");
+    EXPECT_STREQ(option->tagOpInfo,
+                 "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1,SUPER_NODE_1:DEVICE_RDMA:SUPER_NODE_2");
 }
 
 TEST_F(TestMmcBmProxy, InitBm_AlreadyStarted)

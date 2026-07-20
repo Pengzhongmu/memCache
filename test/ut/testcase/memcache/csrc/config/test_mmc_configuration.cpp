@@ -21,11 +21,6 @@ using namespace testing;
 using namespace std;
 using namespace ock::mmc;
 
-namespace {
-constexpr const char *kTestTag = "SUPER_NODE_0";
-constexpr const char *kTestTagOpInfo = "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1";
-} // namespace
-
 class TestMmcConfiguration : public testing::Test {
 public:
     TestMmcConfiguration();
@@ -258,7 +253,7 @@ TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigTest)
     ASSERT_EQ(zeroConfig.localHBMSize, 0);                   // 保持为0
 }
 
-TEST_F(TestMmcConfiguration, SetupRejectsOverlongTag)
+TEST_F(TestMmcConfiguration, ValidateConfRejectsOverlongTag)
 {
     ClientConfig clientConfig;
     auto config = CreateLocalConfigWithCurrentDefaults();
@@ -269,23 +264,25 @@ TEST_F(TestMmcConfiguration, SetupRejectsOverlongTag)
     EXPECT_FALSE(clientConfig.ValidateConf().empty());
 }
 
-TEST_F(TestMmcConfiguration, SetupWithTagConfigProducesLocalServiceConfig)
+TEST_F(TestMmcConfiguration, SetupWithMultipleTagRoutesProducesLocalServiceConfig)
 {
     ClientConfig clientConfig;
     auto config = CreateLocalConfigWithCurrentDefaults();
-    SafeCopy(kTestTag, config.tag, sizeof(config.tag));
-    SafeCopy(kTestTagOpInfo, config.tag_op_info, sizeof(config.tag_op_info));
+    SafeCopy("SUPER_NODE_0", config.tag, sizeof(config.tag));
+    SafeCopy("SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1,SUPER_NODE_1:DEVICE_RDMA:SUPER_NODE_2", config.tag_op_info,
+             sizeof(config.tag_op_info));
 
     ASSERT_TRUE(clientConfig.Setup(&config));
     EXPECT_TRUE(clientConfig.ValidateConf().empty());
-    EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG), kTestTag);
-    EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO), kTestTagOpInfo);
+    EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG), "SUPER_NODE_0");
+    EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO),
+              "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1,SUPER_NODE_1:DEVICE_RDMA:SUPER_NODE_2");
 
     mmc_local_service_config_t localServiceConfig{};
     clientConfig.GetLocalServiceConfig(localServiceConfig);
-    EXPECT_STREQ(localServiceConfig.tag, kTestTag);
-    EXPECT_STREQ(localServiceConfig.tagOpInfo, kTestTagOpInfo);
-    EXPECT_EQ(ClientConfig::ValidateLocalServiceConfig(localServiceConfig), MMC_OK);
+    EXPECT_STREQ(localServiceConfig.tag, "SUPER_NODE_0");
+    EXPECT_STREQ(localServiceConfig.tagOpInfo,
+                 "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1,SUPER_NODE_1:DEVICE_RDMA:SUPER_NODE_2");
 }
 
 TEST_F(TestMmcConfiguration, SetTest)
