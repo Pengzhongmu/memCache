@@ -750,8 +750,9 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
         uint32_t opRankId = GetRankIdByOperateId(operateId);
         uint32_t opSeq = GetSequenceByOperateId(operateId);
         for (auto &blob : tempMetaObj->GetBlobs()) {
-            if (blob != nullptr && blob->State() == ALLOCATED) {
-                auto leaseRet = blob->UpdateState(key, opRankId, opSeq, MMC_ALLOCATED_OK);
+            if (blob != nullptr) {
+                BlobActionResult actionRet = (ret == MMC_DUPLICATED_OBJECT) ? MMC_REPEAT_ALLOC : MMC_ALLOCATED_OK;
+                auto leaseRet = blob->UpdateState(key, opRankId, opSeq, actionRet);
                 if (leaseRet != MMC_OK) {
                     MMC_LOG_WARN("Alloc: grant write lease failed, key=" << key << ", ret=" << leaseRet);
                 }
