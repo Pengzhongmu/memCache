@@ -72,28 +72,28 @@ const char *SpdLogger::GetLastErrorMessage()
     return gLastErrorMessage.c_str();
 }
 
-int SpdLogger::ValidateInitialize(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount,
-                                  int32_t outputTarget, bool &needFile, bool &needStdout)
+int SpdLogger::ValidateInitialize(const InitOptions &options, bool &needFile, bool &needStdout)
 {
-    if (ValidateLogLevel(minLogLevel) != 0) {
+    if (ValidateLogLevel(options.minLogLevel) != 0) {
         return -1;
     }
-    needFile = (outputTarget == static_cast<int32_t>(LogOutputTarget::FILE) ||
-                outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
-    needStdout = (outputTarget == static_cast<int32_t>(LogOutputTarget::SCREEN) ||
-                  outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
-    if (needFile && ValidateParams(minLogLevel, path, rotationFileSize, rotationFileCount) != 0) {
+    needFile = (options.outputTarget == static_cast<int32_t>(LogOutputTarget::FILE) ||
+                options.outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
+    needStdout = (options.outputTarget == static_cast<int32_t>(LogOutputTarget::SCREEN) ||
+                  options.outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
+    if (needFile &&
+        ValidateParams(options.minLogLevel, options.path, options.rotationFileSize, options.rotationFileCount) != 0) {
         return -1;
     }
     if (!needFile && !needStdout) {
-        gLastErrorMessage = "Invalid log output target: " + std::to_string(outputTarget);
+        gLastErrorMessage = "Invalid log output target: " + std::to_string(options.outputTarget);
         return -1;
     }
     return 0;
 }
 
-void SpdLogger::BuildSinks(bool needFile, bool needStdout, const std::string &path, int rotationFileSize,
-                           int rotationFileCount, std::vector<spdlog::sink_ptr> &sinks)
+void SpdLogger::BuildSinks(const InitOptions &options, bool needFile, bool needStdout,
+                           std::vector<spdlog::sink_ptr> &sinks)
 {
     if (needStdout) {
         sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
@@ -103,8 +103,8 @@ void SpdLogger::BuildSinks(bool needFile, bool needStdout, const std::string &pa
         handlers.before_open = &BeforeOpenCallback;
         handlers.after_open = &AfterOpenCallback;
         handlers.after_close = &AfterCloseCallback;
-        sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(path, rotationFileSize,
-                                                                               rotationFileCount, true, handlers));
+        sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+            options.path, options.rotationFileSize, options.rotationFileCount, true, handlers));
     }
 }
 
@@ -129,14 +129,16 @@ int SpdLogger::Initialize(const std::string &path, int minLogLevel, int rotation
         if (started_) {
             return 0;
         }
+
+        InitOptions options{path, minLogLevel, rotationFileSize, rotationFileCount, outputTarget};
+
         bool needFile = false;
         bool needStdout = false;
-        if (ValidateInitialize(minLogLevel, path, rotationFileSize, rotationFileCount, outputTarget, needFile,
-                               needStdout) != 0) {
+        if (ValidateInitialize(options, needFile, needStdout) != 0) {
             return -1;
         }
         std::vector<spdlog::sink_ptr> sinks;
-        BuildSinks(needFile, needStdout, path, rotationFileSize, rotationFileCount, sinks);
+        BuildSinks(options, needFile, needStdout, sinks);
         mSPDLogger = std::make_shared<spdlog::logger>("log:" + path, sinks.begin(), sinks.end());
         if (mSPDLogger == nullptr) {
             gLastErrorMessage = "spdlog logger is not created yet";
