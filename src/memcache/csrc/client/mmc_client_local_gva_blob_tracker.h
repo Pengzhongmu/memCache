@@ -27,6 +27,7 @@ struct LocalGvaBlobInfo : public MmcReferable {
     MmcMemBlobDesc blob{};
     uint64_t operateId{0};
     uint64_t leaseDeadlineMs{0};
+    uint64_t useCount{0};
 
     bool IsWritable() const;
     bool IsReadable() const;
@@ -44,11 +45,11 @@ public:
     Result FindBlobByKey(const std::string &key, LocalGvaBlobInfo &info);
     Result FindWritable(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info);
     Result FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info);
-    void CollectExpiredReadFinishClaims(uint64_t nowMs, std::vector<LocalGvaBlobInfo> &claimedInfos);
-    void CollectExpired(std::vector<LocalGvaBlobInfo> &infos);
     void MarkWriteSuccess(const std::string &key);
+    void ReleaseLease(const std::string &key);
     void Remove(uint64_t blobStartGva);
     void RemoveByKey(const std::string &key);
+    void RemoveExpired();
     void Clear();
 
 private:
