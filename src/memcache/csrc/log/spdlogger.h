@@ -18,6 +18,7 @@
 #include <sstream>
 #include <chrono>
 #include <memory>
+#include <vector>
 #include <spdlog/common.h>
 #include <spdlog/spdlog.h>
 
@@ -67,6 +68,11 @@ public:
 private:
     static int ValidateLogLevel(int minLogLevel);
     static int ValidateParams(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount);
+    static int ValidateInitialize(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount,
+                                  int32_t outputTarget, bool &needFile, bool &needStdout);
+    static void BuildSinks(bool needFile, bool needStdout, const std::string &path, int rotationFileSize,
+                           int rotationFileCount, std::vector<spdlog::sink_ptr> &sinks);
+    void ConfigureLogger(int minLogLevel);
 
     static void BeforeOpenCallback(const std::string &filename);
     static void AfterOpenCallback(const std::string &filename, std::FILE *file_stream);

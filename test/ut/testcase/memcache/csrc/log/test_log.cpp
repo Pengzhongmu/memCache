@@ -25,10 +25,14 @@ using namespace std;
 using namespace ock::mmc;
 
 static constexpr int32_t OUTPUT_TARGET_INVALID = 99;
+static constexpr int32_t OUTPUT_TARGET_FILE = static_cast<int32_t>(ock::mmc::log::LogOutputTarget::FILE);
 static constexpr int VALID_LOG_LEVEL = 1;
+static constexpr int LOG_LEVEL_DEBUG = 1;
 static constexpr int INVALID_LOG_LEVEL = 99;
+static constexpr int INVALID_LOG_LEVEL_OUT_OF_RANGE = 8;
 static constexpr int VALID_ROTATION_FILE_SIZE = 3 * 1024 * 1024;
 static constexpr int VALID_ROTATION_FILE_COUNT = 10;
+static constexpr int ROTATION_FILE_COUNT_LARGE = 20;
 static constexpr int INVALID_ROTATION_FILE_SIZE = 1 * 1024;
 static constexpr int LOG_LEVEL_INFO = 2;
 
@@ -50,16 +54,20 @@ void TestLog::TearDown() {}
 
 TEST_F(TestLog, normal_log_test)
 {
-    ASSERT_TRUE(SPDLOG_Init("/tmp/log.log", 8, 3 * 1024 * 1024, 20, 1) != 0);
+    ASSERT_TRUE(SPDLOG_Init("/tmp/log.log", INVALID_LOG_LEVEL_OUT_OF_RANGE, VALID_ROTATION_FILE_SIZE,
+                            ROTATION_FILE_COUNT_LARGE, OUTPUT_TARGET_FILE) != 0);
     std::cout << SPDLOG_GetLastErrorMessage() << std::endl;
-    ASSERT_TRUE(SPDLOG_Init("/tmp/log.log", 1, 1 * 1024, 20, 1) != 0);
+    ASSERT_TRUE(SPDLOG_Init("/tmp/log.log", VALID_LOG_LEVEL, INVALID_ROTATION_FILE_SIZE, ROTATION_FILE_COUNT_LARGE,
+                            OUTPUT_TARGET_FILE) != 0);
     std::cout << SPDLOG_GetLastErrorMessage() << std::endl;
     ASSERT_TRUE(SPDLOG_GetLastErrorMessage() != nullptr);
-    ASSERT_TRUE(SPDLOG_Init("/tmp/log.log", 1, 3 * 1024 * 1024, 10, 1) == 0);
-    ASSERT_TRUE(SPDLOG_AuditInit("/tmp/log2.log", 3 * 1024 * 1024, 20, 1) == 0);
-    SPDLOG_LogMessage(1, "test");
+    ASSERT_TRUE(SPDLOG_Init("/tmp/log.log", VALID_LOG_LEVEL, VALID_ROTATION_FILE_SIZE, VALID_ROTATION_FILE_COUNT,
+                            OUTPUT_TARGET_FILE) == 0);
+    ASSERT_TRUE(SPDLOG_AuditInit("/tmp/log2.log", VALID_ROTATION_FILE_SIZE, ROTATION_FILE_COUNT_LARGE,
+                                 OUTPUT_TARGET_FILE) == 0);
+    SPDLOG_LogMessage(LOG_LEVEL_DEBUG, "test");
     SPDLOG_AuditLogMessage("test");
-    ASSERT_TRUE(SPDLOG_ResetLogLevel(1) == 0);
+    ASSERT_TRUE(SPDLOG_ResetLogLevel(LOG_LEVEL_DEBUG) == 0);
 }
 
 TEST_F(TestLog, output_target_screen_test)
