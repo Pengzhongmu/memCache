@@ -9,10 +9,10 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
+#include "spdlogger.h"
+#include <vector>
 #include "spdlog/sinks/stdout_color_sinks.h"
 #include "spdlog/sinks/rotating_file_sink.h"
-#include <vector>
-#include "spdlogger.h"
 
 namespace ock::mmc::log {
 thread_local std::string SpdLogger::gLastErrorMessage;
@@ -72,6 +72,55 @@ const char *SpdLogger::GetLastErrorMessage()
     return gLastErrorMessage.c_str();
 }
 
+int SpdLogger::ValidateInitialize(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount,
+                                  int32_t outputTarget, bool &needFile, bool &needStdout)
+{
+    if (ValidateLogLevel(minLogLevel) != 0) {
+        return -1;
+    }
+    needFile = (outputTarget == static_cast<int32_t>(LogOutputTarget::FILE) ||
+                outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
+    needStdout = (outputTarget == static_cast<int32_t>(LogOutputTarget::SCREEN) ||
+                  outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
+    if (needFile && ValidateParams(minLogLevel, path, rotationFileSize, rotationFileCount) != 0) {
+        return -1;
+    }
+    if (!needFile && !needStdout) {
+        gLastErrorMessage = "Invalid log output target: " + std::to_string(outputTarget);
+        return -1;
+    }
+    return 0;
+}
+
+void SpdLogger::BuildSinks(bool needFile, bool needStdout, const std::string &path, int rotationFileSize,
+                           int rotationFileCount, std::vector<spdlog::sink_ptr> &sinks)
+{
+    if (needStdout) {
+        sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
+    }
+    if (needFile) {
+        spdlog::file_event_handlers handlers;
+        handlers.before_open = &BeforeOpenCallback;
+        handlers.after_open = &AfterOpenCallback;
+        handlers.after_close = &AfterCloseCallback;
+        sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(path, rotationFileSize,
+                                                                               rotationFileCount, true, handlers));
+    }
+}
+
+void SpdLogger::ConfigureLogger(int minLogLevel)
+{
+    spdlog::register_logger(mSPDLogger);
+    mSPDLogger->set_pattern("%v");
+    mSPDLogger->info("", "");
+    mSPDLogger->set_pattern("%Y-%m-%d %H:%M:%S.%f %t %v");
+    mSPDLogger->info("Log default format: yyyy-mm-dd hh:mm:ss.uuuuuu threadid loglevel msg");
+    mSPDLogger->set_pattern("%Y-%m-%d %H:%M:%S.%f %t %l %v");
+    spdlog::flush_every(std::chrono::seconds(1));
+    mSPDLogger->set_level(static_cast<spdlog::level::level_enum>(minLogLevel));
+    mSPDLogger->flush_on(spdlog::level::err);
+}
+
 int SpdLogger::Initialize(const std::string &path, int minLogLevel, int rotationFileSize, int rotationFileCount,
                           int32_t outputTarget)
 {
@@ -80,51 +129,23 @@ int SpdLogger::Initialize(const std::string &path, int minLogLevel, int rotation
         if (started_) {
             return 0;
         }
-        if (ValidateLogLevel(minLogLevel) != 0) {
+        bool needFile = false;
+        bool needStdout = false;
+        if (ValidateInitialize(minLogLevel, path, rotationFileSize, rotationFileCount, outputTarget, needFile,
+                               needStdout) != 0) {
             return -1;
         }
-        bool needFile = (outputTarget == static_cast<int32_t>(LogOutputTarget::FILE) ||
-                         outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
-        bool needStdout = (outputTarget == static_cast<int32_t>(LogOutputTarget::SCREEN) ||
-                           outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
-        if (needFile && ValidateParams(minLogLevel, path, rotationFileSize, rotationFileCount) != 0) {
-            return -1;
-        }
-        if (!needFile && !needStdout) {
-            gLastErrorMessage = "Invalid log output target: " + std::to_string(outputTarget);
-            return -1;
-        }
-        std::string logName = "log:" + path;
         std::vector<spdlog::sink_ptr> sinks;
-        if (needStdout) {
-            sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
-        }
-        if (needFile) {
-            spdlog::file_event_handlers handlers;
-            handlers.before_open = &BeforeOpenCallback;
-            handlers.after_open = &AfterOpenCallback;
-            handlers.after_close = &AfterCloseCallback;
-            sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(path, rotationFileSize,
-                                                                                   rotationFileCount, true, handlers));
-        }
-        mSPDLogger = std::make_shared<spdlog::logger>(logName, sinks.begin(), sinks.end());
+        BuildSinks(needFile, needStdout, path, rotationFileSize, rotationFileCount, sinks);
+        mSPDLogger = std::make_shared<spdlog::logger>("log:" + path, sinks.begin(), sinks.end());
         if (mSPDLogger == nullptr) {
             gLastErrorMessage = "spdlog logger is not created yet";
             return -1;
         }
-        spdlog::register_logger(mSPDLogger);
-        mSPDLogger->set_pattern("%v");
-        mSPDLogger->info("", "");
-        mSPDLogger->set_pattern("%Y-%m-%d %H:%M:%S.%f %t %v");
-        mSPDLogger->info("Log default format: yyyy-mm-dd hh:mm:ss.uuuuuu threadid loglevel msg");
-        mSPDLogger->set_pattern("%Y-%m-%d %H:%M:%S.%f %t %l %v");
-        spdlog::flush_every(std::chrono::seconds(1));
-        mSPDLogger->set_level(static_cast<spdlog::level::level_enum>(minLogLevel));
-        mSPDLogger->flush_on(spdlog::level::err);
+        ConfigureLogger(minLogLevel);
         started_ = true;
     } catch (const spdlog::spdlog_ex &ex) {
-        gLastErrorMessage = "Failed to create log: ";
-        gLastErrorMessage += ex.what();
+        gLastErrorMessage = std::string("Failed to create log: ") + ex.what();
         return -1;
     } catch (...) {
         return -1;
