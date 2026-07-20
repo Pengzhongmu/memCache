@@ -26,17 +26,6 @@ namespace mmc {
 
 static constexpr int MAX_CONF_ITEM_COUNT = 100;
 
-template<size_t Size>
-static bool ReadBoundedConfigString(const char (&value)[Size], std::string &result)
-{
-    const auto end = std::find(value, value + Size, '\0');
-    if (end == value + Size) {
-        return false;
-    }
-    result.assign(value, end);
-    return true;
-}
-
 void StringToUpper(std::string &str)
 {
     for (char &c : str) {
@@ -67,15 +56,6 @@ bool Configuration::Setup(const local_config *config)
         return LoadFromFile(config->config_path);
     }
 
-    std::string protocol;
-    std::string tag;
-    std::string tagOpInfo;
-    if (!ReadBoundedConfigString(config->protocol, protocol) || !ReadBoundedConfigString(config->tag, tag) ||
-        !ReadBoundedConfigString(config->tag_op_info, tagOpInfo)) {
-        MMC_LOG_ERROR("protocol, tag, or tag_op_info is not null-terminated");
-        return false;
-    }
-
     MMC_LOG_INFO("Try to setup config");
     LoadConfigurations();
     if (!Initialized()) {
@@ -88,9 +68,9 @@ bool Configuration::Setup(const local_config *config)
     res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_BACKEND_ID.first, config->backend_id);
     res &= SetWithTypeAutoConvert(ConfConstant::OCK_MMC_LOG_LEVEL.first, config->log_level);
     res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_WORLD_SIZE.first, config->world_size);
-    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL.first, protocol);
-    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG.first, tag);
-    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO.first, tagOpInfo);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL.first, config->protocol);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG.first, config->tag);
+    res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO.first, config->tag_op_info);
     res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_BM_HCOM_URL.first, config->hcom_url);
     res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_DRAM_SIZE.first, config->dram_size);
     res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_HBM_SIZE.first, config->hbm_size);

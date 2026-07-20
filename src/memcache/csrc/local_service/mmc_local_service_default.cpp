@@ -10,7 +10,6 @@
  * See the Mulan PSL v2 for more details.
 */
 #include "mmc_local_service_default.h"
-#include "mmc_configuration.h"
 #include "mmc_meta_net_client.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_ptracer.h"
@@ -34,7 +33,6 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
 
     // 初始化BM，并更新bmRankId
     options_ = config;
-    MMC_RETURN_ERROR(ClientConfig::ValidateTagConfig(options_), "Invalid heterogeneous transfer configuration");
     MMC_RETURN_ERROR(ock::mmc::MmcOutLogger::Instance().SetLogLevel(static_cast<LogLevel>(options_.logLevel)),
                      "failed to set log level " << options_.logLevel);
     if (options_.logFunc != nullptr) {

@@ -455,13 +455,16 @@ int32_t mmc_set_log_level(int level);
 
 `mmc_setup` 使用的高层本地配置结构。异构传输相关字段如下：
 
-- `tag`: 当前进程所属的传输域标签；为空时保持原有单协议行为，非空时只允许字母、数字和下划线，长度为1～30。
-- `tag_op_info`: tag之间的传输规则，格式为逗号分隔的 `tag:DEVICE_RDMA:tag`，最大长度为255字节。
+- `tag`: 当前进程所属的传输域标签；为空时保持原有单协议行为。MemCache配置层检查长度不超过30字节，
+  MemFabric在创建BM时检查字符是否为字母、数字或下划线。
+- `tag_op_info`: tag之间的传输规则，格式为逗号分隔的 `tag:OP_TYPE:tag`，最大长度为255字节。
+  `OP_TYPE` 的语法和支持范围由MemFabric校验，当前包括 `DEVICE_RDMA`、`DEVICE_URMA`、
+  `DEVICE_UBOE` 等类型。
 
-当 `tag_op_info` 非空时，`tag` 必须非空，`protocol` 必须为 `device_sdma`，并且仅支持
-`dram_size`、`max_dram_size` 均为0、`hbm_size` 大于0且 `max_hbm_size` 不小于 `hbm_size` 的内存池。
-所有rank应使用相同的
-`tag_op_info`。
+对于同一HBM池内“同tag走SDMA、跨tag走Device RDMA”的目标部署，建议使用 `protocol=device_sdma`、
+DRAM为0且HBM大于0，并让所有rank使用相同的 `tag_op_info`。这些是部署组合要求；MemCache不会针对
+`tag/tag_op_info` 再实现一套独立的语义校验。因此，长度合法但内容非法的配置可能通过 `mmc_setup()`，
+随后在 `mmc_init()` 创建BM时失败。
 
 这两个字段追加在 `local_config` 末尾，会改变结构体总大小。C/C++调用方必须使用与运行时库配套的头文件重新编译，并使用零初始化或 `create_default_local_config()` 初始化结构体。
 
@@ -520,11 +523,12 @@ int32_t mmc_set_log_level(int level);
 - `hcomTlsConfig`: 本地服务的TLS配置
 - `configStoreTlsConfig`: config store的TLS配置
 - `tag`: 当前本地服务所属的传输域标签
-- `tagOpInfo`: tag之间的Device RDMA路由规则
+- `tagOpInfo`: tag之间的传输路由规则
 
 `mmc_local_service_config_t` 同样是公开服务接口使用的结构体，新增字段位于结构体末尾；直接调用
-`mmcs_local_service_start()` 时也会在创建BM前执行相同的异构配置校验。调用方需要使用配套头文件重新编译
-并零初始化该结构体。
+`mmcs_local_service_start()` 不经过 `Configuration` 的 `VStrLength`，LocalService和BM Proxy也不重复解析
+这两个字段。调用方必须保证定长数组以 `\0` 终止；字段随后直接传给MemFabric，语法和操作类型由
+MemFabric在创建BM时校验。调用方需要使用配套头文件重新编译并零初始化该结构体。
 
 ### mmc_buffer
 内存缓冲区结构体，包含内存地址、类型和长度信息。

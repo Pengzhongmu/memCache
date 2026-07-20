@@ -18,7 +18,7 @@ C++语言接口功能齐全，基于面向对象设计，提供统一的 `Object
 - `world_size`: 最大 rank 数
 - `protocol`: 数据传输协议，如 `host_rdma`、`host_urma`、`host_tcp`、`device_rdma`、`device_urma`、`device_uboe`、`device_sdma`
 - `tag`: 当前rank所属的传输域；相同HCCS域使用相同tag
-- `tag_op_info`: 跨tag传输规则，格式为逗号分隔的 `tag:DEVICE_RDMA:tag`
+- `tag_op_info`: 跨tag传输规则，格式为逗号分隔的 `tag:OP_TYPE:tag`；语法和操作类型由MemFabric校验
 - `hcom_url`: HCOM 服务地址
 - `dram_size` / `hbm_size`: 本地服务 DRAM / HBM 容量
 - `max_dram_size` / `max_hbm_size`: 所有本地进程可使用的 DRAM / HBM 总上限。
@@ -85,7 +85,8 @@ if (ret != 0) {
 ```
 
 `tag`、`tag_op_info` 追加在公共 `local_config` 末尾，使用新版本运行时库时需要使用配套头文件重新编译
-调用方。所有rank必须使用相同的 `tag_op_info`，但应按实际HCCS域设置各自的 `tag`。
+调用方。所有rank应使用相同的 `tag_op_info`，但应按实际HCCS域设置各自的 `tag`。`Setup()` 只检查这两个
+字符串的长度；route语义由MemFabric创建BM时校验，因此长度合法但内容非法的配置会在后续 `Init()` 失败。
 
 #### Init
 ```c++

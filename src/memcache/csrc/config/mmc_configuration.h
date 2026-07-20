@@ -12,12 +12,10 @@
 
 #pragma once
 
-#include <algorithm>
-#include <cctype>
 #include <map>
-#include <set>
 #include <utility>
 #include <vector>
+#include <cctype>
 
 #include "mmc_lock.h"
 #include "mmc_ref.h"
@@ -436,107 +434,10 @@ public:
         SafeCopy(GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL), config.dataOpType, PROTOCOL_SIZE);
     }
 
-    template<size_t Size>
-    static bool ReadBoundedString(const char (&value)[Size], std::string &result)
-    {
-        const auto end = std::find(value, value + Size, '\0');
-        if (end == value + Size) {
-            return false;
-        }
-        result.assign(value, end);
-        return true;
-    }
-
-    static bool IsValidTag(const std::string &tag)
-    {
-        if (tag.empty() || tag.size() > MMC_TAG_MAX_LEN) {
-            return false;
-        }
-        return std::all_of(tag.begin(), tag.end(), [](unsigned char ch) {
-            return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9') || ch == '_';
-        });
-    }
-
-    static Result ValidateTagRoute(const std::string &localTag, const std::string &route)
-    {
-        std::set<std::pair<std::string, std::string>> routePairs;
-        bool containsLocalTag = false;
-        size_t begin = 0;
-        while (begin < route.size()) {
-            const size_t end = route.find(',', begin);
-            const std::string item = route.substr(begin, end == std::string::npos ? std::string::npos : end - begin);
-            MMC_VALIDATE_RETURN(!item.empty(), "tag_op_info contains an empty route item", MMC_INVALID_PARAM);
-
-            const size_t first = item.find(':');
-            const size_t second = first == std::string::npos ? std::string::npos : item.find(':', first + 1);
-            MMC_VALIDATE_RETURN(first != std::string::npos && second != std::string::npos &&
-                                    item.find(':', second + 1) == std::string::npos,
-                                "tag_op_info route must match tag:OP_TYPE:tag: " << item, MMC_INVALID_PARAM);
-
-            const std::string left = item.substr(0, first);
-            const std::string op = item.substr(first + 1, second - first - 1);
-            const std::string right = item.substr(second + 1);
-            MMC_VALIDATE_RETURN(IsValidTag(left) && IsValidTag(right), "Invalid tag in tag_op_info: " << item,
-                                MMC_INVALID_PARAM);
-            MMC_VALIDATE_RETURN(op == "DEVICE_RDMA", "Unsupported tag_op_info operator: " << op,
-                                MMC_INVALID_PARAM);
-            MMC_VALIDATE_RETURN(left != right, "Same-tag DEVICE_RDMA route is not allowed: " << item,
-                                MMC_INVALID_PARAM);
-
-            const auto routePair = left < right ? std::make_pair(left, right) : std::make_pair(right, left);
-            MMC_VALIDATE_RETURN(routePairs.insert(routePair).second,
-                                "Duplicated tag pair in tag_op_info: " << left << ":" << right, MMC_INVALID_PARAM);
-            containsLocalTag = containsLocalTag || left == localTag || right == localTag;
-
-            if (end == std::string::npos) {
-                break;
-            }
-            begin = end + 1;
-        }
-        MMC_VALIDATE_RETURN(containsLocalTag, "Local tag is absent from tag_op_info", MMC_INVALID_PARAM);
-        return MMC_OK;
-    }
-
-    static Result ValidateTagConfig(const mmc_local_service_config_t &config)
-    {
-        std::string localTag;
-        std::string route;
-        std::string protocol;
-        MMC_VALIDATE_RETURN(ReadBoundedString(config.tag, localTag), "tag is not null-terminated", MMC_INVALID_PARAM);
-        MMC_VALIDATE_RETURN(ReadBoundedString(config.tagOpInfo, route), "tag_op_info is not null-terminated",
-                            MMC_INVALID_PARAM);
-        MMC_VALIDATE_RETURN(ReadBoundedString(config.dataOpType, protocol), "protocol is not null-terminated",
-                            MMC_INVALID_PARAM);
-
-        if (localTag.empty() && route.empty()) {
-            return MMC_OK;
-        }
-        MMC_VALIDATE_RETURN(localTag.empty() || IsValidTag(localTag), "Invalid tag: " << localTag,
-                            MMC_INVALID_PARAM);
-        if (route.empty()) {
-            return MMC_OK;
-        }
-
-        MMC_VALIDATE_RETURN(!localTag.empty(), "tag is required when tag_op_info is set", MMC_INVALID_PARAM);
-        MMC_VALIDATE_RETURN(route.size() <= MMC_TAG_OP_INFO_MAX_LEN, "tag_op_info is too long", MMC_INVALID_PARAM);
-        MMC_VALIDATE_RETURN(route.back() != ',' && route.find_first_of(" \t\r\n") == std::string::npos,
-                            "tag_op_info contains an empty item or whitespace", MMC_INVALID_PARAM);
-        MMC_VALIDATE_RETURN(protocol == "device_sdma", "Heterogeneous mode requires protocol=device_sdma",
-                            MMC_INVALID_PARAM);
-        MMC_VALIDATE_RETURN(config.localHBMSize > 0 && config.localDRAMSize == 0 && config.localMaxDRAMSize == 0,
-                            "Heterogeneous mode requires HBM > 0 and DRAM/max DRAM = 0", MMC_INVALID_PARAM);
-        MMC_VALIDATE_RETURN(config.localMaxHBMSize >= config.localHBMSize,
-                            "Heterogeneous mode requires max HBM >= local HBM", MMC_INVALID_PARAM);
-        return ValidateTagRoute(localTag, route);
-    }
-
     static Result ValidateLocalServiceConfig(mmc_local_service_config_t &config)
     {
         constexpr uint64_t GB_SIZE_ALIGNMENT = 1073741824; // 1GB
         uint64_t alignment = DRAM_SIZE_ALIGNMENT;          // 默认 2MB 对齐
-
-        MMC_VALIDATE_RETURN(ValidateTagConfig(config) == MMC_OK, "Invalid heterogeneous transfer configuration",
-                            MMC_INVALID_PARAM);
         std::string protocol(config.dataOpType);
 
         if (protocol == "device_rdma" || protocol == "device_urma" || protocol == "device_uboe" ||

@@ -113,8 +113,6 @@ local_config create_default_local_config()
     SafeCopy("0", cfg.hbm_size, sizeof(cfg.hbm_size));
     SafeCopy("64GB", cfg.max_dram_size, sizeof(cfg.max_dram_size));
     SafeCopy("0", cfg.max_hbm_size, sizeof(cfg.max_hbm_size));
-    SafeCopy("", cfg.tag, sizeof(cfg.tag));
-    SafeCopy("", cfg.tag_op_info, sizeof(cfg.tag_op_info));
     cfg.client_retry_milliseconds = 0;
     cfg.client_timeout_seconds = 60UL;
     cfg.read_thread_pool_size = 32UL;

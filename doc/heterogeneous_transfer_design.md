@@ -17,7 +17,8 @@ Atlas 800I A3 四节点组网包含两个 HCCS 超节点：两个 P 节点组成
 
 MemFabric 当前代码已经以 `tag` 表达拓扑域、以 `tagOpInfo` 表达拓扑域间协议，并在
 `smem_bm_copy`/`smem_bm_copy_batch` 内按源、目的 rank 选路。MemCache 的职责是把部署拓扑可靠地转换为
-`smem_bm_create2` 参数，并保证配置、依赖、启动校验、可观测性和端到端测试完整。
+`smem_bm_create2` 参数，并保证配置映射、长度约束、依赖、可观测性和端到端测试完整；tag 和 route 的
+语法及操作类型由 MemFabric 统一校验。
 
 ### 1.2 当前代码现状
 
@@ -26,7 +27,7 @@ MemFabric 当前代码已经以 `tag` 表达拓扑域、以 `tagOpInfo` 表达�
 | 模块 | 当前现状 | 适配结论 |
 | --- | --- | --- |
 | MemCache BM 创建 | 已调用 `smem_bm_create2`，并透传 `tag`、`tagOpInfo` | 创建接口与拓扑参数填充已完成 |
-| MemCache C/C++ 配置链路 | 配置键、内外部结构、严格校验和逐层透传均已接通 | 可通过配置文件或 C/C++ `local_config` 使用 |
+| MemCache C/C++ 配置链路 | 配置键、内外部结构、通用长度校验和逐层透传均已接通 | 可通过配置文件或 C/C++ `local_config` 使用 |
 | MemCache Python 配置 | `LocalConfig` 尚未暴露 `tag`、`tag_op_info` | 这两个 Python 参数本阶段暂不更新，后续同步补齐 |
 | MemFabric BM option | 已定义 `tag[32]`、`tagOpInfo[256]` | MemCache 按底层长度约束传参 |
 | MemFabric copy 路由 | 已按源、目的 rank 的 tag 关系选择 operator | MemCache 继续复用现有 copy API，不在热路径重复选路 |
@@ -41,7 +42,7 @@ MemFabric 当前代码已经以 `tag` 表达拓扑域、以 `tagOpInfo` 表达�
    `MmcBmProxy::InternalCreateBm` 已填充容量、`dataOpType`、56 位 GVA 和 flags，并通过动态加载层调用
    `smem_bm_create2`；本次不需要替换创建接口。
 2. **拓扑字段清空的阻断点已经解除。**
-   `src/memcache/csrc/local_service/mmc_bm_proxy.cpp` 已对长度做防御性检查，并把 `tag`、`tagOpInfo`
+   `src/memcache/csrc/local_service/mmc_bm_proxy.cpp` 按既有 option 填充方式把 `tag`、`tagOpInfo`
    复制到 `smem_bm_create_option_t`；空配置仍保持原单协议行为。
 3. **现有数据通路可以保持不变。**
    单次 put/get、G2G 搬迁和批量接口最终都进入 `smem_bm_copy` 或 `smem_bm_copy_batch`。协议应由
@@ -52,8 +53,9 @@ MemFabric 当前代码已经以 `tag` 表达拓扑域、以 `tagOpInfo` 表达�
 5. **Python 配置入口尚未同步。**
    当前 `pymmc.cpp` 暴露的 `LocalConfig` 没有 `tag`、`tag_op_info`；本阶段先完成 C/C++ 与内部配置链路，
    两个 Python 参数后续更新。
-6. **P0 仅承诺 HBM 的 `DEVICE_SDMA + DEVICE_RDMA`。**
-   DRAM、SSD rewarm、其他协议组合和运行时拓扑变化不纳入首期支持矩阵。
+6. **目标验收场景是 HBM 的 `DEVICE_SDMA + DEVICE_RDMA`，代码不把 route 限死为 RDMA。**
+   MemCache 原样透传 route；MemFabric 当前还支持 `DEVICE_URMA`、`DEVICE_UBOE` 等操作类型。具体硬件与
+   依赖是否可用由部署环境和 MemFabric 决定。
 
 ### 1.4 目标与非目标
 
@@ -64,7 +66,7 @@ MemFabric 当前代码已经以 `tag` 表达拓扑域、以 `tagOpInfo` 表达�
 3. 同一超节点的 KV 数据传输自动使用 SDMA，不同超节点自动使用 Device RDMA。
 4. 保持现有 C/C++/Python KV API、GVA 管理、元数据和 copy 接口不变。
 5. 空拓扑配置时保持现有纯 SDMA、纯 Device RDMA 和 Host 协议行为。
-6. 对语法、长度、协议组合和 P0 内存介质做启动期校验，错误快速失败。
+6. 配置入口拒绝超长字符串，MemFabric 在 BM 创建阶段校验 tag、route 语法和操作类型。
 7. 提供依赖门禁、单元测试、四节点系统测试、性能和故障验收方案。
 
 #### 非目标
@@ -122,7 +124,7 @@ Device RDMA 不支持由第三个 rank 代搬两个远端 GVA。
 | MC-FR-4 | 同 tag 由 `protocol=device_sdma` 生成默认 SDMA 路由 | P0 |
 | MC-FR-5 | 不同 tag 由 `tagOpInfo` 选择 Device RDMA | P0 |
 | MC-FR-6 | 单次、异步、G2G 和 batch 数据路径不新增业务选路 | P0 |
-| MC-FR-7 | 非法 tag、非法路由、超长字符串和不支持组合在启动期失败 | P0 |
+| MC-FR-7 | 配置入口拒绝超长字符串；非法 tag、route 和不支持的操作类型在 BM 创建阶段失败 | P0 |
 | MC-FR-8 | 空拓扑配置完全兼容现有单协议行为 | P0 |
 | MC-FR-9 | 日志可确认配置摘要、rank-tag 和实际 operator | P0 |
 | MC-FR-10 | 后续扩展更多 tag 和协议时不修改 KV API | P1 |
@@ -134,7 +136,7 @@ Device RDMA 不支持由第三个 rank 代搬两个远端 GVA。
 - Device RDMA 的 OneCopy 验收以本地 NPU buffer 已通过 `mmcc_register_buffer`/对应 Python API 注册为前提；
   参考 MemFabric 对未注册本地 buffer 可能使用 Host swap staging，不能把所有调用无条件描述为 OneCopy。
 - 正常 copy 热路径不解析配置字符串，不访问 MetaService 或配置存储。
-- 配置解析、规范化和校验只发生在启动阶段。
+- 配置解析和长度校验只发生在启动阶段；MemFabric 在 BM 创建阶段解析 tag 路由。
 - batch 中的同域任务不能因为存在一个跨域任务而全部退化为 Device RDMA。
 - 同一个非 `AUTO` batch 内的本地介质和 copy 方向必须一致；底层目前依据首个元素确定方向。
 - 初始化任一步失败必须沿用现有回滚路径销毁 BM、反初始化 BM/SMEM 并清理动态库。
@@ -163,12 +165,13 @@ flowchart LR
 关键现状：
 
 - `mmc_config_const.h` 已注册 `ock.mmc.local_service.tag` 和 `tag_op_info` 两个可选配置键；
-- `Configuration::Setup`、`GetLocalServiceConfig` 和 `ValidateLocalServiceConfig` 已完成映射与严格校验；
+- `Configuration::Setup` 和 `GetLocalServiceConfig` 已完成映射，`LoadDefault` 复用 `VStrLength` 做长度校验；
 - `local_config`、`mmc_local_service_config_t`、`mmc_bm_create_config_t` 已增加 tag 和 route 成员；
-- `MmcLocalServiceDefault::Start` 对直接 Local Service 调用同样执行异构配置校验；
-- `MmcBmProxy::InternalCreateBm` 已把两个字段安全复制到 `smem_bm_create_option_t`；
+- `MmcLocalServiceDefault::Start` 与其他字段一致，不增加 tag 专属校验，只在 `InitBm` 中继续透传；
+- `MmcBmProxy::InternalCreateBm` 已把两个字段复制到 `smem_bm_create_option_t`，不重复实现 MemFabric 校验；
 - Python `LocalConfig` 当前也没有 `tag`、`tag_op_info` 两个属性，后续更新 Python 绑定时再接入该链路；
-- `SafeCopy` 会截断超长字符串且不返回错误，因此必须在复制前完成严格长度校验。
+- 配置文件和 `local_config` 经 `Configuration` 进入内部结构时受长度校验；直接 Local Service 入口使用公开
+  定长数组，并在 BM 创建时由 MemFabric 校验内容。
 
 ### 3.2 BM 初始化链路
 
@@ -236,11 +239,12 @@ SMEM 的公开 `SMEMB_DATA_OP_*` 与 HYBM 内部位值并不相同，MemCache �
 
 ```mermaid
 flowchart TB
-    DEPLOY["部署：每 rank 的 tag<br/>全局一致 tag_op_info"] --> VALIDATE["MemCache 启动校验与规范化"]
+    DEPLOY["部署：每 rank 的 tag<br/>全局一致 tag_op_info"] --> VALIDATE["MemCache 通用长度校验与映射"]
     VALIDATE --> CONFIG["mmc_local_service_config_t"]
     CONFIG --> BMCONF["mmc_bm_create_config_t"]
     BMCONF --> CREATE2["smem_bm_create2"]
-    CREATE2 --> ROUTE["MemFabric rank-tag 路由"]
+    CREATE2 --> MFVALIDATE["MemFabric tag/route 语义校验"]
+    MFVALIDATE --> ROUTE["MemFabric rank-tag 路由"]
     ROUTE --> SDMA["同 tag：DEVICE_SDMA / HCCS"]
     ROUTE --> RDMA["跨 tag：DEVICE_RDMA / RoCE"]
     KV["现有 put/get/G2G/batch"] --> COPY["统一 GVA + copy API"]
@@ -287,8 +291,8 @@ MemFabric 会把同 tag 的 `dataOpType` 与显式跨 tag 路由聚合为所需 
 | --- | --- | --- |
 | 空 | 空 | 兼容现有单协议模式 |
 | 非空 | 空 | 合法；显式单拓扑域，使用 `protocol` |
-| 非空 | 非空 | 异构模式；P0 要求 `protocol=device_sdma` |
-| 空 | 非空 | 非法；启动失败，避免路由与本 rank 默认 tag 不一致 |
+| 非空 | 非空 | MemCache 原样透传；MemFabric 解析 route 并建立 tag 间 operator |
+| 空 | 非空 | MemCache 不做组合拦截；该配置不表达本 rank 所属域，不建议在异构部署中使用 |
 
 配置文件示例（假设一节点一 rank，仅用于说明）：
 
@@ -308,34 +312,41 @@ ock.mmc.local_service.tag_op_info = SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1
 
 node2、node3 只把 `tag` 改为 `SUPER_NODE_1`；路由字符串必须保持相同。
 
-### 4.4 启动期校验
+### 4.4 校验归属
 
-MemCache 应在调用 `smem_init` 前完成以下校验：
+当前代码按字段原有分层处理，不在 MemCache 新增一套 tag 专属语义校验：
 
-1. tag 为空，或长度为 1～30 且只含 ASCII 字母、数字、下划线；
-2. `tag_op_info` 长度不超过 255 字节，最后能够写入 `\0`；
-3. route 以逗号分隔，每项恰好包含三个非空字段，不允许空格；
-4. 两侧 tag 都满足相同规则，协议字符串只含大写字母和下划线；
-5. P0 route 协议只允许 `DEVICE_RDMA`；同 tag 的 `DEVICE_SDMA` 由 `protocol` 生成；
-6. P0 同一个无向 tag 对只能出现一次，不接受反向重复或多协议位或；
-7. 异构模式下当前 rank 的 tag 必须至少出现在一条 route 中；
-8. 异构模式下 `protocol` 必须为 `device_sdma`、HBM 必须大于 0、DRAM 必须为 0；
-9. `localHbmSize <= maxHbmSize`，所有容量经过既有 1 GB 对齐规则后仍在上限内；
-10. `dataOpType` 必须是一个已知且非 0 的公开 `SMEMB_DATA_OP_*` 值，不能只在 route 中声明协议；
-11. 规范化后记录 route 摘要，禁止依赖 `SafeCopy` 的静默截断。
+1. `ClientConfig::LoadDefault()` 使用 `VStrLength` 检查配置入口的 `tag <= 30`、
+   `tag_op_info <= 255`；这与 TLS 路径等字符串字段复用同一套配置校验器。
+2. `protocol` 继续由原有 `VStrEnum` 校验；内存大小继续由原有解析、对齐和容量关系逻辑校验，二者不因
+   `tag_op_info` 是否为空而改变规则。
+3. `MmcLocalServiceDefault::Start()` 不调用 `ValidateLocalServiceConfig()`，也不单独调用 tag 校验；这与
+   该直接入口处理其他配置字段的方式一致。
+4. `MmcBmProxy` 只做结构转换和透传。tag 字符集、route 三段格式以及操作类型白名单由 MemFabric 的
+   `HybmEntityTagInfo::TagInfoInit()` 统一校验。
 
-建议将无向 tag 对按字典序规范化、route 条目排序后生成稳定字符串和摘要。P0 通过同一 ConfigMap/配置模板
-向所有 rank 下发同一个 route，只单独注入本地 tag。由于现有 MetaService 注册发生在 BM join 之后，跨 rank
-配置一致性不能只靠现有注册消息保证；后续若要求代码级强一致，可在 MemFabric 控制面或 join 前增加路由摘要
-一致性协议。
+MemFabric 当前的具体规则是：非空 tag 长度为 1～30 且仅含字母、数字、下划线；每个 route 项按
+`tag:OP_TYPE:tag` 解析；操作类型包含 `DEVICE_SDMA`、`DEVICE_RDMA`、`DEVICE_URMA`、`DEVICE_UBOE`、
+`HOST_RDMA`、`HOST_TCP`、`HOST_URMA`、`HOST_SHM`、`DEVICE_MTE` 和 `AIV_SDMA`。MemCache 不再额外禁止
+同 tag route、重复 tag 对，也不要求当前 rank 的 tag 必须出现在 route 中。
+
+配置文件或 `local_config` 中的超长值会在 `ValidateConf()` 阶段失败；内容非法则在
+`smem_bm_create2` 初始化 tag manager 时失败，并经 BM 创建失败返回到 MemCache。这样不会把错误延迟到
+第一笔 copy，同时避免两套 route 规则随 MemFabric 演进而漂移。
+
+直接调用 `mmcs_local_service_start()` 不经过 `VStrLength`。调用方与其他字符数组字段一样，必须保证
+`tag`、`tagOpInfo` 在各自定长数组内以 `\0` 终止；MemCache 不为这条入口新增 tag 专属读取函数。
+
+目标 HCCS + RoCE 部署仍建议通过同一 ConfigMap/配置模板向所有 rank 下发一致的 route，只单独注入本地
+tag，并使用 `protocol=device_sdma`、HBM 大于 0、DRAM 为 0。这里是目标场景的部署约束，不是 MemCache
+针对 `tag_op_info` 强制执行的组合校验。
 
 tag 不是物理可达性的替代品。MemFabric 是否执行 SDMA import/map 仍按实际 server、superPod 和 device
 拓扑判断；同 tag 的 rank 必须真实 HCCS/SDMA 可达，否则路由会选中 SDMA，但所需映射并不存在。编排系统
 必须让 tag 边界与物理 HCCS/superPod 边界严格一致。
 
-拒绝 P0 多协议 tag 对还有一个实现层原因：参考 MemFabric 的单次 copy 会按固定优先级尝试候选 operator，
-而 batch 路径只选首个候选，不具备完全相同的失败重试语义。每个 tag 对只配置一个协议可保证单次与 batch
-行为一致。
+同一个 tag 对配置多个 operator 时，实际候选聚合和选择顺序由 MemFabric 决定。目标场景每个 tag 对只配置
+一个 `DEVICE_RDMA` operator，便于单次与 batch 行为验收；MemCache 不对其他合法组合做额外拦截。
 
 ### 4.5 数据结构与字段传递
 
@@ -358,8 +369,9 @@ Configuration::GetLocalServiceConfig
   -> smem_bm_create2
 ```
 
-`InternalCreateBm` 应在已完成长度校验的前提下复制字符串，并记录 BM id、world size、本地 tag、route 摘要、
-协议和容量。不得在日志中输出 TLS 私钥、密码或其他凭据。
+`InternalCreateBm` 沿用同文件 `hcomUrl` 的有界复制方式，`option{}` 提供末尾终止符。配置路径已经受长度
+校验，直接 LocalService 路径来自同尺寸的公开定长数组；Proxy 不再增加第二套长度或语义校验。日志不得
+输出 TLS 私钥、密码或其他凭据。
 
 #### 公共结构体 ABI 注意事项
 
@@ -387,15 +399,17 @@ option.localHBMSize = createConfig.localHBMSize;
 option.dataOpType = MmcSmemBmHelper::TransSmemBmDataOpType(createConfig.dataOpType);
 option.enable56BitsGva = /* 保持现有 32 TB 判断 */;
 option.flags = createConfig.flags;
-SafeCopy(createConfig.tag, option.tag, sizeof(option.tag));
-SafeCopy(createConfig.tagOpInfo, option.tagOpInfo, sizeof(option.tagOpInfo));
+std::copy_n(createConfig.tag.c_str(),
+            std::min(sizeof(option.tag) - 1, createConfig.tag.size()), option.tag);
+std::copy_n(createConfig.tagOpInfo.c_str(),
+            std::min(sizeof(option.tagOpInfo) - 1, createConfig.tagOpInfo.size()), option.tagOpInfo);
 
 handle_ = MFSmemApi::SmemBmCreate2(createConfig.id, &option);
 ```
 
-上例只表达映射关系；正式代码必须先校验，再复制，不能让 `SafeCopy` 截断非法输入。创建、join 失败继续复用
-现有 destroy/uninit 回滚顺序。`option{}` 零初始化是硬要求：底层会复制完整定长数组，后续还会对 tag 使用
-字符串操作，调用方必须保证终止符存在。
+配置路径先通过 `VStrLength`；直接服务入口的源字段本身是同容量定长数组。复制方式与本文件现有
+`hcomUrl` 一致，由目标容量限定复制长度，`option{}` 零初始化保证终止符。创建、join 失败继续复用现有
+destroy/uninit 回滚顺序。
 
 ### 4.7 初始化与选路时序
 
@@ -409,11 +423,12 @@ sequenceDiagram
     participant K as KV Data Path
 
     D->>C: 注入本 rank tag + 全局 route
-    C->>C: 语法、组合、容量校验与规范化
+    C->>C: 通用长度、protocol、容量校验与映射
     C->>L: mmc_local_service_config_t
     L->>B: init config + create config
     B->>M: smem_bm_init
     B->>M: smem_bm_create2(dataOpType=SDMA, tag, tagOpInfo)
+    M->>M: 校验 tag、route 语法和 operator
     B->>M: smem_bm_join
     M-->>B: rankId、GVA、容量
     K->>B: put/get/G2G/batch
@@ -444,11 +459,12 @@ run 包和 wheel 两种交付方式都要确认最终加载的 `libmf_smem.so` �
 
 ### 4.9 可观测性
 
-启动阶段建议输出一次结构化 Info 日志：
+当前 `local_config_to_string()` 已输出 `tag` 和 `tag_op_info`，MemFabric 在 tag manager 初始化和实际选路时
+输出自身日志。若后续补充 MemCache 结构化启动日志，建议包含：
 
 - BM id、rank id、world size、device id；
 - 本 rank tag；
-- 规范化 route 的摘要和条目数；
+- route 的摘要或长度（不在 MemCache 重新解析 route）；
 - 同域默认协议；
 - HBM/DRAM 本地容量与最大步长；
 - 是否启用 56 位 GVA。
@@ -487,16 +503,16 @@ run 包和 wheel 两种交付方式都要确认最终加载的 `libmf_smem.so` �
 | 文件/模块 | 变更 |
 | --- | --- |
 | `src/memcache/csrc/config/mmc_config_const.h` | 新增 tag、route 配置键和默认值 |
-| `src/memcache/csrc/config/mmc_configuration.h/.cpp` | 注册、加载、规范化和校验新配置 |
+| `src/memcache/csrc/config/mmc_configuration.h/.cpp` | 注册、加载、通用长度校验和映射新配置 |
 | `src/memcache/include/mmc_def.h` | 内部 LocalService 配置增加字段和长度常量 |
 | `src/memcache/include/mmc.h` | 公共 `local_config` 追加 `tag`、`tag_op_info` |
 | `src/memcache/csrc/mmc.cpp` | 默认值、字符串化与程序化 setup 映射 |
 | `src/memcache/csrc/local_service/mmc_local_service_default.cpp` | 将字段传入 BM create config |
 | `src/memcache/csrc/local_service/mmc_bm_proxy.h/.cpp` | create config 增加字段并填充 create2 option |
 | `config/mmc-local.conf` | 增加注释、语法和 A3 示例 |
-| `test/ut/testcase/memcache/csrc/config/` | 配置有效、无效、默认和兼容测试 |
+| `test/ut/testcase/memcache/csrc/config/` | 配置映射和长度测试 |
 | `test/ut/testcase/memcache/csrc/common/test_local_config_utils.cpp` | 默认值和字符串化测试 |
-| `test/ut/testcase/memcache/csrc/meta_service/test_bm_proxy.cpp` | 断言 create2 收到准确 tag 和 route |
+| `test/ut/testcase/memcache/csrc/local_service/test_local_handler.cpp` | 复用现有 mock，断言 create2 收到准确 tag 和 route |
 | `test/ut/testcase/memcache/csrc/meta_service/mock_smem_bm.cpp` | 复用现有 create2 option 捕获能力 |
 | `doc/memcache_config.md` | 配置语义、约束、示例和排错 |
 | `doc/memcache_c_api.md`、`doc/memcache_c++_api.md` | C/C++ 字段、ABI 和示例 |
@@ -557,8 +573,8 @@ AddStrConf(OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO,
            VStrLength::Create(OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO.first, MMC_TAG_OP_INFO_MAX_LEN), 0);
 ```
 
-`VStrLength` 只负责在字符串进入定长数组前拒绝超长输入；字符集、route 语法和协议组合仍由
-`ValidateLocalServiceConfig()` 统一校验。
+`VStrLength` 只负责在字符串进入定长数组前拒绝超长输入；字符集、route 语法和操作类型由 MemFabric
+统一校验。`ValidateLocalServiceConfig()` 继续只处理原有 protocol、容量、对齐和 TLS 等规则。
 
 #### 5.2.2 三层配置结构
 
@@ -591,12 +607,12 @@ std::string tagOpInfo;
 
 #### 5.2.3 程序化配置和配置文件汇合
 
-`Configuration::Setup(const local_config *)` 先有界读取定长数组，再映射三个字段：
+`Configuration::Setup(const local_config *)` 沿用现有字符数组配置的处理方式，直接映射三个字段：
 
 ```cpp
-res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL.first, protocol);
-res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG.first, tag);
-res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO.first, tagOpInfo);
+res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_PROTOCOL.first, config->protocol);
+res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG.first, config->tag);
+res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO.first, config->tag_op_info);
 ```
 
 在 `ClientConfig::GetLocalServiceConfig()` 中增加：
@@ -611,122 +627,36 @@ SafeCopy(GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO),
 这样程序化 `local_config` 和 `mmc-local.conf` 都先进入 `Configuration`，再生成同一个
 `mmc_local_service_config_t`，后续逻辑不需要区分配置来源。
 
-`create_default_local_config()` 使用 `local_config cfg{}`，新增字符数组天然为空；仍建议显式写入空字符串并在
-`local_config_to_string()` 输出 `tag`、`tag_op_info`，便于排障和默认值 UT：
+`create_default_local_config()` 使用 `local_config cfg{}`，新增字符数组天然为空，不需要再单独调用 `SafeCopy`
+写入空字符串。`local_config_to_string()` 输出 `tag`、`tag_op_info`，便于排障和默认值 UT：
 
 ```cpp
-SafeCopy("", cfg.tag, sizeof(cfg.tag));
-SafeCopy("", cfg.tag_op_info, sizeof(cfg.tag_op_info));
-
 oss << "  tag: " << config.tag << "\n";
 oss << "  tag_op_info: " << config.tag_op_info << "\n";
 ```
 
-#### 5.2.4 启动期组合校验
+#### 5.2.4 校验层次
 
-现有 `SafeCopy()` 会把输入截断到 `dstSize - 1` 并补 `\0`，但不会报告截断，因此必须在复制前完成严格
-校验。当前 `ClientConfig::ValidateTagConfig()` 由 `ValidateLocalServiceConfig()` 和直接 Local Service 启动入口
-共同调用。
+这两个新字段沿用现有分层：MemCache 配置层约束可写入定长结构的长度，MemFabric 负责理解字段语义。
+MemCache 没有新增 `IsValidTag()`、`ValidateTagRoute()` 或 `ValidateTagConfig()`，也没有在
+`MmcLocalServiceDefault::Start()` 中为这两个字段增加专属逻辑。
 
-核心校验逻辑如下：
+MemCache 的新增校验代码仅是 5.2.1 中的两个 `VStrLength`。MemFabric 的实际语义入口为：
 
 ```cpp
-static bool IsValidTag(const std::string &tag)
+Result HybmEntityTagInfo::TagInfoInit(hybm_options option)
 {
-    if (tag.empty() || tag.size() > MMC_TAG_MAX_LEN) {
-        return false;
+    auto ret = AddRankTag(option.rankId, option.tag);
+    if (ret != BM_OK) {
+        return ret;
     }
-    return std::all_of(tag.begin(), tag.end(), [](unsigned char ch) {
-        return (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') ||
-               (ch >= '0' && ch <= '9') || ch == '_';
-    });
-}
-
-static Result ValidateTagRoute(const std::string &localTag, const std::string &route)
-{
-    std::set<std::pair<std::string, std::string>> routePairs;
-    bool containsLocalTag = false;
-    size_t begin = 0;
-    while (begin < route.size()) {
-        const size_t end = route.find(',', begin);
-        const std::string item = route.substr(
-            begin, end == std::string::npos ? std::string::npos : end - begin);
-        MMC_VALIDATE_RETURN(!item.empty(), "Empty route item", MMC_INVALID_PARAM);
-
-        const size_t first = item.find(':');
-        const size_t second = first == std::string::npos
-            ? std::string::npos : item.find(':', first + 1);
-        MMC_VALIDATE_RETURN(first != std::string::npos && second != std::string::npos &&
-                                item.find(':', second + 1) == std::string::npos,
-                            "Route must match tag:OP_TYPE:tag: " << item, MMC_INVALID_PARAM);
-
-        const std::string left = item.substr(0, first);
-        const std::string op = item.substr(first + 1, second - first - 1);
-        const std::string right = item.substr(second + 1);
-        MMC_VALIDATE_RETURN(IsValidTag(left) && IsValidTag(right),
-                            "Invalid tag in route: " << item, MMC_INVALID_PARAM);
-        MMC_VALIDATE_RETURN(op == "DEVICE_RDMA", "Unsupported route operator: " << op,
-                            MMC_INVALID_PARAM);
-        MMC_VALIDATE_RETURN(left != right, "Same-tag RDMA route is not allowed: " << item,
-                            MMC_INVALID_PARAM);
-
-        const auto key = left < right ? std::make_pair(left, right) : std::make_pair(right, left);
-        MMC_VALIDATE_RETURN(routePairs.insert(key).second,
-                            "Duplicated tag pair: " << left << ":" << right, MMC_INVALID_PARAM);
-        containsLocalTag = containsLocalTag || left == localTag || right == localTag;
-
-        if (end == std::string::npos) {
-            break;
-        }
-        begin = end + 1;
-    }
-    MMC_VALIDATE_RETURN(containsLocalTag, "Local tag is absent from tag_op_info", MMC_INVALID_PARAM);
-    return MMC_OK;
-}
-
-static Result ValidateTagConfig(const mmc_local_service_config_t &config)
-{
-    std::string localTag;
-    std::string route;
-    std::string protocol;
-    MMC_VALIDATE_RETURN(ReadBoundedString(config.tag, localTag),
-                        "tag is not null-terminated", MMC_INVALID_PARAM);
-    MMC_VALIDATE_RETURN(ReadBoundedString(config.tagOpInfo, route),
-                        "tag_op_info is not null-terminated", MMC_INVALID_PARAM);
-    MMC_VALIDATE_RETURN(ReadBoundedString(config.dataOpType, protocol),
-                        "protocol is not null-terminated", MMC_INVALID_PARAM);
-
-    if (localTag.empty() && route.empty()) {
-        return MMC_OK; // 兼容现有单协议模式
-    }
-    MMC_VALIDATE_RETURN(localTag.empty() || IsValidTag(localTag),
-                        "Invalid tag: " << localTag, MMC_INVALID_PARAM);
-    if (route.empty()) {
-        return MMC_OK; // 显式单 tag 域
-    }
-
-    MMC_VALIDATE_RETURN(!localTag.empty(), "tag is required when tag_op_info is set", MMC_INVALID_PARAM);
-    MMC_VALIDATE_RETURN(route.size() <= MMC_TAG_OP_INFO_MAX_LEN,
-                        "tag_op_info is too long", MMC_INVALID_PARAM);
-    MMC_VALIDATE_RETURN(route.back() != ',' && route.find_first_of(" \t\r\n") == std::string::npos,
-                        "tag_op_info contains an empty item or whitespace", MMC_INVALID_PARAM);
-    MMC_VALIDATE_RETURN(protocol == "device_sdma",
-                        "heterogeneous mode requires protocol=device_sdma", MMC_INVALID_PARAM);
-    MMC_VALIDATE_RETURN(config.localHBMSize > 0 && config.localDRAMSize == 0 &&
-                            config.localMaxDRAMSize == 0,
-                        "heterogeneous mode requires HBM > 0 and DRAM/max DRAM = 0",
-                        MMC_INVALID_PARAM);
-    MMC_VALIDATE_RETURN(config.localMaxHBMSize >= config.localHBMSize,
-                        "heterogeneous mode requires max HBM >= local HBM",
-                        MMC_INVALID_PARAM);
-
-    return ValidateTagRoute(localTag, route);
+    return AddTagOpInfo(option.tagOpInfo);
 }
 ```
 
-上述解析不使用会自动 trim 的逻辑容忍错误输入，而是显式拒绝空格、尾逗号、空字段、多余冒号、未知协议、
-同 tag RDMA 和重复无向 tag 对。实现时需在 `mmc_configuration.h` 增加 `<algorithm>`、`<set>`。若校验失败，
-必须在 `smem_init` 和 BM create 前返回 `MMC_INVALID_PARAM`。
+`AddRankTag()` 调用 `NetValidator::IsValidTag()`；`AddTagOpInfo()` 拆分 route 后调用
+`NetValidator::ParseTagOpInfo()` 和操作类型白名单。这样 URMA、UBOE 等底层已支持的 operator 不需要在
+MemCache 再同步一份枚举。非法内容会使 `smem_bm_create2` 失败，Proxy 沿用现有创建失败路径返回错误。
 
 #### 5.2.5 LocalService 到 BM create config
 
@@ -758,22 +688,19 @@ option.tag[0] = '\0';
 option.tagOpInfo[0] = '\0';
 ```
 
-当前已替换为带防御性长度检查的复制：
+当前沿用文件已有的 `<algorithm>` 和 `hcomUrl` 的有界复制模式：
 
 ```cpp
-if (createConfig.tag.size() > MMC_TAG_MAX_LEN ||
-    createConfig.tagOpInfo.size() > MMC_TAG_OP_INFO_MAX_LEN) {
-    MMC_LOG_ERROR("Invalid tag or tag_op_info length");
-    return MMC_INVALID_PARAM;
-}
-
-SafeCopy(createConfig.tag, option.tag, sizeof(option.tag));
-SafeCopy(createConfig.tagOpInfo, option.tagOpInfo, sizeof(option.tagOpInfo));
+std::copy_n(createConfig.tag.c_str(),
+            std::min(sizeof(option.tag) - 1, createConfig.tag.size()), option.tag);
+std::copy_n(createConfig.tagOpInfo.c_str(),
+            std::min(sizeof(option.tagOpInfo) - 1, createConfig.tagOpInfo.size()), option.tagOpInfo);
 handle_ = MFSmemApi::SmemBmCreate2(createConfig.id, &option);
 ```
 
-即使上层已经校验，BM proxy 仍应保留长度防御，避免未来内部调用方绕过 `Configuration`。动态加载声明、
-`SmemBmCreate2` 包装和 create/join 失败回滚顺序不需要修改。
+这里不新增 `mmc_functions.h` 依赖、tag 专属 `static_assert` 或 Proxy 二次长度校验/错误分支。`std::min` 只是
+与文件中其他定长数组一致的内存安全复制。高层配置路径已经由 `VStrLength` 保证业务长度，直接服务入口来自
+与目标 option 同容量的公开数组。动态加载声明、`SmemBmCreate2` 包装和 create/join 失败回滚顺序不需要修改。
 
 #### 5.2.7 copy 热路径保持不变
 
@@ -804,28 +731,14 @@ P0 已实现入口；待 C/C++ 字段和 ABI 方案稳定后，再完成以下�
 
 | 文件/模块 | 后续变更 |
 | --- | --- |
-| `src/memcache/csrc/python_wrapper/pymmc.cpp` | 暴露 `tag`、`tag_op_info` 属性并复用 C/C++ 校验 |
+| `src/memcache/csrc/python_wrapper/pymmc.cpp` | 暴露 `tag`、`tag_op_info` 属性并复用相同长度上限 |
 | `src/memcache/python/setup.py` | 设置具备异构能力的运行时依赖范围 |
 | `doc/memcache_python_api.md` | Python 属性、buffer 注册和示例 |
-| Python UT | 覆盖默认空值、合法值、超长/非法值和配置透传 |
+| Python UT | 覆盖默认空值、长度边界、超长值和配置透传 |
 
-后续在 `pymmc.cpp` 的 `LocalConfig` 绑定中映射到公共 C 字段：
-
-```cpp
-.def_property("tag",
-    [](const local_config &cfg) { return std::string(cfg.tag); },
-    [](local_config &cfg, const std::string &value) {
-        SafeCopy(value, cfg.tag, sizeof(cfg.tag));
-    })
-.def_property("tag_op_info",
-    [](const local_config &cfg) { return std::string(cfg.tag_op_info); },
-    [](local_config &cfg, const std::string &value) {
-        SafeCopy(value, cfg.tag_op_info, sizeof(cfg.tag_op_info));
-    })
-```
-
-Python setter 只负责写入配置对象，真正的长度、语法和组合校验继续复用 `Configuration::Setup()` 与
-`ValidateLocalServiceConfig()`，避免 C、C++、Python 三套校验规则漂移。
+后续 Python setter 写入公共定长数组前必须拒绝超长值，不能先静默截断再交给 `Configuration::Setup()`；
+它不解析 tag 字符集、route 结构或 operator。语法和操作类型继续交给 MemFabric，避免 C、C++、Python
+各维护一套 route 规则。
 
 ### 5.5 明确不改
 
@@ -855,58 +768,34 @@ Python setter 只负责写入配置对象，真正的长度、语法和组合校
 
 | 编号 | 测试点 | 预期结果 |
 | --- | --- | --- |
-| MC-UT-1 | tag、route 都为空 | create2 收到两个空字符串，旧行为不变 |
-| MC-UT-2 | `SUPER_NODE_0` + 合法 RDMA route | option 字段逐字节一致且正确终止 |
-| MC-UT-3 | tag 长度 1、30 | 成功 |
-| MC-UT-4 | tag 为空、31 字节或含 `-`、空格、中文 | 非法组合失败 |
-| MC-UT-5 | route 255 字节边界 | 合法输入不截断 |
-| MC-UT-6 | route 超过 255 字节 | 启动失败，不调用 create2 |
-| MC-UT-7 | route 缺字段、多冒号、尾逗号、含空格 | 启动失败 |
-| MC-UT-8 | route 使用小写协议或未知协议 | 启动失败 |
-| MC-UT-9 | route 非空但本地 tag 为空 | 启动失败 |
-| MC-UT-10 | 异构模式 `protocol != device_sdma` | P0 启动失败 |
-| MC-UT-11 | 同一无向 tag 对重复或多协议 | P0 启动失败 |
-| MC-UT-12 | 异构模式 DRAM 大于 0 或 HBM 为 0 | P0 启动失败 |
-| MC-UT-13 | 配置文件和程序化配置 | 生成相同内部配置 |
-| MC-UT-14 | create2 或 join 失败 | 资源按现有顺序回滚 |
-| MC-UT-15 | 反向重复 tag 对 | 规范化后拒绝，避免方向不对称 |
-| MC-UT-16 | 同一 batch 混合介质方向 | MemCache 明确拒绝，不依赖首元素误判 |
+| MC-UT-1 | `create_default_local_config()` | `tag`、`tag_op_info` 默认都为空 |
+| MC-UT-2 | `local_config_to_string()` | 输出两个新字段，便于排障 |
+| MC-UT-3 | 程序化配置写入 tag 和 route | `Configuration` 与 `mmc_local_service_config_t` 中内容一致 |
+| MC-UT-4 | 程序化 tag 超过 30 字节 | `ValidateConf()` 报配置错误 |
+| MC-UT-5 | Proxy 透传 tag 和 route | create2 option 收到完整字符串和终止符 |
+| MC-UT-6 | 空 tag 和 route 的既有初始化用例 | 不新增配置时旧行为不变 |
+| MC-UT-7 | create2 或 join 失败 | 资源按现有顺序回滚 |
 
-现有 mock 已能保存最后一次 `smem_bm_create2` option，可直接扩展断言，无需为此引入新的测试替身。
+tag 字符集、route 语法、URMA/UBOE 等操作类型白名单属于 MemFabric，继续由 MemFabric 自身 UT 覆盖；
+MemCache 不为下游语义复制一组测试。
 
-在 `test_bm_proxy.cpp` 中可直接增加透传断言：
+现有 local-service 测试目标已经依赖 `mock_mf_smem`，并提供最后一次 `smem_bm_create2` option 的捕获函数。
+透传断言直接放在 `test_local_handler.cpp`，无需新增公共 mock 头文件或修改 CMake：
 
 ```cpp
-extern "C" const smem_bm_create_option_t *MockSmemBmGetLastCreate2Option();
-extern "C" void MockSmemBmResetLastCreate2Option();
-
-TEST_F(TestBmProxy, InitBmPassesTagConfig)
+TEST_F(TestMmcBmProxy, InitBm_PassesTagConfig)
 {
     MockSmemBmResetLastCreate2Option();
-    createConfig_.dataOpType = "device_sdma";
-    createConfig_.tag = "SUPER_NODE_0";
-    createConfig_.tagOpInfo = "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1";
-    createConfig_.localDRAMSize = 0;
-    createConfig_.localMaxDRAMSize = 0;
-    createConfig_.localHBMSize = 1ULL << 30U;
-    createConfig_.localMaxHBMSize = 1ULL << 30U;
+    createConfig.tag = "SUPER_NODE_0";
+    createConfig.tagOpInfo = "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1";
 
-    ASSERT_EQ(proxy_->InitBm(initConfig_, createConfig_), MMC_OK);
+    ASSERT_EQ(InitBmWithConfig(), MMC_OK);
     const auto *option = MockSmemBmGetLastCreate2Option();
     ASSERT_NE(option, nullptr);
-    EXPECT_EQ(option->dataOpType, SMEMB_DATA_OP_SDMA);
     EXPECT_STREQ(option->tag, "SUPER_NODE_0");
     EXPECT_STREQ(option->tagOpInfo, "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1");
 }
 ```
-
-还需增加空字符串兼容用例，断言 `option.tag`、`option.tagOpInfo` 仍为空；配置类 UT 则分别覆盖
-`Configuration::Setup(local_config)` 和 `LoadFromFile()`，确认两种入口产生完全相同的内部字段。
-
-新增用例必须进入 `script/run_ut.sh` 实际执行的 `test_mmc_test`。当前部分
-`test_local_handler.cpp` 用例不在主运行目标中，不能只把新断言放在“可以编译但默认不运行”的测试文件；
-优先扩展已经由主目标执行的 `test_bm_proxy.cpp`、`test_mmc_configuration.cpp` 和
-`test_local_config_utils.cpp`，或同步修正 UT runner。
 
 ### 6.2 MemFabric 依赖门禁
 
@@ -1001,9 +890,9 @@ bash script/build_and_pack_run.sh --build_mode RELEASE --build_test OFF
 ### 阶段 1：配置与透传（当前代码已完成）
 
 1. 新增两个配置键、长度常量和内部字段；
-2. 实现解析、规范化和 P0 组合校验；
+2. 复用 `VStrLength` 实现配置长度校验，不新增 tag 语义解析；
 3. 从 `Configuration` 传到 `MmcBmProxy`；
-4. 将 `option.tag`/`tagOpInfo` 从清空改为安全透传；
+4. 将 `option.tag`/`tagOpInfo` 从清空改为完整透传；
 5. 增加 create2 option 捕获断言。
 
 ### 阶段 2：C/C++ 公共 API 与文档（当前代码已完成）
@@ -1034,8 +923,8 @@ bash script/build_and_pack_run.sh --build_mode RELEASE --build_test OFF
 | --- | --- | --- |
 | MemFabric 能力不同但版本号相同 | `>=` 依赖检查误判兼容 | 发布新版本/能力标识，并校验实际动态库 |
 | 运行时加载旧动态库 | 配置看似生效但实际无异构能力 | 包内版本固定，启动日志打印版本/能力，安装测试检查依赖 |
-| `SafeCopy` 静默截断 route | 路由被破坏，问题延迟到 copy | 复制前严格检查长度并拒绝超长输入 |
-| rank 间 route 不一致 | 双向选路不同或资源准备不一致 | 同一配置模板下发、记录规范化摘要；后续增加控制面一致性校验 |
+| 配置入口 route 超过定长字段容量 | 无法无损传给 MemFabric | `VStrLength` 在生成内部定长结构前拒绝超长值 |
+| rank 间 route 不一致 | 双向选路不同或资源准备不一致 | 同一配置模板下发；后续增加控制面一致性校验 |
 | tag 按 rank 号硬编码 | 动态 rank 或调度后映射错误 | 由编排系统按物理超节点注入，不在代码中推断 |
 | tag 与真实 HCCS 可达域不一致 | 选中 SDMA 但无映射，或选中不必要的 RDMA | 部署校验物理 superPod/HCCS 边界并做错配故障测试 |
 | 混合模式缺少 SDMA 映射 | 域内 copy 触发 SMMU page error | 依赖门禁验证 mixed shared/import/map 修复 |
@@ -1109,7 +998,7 @@ ock.mmc.local_service.tag_op_info = SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1
 
 - `src/memcache/csrc/local_service/mmc_bm_proxy.cpp`：BM create2、join 和 copy 封装；
 - `src/memcache/csrc/local_service/mmc_local_service_default.cpp`：配置到 BM、G2G 搬迁和注册流程；
-- `src/memcache/csrc/config/mmc_configuration.h/.cpp`：配置注册、加载和校验；
+- `src/memcache/csrc/config/mmc_configuration.h/.cpp`：配置注册、加载、长度校验和映射；
 - `src/memcache/include/mmc.h`、`mmc_def.h`：公共与内部配置结构；
 - `src/memcache/csrc/under_api/mf_smem/`：SMEM 动态加载和 ABI 声明；
 - `test/ut/testcase/memcache/csrc/meta_service/mock_smem_bm.cpp`：create2 option 捕获 mock；
