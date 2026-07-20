@@ -22,10 +22,18 @@ constexpr int ROTATION_FILE_COUNT_MAX = 50;
 constexpr mode_t LOG_FILE_CREATE_MODE = 0640;
 constexpr mode_t LOG_FILE_READ_ONLY_MODE = 0440;
 
-int SpdLogger::ValidateParams(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount)
+int SpdLogger::ValidateLogLevel(int minLogLevel)
 {
     if (minLogLevel < static_cast<int>(LogLevel::TRACE) || minLogLevel >= static_cast<int>(LogLevel::CRITICAL)) {
         gLastErrorMessage = "Invalid min log level, which should be 0,1,2,3,4,5";
+        return -1;
+    }
+    return 0;
+}
+
+int SpdLogger::ValidateParams(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount)
+{
+    if (ValidateLogLevel(minLogLevel) != 0) {
         return -1;
     }
 
@@ -65,17 +73,20 @@ const char *SpdLogger::GetLastErrorMessage()
 }
 
 int SpdLogger::Initialize(const std::string &path, int minLogLevel, int rotationFileSize, int rotationFileCount,
-                           int32_t outputTarget)
+                          int32_t outputTarget)
 {
     try {
         std::lock_guard<std::mutex> guard(mutex_);
         if (started_) {
             return 0;
         }
+        if (ValidateLogLevel(minLogLevel) != 0) {
+            return -1;
+        }
         bool needFile = (outputTarget == static_cast<int32_t>(LogOutputTarget::FILE) ||
                          outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
         bool needStdout = (outputTarget == static_cast<int32_t>(LogOutputTarget::SCREEN) ||
-                          outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
+                           outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
         if (needFile && ValidateParams(minLogLevel, path, rotationFileSize, rotationFileCount) != 0) {
             return -1;
         }
@@ -93,8 +104,8 @@ int SpdLogger::Initialize(const std::string &path, int minLogLevel, int rotation
             handlers.before_open = &BeforeOpenCallback;
             handlers.after_open = &AfterOpenCallback;
             handlers.after_close = &AfterCloseCallback;
-            sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
-                path, rotationFileSize, rotationFileCount, true, handlers));
+            sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(path, rotationFileSize,
+                                                                                   rotationFileCount, true, handlers));
         }
         mSPDLogger = std::make_shared<spdlog::logger>(logName, sinks.begin(), sinks.end());
         if (mSPDLogger == nullptr) {

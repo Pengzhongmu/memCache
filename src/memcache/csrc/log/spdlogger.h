@@ -57,7 +57,7 @@ public:
     }
 
     int Initialize(const std::string &path, int minLogLevel, int rotationFileSize, int rotationFileCount,
-                    int32_t outputTarget = static_cast<int32_t>(LogOutputTarget::FILE));
+                   int32_t outputTarget = static_cast<int32_t>(LogOutputTarget::FILE));
     int SetLogMinLevel(int minLevel);
     void LogMessage(int level, const char *message);
     void AuditLogMessage(const char *message);
@@ -65,6 +65,7 @@ public:
     void Flush(void);
 
 private:
+    static int ValidateLogLevel(int minLogLevel);
     static int ValidateParams(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount);
 
     static void BeforeOpenCallback(const std::string &filename);
