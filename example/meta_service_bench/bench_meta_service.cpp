@@ -18,6 +18,9 @@
 // Both support single and batch variants. Batch size is randomly picked from
 // a configurable [min, max] range per operation.
 //
+// MMC library logs are redirected to a file; only benchmark messages appear
+// on screen.
+//
 // Usage:
 //   bench_meta_service [options]
 // Options:
@@ -29,13 +32,19 @@
 //   -s <blobsize>     Blob size in bytes                      (default: 32768)
 //   -r <putPercent>   Put percentage (1-99)                    (default: 50)
 //   -b <min,max>      Batch size range (comma-separated)      (default: 1,32)
+//   -c <capacityMB>   Mock HBM capacity per rank in MB        (default: 16384)
+//   -l <logFile>      Log file for MMC library output          (default: bench_meta_service.log)
 
 #include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <csignal>
+#include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <cstdarg>
+#include <fcntl.h>
 #include <iomanip>
 #include <iostream>
 #include <random>
@@ -71,13 +80,14 @@ constexpr uint64_t kDefaultBlobSize = SIZE_32K;
 constexpr int kDefaultPutPercent = 50;
 constexpr int kDefaultMinBatch = 1;
 constexpr int kDefaultMaxBatch = 32;
+constexpr uint64_t kDefaultCapacityMB = 16384;
+constexpr const char *kDefaultLogFile = "bench_meta_service.log";
 
 constexpr int kMetaServicePort = 16078;
 constexpr int kConfigStorePort = 16081;
 constexpr int kMetricsPort = 16080;
 constexpr uint64_t kMockHbmGvaBase = 0x200000000ULL;
 constexpr uint64_t kMockHbmGvaStride = 0x100000000ULL;
-constexpr uint64_t kMockHbmCapacity = 1ULL * 1024 * 1024 * 1024;
 constexpr uint16_t kEvictThresholdHigh = 95;
 constexpr uint16_t kEvictThresholdLow = 90;
 constexpr int kLogRotationFileSize = 2 * 1024 * 1024;
@@ -93,6 +103,10 @@ constexpr int kPercentileP99 = 99;
 constexpr int kTableWidth = 100;
 constexpr int kMetaServiceReadyWaitSec = 3;
 constexpr int kMaxProcessCount = 32;
+
+constexpr uint64_t kBytesPerMB = 1024 * 1024;
+
+int gTermFd = STDERR_FILENO;
 
 enum OpType : int { kOpPut = 0, kOpGet, kOpTypeCount };
 
@@ -115,7 +129,29 @@ struct BenchConfig {
     int putPercent = kDefaultPutPercent;
     int minBatch = kDefaultMinBatch;
     int maxBatch = kDefaultMaxBatch;
+    uint64_t capacityMB = kDefaultCapacityMB;
+    std::string logFile = kDefaultLogFile;
 };
+
+void TermLog(const char *fmt, ...)
+{
+    char buf[1024];
+    va_list args;
+    va_start(args, fmt);
+    int len = vsnprintf(buf, sizeof(buf), fmt, args);
+    va_end(args);
+    if (len > 0) {
+        write(gTermFd, buf, static_cast<size_t>(len));
+    }
+}
+
+void RedirectLogsToFile(const std::string &logFile)
+{
+    freopen(logFile.c_str(), "a", stdout);
+    freopen(logFile.c_str(), "a", stderr);
+    setbuf(stdout, nullptr);
+    setbuf(stderr, nullptr);
+}
 
 struct LatencySamples {
     std::vector<double> samplesUs;
@@ -165,6 +201,10 @@ struct ProcessResult {
 };
 
 inline std::string MakeKey(int index) { return "bench_key_" + std::to_string(index); }
+inline std::string MakePutKey(uint32_t rank, int tid, uint64_t counter)
+{
+    return "bench_p" + std::to_string(rank) + "_t" + std::to_string(tid) + "_" + std::to_string(counter);
+}
 inline double NowUs()
 {
     return static_cast<double>(std::chrono::duration_cast<std::chrono::microseconds>(
@@ -332,9 +372,11 @@ void Worker(MetaNetClient &client, const BenchConfig &cfg, ThreadStats &stats, i
 {
     std::mt19937 rng(static_cast<unsigned int>(
         std::hash<std::thread::id>()(std::this_thread::get_id()) ^ static_cast<size_t>(tid)));
-    std::uniform_int_distribution<int> kd(0, cfg.keySpaceSize - 1);
+    int getKeyMax = std::max(0, cfg.warmupKeyCount - 1);
+    std::uniform_int_distribution<int> getDist(0, getKeyMax);
     std::uniform_int_distribution<int> bd(cfg.minBatch, cfg.maxBatch);
     std::uniform_int_distribution<int> rd(1, 100);
+    uint64_t putCounter = 0;
 
     for (int i = 0; i < cfg.opsPerThread; ++i) {
         bool isPut = rd(rng) <= cfg.putPercent;
@@ -344,15 +386,27 @@ void Worker(MetaNetClient &client, const BenchConfig &cfg, ThreadStats &stats, i
         double s = NowUs();
         Result ret = MMC_ERROR;
         if (batchSize <= 1) {
-            std::string key = MakeKey(kd(rng));
-            ret = isPut ? DoPut(client, key, rank, cfg.blobSize) : DoGet(client, key, rank);
+            if (isPut) {
+                std::string key = MakePutKey(rank, tid, putCounter++);
+                ret = DoPut(client, key, rank, cfg.blobSize);
+            } else {
+                std::string key = MakeKey(getDist(rng));
+                ret = DoGet(client, key, rank);
+            }
         } else {
             std::vector<std::string> keys;
             keys.reserve(static_cast<size_t>(batchSize));
-            for (int j = 0; j < batchSize; ++j) {
-                keys.push_back(MakeKey(kd(rng)));
+            if (isPut) {
+                for (int j = 0; j < batchSize; ++j) {
+                    keys.push_back(MakePutKey(rank, tid, putCounter++));
+                }
+                ret = DoBatchPut(client, keys, rank, cfg.blobSize);
+            } else {
+                for (int j = 0; j < batchSize; ++j) {
+                    keys.push_back(MakeKey(getDist(rng)));
+                }
+                ret = DoBatchGet(client, keys, rank);
             }
-            ret = isPut ? DoBatchPut(client, keys, rank, cfg.blobSize) : DoBatchGet(client, keys, rank);
         }
         double e = NowUs();
         if (ret == MMC_OK) stats.successCount[op]++; else stats.failureCount[op]++;
@@ -374,8 +428,12 @@ void WriteResult(ProcessResult &out, const ThreadStats &stats, double durationSe
     out.valid = 1;
 }
 
-int RunMetaService(const std::string &metaUrl, const std::string &bmUrl, const std::string &metricsUrl)
+int RunMetaService(const std::string &metaUrl, const std::string &bmUrl,
+                   const std::string &metricsUrl, const std::string &logFile,
+                   uint64_t capacityMB)
 {
+    RedirectLogsToFile(logFile);
+
     mmc_meta_service_config_t cfg{};
     CopyStr(metaUrl, cfg.discoveryURL, sizeof(cfg.discoveryURL));
     CopyStr(bmUrl, cfg.configStoreURL, sizeof(cfg.configStoreURL));
@@ -390,10 +448,10 @@ int RunMetaService(const std::string &metaUrl, const std::string &bmUrl, const s
 
     auto svc = MmcMakeRef<MmcMetaService>("benchMetaService");
     if (svc->Start(cfg) != MMC_OK) {
-        std::cerr << "[meta_service] Failed to start!" << std::endl;
+        TermLog("[meta_service] Failed to start!\n");
         return 1;
     }
-    std::cerr << "[meta_service] Started at " << metaUrl << std::endl;
+    TermLog("[meta_service] Started at %s\n", metaUrl.c_str());
 
     sigset_t mask;
     sigemptyset(&mask);
@@ -403,15 +461,18 @@ int RunMetaService(const std::string &metaUrl, const std::string &bmUrl, const s
     int sig = 0;
     sigwait(&mask, &sig);
     svc->Stop();
-    std::cerr << "[meta_service] Stopped (signal " << sig << ")" << std::endl;
+    TermLog("[meta_service] Stopped (signal %d)\n", sig);
     return 0;
 }
 
 int RunClient(const BenchConfig &cfg, int clientIndex, ProcessResult *resultSlot,
-              const std::string &metaUrl)
+              const std::string &metaUrl, const std::string &logFile)
 {
+    RedirectLogsToFile(logFile);
+
     uint32_t rank = static_cast<uint32_t>(clientIndex);
     uint64_t gva = kMockHbmGvaBase + static_cast<uint64_t>(clientIndex) * kMockHbmGvaStride;
+    uint64_t capacity = cfg.capacityMB * kBytesPerMB;
     std::string clientName = "BenchClient_" + std::to_string(clientIndex);
 
     auto client = MetaNetClientFactory::GetInstance(metaUrl, clientName);
@@ -424,18 +485,19 @@ int RunClient(const BenchConfig &cfg, int clientIndex, ProcessResult *resultSlot
         opts.tlsOption.tlsEnable = false;
         opts.logLevel = WARN_LEVEL;
         if (client->Start(opts) != MMC_OK || client->Connect(metaUrl) != MMC_OK) {
-            std::cerr << "[client " << clientIndex << "] Failed to connect!" << std::endl;
+            TermLog("[client %d] Failed to connect!\n", clientIndex);
             return 1;
         }
     }
 
-    Result bmRet = RegisterMockBm(*client.Get(), rank, gva, kMockHbmCapacity);
+    Result bmRet = RegisterMockBm(*client.Get(), rank, gva, capacity);
     if (bmRet != MMC_OK) {
-        std::cerr << "[client " << clientIndex << "] BM register failed: " << bmRet << std::endl;
+        TermLog("[client %d] BM register failed: %d\n", clientIndex, bmRet);
         client->Stop();
         return 1;
     }
-    std::cerr << "[client " << clientIndex << "] Connected, rank=" << rank << std::endl;
+    TermLog("[client %d] Connected, rank=%u, capacity=%llu MB\n", clientIndex, rank,
+            static_cast<unsigned long long>(cfg.capacityMB));
 
     int warmupPerClient = cfg.warmupKeyCount / cfg.processCount;
     int warmupStart = clientIndex * warmupPerClient;
@@ -470,8 +532,9 @@ int RunClient(const BenchConfig &cfg, int clientIndex, ProcessResult *resultSlot
 
     uint64_t totalSucc = 0, totalFail = 0;
     for (int i = 0; i < kOpTypeCount; ++i) { totalSucc += merged.successCount[i]; totalFail += merged.failureCount[i]; }
-    std::cerr << "[client " << clientIndex << "] Done: " << totalSucc << " succ, " << totalFail
-              << " fail, " << std::fixed << std::setprecision(2) << durationSec << "s" << std::endl;
+    TermLog("[client %d] Done: %llu succ, %llu fail, %.2fs\n", clientIndex,
+            static_cast<unsigned long long>(totalSucc),
+            static_cast<unsigned long long>(totalFail), durationSec);
 
     client->Stop();
     return 0;
@@ -490,7 +553,9 @@ bool ParseArgs(int argc, char *argv[], BenchConfig &cfg)
                       << "  -w <warmup>       Warmup key count (Put pre-fill)         (default: " << kDefaultWarmupKeyCount << ")\n"
                       << "  -s <blobsize>     Blob size in bytes                      (default: " << kDefaultBlobSize << ")\n"
                       << "  -r <putPercent>   Put percentage (1-99)                    (default: " << kDefaultPutPercent << ")\n"
-                      << "  -b <min,max>      Batch size range (comma-separated)      (default: " << kDefaultMinBatch << "," << kDefaultMaxBatch << ")\n";
+                      << "  -b <min,max>      Batch size range (comma-separated)      (default: " << kDefaultMinBatch << "," << kDefaultMaxBatch << ")\n"
+                      << "  -c <capacityMB>   Mock HBM capacity per rank in MB        (default: " << kDefaultCapacityMB << ")\n"
+                      << "  -l <logFile>      Log file for MMC library output          (default: " << kDefaultLogFile << ")\n";
             return false;
         }
         if (i + 1 >= argc) { std::cerr << "Missing value for " << a << "\n"; return false; }
@@ -512,6 +577,8 @@ bool ParseArgs(int argc, char *argv[], BenchConfig &cfg)
                 cfg.maxBatch = std::max(1, std::atoi(v.c_str()));
             }
         }
+        else if (a == "-c") cfg.capacityMB = static_cast<uint64_t>(std::max(1, std::atoi(v.c_str())));
+        else if (a == "-l") cfg.logFile = v;
         else { std::cerr << "Unknown: " << a << "\n"; return false; }
     }
     return true;
@@ -522,6 +589,12 @@ int main(int argc, char *argv[])
 {
     BenchConfig cfg;
     if (!ParseArgs(argc, argv, cfg)) return 1;
+
+    gTermFd = dup(STDERR_FILENO);
+    if (gTermFd < 0) gTermFd = STDERR_FILENO;
+
+    FILE *truncateLog = fopen(cfg.logFile.c_str(), "w");
+    if (truncateLog) fclose(truncateLog);
 
     std::cout << "============================================================\n"
               << "  MetaService Multi-Process Benchmark (Put/Get)\n"
@@ -536,7 +609,8 @@ int main(int argc, char *argv[])
               << "  Warmup keys:  " << cfg.warmupKeyCount << "\n"
               << "  Put percent:  " << cfg.putPercent << "%\n"
               << "  Batch range:  [" << cfg.minBatch << ", " << cfg.maxBatch << "]\n"
-              << "  Mock HBM/proc:" << kMockHbmCapacity / (1024 * 1024) << " MB\n" << std::endl;
+              << "  HBM/proc:     " << cfg.capacityMB << " MB\n"
+              << "  Log file:      " << cfg.logFile << "\n" << std::endl;
 
     std::string metaUrl = "tcp://127.0.0.1:" + std::to_string(kMetaServicePort);
     std::string bmUrl = "tcp://127.0.0.1:" + std::to_string(kConfigStorePort);
@@ -554,7 +628,7 @@ int main(int argc, char *argv[])
     std::cout << "[1/3] Starting meta_service process..." << std::endl;
     pid_t metaPid = fork();
     if (metaPid == 0) {
-        return RunMetaService(metaUrl, bmUrl, metricsUrl);
+        return RunMetaService(metaUrl, bmUrl, metricsUrl, cfg.logFile, cfg.capacityMB);
     }
     if (metaPid < 0) {
         std::cerr << "Failed to fork meta_service!" << std::endl;
@@ -569,7 +643,7 @@ int main(int argc, char *argv[])
     for (int i = 0; i < cfg.processCount; ++i) {
         pid_t pid = fork();
         if (pid == 0) {
-            int ret = RunClient(cfg, i, &sharedResults[i], metaUrl);
+            int ret = RunClient(cfg, i, &sharedResults[i], metaUrl, cfg.logFile);
             _exit(ret);
         }
         if (pid < 0) {
