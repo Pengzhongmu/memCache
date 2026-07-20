@@ -9,8 +9,9 @@
  * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
  * See the Mulan PSL v2 for more details.
 */
-#include "spdlog/sinks/stdout_sinks.h"
+#include "spdlog/sinks/stdout_color_sinks.h"
 #include "spdlog/sinks/rotating_file_sink.h"
+#include <vector>
 #include "spdlogger.h"
 
 namespace ock::mmc::log {
@@ -63,27 +64,44 @@ const char *SpdLogger::GetLastErrorMessage()
     return gLastErrorMessage.c_str();
 }
 
-int SpdLogger::Initialize(const std::string &path, int minLogLevel, int rotationFileSize, int rotationFileCount)
+int SpdLogger::Initialize(const std::string &path, int minLogLevel, int rotationFileSize, int rotationFileCount,
+                           int32_t outputTarget)
 {
     try {
         std::lock_guard<std::mutex> guard(mutex_);
         if (started_) {
             return 0;
         }
-        if (ValidateParams(minLogLevel, path, rotationFileSize, rotationFileCount) != 0) {
+        bool needFile = (outputTarget == static_cast<int32_t>(LogOutputTarget::FILE) ||
+                         outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
+        bool needStdout = (outputTarget == static_cast<int32_t>(LogOutputTarget::SCREEN) ||
+                          outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));
+        if (needFile && ValidateParams(minLogLevel, path, rotationFileSize, rotationFileCount) != 0) {
+            return -1;
+        }
+        if (!needFile && !needStdout) {
+            gLastErrorMessage = "Invalid log output target: " + std::to_string(outputTarget);
             return -1;
         }
         std::string logName = "log:" + path;
-        spdlog::file_event_handlers handlers;
-        handlers.before_open = &BeforeOpenCallback;
-        handlers.after_open = &AfterOpenCallback;
-        handlers.after_close = &AfterCloseCallback;
-        mSPDLogger =
-            spdlog::rotating_logger_mt(logName.c_str(), path, rotationFileSize, rotationFileCount, true, handlers);
+        std::vector<spdlog::sink_ptr> sinks;
+        if (needStdout) {
+            sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
+        }
+        if (needFile) {
+            spdlog::file_event_handlers handlers;
+            handlers.before_open = &BeforeOpenCallback;
+            handlers.after_open = &AfterOpenCallback;
+            handlers.after_close = &AfterCloseCallback;
+            sinks.push_back(std::make_shared<spdlog::sinks::rotating_file_sink_mt>(
+                path, rotationFileSize, rotationFileCount, true, handlers));
+        }
+        mSPDLogger = std::make_shared<spdlog::logger>(logName, sinks.begin(), sinks.end());
         if (mSPDLogger == nullptr) {
             gLastErrorMessage = "spdlog logger is not created yet";
             return -1;
         }
+        spdlog::register_logger(mSPDLogger);
         mSPDLogger->set_pattern("%v");
         mSPDLogger->info("", "");
         mSPDLogger->set_pattern("%Y-%m-%d %H:%M:%S.%f %t %v");

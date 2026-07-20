@@ -31,6 +31,13 @@ enum class LogLevel {
     CRITICAL = 5,
     LOG_LEVEL_MAX,
 };
+
+enum class LogOutputTarget {
+    SCREEN = 0,
+    FILE = 1,
+    BOTH = 2,
+};
+
 class SpdLogger {
 public:
     SpdLogger() = default;
@@ -49,7 +56,8 @@ public:
         return instance;
     }
 
-    int Initialize(const std::string &path, int minLogLevel, int rotationFileSize, int rotationFileCount);
+    int Initialize(const std::string &path, int minLogLevel, int rotationFileSize, int rotationFileCount,
+                    int32_t outputTarget = static_cast<int32_t>(LogOutputTarget::FILE));
     int SetLogMinLevel(int minLevel);
     void LogMessage(int level, const char *message);
     void AuditLogMessage(const char *message);
