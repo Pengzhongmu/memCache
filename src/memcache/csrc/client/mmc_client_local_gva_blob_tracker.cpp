@@ -41,8 +41,7 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
     auto keyIt = blobStartByKey_.find(key);
     if (keyIt != blobStartByKey_.end()) {
         if (keyIt->second != blob.gva_) {
-            MMC_LOG_ERROR("unexpected! key:" << key << ", gva:" << keyIt->second
-                                             << ", insert gva:" << blob.gva_);
+            MMC_LOG_ERROR("unexpected! key:" << key << ", gva:" << keyIt->second << ", insert gva:" << blob.gva_);
             return MMC_ERROR;
         }
         auto *blobInfo = intervals_.Query(keyIt->second);

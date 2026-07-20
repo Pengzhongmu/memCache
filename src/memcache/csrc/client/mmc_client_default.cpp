@@ -757,14 +757,14 @@ Result MmcClientDefault::BatchRemoveLease(const std::vector<std::string> &keys)
         LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindReadLeaseByKey(keys[i], info);
         if (findRet != MMC_OK) {
-            MMC_LOG_WARN("client " << name_ << " batch remove lease find local gva info failed, key:" << keys[i] <<
-                " because of lease timeout, ret:" << findRet);
+            MMC_LOG_WARN("client " << name_ << " batch remove lease find local gva info failed, key:" << keys[i]
+                                   << " because of lease timeout, ret:" << findRet);
             return MMC_LEASE_EXPIRED;
         }
         auto innerOpId = gvaBlobTracker_.ReleaseLease(keys[i]);
         if (innerOpId == UINT64_MAX) {
-            MMC_LOG_WARN("key " << keys[i] << " inner operateId_:" << innerOpId
-                << " opId:" << opId << " remove keys != alloc keys ");
+            MMC_LOG_WARN("key " << keys[i] << " inner operateId_:" << innerOpId << " opId:" << opId
+                                << " remove keys != alloc keys ");
             return MMC_LEASE_EXPIRED;
         }
         opId = innerOpId;
@@ -1261,12 +1261,12 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
         LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindBlobByKey(keys[i], info);
         if (findRet != MMC_OK) {
-            MMC_LOG_INFO("key " << keys[i] << " not found locally, because of lease timeout, skip");
+            MMC_LOG_DEBUG("key " << keys[i] << " not found locally, because of lease timeout, skip");
             continue;
         }
         auto opId = gvaBlobTracker_.ReleaseLease(keys[i]);
         if (opId == UINT64_MAX) {
-            MMC_LOG_INFO("key " << keys[i] << " not found locally, because of lease timeout, skip");
+            MMC_LOG_DEBUG("key " << keys[i] << " not found locally, because of lease timeout, skip");
             continue;
         }
         updateRequest.operateId_ = opId;
