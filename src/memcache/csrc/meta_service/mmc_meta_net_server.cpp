@@ -13,10 +13,39 @@
 #include "mmc_msg_base.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_meta_service.h"
+#include "mmc_locality_strategy.h"
 #include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
+namespace {
+/**
+* ExpandRanks: ALLOC_LOCAL_FIRST模式下，根据调用者rank查backendId，
+* 将preferredRank_扩展为同backendId的所有本地rank，实现同节点优先分配。
+* 非ALLOC_LOCAL_FIRST模式时直接返回，不做任何修改。
+*/
+void ExpandRanks(const MmcMetaServicePtr &metaService, AllocOptions &options)
+{
+    if ((options.flags_ & 0xFF) != ALLOC_LOCAL_FIRST) {
+        return;
+    }
+    if (options.preferredRank_.empty()) {
+        MMC_LOG_WARN("ALLOC_LOCAL_FIRST: preferredRank_ empty, falling back to ALLOC_ARRANGE");
+        options.flags_ = (options.flags_ & ~0xFF) | ALLOC_ARRANGE;
+        return;
+    }
+    uint32_t callerRank = options.preferredRank_[0];
+    std::string backendId = metaService->GetBackendIdForRank(callerRank);
+    if (backendId.empty()) {
+        MMC_LOG_WARN("ALLOC_LOCAL_FIRST: backendId empty for rank " << callerRank << ", falling back to ALLOC_ARRANGE");
+        options.flags_ = (options.flags_ & ~0xFF) | ALLOC_ARRANGE;
+        return;
+    }
+    std::vector<uint32_t> localRanks = metaService->GetRanksForBackendId(backendId);
+    options.preferredRank_ = localRanks;
+}
+} // namespace
+
 std::string Join(const std::vector<std::string> &vec)
 {
     std::string result = "[";
@@ -179,6 +208,10 @@ Result MetaNetServer::HandleAlloc(const NetContextPtr &context)
     AllocRequest req;
     AllocResponse resp;
     context->GetRequest<AllocRequest>(req);
+    // ALLOC_LOCAL_FIRST: 扩展preferredRank_为同节点所有rank
+    if ((req.options_.flags_ & 0xFF) == ALLOC_LOCAL_FIRST) {
+        ExpandRanks(metaService_, req.options_);
+    }
     auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
     TP_TRACE_BEGIN(TP_MMC_META_PUT);
     const auto result = metaMgrProxy->Alloc(req, resp);
@@ -208,6 +241,12 @@ Result MetaNetServer::HandleBatchAlloc(const NetContextPtr &context)
 
     MMC_LOG_DEBUG("HandleBatchAlloc start. Keys count: " << req.keys_.size() << ", OperateId: " << req.operateId_
                                                          << ", Flags: " << req.flags_);
+    // ALLOC_LOCAL_FIRST: 扩展preferredRank_为同节点所有rank
+    for (size_t i = 0; i < req.options_.size(); ++i) {
+        if ((req.options_[i].flags_ & 0xFF) == ALLOC_LOCAL_FIRST) {
+            ExpandRanks(metaService_, req.options_[i]);
+        }
+    }
     auto &metaMgrProxy = metaService_->GetMetaMgrProxy();
     TP_TRACE_BEGIN(TP_MMC_META_BATCH_PUT);
     Result batchResult = metaMgrProxy->BatchAlloc(req, resp);

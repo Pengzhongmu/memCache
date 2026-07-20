@@ -64,6 +64,9 @@ public:
     bool KvEventsEnabled() const;
     kv_event::KvEventStats GetKvEventStats() const;
 
+    std::string GetBackendIdForRank(uint32_t rank);
+    std::vector<uint32_t> GetRanksForBackendId(const std::string &backendId);
+
 private:
     void PublishClearedForRanks(const std::vector<uint32_t> &ranks);
 
@@ -87,7 +90,6 @@ private:
     bool StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds, MmcPeriodicTask::Task task);
     void StopPeriodicTask();
     void StartMetricsReportTask();
-    std::string GetBackendIdForRank(uint32_t rank);
 };
 inline const std::string &MmcMetaService::Name() const
 {

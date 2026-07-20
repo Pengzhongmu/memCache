@@ -478,7 +478,7 @@ std::vector<int> MmcacheStore::BatchPutFrom(const std::vector<std::string> &keys
     auto temp = CopyPutOptions(replicateConfig, options);
     MMC_ASSERT_LOG_AND_RETURN(temp, "CopyPutOptions(replicateConfig, options) = " << temp, results);
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT);
-    mmcc_batch_put(keyArray.data(), count, bufferArray.data(), options, ALLOC_RANDOM, results.data());
+    mmcc_batch_put(keyArray.data(), count, bufferArray.data(), options, ALLOC_LOCAL_FIRST, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT, 0);
     for (size_t i = 0; i < count; i++) {
         results[i] = ReturnWrapper(results[i], keys[i]);
@@ -648,7 +648,7 @@ std::vector<int> MmcacheStore::BatchPutFromLayers(const std::vector<std::string>
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT_LAYERS);
     std::vector<MmcBufferArray> bufferArrays;
     GetBufferArrays(batchSize, type, buffers, sizes, bufferArrays);
-    auto ret = MmcClientDefault::GetInstance()->BatchPut(keys, bufferArrays, options, ALLOC_RANDOM, results);
+    auto ret = MmcClientDefault::GetInstance()->BatchPut(keys, bufferArrays, options, ALLOC_LOCAL_FIRST, results);
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT_LAYERS, ret);
     (void)ret;
     for (size_t i = 0; i < batchSize; i++) {
@@ -856,7 +856,7 @@ int MmcacheStore::PutBatch(const std::vector<std::string> &keys, std::vector<mmc
     auto temp = CopyPutOptions(replicateConfig, options);
     MMC_ASSERT_LOG_AND_RETURN(temp, "CopyPutOptions(replicateConfig, options) = " << temp, MMC_INVALID_PARAM);
     TP_TRACE_BEGIN(TP_MMC_PY_BATCH_PUT);
-    mmcc_batch_put(keyArray.data(), count, bufferArray.data(), options, ALLOC_RANDOM, results.data());
+    mmcc_batch_put(keyArray.data(), count, bufferArray.data(), options, ALLOC_LOCAL_FIRST, results.data());
     TP_TRACE_END(TP_MMC_PY_BATCH_PUT, 0);
     for (size_t i = 0; i < count; i++) {
         results[i] = ReturnWrapper(results[i], keys[i]);

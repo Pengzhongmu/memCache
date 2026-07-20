@@ -275,6 +275,19 @@ std::string MmcMetaService::GetBackendIdForRank(uint32_t rank)
     return (it != rankBackendIdMap_.end()) ? it->second : std::string();
 }
 
+std::vector<uint32_t> MmcMetaService::GetRanksForBackendId(const std::string &backendId)
+{
+    std::lock_guard<std::mutex> backendLock(rankBackendIdMapLock_);
+    std::vector<uint32_t> ranks;
+    for (const auto &entry : rankBackendIdMap_) {
+        if (entry.second == backendId) {
+            ranks.push_back(entry.first);
+        }
+    }
+    std::sort(ranks.begin(), ranks.end());
+    return ranks;
+}
+
 bool MmcMetaService::StartPeriodicTask(const std::string &taskName, uint32_t intervalSeconds,
                                        MmcPeriodicTask::Task task)
 {
