@@ -65,6 +65,7 @@ public:
     void Flush(void);
 
 private:
+    static int ValidateLogLevel(int minLogLevel);
     static int ValidateParams(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount);
 
     static void BeforeOpenCallback(const std::string &filename);

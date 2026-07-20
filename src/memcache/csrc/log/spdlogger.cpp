@@ -22,10 +22,18 @@ constexpr int ROTATION_FILE_COUNT_MAX = 50;
 constexpr mode_t LOG_FILE_CREATE_MODE = 0640;
 constexpr mode_t LOG_FILE_READ_ONLY_MODE = 0440;
 
-int SpdLogger::ValidateParams(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount)
+int SpdLogger::ValidateLogLevel(int minLogLevel)
 {
     if (minLogLevel < static_cast<int>(LogLevel::TRACE) || minLogLevel >= static_cast<int>(LogLevel::CRITICAL)) {
         gLastErrorMessage = "Invalid min log level, which should be 0,1,2,3,4,5";
+        return -1;
+    }
+    return 0;
+}
+
+int SpdLogger::ValidateParams(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount)
+{
+    if (ValidateLogLevel(minLogLevel) != 0) {
         return -1;
     }
 
@@ -71,6 +79,9 @@ int SpdLogger::Initialize(const std::string &path, int minLogLevel, int rotation
         std::lock_guard<std::mutex> guard(mutex_);
         if (started_) {
             return 0;
+        }
+        if (ValidateLogLevel(minLogLevel) != 0) {
+            return -1;
         }
         bool needFile = (outputTarget == static_cast<int32_t>(LogOutputTarget::FILE) ||
                          outputTarget == static_cast<int32_t>(LogOutputTarget::BOTH));

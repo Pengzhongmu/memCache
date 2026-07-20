@@ -26,6 +26,7 @@ using namespace ock::mmc;
 
 static constexpr int32_t OUTPUT_TARGET_INVALID = 99;
 static constexpr int VALID_LOG_LEVEL = 1;
+static constexpr int INVALID_LOG_LEVEL = 99;
 static constexpr int VALID_ROTATION_FILE_SIZE = 3 * 1024 * 1024;
 static constexpr int VALID_ROTATION_FILE_COUNT = 10;
 static constexpr int INVALID_ROTATION_FILE_SIZE = 1 * 1024;
@@ -98,4 +99,18 @@ TEST_F(TestLog, output_target_invalid_test)
     auto errMsg = ock::mmc::log::SpdLogger::GetLastErrorMessage();
     ASSERT_TRUE(errMsg != nullptr);
     ASSERT_TRUE(std::string(errMsg).find("Invalid log output target") != std::string::npos);
+}
+
+TEST_F(TestLog, output_target_screen_invalid_log_level_test)
+{
+    // SCREEN mode with invalid minLogLevel: should be rejected
+    // (minLogLevel is used in all output modes, must be validated unconditionally)
+    ock::mmc::log::SpdLogger logger;
+    auto ret = logger.Initialize("/tmp/test_screen_invalid_level.log", INVALID_LOG_LEVEL,
+                                 INVALID_ROTATION_FILE_SIZE, VALID_ROTATION_FILE_COUNT,
+                                 static_cast<int32_t>(ock::mmc::log::LogOutputTarget::SCREEN));
+    ASSERT_NE(ret, 0);
+    auto errMsg = ock::mmc::log::SpdLogger::GetLastErrorMessage();
+    ASSERT_TRUE(errMsg != nullptr);
+    ASSERT_TRUE(std::string(errMsg).find("Invalid min log level") != std::string::npos);
 }
