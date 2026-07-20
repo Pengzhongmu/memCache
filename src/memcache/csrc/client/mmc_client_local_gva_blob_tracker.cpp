@@ -51,8 +51,9 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
             return MMC_ERROR;
         }
         // 如果已经存在则更新leaseDeadlineMs
+        (*blobInfo)->operateQueue.push(operateId);
         (*blobInfo)->leaseDeadlineMs = NowMs() + blob.leaseTimeoutTtlMs_;
-        (*blobInfo)->useCount++;
+
         return MMC_OK;
     }
 
@@ -60,9 +61,8 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
     MMC_VALIDATE_RETURN(info != nullptr, "failed to alloc LocalGvaBlobInfo", MMC_MALLOC_FAILED);
     info->key = key;
     info->blob = blob;
-    info->operateId = operateId;
+    info->operateQueue.push(operateId);
     info->leaseDeadlineMs = NowMs() + blob.leaseTimeoutTtlMs_;
-    info->useCount++;
 
     if (!intervals_.Add(info->blob.gva_, info->blob.size_, info)) {
         MMC_LOG_ERROR("unexpected! register gva interval, gva:" << info->blob.gva_ << ", size:" << info->blob.size_);
@@ -83,9 +83,8 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
     MMC_VALIDATE_RETURN(info != nullptr, "failed to alloc LocalGvaBlobInfo", MMC_MALLOC_FAILED);
     info->key = key;
     info->blob = blob;
-    info->operateId = operateId;
+    info->operateQueue.push(operateId);
     info->leaseDeadlineMs = leaseDeadlineMs;
-    info->useCount++;
     std::lock_guard<std::mutex> guard(mutex_);
     auto keyIt = blobStartByKey_.find(info->key);
     if (keyIt != blobStartByKey_.end()) {
@@ -104,7 +103,7 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
             return MMC_UNMATCHED_STATE;
         }
         (*blobInfo)->leaseDeadlineMs = leaseDeadlineMs;
-        (*blobInfo)->useCount++;
+        (*blobInfo)->operateQueue.push(operateId);
         return MMC_OK;
     }
 
@@ -160,7 +159,7 @@ Result LocalGvaBlobTracker::FindBlobByKey(const std::string &key, LocalGvaBlobIn
     }
     info.key = (*blobInfo)->key;
     info.blob = (*blobInfo)->blob;
-    info.operateId = (*blobInfo)->operateId;
+    info.operateQueue = (*blobInfo)->operateQueue;
     info.leaseDeadlineMs = (*blobInfo)->leaseDeadlineMs;
     return MMC_OK;
 }
@@ -175,7 +174,7 @@ Result LocalGvaBlobTracker::FindReadable(uint64_t gva, uint64_t size, LocalGvaBl
 
     info.key = (*blobInfo)->key;
     info.blob = (*blobInfo)->blob;
-    info.operateId = (*blobInfo)->operateId;
+    info.operateQueue = (*blobInfo)->operateQueue;
     info.leaseDeadlineMs = (*blobInfo)->leaseDeadlineMs;
     if (!info.IsReadable()) {
         return MMC_UNMATCHED_STATE;
@@ -196,7 +195,7 @@ Result LocalGvaBlobTracker::FindWritable(uint64_t gva, uint64_t size, LocalGvaBl
 
     info.key = (*blobInfo)->key;
     info.blob = (*blobInfo)->blob;
-    info.operateId = (*blobInfo)->operateId;
+    info.operateQueue = (*blobInfo)->operateQueue;
     info.leaseDeadlineMs = (*blobInfo)->leaseDeadlineMs;
     if (!info.IsWritable()) {
         if (info.IsReadable()) {
@@ -212,23 +211,24 @@ Result LocalGvaBlobTracker::FindWritable(uint64_t gva, uint64_t size, LocalGvaBl
     return MMC_OK;
 }
 
-void LocalGvaBlobTracker::ReleaseLease(const std::string &key)
+uint64_t LocalGvaBlobTracker::ReleaseLease(const std::string &key)
 {
     std::lock_guard<std::mutex> guard(mutex_);
     auto keyIt = blobStartByKey_.find(key);
     if (keyIt == blobStartByKey_.end()) {
-        return;
+        return UINT64_MAX;
     }
 
     auto *blobInfo = intervals_.Query(keyIt->second);
     if (blobInfo == nullptr || *blobInfo == nullptr) {
-        return;
+        return UINT64_MAX;
     }
 
     auto &info = *blobInfo;
-    if (info->useCount > 0) {
-        info->useCount--;
-    }
+
+    auto opId = info->operateQueue.front();
+    info->operateQueue.pop();
+    return opId;
 }
 
 void LocalGvaBlobTracker::MarkWriteSuccess(const std::string &key)
@@ -246,9 +246,6 @@ void LocalGvaBlobTracker::MarkWriteSuccess(const std::string &key)
 
     auto &info = *blobInfo;
     info->blob.state_ = READABLE;
-    if (info->useCount > 0) {
-        info->useCount--;
-    }
 }
 
 void LocalGvaBlobTracker::RemoveExpired()
@@ -262,7 +259,7 @@ void LocalGvaBlobTracker::RemoveExpired()
             continue;
         }
         LocalGvaBlobInfoPtr info = *blobInfo;
-        if (info->IsLeaseExpired(NowMs()) || info->useCount == 0) {
+        if (info->IsLeaseExpired(NowMs()) || info->operateQueue.empty()) {
             (void)intervals_.RemoveAt(info->blob.gva_);
             it = blobStartByKey_.erase(it);
         } else {

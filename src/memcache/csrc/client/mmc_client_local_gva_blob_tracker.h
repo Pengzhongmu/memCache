@@ -15,6 +15,7 @@
 #include <atomic>
 #include <mutex>
 #include <vector>
+#include <queue>
 
 #include "mmc_common_includes.h"
 #include "mmc_blob_common.h"
@@ -25,9 +26,8 @@ namespace mmc {
 struct LocalGvaBlobInfo : public MmcReferable {
     std::string key{};
     MmcMemBlobDesc blob{};
-    uint64_t operateId{0};
+    std::queue<uint64_t> operateQueue;
     uint64_t leaseDeadlineMs{0};
-    uint64_t useCount{0};
 
     bool IsWritable() const;
     bool IsReadable() const;
@@ -46,7 +46,7 @@ public:
     Result FindWritable(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info);
     Result FindReadable(uint64_t gva, uint64_t size, LocalGvaBlobInfo &info);
     void MarkWriteSuccess(const std::string &key);
-    void ReleaseLease(const std::string &key);
+    uint64_t ReleaseLease(const std::string &key);
     void Remove(uint64_t blobStartGva);
     void RemoveByKey(const std::string &key);
     void RemoveExpired();

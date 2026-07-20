@@ -1263,12 +1263,19 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
         LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindBlobByKey(keys[i], info);
         if (findRet != MMC_OK) {
-            MMC_LOG_DEBUG("BatchWriteFinish: key " << keys[i] << " not found locally, skip");
+            MMC_LOG_INFO("key " << keys[i] << " not found locally, because of lease timeout, skip");
             continue;
         }
-        if (updateRequest.keys_.empty()) {
-            updateRequest.operateId_ = info.operateId;
+        auto opId = gvaBlobTracker_.ReleaseLease(keys[i]);
+        if (opId == UINT64_MAX) {
+            MMC_LOG_INFO("key " << keys[i] << " not found locally, because of lease timeout, skip");
+            continue;
         }
+        if (updateRequest.operateId_ != 0UL && updateRequest.operateId_ != opId) {
+            MMC_LOG_WARN("key " << keys[i] << " updateRequest.operateId_:" << updateRequest.operateId_
+                << " opId:" << opId << " finish keys != malloc keys ");
+        }
+        updateRequest.operateId_ = opId;
         updateRequest.keys_.push_back(keys[i]);
         updateRequest.ranks_.push_back(info.blob.rank_);
         updateRequest.mediaTypes_.push_back(info.blob.mediaType_);
@@ -1290,8 +1297,6 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
         size_t keyIdx = sentIdx[i];
         if (writeResults[keyIdx] == MMC_OK) {
             gvaBlobTracker_.MarkWriteSuccess(keys[keyIdx]);
-        } else {
-            gvaBlobTracker_.ReleaseLease(keys[keyIdx]);
         }
     }
     if (updateResult != MMC_OK || updateResponse.results_.size() != sentIdx.size()) {
