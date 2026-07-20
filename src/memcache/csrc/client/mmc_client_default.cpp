@@ -1274,7 +1274,6 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
         updateRequest.ranks_.push_back(info.blob.rank_);
         updateRequest.mediaTypes_.push_back(info.blob.mediaType_);
         BlobActionResult action = writeResults[i] == MMC_OK ? MMC_WRITE_OK : MMC_WRITE_FAIL;
-        action = info.IsReadable() ? MMC_REPEAT_WRITE : action;
         updateRequest.actionResults_.push_back(action);
         sentIdx.push_back(i);
     }
