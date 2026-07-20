@@ -52,7 +52,6 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
         // 如果已经存在则更新leaseDeadlineMs
         (*blobInfo)->operateQueue.push(operateId);
         (*blobInfo)->leaseDeadlineMs = NowMs() + blob.leaseTimeoutTtlMs_;
-        MMC_LOG_INFO("update from alloc key:" << key << ", clientSize:" << (*blobInfo)->operateQueue.size() << " ttl:" << blob.leaseTimeoutTtlMs_);
         return MMC_OK;
     }
 
@@ -62,7 +61,6 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
     info->blob = blob;
     info->operateQueue.push(operateId);
     info->leaseDeadlineMs = NowMs() + blob.leaseTimeoutTtlMs_;
-    MMC_LOG_INFO("register from alloc key:" << key << " ttl:" << blob.leaseTimeoutTtlMs_);
 
     if (!intervals_.Add(info->blob.gva_, info->blob.size_, info)) {
         MMC_LOG_ERROR("unexpected! register gva interval, gva:" << info->blob.gva_ << ", size:" << info->blob.size_);
@@ -104,11 +102,9 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
         }
         (*blobInfo)->leaseDeadlineMs = leaseDeadlineMs;
         (*blobInfo)->operateQueue.push(operateId);
-        MMC_LOG_INFO("add from query key:" << key << "clientSize:" << (*blobInfo)->operateQueue.size() << " ttl:" << leaseDeadlineMs);
         return MMC_OK;
     }
 
-    MMC_LOG_INFO("update from query key:" << key << " ttl:" << leaseDeadlineMs);
     if (!intervals_.Add(info->blob.gva_, info->blob.size_, info)) {
         MMC_LOG_ERROR("failed to register gva interval, gva:" << info->blob.gva_ << ", size:" << info->blob.size_);
         return MMC_ERROR;
