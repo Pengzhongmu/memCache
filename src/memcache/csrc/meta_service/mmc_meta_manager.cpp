@@ -1676,7 +1676,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
 
     MediaType dstMedium = MoveDown(srcMediaType);
-    MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, srcMediaType, NONE);
+    MmcBlobFilterPtr srcFilter = MmcMakeRef<MmcBlobFilter>(UINT32_MAX, srcMediaType, READABLE);
 
     std::vector<MmcMemBlobDesc> evictBlobs;
     objMeta->GetBlobsDesc(evictBlobs, srcFilter);

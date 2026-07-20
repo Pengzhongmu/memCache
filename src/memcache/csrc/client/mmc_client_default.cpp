@@ -1253,6 +1253,8 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
     outResults.assign(keys.size(), MMC_INVALID_PARAM);
 
     BatchUpdateRequest updateRequest{};
+    std::vector<size_t> sentIdx;
+    sentIdx.reserve(keys.size());
     updateRequest.keys_.reserve(keys.size());
     updateRequest.ranks_.reserve(keys.size());
     updateRequest.mediaTypes_.reserve(keys.size());
@@ -1261,39 +1263,48 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
         LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindBlobByKey(keys[i], info);
         if (findRet != MMC_OK) {
-            MMC_LOG_ERROR("BatchWriteFinish: key " << keys[i] << " not found locally");
-            return MMC_ERROR;
+            MMC_LOG_WARN("BatchWriteFinish: key " << keys[i] << " not found locally, skip");
+            continue;
+        }
+        if (updateRequest.keys_.empty()) {
+            updateRequest.operateId_ = info.operateId;
         }
         updateRequest.keys_.push_back(keys[i]);
         updateRequest.ranks_.push_back(info.blob.rank_);
         updateRequest.mediaTypes_.push_back(info.blob.mediaType_);
-        if (updateRequest.keys_.empty()) {
-            updateRequest.operateId_ = info.operateId;
-        }
         BlobActionResult action = (info.IsReadable() || writeResults[i] == MMC_OK) ? MMC_WRITE_OK : MMC_WRITE_FAIL;
         updateRequest.actionResults_.push_back(action);
+        sentIdx.push_back(i);
+    }
+
+    if (updateRequest.keys_.empty()) {
+        MMC_LOG_DEBUG("client " << name_ << " batch write finish: no valid keys to send");
+        return MMC_OK;
     }
 
     TP_TRACE_BEGIN(TP_MMC_LOCAL_BATCH_UPDATE);
     BatchUpdateResponse updateResponse;
     Result updateResult = metaNetClient_->SyncCall(updateRequest, updateResponse, rpcRetryTimeOut_);
     TP_TRACE_END(TP_MMC_LOCAL_BATCH_UPDATE, updateResult);
-    for (size_t i = 0; i < keys.size(); ++i) {
-        if (writeResults[i] == MMC_OK) {
-            gvaBlobTracker_.MarkWriteSuccess(keys[i]);
+    for (size_t i = 0; i < sentIdx.size(); ++i) {
+        size_t keyIdx = sentIdx[i];
+        if (writeResults[keyIdx] == MMC_OK) {
+            gvaBlobTracker_.MarkWriteSuccess(keys[keyIdx]);
         } else {
-            gvaBlobTracker_.ReleaseLease(keys[i]);
+            gvaBlobTracker_.ReleaseLease(keys[keyIdx]);
         }
     }
-    if (updateResult != MMC_OK || updateResponse.results_.size() != keys.size()) {
-        MMC_LOG_ERROR("client " << name_ << " batch write finish failed:" << updateResult << ", size=" << keys.size()
+    if (updateResult != MMC_OK || updateResponse.results_.size() != sentIdx.size()) {
+        MMC_LOG_ERROR("client " << name_ << " batch write finish failed:" << updateResult << ", sent=" << sentIdx.size()
                                 << ", retSize=" << updateResponse.results_.size());
         return MMC_ERROR;
     }
-    for (size_t i = 0; i < keys.size(); ++i) {
-        outResults[i] = updateResponse.results_[i];
+    for (size_t i = 0; i < sentIdx.size(); ++i) {
+        size_t keyIdx = sentIdx[i];
+        outResults[keyIdx] = updateResponse.results_[i];
     }
-    MMC_LOG_DEBUG("client " << name_ << " batch write finish done: keysCnt=" << keys.size());
+    MMC_LOG_DEBUG("client " << name_ << " batch write finish done: keysCnt=" << keys.size()
+                            << ", sent=" << sentIdx.size());
     return MMC_OK;
 }
 

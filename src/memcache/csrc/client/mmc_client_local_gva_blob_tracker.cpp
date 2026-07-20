@@ -125,7 +125,7 @@ bool LocalGvaBlobInfo::IsWritable() const
 
 bool LocalGvaBlobInfo::IsLeaseExpired(uint64_t nowMs) const
 {
-    return nowMs > leaseDeadlineMs;
+    return leaseDeadlineMs != 0 && nowMs > leaseDeadlineMs;
 }
 
 Result LocalGvaBlobTracker::FindReadLeaseByKey(const std::string &key, LocalGvaBlobInfo &info)
@@ -223,7 +223,9 @@ void LocalGvaBlobTracker::ReleaseLease(const std::string &key)
     }
 
     auto &info = *blobInfo;
-    info->useCount--;
+    if (info->useCount > 0) {
+        info->useCount--;
+    }
 }
 
 void LocalGvaBlobTracker::MarkWriteSuccess(const std::string &key)
@@ -241,22 +243,27 @@ void LocalGvaBlobTracker::MarkWriteSuccess(const std::string &key)
 
     auto &info = *blobInfo;
     info->blob.state_ = READABLE;
-    info->useCount--;
+    if (info->useCount > 0) {
+        info->useCount--;
+    }
 }
 
 void LocalGvaBlobTracker::RemoveExpired()
 {
     std::lock_guard<std::mutex> guard(mutex_);
-    for (auto &item : blobStartByKey_) {
-        auto *blobInfo = intervals_.Query(item.second);
+    for (auto it = blobStartByKey_.begin(); it != blobStartByKey_.end();) {
+        auto *blobInfo = intervals_.Query(it->second);
         if (blobInfo == nullptr || *blobInfo == nullptr) {
-            MMC_LOG_ERROR("unexpected! key:" << item.first << ", gva:" << item.second);
+            MMC_LOG_ERROR("unexpected! key:" << it->first << ", gva:" << it->second);
+            ++it;
             continue;
         }
         LocalGvaBlobInfoPtr info = *blobInfo;
         if (info->IsLeaseExpired(NowMs()) || info->useCount == 0) {
             (void)intervals_.RemoveAt(info->blob.gva_);
-            blobStartByKey_.erase(info->key);
+            it = blobStartByKey_.erase(it);
+        } else {
+            ++it;
         }
     }
 }
