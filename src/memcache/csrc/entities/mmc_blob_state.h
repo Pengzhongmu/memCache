@@ -105,7 +105,7 @@ inline std::ostream &operator<<(std::ostream &os, BlobActionResult ret)
             break;
         case MMC_REPEAT_ALLOC:
             os << "MMC_REPEAT_ALLOC";
-            break;                                
+            break;
         default:
             os << "UNEXCEPTION";
             break;
