@@ -369,9 +369,8 @@ Configuration::GetLocalServiceConfig
   -> smem_bm_create2
 ```
 
-`InternalCreateBm` 沿用同文件 `hcomUrl` 的有界复制方式，`option{}` 提供末尾终止符。配置路径已经受长度
-校验，直接 LocalService 路径来自同尺寸的公开定长数组；Proxy 不再增加第二套长度或语义校验。日志不得
-输出 TLS 私钥、密码或其他凭据。
+`InternalCreateBm` 使用项目现有 `SafeCopy` 写入定长数组。配置路径已经受长度校验，直接 LocalService
+路径来自同尺寸的公开定长数组；Proxy 不再增加第二套长度或语义校验。日志不得输出 TLS 私钥、密码或其他凭据。
 
 #### 公共结构体 ABI 注意事项
 
@@ -399,17 +398,14 @@ option.localHBMSize = createConfig.localHBMSize;
 option.dataOpType = MmcSmemBmHelper::TransSmemBmDataOpType(createConfig.dataOpType);
 option.enable56BitsGva = /* 保持现有 32 TB 判断 */;
 option.flags = createConfig.flags;
-std::copy_n(createConfig.tag.c_str(),
-            std::min(sizeof(option.tag) - 1, createConfig.tag.size()), option.tag);
-std::copy_n(createConfig.tagOpInfo.c_str(),
-            std::min(sizeof(option.tagOpInfo) - 1, createConfig.tagOpInfo.size()), option.tagOpInfo);
+SafeCopy(createConfig.tag, option.tag, MMC_TAG_SIZE);
+SafeCopy(createConfig.tagOpInfo, option.tagOpInfo, MMC_TAG_OP_INFO_SIZE);
 
 handle_ = MFSmemApi::SmemBmCreate2(createConfig.id, &option);
 ```
 
-配置路径先通过 `VStrLength`；直接服务入口的源字段本身是同容量定长数组。复制方式与本文件现有
-`hcomUrl` 一致，由目标容量限定复制长度，`option{}` 零初始化保证终止符。创建、join 失败继续复用现有
-destroy/uninit 回滚顺序。
+配置路径先通过 `VStrLength`；直接服务入口的源字段本身是同容量定长数组。`SafeCopy` 统一负责目标容量和
+终止符处理。创建、join 失败继续复用现有 destroy/uninit 回滚顺序。
 
 ### 4.7 初始化与选路时序
 
@@ -619,9 +615,9 @@ res &= SetWithTypeAutoConvert(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO.fi
 
 ```cpp
 SafeCopy(GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG),
-         config.tag, sizeof(config.tag));
+         config.tag, MMC_TAG_SIZE);
 SafeCopy(GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO),
-         config.tagOpInfo, sizeof(config.tagOpInfo));
+         config.tagOpInfo, MMC_TAG_OP_INFO_SIZE);
 ```
 
 这样程序化 `local_config` 和 `mmc-local.conf` 都先进入 `Configuration`，再生成同一个
@@ -688,19 +684,17 @@ option.tag[0] = '\0';
 option.tagOpInfo[0] = '\0';
 ```
 
-当前沿用文件已有的 `<algorithm>` 和 `hcomUrl` 的有界复制模式：
+当前直接复用项目已有的 `SafeCopy`：
 
 ```cpp
-std::copy_n(createConfig.tag.c_str(),
-            std::min(sizeof(option.tag) - 1, createConfig.tag.size()), option.tag);
-std::copy_n(createConfig.tagOpInfo.c_str(),
-            std::min(sizeof(option.tagOpInfo) - 1, createConfig.tagOpInfo.size()), option.tagOpInfo);
+SafeCopy(createConfig.tag, option.tag, MMC_TAG_SIZE);
+SafeCopy(createConfig.tagOpInfo, option.tagOpInfo, MMC_TAG_OP_INFO_SIZE);
 handle_ = MFSmemApi::SmemBmCreate2(createConfig.id, &option);
 ```
 
-这里不新增 `mmc_functions.h` 依赖、tag 专属 `static_assert` 或 Proxy 二次长度校验/错误分支。`std::min` 只是
-与文件中其他定长数组一致的内存安全复制。高层配置路径已经由 `VStrLength` 保证业务长度，直接服务入口来自
-与目标 option 同容量的公开数组。动态加载声明、`SmemBmCreate2` 包装和 create/join 失败回滚顺序不需要修改。
+头文件显式使用 `#include "common/mmc_functions.h"`，确保引用定义 `SafeCopy` 的 common 版本。这里不新增 tag 专属 `static_assert` 或 Proxy 二次
+长度校验/错误分支；`SafeCopy` 只是项目已有的通用定长字符串复制。动态加载声明、`SmemBmCreate2` 包装和
+create/join 失败回滚顺序不需要修改。
 
 #### 5.2.7 copy 热路径保持不变
 

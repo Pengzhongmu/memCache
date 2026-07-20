@@ -12,6 +12,7 @@
 #include "mmc_bm_proxy.h"
 #include <algorithm>
 #include <numeric>
+#include "common/mmc_functions.h"
 #include "mmc_logger.h"
 #include "mmc_smem_bm_helper.h"
 #include "mmc_ptracer.h"
@@ -120,9 +121,8 @@ Result MmcBmProxy::InternalCreateBm(const mmc_bm_create_config_t &createConfig, 
                      << createConfig.localMaxHBMSize << "), worldSize(" << worldSize << ").");
     }
     option.flags = createConfig.flags;
-    std::copy_n(createConfig.tag.c_str(), std::min(sizeof(option.tag) - 1, createConfig.tag.size()), option.tag);
-    std::copy_n(createConfig.tagOpInfo.c_str(),
-                std::min(sizeof(option.tagOpInfo) - 1, createConfig.tagOpInfo.size()), option.tagOpInfo);
+    SafeCopy(createConfig.tag, option.tag, MMC_TAG_SIZE);
+    SafeCopy(createConfig.tagOpInfo, option.tagOpInfo, MMC_TAG_OP_INFO_SIZE);
     handle_ = MFSmemApi::SmemBmCreate2(createConfig.id, &option);
     if (handle_ == nullptr) {
         MMC_LOG_ERROR("Failed to create smem bm");
