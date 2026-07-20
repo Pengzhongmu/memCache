@@ -42,11 +42,32 @@ cleanup_meta() {
     fi
 }
 
+# Kill lingering benchmark worker processes and remove stale shared-memory files.
+# SIGTERM first; escalate to SIGKILL after 3 s if the process is still alive.
+cleanup_bench() {
+    local pids
+    pids=$(pgrep -f 'run_mutil_process\.py' 2>/dev/null || true)
+    if [[ -n "$pids" ]]; then
+        kill $pids 2>/dev/null || true
+        local waited=0
+        while [[ $waited -lt 3 ]]; do
+            pids=$(pgrep -f 'run_mutil_process\.py' 2>/dev/null || true)
+            [[ -z "$pids" ]] && break
+            sleep 1
+            waited=$((waited + 1))
+        done
+        pids=$(pgrep -f 'run_mutil_process\.py' 2>/dev/null || true)
+        [[ -n "$pids" ]] && kill -9 $pids 2>/dev/null || true
+    fi
+    rm -f /dev/shm/memfabric_hybrid_* 2>/dev/null || true
+}
+
 on_exit() {
     local code=$?
     if [[ $code -ne 0 && $code -ne 130 ]]; then
         echo "[DEBUG] Exited at line: $DEBUG_LINE (code=$code)" >&2
     fi
+    cleanup_bench
     cleanup_meta
     [[ -n "${config_tmp:-}" && -f "$config_tmp" ]] && rm -f "$config_tmp" 2>/dev/null || true
 }
@@ -699,8 +720,9 @@ run_bench() {
             echo -e "    \e[90m--- end ---\e[0m"
         fi
         kill "$write_pid" 2>/dev/null || true
-        pkill -f "run_mutil_process.py write" 2>/dev/null || true
+        pkill -9 -f "run_mutil_process.py write" 2>/dev/null || true
         wait "$write_pid" 2>/dev/null || true
+        rm -f /dev/shm/memfabric_hybrid_* 2>/dev/null || true
         rm -f "$write_log" "$read_log"
         cd "$PROJECT_DIR"
         return
@@ -720,9 +742,19 @@ run_bench() {
     fi
 
     # Kill the lingering write process (sleeping 30min to keep store alive).
+    # SIGTERM first; escalate to SIGKILL after 3 s if still alive (NPU runtime
+    # may swallow SIGTERM while inside C extensions).
     kill "$write_pid" 2>/dev/null || true
     pkill -f "run_mutil_process.py write" 2>/dev/null || true
+    local _w=0
+    while [[ $_w -lt 3 ]]; do
+        pgrep -f "run_mutil_process.py write" >/dev/null 2>&1 || break
+        sleep 1
+        _w=$((_w + 1))
+    done
+    pkill -9 -f "run_mutil_process.py write" 2>/dev/null || true
     wait "$write_pid" 2>/dev/null || true
+    rm -f /dev/shm/memfabric_hybrid_* 2>/dev/null || true
 
     if $VERBOSE; then
         echo -e "    \e[90m--- bench write output ---\e[0m"
