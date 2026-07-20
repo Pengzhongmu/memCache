@@ -177,9 +177,12 @@ Result LocalGvaBlobTracker::FindReadable(uint64_t gva, uint64_t size, LocalGvaBl
     info.operateQueue = (*blobInfo)->operateQueue;
     info.leaseDeadlineMs = (*blobInfo)->leaseDeadlineMs;
     if (!info.IsReadable()) {
+        MMC_LOG_ERROR("read lease expired, key:" << info.key << ", gva:" << info.blob.gva_
+                                                 << ", state:" << info.blob.state_);
         return MMC_UNMATCHED_STATE;
     }
     if (info.IsLeaseExpired(NowMs())) {
+        MMC_LOG_ERROR("read lease expired, key:" << info.key << ", gva:" << info.blob.gva_);
         return MMC_LEASE_EXPIRED;
     }
     return MMC_OK;
@@ -258,7 +261,7 @@ void LocalGvaBlobTracker::RemoveExpired()
         auto *blobInfo = intervals_.Query(it->second);
         if (blobInfo == nullptr || *blobInfo == nullptr) {
             MMC_LOG_ERROR("unexpected! key:" << it->first << ", gva:" << it->second);
-            ++it;
+            it = blobStartByKey_.erase(it);
             continue;
         }
         LocalGvaBlobInfoPtr info = *blobInfo;
