@@ -226,6 +226,9 @@ uint64_t LocalGvaBlobTracker::ReleaseLease(const std::string &key)
 
     auto &info = *blobInfo;
 
+    if (info->operateQueue.empty()) {
+        return UINT64_MAX;
+    }
     auto opId = info->operateQueue.front();
     info->operateQueue.pop();
     return opId;
