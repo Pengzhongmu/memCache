@@ -774,7 +774,7 @@ Result MmcClientDefault::BatchRemoveLease(const std::vector<std::string> &keys)
     BatchUpdateLeaseRequest request{keys, operateIds, 0, 1};
     AsyncUpdateLease(request);
     for (const auto &key : keys) {
-        gvaBlobTracker_.RemoveByKey(key);
+        gvaBlobTracker_.ReleaseLease(key);
     }
     return MMC_OK;
 }
@@ -1263,7 +1263,7 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
         LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindBlobByKey(keys[i], info);
         if (findRet != MMC_OK) {
-            MMC_LOG_WARN("BatchWriteFinish: key " << keys[i] << " not found locally, skip");
+            MMC_LOG_DEBUG("BatchWriteFinish: key " << keys[i] << " not found locally, skip");
             continue;
         }
         if (updateRequest.keys_.empty()) {

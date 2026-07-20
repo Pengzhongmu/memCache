@@ -85,6 +85,7 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
     info->blob = blob;
     info->operateId = operateId;
     info->leaseDeadlineMs = leaseDeadlineMs;
+    info->useCount++;
     std::lock_guard<std::mutex> guard(mutex_);
     auto keyIt = blobStartByKey_.find(info->key);
     if (keyIt != blobStartByKey_.end()) {
@@ -102,6 +103,8 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
             MMC_LOG_ERROR("unexpected! read before write finish, key:" << info->key << ", gva:" << keyIt->second);
             return MMC_UNMATCHED_STATE;
         }
+        (*blobInfo)->leaseDeadlineMs = leaseDeadlineMs;
+        (*blobInfo)->useCount++;
         return MMC_OK;
     }
 
