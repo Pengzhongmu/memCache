@@ -66,12 +66,18 @@ public:
     void Flush(void);
 
 private:
+    struct InitOptions {
+        std::string path;
+        int minLogLevel = 0;
+        int rotationFileSize = 0;
+        int rotationFileCount = 0;
+        int32_t outputTarget = static_cast<int32_t>(LogOutputTarget::FILE);
+    };
     static int ValidateLogLevel(int minLogLevel);
     static int ValidateParams(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount);
-    static int ValidateInitialize(int minLogLevel, const std::string &path, int rotationFileSize, int rotationFileCount,
-                                  int32_t outputTarget, bool &needFile, bool &needStdout);
-    static void BuildSinks(bool needFile, bool needStdout, const std::string &path, int rotationFileSize,
-                           int rotationFileCount, std::vector<spdlog::sink_ptr> &sinks);
+    static int ValidateInitialize(const InitOptions &options, bool &needFile, bool &needStdout);
+    static void BuildSinks(const InitOptions &options, bool needFile, bool needStdout,
+                           std::vector<spdlog::sink_ptr> &sinks);
     void ConfigureLogger(int minLogLevel);
 
     static void BeforeOpenCallback(const std::string &filename);
