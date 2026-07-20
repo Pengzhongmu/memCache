@@ -70,7 +70,7 @@ void MMCMetaBackUpMgrDefault::SendBackup2Local()
         return;
     }
 
-    // 锁外：并发（有 rewarm pool 时）或串行发送 RPC
+    MMC_LOG_DEBUG("Backup sending " << rankGroups.size() << " rank groups, async=" << asyncFlushEnabled_);
     if (rewarmPool_ != nullptr) {
         std::vector<std::future<void>> futures;
         for (auto &[rank, entries] : rankGroups) {
