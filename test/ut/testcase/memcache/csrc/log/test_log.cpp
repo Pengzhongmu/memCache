@@ -13,14 +13,23 @@
 #include <iostream>
 #include <thread>
 #include <vector>
+#include <unistd.h>
 #include "gtest/gtest.h"
 #include "mmc_read_write_lock.h"
 #include "mmc_ref.h"
 #include "spdlogger4c.h"
+#include "spdlogger.h"
 
 using namespace testing;
 using namespace std;
 using namespace ock::mmc;
+
+static constexpr int32_t OUTPUT_TARGET_INVALID = 99;
+static constexpr int VALID_LOG_LEVEL = 1;
+static constexpr int VALID_ROTATION_FILE_SIZE = 3 * 1024 * 1024;
+static constexpr int VALID_ROTATION_FILE_COUNT = 10;
+static constexpr int INVALID_ROTATION_FILE_SIZE = 1 * 1024;
+static constexpr int LOG_LEVEL_INFO = 2;
 
 class TestLog : public testing::Test {
 public:
@@ -50,4 +59,43 @@ TEST_F(TestLog, normal_log_test)
     SPDLOG_LogMessage(1, "test");
     SPDLOG_AuditLogMessage("test");
     ASSERT_TRUE(SPDLOG_ResetLogLevel(1) == 0);
+}
+
+TEST_F(TestLog, output_target_screen_test)
+{
+    // SCREEN mode: Initialize should succeed without file path validation
+    // (file params are irrelevant when outputTarget=SCREEN)
+    ock::mmc::log::SpdLogger logger;
+    auto ret = logger.Initialize("/tmp/test_screen_mode.log", VALID_LOG_LEVEL, INVALID_ROTATION_FILE_SIZE,
+                                 VALID_ROTATION_FILE_COUNT, static_cast<int32_t>(ock::mmc::log::LogOutputTarget::SCREEN));
+    ASSERT_EQ(ret, 0);
+    logger.LogMessage(LOG_LEVEL_INFO, "screen output target test message");
+    logger.Flush();
+    // File should NOT be created in screen-only mode
+    ASSERT_NE(access("/tmp/test_screen_mode.log", F_OK), 0);
+}
+
+TEST_F(TestLog, output_target_both_test)
+{
+    // BOTH mode: Initialize should create both stdout sink and file sink
+    ock::mmc::log::SpdLogger logger;
+    auto ret = logger.Initialize("/tmp/test_both_mode.log", VALID_LOG_LEVEL, VALID_ROTATION_FILE_SIZE,
+                                 VALID_ROTATION_FILE_COUNT, static_cast<int32_t>(ock::mmc::log::LogOutputTarget::BOTH));
+    ASSERT_EQ(ret, 0);
+    logger.LogMessage(LOG_LEVEL_INFO, "both output target test message");
+    logger.Flush();
+    // File SHOULD be created in both mode
+    ASSERT_EQ(access("/tmp/test_both_mode.log", F_OK), 0);
+}
+
+TEST_F(TestLog, output_target_invalid_test)
+{
+    // Invalid outputTarget: Initialize should fail with error message
+    ock::mmc::log::SpdLogger logger;
+    auto ret = logger.Initialize("/tmp/test_invalid_target.log", VALID_LOG_LEVEL, VALID_ROTATION_FILE_SIZE,
+                                 VALID_ROTATION_FILE_COUNT, OUTPUT_TARGET_INVALID);
+    ASSERT_NE(ret, 0);
+    auto errMsg = ock::mmc::log::SpdLogger::GetLastErrorMessage();
+    ASSERT_TRUE(errMsg != nullptr);
+    ASSERT_TRUE(std::string(errMsg).find("Invalid log output target") != std::string::npos);
 }
