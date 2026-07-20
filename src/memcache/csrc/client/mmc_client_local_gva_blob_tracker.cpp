@@ -218,17 +218,20 @@ uint64_t LocalGvaBlobTracker::ReleaseLease(const std::string &key)
     std::lock_guard<std::mutex> guard(mutex_);
     auto keyIt = blobStartByKey_.find(key);
     if (keyIt == blobStartByKey_.end()) {
+        MMC_LOG_WARN("release lease failed key:" << key << " blobStartByKey_ not find");
         return UINT64_MAX;
     }
 
     auto *blobInfo = intervals_.Query(keyIt->second);
     if (blobInfo == nullptr || *blobInfo == nullptr) {
+        MMC_LOG_WARN("release lease failed key:" << key << " intervals_ not find");
         return UINT64_MAX;
     }
 
     auto &info = *blobInfo;
 
     if (info->operateQueue.empty()) {
+        MMC_LOG_WARN("release lease failed key:" << key << " operateQueue is empty");
         return UINT64_MAX;
     }
     auto opId = info->operateQueue.front();
