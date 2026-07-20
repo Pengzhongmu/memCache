@@ -735,8 +735,6 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
     }
 
     if (ret == MMC_DUPLICATED_OBJECT && (allocOpt.flags_ & ALLOC_FLAGS_GVA_MALLOC_MASK)) {
-        MMC_LOG_WARN("Alloc duplicate key=" << key << " with GVA_MALLOC flag, reusing existing meta. "
-                                            << "Non-GVA_MALLOC overwrite is not yet supported.");
         tempMetaObj = nullptr;
         auto repRet = metaContainer_->Get(key, tempMetaObj);
         if (repRet != MMC_OK || tempMetaObj == nullptr) {
