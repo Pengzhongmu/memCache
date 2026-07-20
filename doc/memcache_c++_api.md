@@ -18,7 +18,7 @@ C++语言接口功能齐全，基于面向对象设计，提供统一的 `Object
 - `world_size`: 最大 rank 数
 - `protocol`: 数据传输协议，如 `host_rdma`、`host_urma`、`host_tcp`、`device_rdma`、`device_urma`、`device_uboe`、`device_sdma`
 - `tag`: 当前rank所属的传输域；相同HCCS域使用相同tag
-- `tag_op_info`: 跨tag传输规则，格式为逗号分隔的 `tag:OP_TYPE:tag`；语法和操作类型由MemFabric校验
+- `tag_op_info`: 跨tag传输规则，格式为逗号分隔的 `tag:OP_TYPE:tag`;
 - `hcom_url`: HCOM 服务地址
 - `dram_size` / `hbm_size`: 本地服务 DRAM / HBM 容量
 - `max_dram_size` / `max_hbm_size`: 所有本地进程可使用的 DRAM / HBM 总上限。
@@ -57,20 +57,8 @@ virtual int Setup(const local_config &config);
 
 **推荐调用顺序**:
 ```c++
-#include <cstdio>
-
 auto store = ock::mmc::ObjectStore::CreateObjectStore();
 local_config config = create_default_local_config();
-
-// 可选：HBM异构传输，同tag走SDMA、跨tag走Device RDMA。
-std::snprintf(config.protocol, sizeof(config.protocol), "%s", "device_sdma");
-std::snprintf(config.dram_size, sizeof(config.dram_size), "%s", "0");
-std::snprintf(config.max_dram_size, sizeof(config.max_dram_size), "%s", "0");
-std::snprintf(config.hbm_size, sizeof(config.hbm_size), "%s", "16GB");
-std::snprintf(config.max_hbm_size, sizeof(config.max_hbm_size), "%s", "16GB");
-std::snprintf(config.tag, sizeof(config.tag), "%s", "SUPER_NODE_0");
-std::snprintf(config.tag_op_info, sizeof(config.tag_op_info), "%s",
-              "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1");
 
 // 可按需覆盖默认配置，或仅设置 config_path 指向配置文件
 int ret = store->Setup(config);
@@ -83,10 +71,6 @@ if (ret != 0) {
     return ret;
 }
 ```
-
-`tag`、`tag_op_info` 追加在公共 `local_config` 末尾，使用新版本运行时库时需要使用配套头文件重新编译
-调用方。所有rank应使用相同的 `tag_op_info`，但应按实际HCCS域设置各自的 `tag`。`Setup()` 只检查这两个
-字符串的长度；route语义由MemFabric创建BM时校验，因此长度合法但内容非法的配置会在后续 `Init()` 失败。
 
 #### Init
 ```c++

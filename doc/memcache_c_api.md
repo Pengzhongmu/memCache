@@ -451,23 +451,6 @@ int32_t mmc_set_log_level(int level);
 
 ## 数据结构
 
-### local_config
-
-`mmc_setup` 使用的高层本地配置结构。异构传输相关字段如下：
-
-- `tag`: 当前进程所属的传输域标签；为空时保持原有单协议行为。MemCache配置层检查长度不超过30字节，
-  MemFabric在创建BM时检查字符是否为字母、数字或下划线。
-- `tag_op_info`: tag之间的传输规则，格式为逗号分隔的 `tag:OP_TYPE:tag`，最大长度为255字节。
-  `OP_TYPE` 的语法和支持范围由MemFabric校验，当前包括 `DEVICE_RDMA`、`DEVICE_URMA`、
-  `DEVICE_UBOE` 等类型。
-
-对于同一HBM池内“同tag走SDMA、跨tag走Device RDMA”的目标部署，建议使用 `protocol=device_sdma`、
-DRAM为0且HBM大于0，并让所有rank使用相同的 `tag_op_info`。这些是部署组合要求；MemCache不会针对
-`tag/tag_op_info` 再实现一套独立的语义校验。因此，长度合法但内容非法的配置可能通过 `mmc_setup()`，
-随后在 `mmc_init()` 创建BM时失败。
-
-这两个字段追加在 `local_config` 末尾，会改变结构体总大小。C/C++调用方必须使用与运行时库配套的头文件重新编译，并使用零初始化或 `create_default_local_config()` 初始化结构体。
-
 ### mmc_client_config_t
 客户端配置结构体，包含以下字段：
 - `discoveryURL`: 发现服务URL
@@ -513,9 +496,7 @@ DRAM为0且HBM大于0，并让所有rank使用相同的 `tag_op_info`。这些�
 - `createId`: 创建ID
 - `dataOpType`: 数据操作类型
 - `localDRAMSize`: 本地DRAM大小
-- `localMaxDRAMSize`: 所有本地服务可使用的DRAM总上限
 - `localHBMSize`: 本地HBM大小
-- `localMaxHBMSize`: 所有本地服务可使用的HBM总上限
 - `flags`: 标志
 - `accTlsConfig`: 本地服务的TLS配置
 - `logLevel`: 日志级别
@@ -524,11 +505,6 @@ DRAM为0且HBM大于0，并让所有rank使用相同的 `tag_op_info`。这些�
 - `configStoreTlsConfig`: config store的TLS配置
 - `tag`: 当前本地服务所属的传输域标签
 - `tagOpInfo`: tag之间的传输路由规则
-
-`mmc_local_service_config_t` 同样是公开服务接口使用的结构体，新增字段位于结构体末尾；直接调用
-`mmcs_local_service_start()` 不经过 `Configuration` 的 `VStrLength`，LocalService和BM Proxy也不重复解析
-这两个字段。调用方必须保证定长数组以 `\0` 终止；字段随后直接传给MemFabric，语法和操作类型由
-MemFabric在创建BM时校验。调用方需要使用配套头文件重新编译并零初始化该结构体。
 
 ### mmc_buffer
 内存缓冲区结构体，包含内存地址、类型和长度信息。

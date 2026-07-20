@@ -59,7 +59,7 @@
 |                                               |            |              |                         |                                                               |                                                                                                                                                                                                                    |
 | ock.mmc.local_service.protocol                | string     | **required** | host_rdma               | host_rdma/host_urma/host_tcp/host_shm/device_sdma/device_rdma/device_urma/device_uboe | host_shm requires DRAM > 0, HBM = 0, and no hcom.                                                                                                                                                                  |
 | ock.mmc.local_service.tag                     | string     | optional     |                         | empty or up to 30 bytes; MemFabric accepts `[A-Za-z0-9_]+` | Local transport-domain tag. Ranks in the same HCCS domain should use the same tag. An empty value keeps the legacy single-protocol behavior. MemCache checks the configured length; MemFabric checks the syntax during BM creation. |
-| ock.mmc.local_service.tag_op_info             | string     | optional     |                         | up to 255 bytes; comma-separated `tag:OP_TYPE:tag`          | Cross-tag routes passed through to MemFabric. MemFabric validates the route syntax and supported operators, including `DEVICE_RDMA`, `DEVICE_URMA`, and `DEVICE_UBOE`. All ranks in one BM should receive a consistent route description. |
+| ock.mmc.local_service.tag_op_info             | string     | optional     |                         | up to 255 bytes; comma-separated `tag:OP_TYPE:tag`          | Cross-tag routes passed through to MemFabric. All ranks in one BM should receive a consistent route description. |
 | ock.mmc.local_service.hcom_url                | string     | optional     | tcp://127.0.0.1:7000    | tcp://\<host>\<port>                                            | used in dram pool, host supports ip and domain, port in [1024, 65535]                                                                                                                                                                           |
 | ock.mmc.local_service.backend_id              | string     | optional     |                         | 0 <= len < 256                                                | Backend identity for kv_event (e.g. pod IP); if empty, falls back to env var MMC_LOCAL_SERVICE_BACKEND_ID                                                                                                      |
 |                                               |            |              |                         |                                                               |                                                                                                                                                                                                                    |
@@ -104,23 +104,6 @@
 | ock.mmc.local_service.hcom.tls.key.path       | string     | optional     |                         | 0 <= len < 256                                                | client private key path for hcom                                                                                                                                                                                   |
 | ock.mmc.local_service.hcom.tls.key.pass.path  | string     | optional     |                         | 0 <= len < 256                                                | client private key passphrase path for hcom (leave empty if the private key is not encrypted)                                                                                                                      |
 | ock.mmc.local_service.hcom.tls.decrypter.path | string     | optional     |                         | 0 <= len < 256                                                | the keypass decrypter library path for hcom (leave empty if the password is not encrypted)                                                                                                                         |
-
-For an HBM pool that uses SDMA inside each HCCS domain and Device RDMA between two domains, configure every rank
-with the same route and set its local tag according to its physical domain:
-
-```properties
-ock.mmc.local_service.protocol = device_sdma
-ock.mmc.local_service.dram.size = 0
-ock.mmc.local_service.max.dram.size = 0
-ock.mmc.local_service.hbm.size = 16GB
-ock.mmc.local_service.max.hbm.size = 16GB
-ock.mmc.local_service.tag = SUPER_NODE_0
-ock.mmc.local_service.tag_op_info = SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1
-```
-
-Ranks in the second domain use `SUPER_NODE_1` as `tag` while keeping the same `tag_op_info`. In this target deployment,
-`device_sdma`, an HBM pool, and zero DRAM express the intended SDMA + Device RDMA combination; MemCache itself does
-not couple these fields to `tag_op_info`. Route syntax and operator support are checked by MemFabric during BM creation.
 
                                                                      |
 
