@@ -697,10 +697,7 @@ Result MmcClientDefault::BatchAddLease(const std::vector<std::string> &keys, uin
 
     const uint64_t newOperateId = GenerateOperateId(rankId_);
     std::vector<uint64_t> operateIds;
-    operateIds.reserve(keys.size());
-    for (const auto &key : keys) {
-        operateIds.push_back(newOperateId);
-    }
+    operateIds.resize(keys.size(), newOperateId);
     BatchUpdateLeaseRequest request{keys, operateIds, leaseTtlMs};
     BatchUpdateLeaseResponse response;
     Result rpcRet = metaNetClient_->SyncCall(request, response, rpcRetryTimeOut_);
