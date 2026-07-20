@@ -78,7 +78,9 @@ enum BlobActionResult : uint8_t {
     MMC_READ_START,
     MMC_READ_FINISH,
 
-    MMC_REMOVE_START
+    MMC_REMOVE_START,
+    MMC_REPEAT_ALLOC,
+    MMC_REPEAT_WRITE
 };
 
 inline std::ostream &operator<<(std::ostream &os, BlobActionResult ret)
