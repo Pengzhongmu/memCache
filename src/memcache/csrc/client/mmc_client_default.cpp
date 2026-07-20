@@ -765,7 +765,7 @@ Result MmcClientDefault::BatchRemoveLease(const std::vector<std::string> &keys)
         if (innerOpId == UINT64_MAX) {
             MMC_LOG_WARN("key " << keys[i] << " inner operateId_:" << innerOpId << " opId:" << opId
                                 << " remove keys != alloc keys ");
-            return MMC_LEASE_EXPIRED;
+            continue;
         }
         opId = innerOpId;
     }
