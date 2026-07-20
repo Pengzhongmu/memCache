@@ -1261,12 +1261,12 @@ Result MmcClientDefault::BatchWriteFinish(const std::vector<std::string> &keys,
         LocalGvaBlobInfo info{};
         Result findRet = gvaBlobTracker_.FindBlobByKey(keys[i], info);
         if (findRet != MMC_OK) {
-            MMC_LOG_INFO("key " << keys[i] << " not found locally, because of lease timeout, skip");
+            MMC_LOG_DEBUG("key " << keys[i] << " not found locally, because of lease timeout, skip");
             continue;
         }
         auto opId = gvaBlobTracker_.ReleaseLease(keys[i]);
         if (opId == UINT64_MAX) {
-            MMC_LOG_INFO("key " << keys[i] << " not found locally, because of lease timeout, skip");
+            MMC_LOG_DEBUG("key " << keys[i] << " not found locally, because of lease timeout, skip");
             continue;
         }
         updateRequest.operateId_ = opId;
