@@ -1,0 +1,63 @@
+/*
+ * Copyright (c) Huawei Technologies Co., Ltd. 2025-2025. All rights reserved.
+ * MemCache_Hybrid is licensed under Mulan PSL v2.
+ * You can use this software according to the terms and conditions of the Mulan PSL v2.
+ * You may obtain a copy of Mulan PSL v2 at:
+ *          http://license.coscl.org.cn/MulanPSL2
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND,
+ * EITHER EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT,
+ * MERCHANTABILITY OR FIT FOR A PARTICULAR PURPOSE.
+ * See the Mulan PSL v2 for more details.
+*/
+
+#ifndef MEM_FABRIC_MMC_CLIENT_METRIC_SNAPSHOT_H
+#define MEM_FABRIC_MMC_CLIENT_METRIC_SNAPSHOT_H
+
+#include <cstdint>
+#include <string>
+
+namespace ock {
+namespace mmc {
+
+// 带宽指标数据: 窗口值 (delta, 上报后 Reset) + 累计值 (counter, 永不复位)
+struct BandwidthMetricData {
+    // 窗口值 (每次 Collect/Reset 后归零)
+    uint64_t totalBytes{0};        // 时间窗内累计字节
+    uint64_t totalDurationMs{0};   // 时间窗内累计耗时(毫秒)
+    double latencyP50{0.0};        // P50 延迟(秒)
+    double latencyP90{0.0};        // P90 延迟(秒)
+    double latencyP99{0.0};        // P99 延迟(秒)
+    double latencyAve{0.0};        // 平均延迟(秒)
+    double bytesPerSec{0.0};       // 瞬时速率(字节/秒)
+    // 累计值 (永不 Reset, 持续增长)
+    uint64_t cumTotalBytes{0};     // 累计总字节
+    uint64_t cumTotalDurationMs{0}; // 累计总耗时
+};
+
+// UBS IO 指标数据: gauge 模式, 上报后不 Reset
+struct UbsIoMetricData {
+    uint64_t diskCap{0};      // SSD 总容量(字节), 对应 UbsioResourceInfo::diskCap
+    uint64_t diskUsed{0};     // SSD 已用(字节), 对应 diskUsed
+    uint64_t memCap{0};       // 内存总容量(字节), 对应 memCap
+    uint64_t memUsed{0};      // 内存已用(字节), 对应 memUsed
+};
+
+// --- 操作类型枚举: 所有区分 put/get 的语义集中在此, 其余各层用数组索引, 通过 MetricOp::COUNT 自动适配 ---
+enum class MetricOp : uint8_t { PUT = 0, GET, COUNT };
+constexpr const char *kMetricOpLabel[] = {"put", "get"};
+static_assert(sizeof(kMetricOpLabel) / sizeof(kMetricOpLabel[0])
+              == static_cast<size_t>(MetricOp::COUNT),
+              "kMetricOpLabel size must match MetricOp::COUNT");
+
+// 客户端 metric 快照: 汇总所有 collector 的采集结果, 平铺展开
+// 不含 backendId (meta 端通过 rankBackendIdMap_ 查表) 和 timestamp (meta 端 Update() 时写入)
+struct ClientMetricSnapshot {
+    uint32_t rank{UINT32_MAX};
+    BandwidthMetricData bandwidths[static_cast<size_t>(MetricOp::COUNT)]{};
+    UbsIoMetricData ubsIo{};
+};
+
+} // namespace mmc
+} // namespace ock
+
+#endif // MEM_FABRIC_MMC_CLIENT_METRIC_SNAPSHOT_H

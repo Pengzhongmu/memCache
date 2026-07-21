@@ -168,6 +168,13 @@ Result MmcUbsIoProxy::GetLength(const std::string &key, size_t &length)
     return MMC_ERROR;
 }
 
+Result MmcUbsIoProxy::GetResourceInfo(UbsioResourceInfo &info) const
+{
+    // UbsiogetResourceInfo 为 UBS IO 库计划新增接口, 尚未在 libubsio_kvc.so 中导出
+    // 当前阶段打桩返回全 0, 由 UbsIoCollector 感知 MMC_NOT_INITIALIZED 后保持默认值
+    return DlUbsioApi::UbsiogetResourceInfo(info);
+}
+
 Result MmcUbsIoProxy::BatchPut(const std::vector<std::string> &keys, const std::vector<void *> &bufs,
                                const std::vector<size_t> &lengths, std::vector<int> &results)
 {
