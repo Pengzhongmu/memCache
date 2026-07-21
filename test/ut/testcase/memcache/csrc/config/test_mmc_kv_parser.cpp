@@ -141,14 +141,13 @@ string WriteTempConfigFile(const string &content)
 
 TEST_F(TestKVParser, FromFile_MixedKeys_OnlyMmcLoaded)
 {
-    string content =
-        "# comment line\n"
-        "ock.mmc.meta_service_url = tcp://127.0.0.1:5000\n"
-        "ock.ubs.config = some_value\n"
-        "\n"
-        "ock.mmc.log_level = info\n"
-        "random_key = random_value\n"
-        "ock.mmc.local_service.world_size = 256\n";
+    string content = "# comment line\n"
+                     "ock.mmc.meta_service_url = tcp://127.0.0.1:5000\n"
+                     "ock.ubs.config = some_value\n"
+                     "\n"
+                     "ock.mmc.log_level = info\n"
+                     "random_key = random_value\n"
+                     "ock.mmc.local_service.world_size = 256\n";
 
     string filePath = WriteTempConfigFile(content);
     ASSERT_FALSE(filePath.empty());
@@ -170,9 +169,8 @@ TEST_F(TestKVParser, FromFile_MixedKeys_OnlyMmcLoaded)
 
 TEST_F(TestKVParser, FromFile_AllNonMmc_Skipped)
 {
-    string content =
-        "ock.ubs.key1 = value1\n"
-        "other.key2 = value2\n";
+    string content = "ock.ubs.key1 = value1\n"
+                     "other.key2 = value2\n";
 
     string filePath = WriteTempConfigFile(content);
     ASSERT_FALSE(filePath.empty());
@@ -186,9 +184,8 @@ TEST_F(TestKVParser, FromFile_AllNonMmc_Skipped)
 
 TEST_F(TestKVParser, FromFile_AllMmc_AllLoaded)
 {
-    string content =
-        "ock.mmc.key1 = value1\n"
-        "ock.mmc.key2 = value2\n";
+    string content = "ock.mmc.key1 = value1\n"
+                     "ock.mmc.key2 = value2\n";
 
     string filePath = WriteTempConfigFile(content);
     ASSERT_FALSE(filePath.empty());
@@ -202,9 +199,8 @@ TEST_F(TestKVParser, FromFile_AllMmc_AllLoaded)
 
 TEST_F(TestKVParser, FromFile_DuplicateMmcKey_ReturnsError)
 {
-    string content =
-        "ock.mmc.key1 = value1\n"
-        "ock.mmc.key1 = value2\n";
+    string content = "ock.mmc.key1 = value1\n"
+                     "ock.mmc.key1 = value2\n";
 
     string filePath = WriteTempConfigFile(content);
     ASSERT_FALSE(filePath.empty());
