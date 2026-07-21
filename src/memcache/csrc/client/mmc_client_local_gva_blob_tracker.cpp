@@ -14,6 +14,7 @@
 
 #include <limits>
 
+#include "mmc_ptracer.h"
 #include "mmc_montotonic.h"
 
 namespace ock {
@@ -100,6 +101,7 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
             MMC_LOG_ERROR("unexpected! read before write finish, key:" << info->key << ", gva:" << keyIt->second);
             return MMC_UNMATCHED_STATE;
         }
+        (*blobInfo)->blob.state_ = READABLE;
         (*blobInfo)->leaseDeadlineMs = leaseDeadlineMs;
         (*blobInfo)->operateQueue.push(operateId);
         return MMC_OK;
@@ -266,7 +268,7 @@ void LocalGvaBlobTracker::RemoveExpired()
             continue;
         }
         LocalGvaBlobInfoPtr info = *blobInfo;
-        if (info->IsLeaseExpired(NowMs()) || info->operateQueue.empty()) {
+        if (info->operateQueue.empty()) {
             if (info->blob.state_ == BlobState::ALLOCATED) {
                 TP_TRACE_RECORD(TP_MMC_TRACKER_EVICT_ALLOCATED, 1000ULL, 0);
             } else if (info->blob.state_ == BlobState::READABLE) {
@@ -274,7 +276,16 @@ void LocalGvaBlobTracker::RemoveExpired()
             } else {
                 TP_TRACE_RECORD(TP_MMC_TRACKER_EVICT_NONE, 1000ULL, 0);
             }
-
+        } else if (info->IsLeaseExpired(NowMs())) {
+            if (info->blob.state_ == BlobState::ALLOCATED) {
+                TP_TRACE_RECORD(TP_MMC_TRACKER_TIMEOUT_ALLOCATED, 1000ULL, 0);
+            } else if (info->blob.state_ == BlobState::READABLE) {
+                TP_TRACE_RECORD(TP_MMC_TRACKER_TIMEOUT_READABLE, 1000ULL, 0);
+            } else {
+                TP_TRACE_RECORD(TP_MMC_TRACKER_TIMEOUT_NONE, 1000ULL, 0);
+            }
+        }
+        if (info->IsLeaseExpired(NowMs()) || info->operateQueue.empty()) {
             (void)intervals_.RemoveAt(info->blob.gva_);
             it = blobStartByKey_.erase(it);
         } else {
