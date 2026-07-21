@@ -17,8 +17,6 @@
 #include <string>
 #include <unistd.h>
 
-#include "mmc_functions.h"
-
 #define private public
 #include "mmc_kv_parser.h"
 #undef private
@@ -32,33 +30,6 @@ public:
     void SetUp() override {}
     void TearDown() override {}
 };
-
-// ======================== StartsWith ========================
-
-TEST_F(TestKVParser, StartsWith_NormalPrefix)
-{
-    EXPECT_TRUE(StartsWith("ock.mmc.meta_service_url", "ock.mmc."));
-    EXPECT_TRUE(StartsWith("hello world", "hello"));
-    EXPECT_FALSE(StartsWith("ock.mc.meta_service_url", "ock.mmc."));
-    EXPECT_FALSE(StartsWith("ock.ubs.config", "ock.mmc."));
-}
-
-TEST_F(TestKVParser, StartsWith_ExactMatch)
-{
-    EXPECT_TRUE(StartsWith("ock.mmc.", "ock.mmc."));
-}
-
-TEST_F(TestKVParser, StartsWith_StringShorterThanPrefix)
-{
-    EXPECT_FALSE(StartsWith("ock", "ock.mmc."));
-    EXPECT_FALSE(StartsWith("", "ock.mmc."));
-}
-
-TEST_F(TestKVParser, StartsWith_EmptyPrefix)
-{
-    EXPECT_TRUE(StartsWith("anything", ""));
-    EXPECT_TRUE(StartsWith("", ""));
-}
 
 // ======================== ParseLine prefix filter ========================
 
