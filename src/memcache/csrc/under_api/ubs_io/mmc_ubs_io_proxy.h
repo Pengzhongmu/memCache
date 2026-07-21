@@ -63,6 +63,8 @@ public:
 
     Result RegisterMetaEventCallback();
 
+    Result GetResourceInfo(UbsioResourceInfo &info) const;
+
 private:
     static void StaticMetaEventCallback(void *context, const UbsioMetaEventC *events, uint32_t count);
 
