@@ -17,9 +17,10 @@
 #include <string>
 #include <unistd.h>
 
+#include "mmc_functions.h"
+
 #define private public
 #include "mmc_kv_parser.h"
-#include "mmc_functions.h"
 #undef private
 
 using namespace testing;
