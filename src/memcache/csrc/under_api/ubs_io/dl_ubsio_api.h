@@ -56,10 +56,10 @@ using ubsio_register_meta_event_callbackFunc = int32_t (*)(UbsioMetaEventCallbac
 
 // UBS IO resource info (C ABI compatible, mirrors UbsioResourceInfo in dl_ubsio_api C header)
 struct UbsioResourceInfo {
-    uint64_t diskCap{0};   // SSD total capacity in bytes
-    uint64_t diskUsed{0};  // SSD used in bytes
-    uint64_t memCap{0};    // memory total capacity in bytes
-    uint64_t memUsed{0};   // memory used in bytes
+    uint64_t diskCap{0};  // SSD total capacity in bytes
+    uint64_t diskUsed{0}; // SSD used in bytes
+    uint64_t memCap{0};   // memory total capacity in bytes
+    uint64_t memUsed{0};  // memory used in bytes
 };
 
 using ubsio_get_resource_infoFunc = int32_t (*)(UbsioResourceInfo *);

@@ -1246,9 +1246,9 @@ struct StatsReportRequest : MsgBase {
         packer.Serialize(destRankId);
         packer.Serialize(rank_);
         for (const auto &bw : bandwidths_) {
-            packer.Serialize(bw);   // POD, memcpy
+            packer.Serialize(bw); // POD, memcpy
         }
-        packer.Serialize(ubsIo_);   // POD, memcpy
+        packer.Serialize(ubsIo_); // POD, memcpy
         return MMC_OK;
     }
 

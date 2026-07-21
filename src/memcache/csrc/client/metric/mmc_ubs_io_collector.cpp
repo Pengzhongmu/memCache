@@ -23,7 +23,7 @@ void UbsIoCollector::Collect(ClientMetricSnapshot &out) const
 {
     if (ubsIoProxy_ == nullptr) {
         MMC_LOG_WARN("ubsIo proxy not set, ubsIo metrics unavailable");
-        return;  // out.ubsIo 保持默认 0
+        return; // out.ubsIo 保持默认 0
     }
 
     UbsioResourceInfo info{};

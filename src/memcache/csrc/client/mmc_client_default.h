@@ -98,8 +98,6 @@ public:
         return rankId_;
     }
 
-    BandwidthCollector *GetBandwidthCollector() const { return bandwidthCollector_; }
-
     static Result RegisterInstance()
     {
         std::lock_guard<std::mutex> lock(gClientHandlerMtx);

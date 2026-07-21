@@ -25,21 +25,24 @@ namespace mmc {
 // 带宽指标 collector: 按 MetricOp::COUNT 持有独立 sampler 实例, Observe() 按操作类型分发
 class BandwidthCollector : public MmcClientMetricCollector {
 public:
-    std::string Name() const override { return "bandwidth"; }
+    std::string Name() const override
+    {
+        return "bandwidth";
+    }
     void Collect(ClientMetricSnapshot &out) const override;
     void Reset() override;
 
     void Observe(MetricOp op, uint64_t bytes, uint64_t durationUs)
     {
         switch (op) {
-        case MetricOp::PUT:
-            samplers_[static_cast<size_t>(MetricOp::PUT)].Record(bytes, durationUs);
-            break;
-        case MetricOp::GET:
-            samplers_[static_cast<size_t>(MetricOp::GET)].Record(bytes, durationUs);
-            break;
-        default:
-            break;
+            case MetricOp::PUT:
+                samplers_[static_cast<size_t>(MetricOp::PUT)].Record(bytes, durationUs);
+                break;
+            case MetricOp::GET:
+                samplers_[static_cast<size_t>(MetricOp::GET)].Record(bytes, durationUs);
+                break;
+            default:
+                break;
         }
     }
 
@@ -50,12 +53,10 @@ private:
 // RAII guard: 析构时自动计算耗时并按成功条目汇总字节, 上报到 BandwidthCollector
 class BandwidthGuard {
 public:
-    BandwidthGuard(MetricOp op, BandwidthCollector *collector,
-                   const std::vector<MmcBufferArray> &bufArrs,
+    BandwidthGuard(MetricOp op, BandwidthCollector *collector, const std::vector<MmcBufferArray> &bufArrs,
                    const std::vector<int> &results)
-        : start_(std::chrono::steady_clock::now()),
-          op_(op), collector_(collector),
-          bufArrs_(bufArrs), results_(results) {}
+        : start_(std::chrono::steady_clock::now()), op_(op), collector_(collector), bufArrs_(bufArrs), results_(results)
+    {}
 
     ~BandwidthGuard()
     {
@@ -63,8 +64,7 @@ public:
             return;
         }
         auto durationUs = static_cast<uint64_t>(
-            std::chrono::duration_cast<std::chrono::microseconds>(
-                std::chrono::steady_clock::now() - start_).count());
+            std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - start_).count());
         uint64_t totalBytes = 0;
         for (size_t i = 0; i < results_.size(); ++i) {
             if (results_[i] == MMC_OK) {
