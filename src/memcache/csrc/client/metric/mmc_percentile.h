@@ -97,60 +97,6 @@ public:
         return samples_[rank];
     }
 
-    void MergeFrom(const MmcSampleBucket<CAP> &rhs)
-    {
-        if (rhs.numAdded_ == 0) {
-            return;
-        }
-        if (numAdded_ == 0) {
-            std::copy(rhs.samples_, rhs.samples_ + rhs.numStored_, samples_);
-            numStored_ = rhs.numStored_;
-            numAdded_ = rhs.numAdded_;
-            sorted_ = false;
-            return;
-        }
-        if (numAdded_ + rhs.numAdded_ <= CAP) {
-            std::copy(rhs.samples_, rhs.samples_ + rhs.numStored_, samples_ + numStored_);
-            numStored_ += rhs.numStored_;
-            numAdded_ += rhs.numAdded_;
-            sorted_ = false;
-            return;
-        }
-        uint32_t total = numAdded_ + rhs.numAdded_;
-        uint32_t keepSelf = MmcRoundOfExpectation(numAdded_ * CAP, total);
-        if (keepSelf > numStored_) {
-            keepSelf = numStored_;
-        }
-
-        while (numStored_ > keepSelf) {
-            size_t pos = static_cast<size_t>(MmcThreadRand()) % numStored_;
-            samples_[pos] = samples_[numStored_ - 1];
-            --numStored_;
-        }
-
-        uint32_t rhsNumStored = rhs.numStored_;
-        if (rhsNumStored > CAP) {
-            rhsNumStored = CAP;
-        }
-        uint32_t keepRhs = CAP - keepSelf;
-        if (keepRhs > rhsNumStored) {
-            keepRhs = rhsNumStored;
-        }
-        uint32_t rhsTmp[CAP];
-        std::copy(rhs.samples_, rhs.samples_ + rhsNumStored, rhsTmp);
-        for (uint32_t i = 0; i < keepRhs; ++i) {
-            size_t idx = static_cast<size_t>(MmcThreadRand()) % (rhsNumStored - i);
-            if (numStored_ < CAP) {
-                samples_[numStored_++] = rhsTmp[idx];
-            } else {
-                samples_[static_cast<size_t>(MmcThreadRand()) % CAP] = rhsTmp[idx];
-            }
-            rhsTmp[idx] = rhsTmp[rhsNumStored - i - 1];
-        }
-        numAdded_ = total;
-        sorted_ = false;
-    }
-
     template<size_t OTHER_CAP>
     void MergeFromDifferent(const MmcSampleBucket<OTHER_CAP> &rhs)
     {
@@ -213,11 +159,26 @@ public:
         sorted_ = false;
     }
 
-    uint32_t NumAdded() const { return numAdded_; }
-    uint32_t NumStored() const { return numStored_; }
-    uint32_t SampleAt(size_t i) const { return samples_[i]; }
-    bool Empty() const { return numStored_ == 0; }
-    bool Full() const { return numStored_ >= CAP; }
+    uint32_t NumAdded() const
+    {
+        return numAdded_;
+    }
+    uint32_t NumStored() const
+    {
+        return numStored_;
+    }
+    uint32_t SampleAt(size_t i) const
+    {
+        return samples_[i];
+    }
+    bool Empty() const
+    {
+        return numStored_ == 0;
+    }
+    bool Full() const
+    {
+        return numStored_ >= CAP;
+    }
 
     void Clear()
     {
@@ -310,17 +271,6 @@ public:
             }
         }
     }
-
-    void MergeFromSame(const MmcPercentileSamples &rhs)
-    {
-        totalAdded_ += rhs.totalAdded_;
-        for (size_t i = 0; i < MMC_NUM_LOG_BUCKETS; ++i) {
-            if (rhs.buckets_[i] && !rhs.buckets_[i]->Empty()) {
-                GetBucket(i).MergeFrom(*rhs.buckets_[i]);
-            }
-        }
-    }
-
     template<size_t OTHER_CAP>
     void MergeFromAny(const MmcPercentileSamples<OTHER_CAP> &rhs)
     {
@@ -351,8 +301,7 @@ public:
             }
             MmcSampleBucket<BUCKET_CAP> &bkt = *buckets_[i];
             if (n <= bkt.NumAdded()) {
-                size_t rank = static_cast<size_t>(
-                    static_cast<double>(n) * bkt.NumStored() / bkt.NumAdded());
+                size_t rank = static_cast<size_t>(static_cast<double>(n) * bkt.NumStored() / bkt.NumAdded());
                 if (rank > 0) {
                     --rank;
                 }
@@ -363,9 +312,18 @@ public:
         return std::numeric_limits<uint32_t>::max();
     }
 
-    size_t TotalAdded() const { return totalAdded_; }
-    bool HasBucket(size_t i) const { return buckets_[i] != nullptr; }
-    const MmcSampleBucket<BUCKET_CAP> &BucketAt(size_t i) const { return *buckets_[i]; }
+    size_t TotalAdded() const
+    {
+        return totalAdded_;
+    }
+    bool HasBucket(size_t i) const
+    {
+        return buckets_[i] != nullptr;
+    }
+    const MmcSampleBucket<BUCKET_CAP> &BucketAt(size_t i) const
+    {
+        return *buckets_[i];
+    }
 
     void Clear()
     {

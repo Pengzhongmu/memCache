@@ -105,13 +105,11 @@ void MmcBandwidthSampler::Collect(BandwidthMetricData &out) const
     out.latencyP99 = static_cast<double>(combined.GetPercentile(0.99)) / USEC_PER_SEC;
 
     if (totalCount > 0) {
-        out.latencyAve = static_cast<double>(totalUs)
-                       / static_cast<double>(totalCount) / USEC_PER_SEC;
+        out.latencyAve = static_cast<double>(totalUs) / static_cast<double>(totalCount) / USEC_PER_SEC;
     }
 
     if (totalUs > 0) {
-        out.bytesPerSec = static_cast<double>(out.totalBytes) * USEC_PER_SEC
-                        / static_cast<double>(totalUs);
+        out.bytesPerSec = static_cast<double>(out.totalBytes) * USEC_PER_SEC / static_cast<double>(totalUs);
     }
 }
 

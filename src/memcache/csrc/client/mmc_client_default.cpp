@@ -143,28 +143,29 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
     bandwidthCollector_ = bwCollector.get();
     metricMgr.RegisterCollector(std::move(bwCollector));
     auto ubsIoCollector = std::make_unique<UbsIoCollector>();
-    ubsIoCollector->SetProxy(ubsIoProxy_);  // 未启用 SSD 时 ubsIoProxy_ 为 nullptr, collector 内部优雅降级
+    ubsIoCollector->SetProxy(ubsIoProxy_); // 未启用 SSD 时 ubsIoProxy_ 为 nullptr, collector 内部优雅降级
     metricMgr.RegisterCollector(std::move(ubsIoCollector));
 
     MMC_RETURN_ERROR(RegisterPeriodicTask("client_metric_report", CLIENT_METRIC_REPORT_INTERVAL_SECONDS,
-                                         [this]() {
-                                             auto &metricMgr = MmcClientMetricManager::GetInstance();
-                                             auto snapshot = metricMgr.CollectAll();
-                                             StatsReportRequest req;
-                                             req.rank_ = rankId_;
-                                             for (size_t i = 0; i < static_cast<size_t>(MetricOp::COUNT); ++i) {
-                                                 req.bandwidths_[i] = snapshot.bandwidths[i];
-                                             }
-                                             req.ubsIo_ = snapshot.ubsIo;
-                                             StatsReportResponse resp;
-                                             const Result ret = metaNetClient_->SyncCall(req, resp, rpcRetryTimeOut_);
-                                             if (ret != MMC_OK) {
-                                                 MMC_LOG_WARN("Failed to report client metrics, ret: " << ret
-                                                              << ", window data will be accumulated into next report");
-                                             } else {
-                                                 metricMgr.ResetAll();  // 仅上报成功后才清零窗口计数器
-                                             }
-                                         }),
+                                          [this]() {
+                                              auto &metricMgr = MmcClientMetricManager::GetInstance();
+                                              auto snapshot = metricMgr.CollectAll();
+                                              StatsReportRequest req;
+                                              req.rank_ = rankId_;
+                                              for (size_t i = 0; i < static_cast<size_t>(MetricOp::COUNT); ++i) {
+                                                  req.bandwidths_[i] = snapshot.bandwidths[i];
+                                              }
+                                              req.ubsIo_ = snapshot.ubsIo;
+                                              StatsReportResponse resp;
+                                              const Result ret = metaNetClient_->SyncCall(req, resp, rpcRetryTimeOut_);
+                                              if (ret != MMC_OK) {
+                                                  MMC_LOG_WARN("Failed to report client metrics, ret: "
+                                                               << ret
+                                                               << ", window data will be accumulated into next report");
+                                              } else {
+                                                  metricMgr.ResetAll(); // 仅上报成功后才清零窗口计数器
+                                              }
+                                          }),
                      "Failed to register client metric report task");
 
     started_ = true;

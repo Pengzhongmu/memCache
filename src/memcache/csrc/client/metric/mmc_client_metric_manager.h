@@ -27,8 +27,8 @@ class MmcClientMetricManager {
 public:
     static MmcClientMetricManager &GetInstance();
     void RegisterCollector(std::unique_ptr<MmcClientMetricCollector> collector);
-    ClientMetricSnapshot CollectAll();    // 聚合各 collector (非破坏性), 调用 Collect()
-    void ResetAll();                      // 重置所有 collector 的窗口计数器，上报成功后调用
+    ClientMetricSnapshot CollectAll(); // 聚合各 collector (非破坏性), 调用 Collect()
+    void ResetAll();                   // 重置所有 collector 的窗口计数器，上报成功后调用
 
 private:
     std::vector<std::unique_ptr<MmcClientMetricCollector>> collectors_;

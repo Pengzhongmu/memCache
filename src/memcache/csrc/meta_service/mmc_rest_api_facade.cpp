@@ -109,43 +109,38 @@ void AppendOperationMetrics(std::ostringstream &oss, const std::string &metricNa
 }
 
 // 带两个 label 的 metric 值输出 (rank + backend)
-void AppendDualLabeledMetricValue(std::ostringstream &oss, const std::string &metricName,
-                                  const std::string &rank, const std::string &backend, uint64_t value)
+void AppendDualLabeledMetricValue(std::ostringstream &oss, const std::string &metricName, const std::string &rank,
+                                  const std::string &backend, uint64_t value)
 {
     oss << metricName << "{rank=\"" << rank << "\",backend=\"" << backend << "\"} " << value << '\n';
 }
 
 void AppendBandwidthPrometheus(std::ostringstream &oss, const std::string &rank, const std::string &backend,
-                               const std::string &operation,
-                               const ock::mmc::BandwidthMetricData &data)
+                               const std::string &operation, const ock::mmc::BandwidthMetricData &data)
 {
     // 窗口值 (gauge)
-    oss << "memcache_client_bandwidth_bytes{rank=\"" << rank
-        << "\",backend=\"" << backend << "\",operation=\"" << operation << "\"} " << data.totalBytes << '\n';
-    oss << "memcache_client_bandwidth_duration_ms{rank=\"" << rank
-        << "\",backend=\"" << backend << "\",operation=\"" << operation << "\"} " << data.totalDurationMs << '\n';
+    oss << "memcache_client_bandwidth_bytes{rank=\"" << rank << "\",backend=\"" << backend << "\",operation=\""
+        << operation << "\"} " << data.totalBytes << '\n';
+    oss << "memcache_client_bandwidth_duration_ms{rank=\"" << rank << "\",backend=\"" << backend << "\",operation=\""
+        << operation << "\"} " << data.totalDurationMs << '\n';
 
     // 累计值 (counter)
-    oss << "memcache_client_bandwidth_bytes_cum_total{rank=\"" << rank
-        << "\",backend=\"" << backend << "\",operation=\"" << operation << "\"} " << data.cumTotalBytes << '\n';
-    oss << "memcache_client_bandwidth_duration_ms_cum_total{rank=\"" << rank
-        << "\",backend=\"" << backend << "\",operation=\"" << operation << "\"} " << data.cumTotalDurationMs << '\n';
+    oss << "memcache_client_bandwidth_bytes_cum_total{rank=\"" << rank << "\",backend=\"" << backend
+        << "\",operation=\"" << operation << "\"} " << data.cumTotalBytes << '\n';
+    oss << "memcache_client_bandwidth_duration_ms_cum_total{rank=\"" << rank << "\",backend=\"" << backend
+        << "\",operation=\"" << operation << "\"} " << data.cumTotalDurationMs << '\n';
 
-    oss << "memcache_client_bandwidth_latency_seconds{rank=\"" << rank
-        << "\",backend=\"" << backend << "\",operation=\"" << operation << "\",quantile=\"P50\"} "
-        << data.latencyP50 << '\n';
-    oss << "memcache_client_bandwidth_latency_seconds{rank=\"" << rank
-        << "\",backend=\"" << backend << "\",operation=\"" << operation << "\",quantile=\"P90\"} "
-        << data.latencyP90 << '\n';
-    oss << "memcache_client_bandwidth_latency_seconds{rank=\"" << rank
-        << "\",backend=\"" << backend << "\",operation=\"" << operation << "\",quantile=\"P99\"} "
-        << data.latencyP99 << '\n';
-    oss << "memcache_client_bandwidth_latency_seconds{rank=\"" << rank
-        << "\",backend=\"" << backend << "\",operation=\"" << operation << "\",quantile=\"Avg\"} "
-        << data.latencyAve << '\n';
+    oss << "memcache_client_bandwidth_latency_seconds{rank=\"" << rank << "\",backend=\"" << backend
+        << "\",operation=\"" << operation << "\",quantile=\"P50\"} " << data.latencyP50 << '\n';
+    oss << "memcache_client_bandwidth_latency_seconds{rank=\"" << rank << "\",backend=\"" << backend
+        << "\",operation=\"" << operation << "\",quantile=\"P90\"} " << data.latencyP90 << '\n';
+    oss << "memcache_client_bandwidth_latency_seconds{rank=\"" << rank << "\",backend=\"" << backend
+        << "\",operation=\"" << operation << "\",quantile=\"P99\"} " << data.latencyP99 << '\n';
+    oss << "memcache_client_bandwidth_latency_seconds{rank=\"" << rank << "\",backend=\"" << backend
+        << "\",operation=\"" << operation << "\",quantile=\"Avg\"} " << data.latencyAve << '\n';
 
-    oss << "memcache_client_bandwidth_bytes_per_sec{rank=\"" << rank
-        << "\",backend=\"" << backend << "\",operation=\"" << operation << "\"} " << data.bytesPerSec << '\n';
+    oss << "memcache_client_bandwidth_bytes_per_sec{rank=\"" << rank << "\",backend=\"" << backend << "\",operation=\""
+        << operation << "\"} " << data.bytesPerSec << '\n';
 }
 
 void AppendUbsIoPrometheus(std::ostringstream &oss, const std::string &rank, const std::string &backend,
@@ -840,8 +835,8 @@ Result MmcRestApiFacade::BuildClientMetricsPrometheus(std::string &result) const
     const auto clientViews = MmcClientMetricStore::GetInstance().GetAll(CLIENT_METRIC_STALE_THRESHOLD_SECONDS);
     if (!clientViews.empty()) {
         // 窗口值 (gauge): 每 30s 重置
-        AppendMetricHeader(oss, "memcache_client_bandwidth_bytes",
-                           "Client bandwidth window bytes transferred", "gauge");
+        AppendMetricHeader(oss, "memcache_client_bandwidth_bytes", "Client bandwidth window bytes transferred",
+                           "gauge");
         AppendMetricHeader(oss, "memcache_client_bandwidth_duration_ms",
                            "Client bandwidth window duration in milliseconds", "gauge");
         // 累计值 (counter): 永不复位
@@ -855,14 +850,12 @@ Result MmcRestApiFacade::BuildClientMetricsPrometheus(std::string &result) const
                            "Client bandwidth instantaneous bytes per second", "gauge");
         AppendMetricHeader(oss, "memcache_client_ubs_io_disk_capacity_bytes",
                            "Client UBS IO SSD total capacity in bytes", "gauge");
-        AppendMetricHeader(oss, "memcache_client_ubs_io_disk_used_bytes",
-                           "Client UBS IO SSD used bytes", "gauge");
+        AppendMetricHeader(oss, "memcache_client_ubs_io_disk_used_bytes", "Client UBS IO SSD used bytes", "gauge");
         AppendMetricHeader(oss, "memcache_client_ubs_io_mem_capacity_bytes",
                            "Client UBS IO memory total capacity in bytes", "gauge");
-        AppendMetricHeader(oss, "memcache_client_ubs_io_mem_used_bytes",
-                           "Client UBS IO memory used bytes", "gauge");
-        AppendMetricHeader(oss, "memcache_client_metric_stale",
-                           "Client metric stale status (1 = stale, 0 = fresh)", "gauge");
+        AppendMetricHeader(oss, "memcache_client_ubs_io_mem_used_bytes", "Client UBS IO memory used bytes", "gauge");
+        AppendMetricHeader(oss, "memcache_client_metric_stale", "Client metric stale status (1 = stale, 0 = fresh)",
+                           "gauge");
     }
     for (const auto &view : clientViews) {
         if (view.rank == UINT32_MAX) {

@@ -23,11 +23,17 @@ namespace mmc {
 // 填充 ClientMetricSnapshot.ubsIo (gauge 模式, 上报后不 Reset)
 class UbsIoCollector : public MmcClientMetricCollector {
 public:
-    std::string Name() const override { return "ubs_io"; }
+    std::string Name() const override
+    {
+        return "ubs_io";
+    }
     void Collect(ClientMetricSnapshot &out) const override;
-    void Reset() override {}  // gauge 类瞬时值, 无需 Reset
+    void Reset() override {} // gauge 类瞬时值, 无需 Reset
 
-    void SetProxy(MmcUbsIoProxyPtr proxy) { ubsIoProxy_ = std::move(proxy); }
+    void SetProxy(MmcUbsIoProxyPtr proxy)
+    {
+        ubsIoProxy_ = std::move(proxy);
+    }
 
 private:
     MmcUbsIoProxyPtr ubsIoProxy_;

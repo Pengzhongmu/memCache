@@ -23,8 +23,8 @@ namespace {
 uint64_t CurrentTimeMs()
 {
     return static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::milliseconds>(
-            std::chrono::system_clock::now().time_since_epoch()).count());
+        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
+            .count());
 }
 } // namespace
 
@@ -39,7 +39,7 @@ Result MmcClientMetricStore::Update(const StatsReportRequest &req)
     std::unique_lock<std::shared_mutex> lock(mutex_);
     Entry &entry = entries_[req.rank_];
     entry.rank = req.rank_;
-    entry.lastUpdateMs = CurrentTimeMs();  // meta 本机时钟写入, 读时用于判 stale
+    entry.lastUpdateMs = CurrentTimeMs(); // meta 本机时钟写入, 读时用于判 stale
     for (size_t i = 0; i < static_cast<size_t>(MetricOp::COUNT); ++i) {
         entry.bandwidths[i] = req.bandwidths_[i];
     }
@@ -59,7 +59,7 @@ std::vector<RankMetricView> MmcClientMetricStore::GetAll(uint32_t staleThreshold
         RankMetricView view;
         view.rank = entry.rank;
         view.lastUpdateMs = entry.lastUpdateMs;
-        view.stale = (nowMs - entry.lastUpdateMs) > staleThresholdMs;  // 现场计算, 不落盘
+        view.stale = (nowMs - entry.lastUpdateMs) > staleThresholdMs; // 现场计算, 不落盘
         for (size_t i = 0; i < static_cast<size_t>(MetricOp::COUNT); ++i) {
             view.bandwidths[i] = entry.bandwidths[i];
         }
