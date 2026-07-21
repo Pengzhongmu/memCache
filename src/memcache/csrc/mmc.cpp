@@ -142,6 +142,8 @@ std::string local_config_to_string(const local_config &config)
     oss << "  hbm_size: " << config.hbm_size << "\n";
     oss << "  max_dram_size: " << config.max_dram_size << "\n";
     oss << "  max_hbm_size: " << config.max_hbm_size << "\n";
+    oss << "  tag: " << config.tag << "\n";
+    oss << "  tag_op_info: " << config.tag_op_info << "\n";
     oss << "  client_retry_milliseconds: " << config.client_retry_milliseconds << "\n";
     oss << "  client_timeout_seconds: " << config.client_timeout_seconds << "\n";
     oss << "  read_thread_pool_size: " << config.read_thread_pool_size << "\n";

@@ -253,6 +253,38 @@ TEST_F(TestMmcConfiguration, ValidateLocalServiceConfigTest)
     ASSERT_EQ(zeroConfig.localHBMSize, 0);                   // 保持为0
 }
 
+TEST_F(TestMmcConfiguration, ValidateConfRejectsOverlongTag)
+{
+    ClientConfig clientConfig;
+    auto config = CreateLocalConfigWithCurrentDefaults();
+    const std::string overlongTag(MMC_TAG_MAX_LEN + 1, 'A');
+    SafeCopy(overlongTag, config.tag, sizeof(config.tag));
+
+    ASSERT_TRUE(clientConfig.Setup(&config));
+    EXPECT_FALSE(clientConfig.ValidateConf().empty());
+}
+
+TEST_F(TestMmcConfiguration, SetupWithMultipleTagRoutesProducesLocalServiceConfig)
+{
+    ClientConfig clientConfig;
+    auto config = CreateLocalConfigWithCurrentDefaults();
+    SafeCopy("SUPER_NODE_0", config.tag, sizeof(config.tag));
+    SafeCopy("SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1,SUPER_NODE_1:DEVICE_RDMA:SUPER_NODE_2", config.tag_op_info,
+             sizeof(config.tag_op_info));
+
+    ASSERT_TRUE(clientConfig.Setup(&config));
+    EXPECT_TRUE(clientConfig.ValidateConf().empty());
+    EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG), "SUPER_NODE_0");
+    EXPECT_EQ(clientConfig.GetString(ConfConstant::OKC_MMC_LOCAL_SERVICE_TAG_OP_INFO),
+              "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1,SUPER_NODE_1:DEVICE_RDMA:SUPER_NODE_2");
+
+    mmc_local_service_config_t localServiceConfig{};
+    clientConfig.GetLocalServiceConfig(localServiceConfig);
+    EXPECT_STREQ(localServiceConfig.tag, "SUPER_NODE_0");
+    EXPECT_STREQ(localServiceConfig.tagOpInfo,
+                 "SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1,SUPER_NODE_1:DEVICE_RDMA:SUPER_NODE_2");
+}
+
 TEST_F(TestMmcConfiguration, SetTest)
 {
     Configuration configuration;

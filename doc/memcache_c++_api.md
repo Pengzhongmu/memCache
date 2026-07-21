@@ -17,6 +17,8 @@ C++语言接口功能齐全，基于面向对象设计，提供统一的 `Object
 - `log_level`: 日志级别，如 `debug`、`info`、`warn`、`error`
 - `world_size`: 最大 rank 数
 - `protocol`: 数据传输协议，如 `host_rdma`、`host_urma`、`host_tcp`、`device_rdma`、`device_urma`、`device_uboe`、`device_sdma`
+- `tag`: 当前rank所属的传输域；相同HCCS域使用相同tag
+- `tag_op_info`: 跨tag传输规则，格式为逗号分隔的 `tag:OP_TYPE:tag`;
 - `hcom_url`: HCOM 服务地址
 - `dram_size` / `hbm_size`: 本地服务 DRAM / HBM 容量
 - `max_dram_size` / `max_hbm_size`: 所有本地进程可使用的 DRAM / HBM 总上限。
