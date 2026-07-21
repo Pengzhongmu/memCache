@@ -1701,8 +1701,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
     if (dstMedium != MEDIA_SSD && freeSize < objMeta->Size()) {
-        MMC_LOG_DEBUG("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_space, freeSize=" << freeSize
-                                         << ", need=" << objMeta->Size());
+        MMC_LOG_DEBUG("Evict REMOVE key=" << key << " from " << srcMediaType
+                                         << " reason=no_space, freeSize=" << freeSize << ", need=" << objMeta->Size());
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, dstMedium, false);
     }
