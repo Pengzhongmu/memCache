@@ -54,6 +54,16 @@ typedef void (*UbsioMetaEventCallbackC)(void *context, const UbsioMetaEventC *ev
 
 using ubsio_register_meta_event_callbackFunc = int32_t (*)(UbsioMetaEventCallbackC callback, void *context);
 
+// UBS IO resource info (C ABI compatible, mirrors UbsioResourceInfo in dl_ubsio_api C header)
+struct UbsioResourceInfo {
+    uint64_t diskCap{0};   // SSD total capacity in bytes
+    uint64_t diskUsed{0};  // SSD used in bytes
+    uint64_t memCap{0};    // memory total capacity in bytes
+    uint64_t memUsed{0};   // memory used in bytes
+};
+
+using ubsio_get_resource_infoFunc = int32_t (*)(UbsioResourceInfo *);
+
 class DlUbsioApi {
 public:
     static Result LoadLibrary();
@@ -176,6 +186,14 @@ public:
         return pUbsioRegisterMetaEventCallback(callback, context);
     }
 
+    static inline Result UbsiogetResourceInfo(UbsioResourceInfo &info)
+    {
+        if (pUbsioGetResourceInfo == nullptr) {
+            return MMC_NOT_INITIALIZED;
+        }
+        return pUbsioGetResourceInfo(&info);
+    }
+
 private:
     static std::mutex gMutex;
     static bool gLoaded;
@@ -196,6 +214,7 @@ private:
     static ubsio_batch_get_lengthFunc pUbsioBatchGetLength;
     static ubsio_batch_free_addressFunc pUbsioBatchFreeAddress;
     static ubsio_register_meta_event_callbackFunc pUbsioRegisterMetaEventCallback;
+    static ubsio_get_resource_infoFunc pUbsioGetResourceInfo;
 };
 } // namespace mmc
 } // namespace ock

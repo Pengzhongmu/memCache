@@ -30,6 +30,7 @@
 
 namespace ock {
 namespace mmc {
+class BandwidthCollector;
 class MmcClientDefault : public MmcReferable {
 public:
     ~MmcClientDefault() override = default;
@@ -96,6 +97,8 @@ public:
     {
         return rankId_;
     }
+
+    BandwidthCollector *GetBandwidthCollector() const { return bandwidthCollector_; }
 
     static Result RegisterInstance()
     {
@@ -197,6 +200,7 @@ private:
     uint64_t batchChunkSize_ = 0;
     uint32_t batchChunkCount_ = 0;
     LocalGvaBlobTracker gvaBlobTracker_{};
+    BandwidthCollector *bandwidthCollector_ = nullptr;
 };
 
 uint32_t MmcClientDefault::RankId(const affinity_policy &policy)
