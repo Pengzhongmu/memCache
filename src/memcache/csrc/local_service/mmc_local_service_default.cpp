@@ -677,11 +677,11 @@ Result MmcLocalServiceDefault::UpdateConfig()
     if (oldMetaUrl != newMetaUrl) {
         MMC_LOG_INFO("meta_service_url changed from " << oldMetaUrl << " to " << newMetaUrl);
         if (metaNetClient_ != nullptr) {
-            auto ret = metaNetClient_->UpdateServerUrl(newMetaUrl);
-            if (ret != MMC_OK) {
+            if (auto ret = metaNetClient_->UpdateServerUrl(newMetaUrl); ret == MMC_OK) {
+                SafeCopy(newMetaUrl, options_.discoveryURL, DISCOVERY_URL_SIZE);
+            } else {
                 MMC_LOG_ERROR("Failed to update meta net client server URL");
             }
-            SafeCopy(newMetaUrl, options_.discoveryURL, DISCOVERY_URL_SIZE);
         }
     }
 
@@ -691,11 +691,11 @@ Result MmcLocalServiceDefault::UpdateConfig()
     if (oldStoreUrl != newStoreUrl) {
         MMC_LOG_INFO("config_store_url changed from " << oldStoreUrl << " to " << newStoreUrl);
         if (bmProxyPtr_ != nullptr) {
-            auto ret = bmProxyPtr_->UpdateStoreUrl(newStoreUrl);
-            if (ret != MMC_OK) {
+            if (auto ret = bmProxyPtr_->UpdateStoreUrl(newStoreUrl); ret == MMC_OK) {
+                SafeCopy(newStoreUrl, options_.bmIpPort, DISCOVERY_URL_SIZE);
+            } else {
                 MMC_LOG_ERROR("Failed to update bm store URL");
             }
-            SafeCopy(newStoreUrl, options_.bmIpPort, DISCOVERY_URL_SIZE);
         }
     }
 
