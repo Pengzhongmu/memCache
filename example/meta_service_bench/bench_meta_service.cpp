@@ -64,6 +64,7 @@
 #include "mmc_meta_service.h"
 #include "mmc_msg_client_meta.h"
 #include "mmc_net_common.h"
+#include "mmc_ptracer.h"
 #include "mmc_ref.h"
 #include "mmc_types.h"
 
@@ -92,6 +93,8 @@ constexpr uint16_t kEvictThresholdHigh = 95;
 constexpr uint16_t kEvictThresholdLow = 90;
 constexpr int kLogRotationFileSize = 2 * 1024 * 1024;
 constexpr int kLogRotationFileCount = 20;
+constexpr const char *kPtracerDumpPath = "/var/log/memfabric_hybrid";
+constexpr int kPtracerType = 1;
 constexpr int kRpcTimeoutMs = 30000;
 constexpr int kNetClientThreadCount = 2;
 constexpr int kMetaServiceRankId = 0;
@@ -446,9 +449,17 @@ int RunMetaService(const std::string &metaUrl, const std::string &bmUrl,
     cfg.logRotationFileCount = kLogRotationFileCount;
     cfg.accTlsConfig.tlsEnable = false;
 
+    ptracer_config_t ptraceConfig{.tracerType = kPtracerType, .dumpFilePath = kPtracerDumpPath};
+    const auto ptraceResult = ptracer_init(&ptraceConfig);
+    if (ptraceResult != MMC_OK) {
+        TermLog("[meta_service] Warning, init ptracer failed, result: %d, msg: %s\n",
+                ptraceResult, ptracer_get_last_err_msg());
+    }
+
     auto svc = MmcMakeRef<MmcMetaService>("benchMetaService");
     if (svc->Start(cfg) != MMC_OK) {
         TermLog("[meta_service] Failed to start!\n");
+        ptracer_uninit();
         return 1;
     }
     TermLog("[meta_service] Started at %s\n", metaUrl.c_str());
@@ -461,6 +472,7 @@ int RunMetaService(const std::string &metaUrl, const std::string &bmUrl,
     int sig = 0;
     sigwait(&mask, &sig);
     svc->Stop();
+    ptracer_uninit();
     TermLog("[meta_service] Stopped (signal %d)\n", sig);
     return 0;
 }
