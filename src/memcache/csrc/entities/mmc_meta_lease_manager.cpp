@@ -37,6 +37,10 @@ Result MmcMetaLeaseManager::Add(uint32_t id, uint32_t requestId, uint64_t ttl)
 Result MmcMetaLeaseManager::Remove(uint32_t id, uint32_t requestId)
 {
     MMC_LOG_DEBUG("MmcMetaLeaseManager Remove id " << id << " requestId " << requestId);
+    auto opId = GenerateClientId(id, requestId);
+    if (useClient.count(opId) == 0) {
+        MMC_LOG_INFO("MmcMetaLeaseManager Remove not find id " << id << " requestId " << requestId << " opId: " << opId);
+    }
     useClient.erase(GenerateClientId(id, requestId));
     return MMC_OK;
 }
@@ -58,6 +62,7 @@ void MmcMetaLeaseManager::Wait()
         std::min<uint64_t>(std::max<uint64_t>(1, defaultTtlMs_ / 10ULL), MMC_DATA_TTL_MS / 10ULL);
     while (!useClient.empty()) {
         if ((ock::dagger::Monotonic::TimeUs() / 1000ULL) >= lease_) {
+            MMC_LOG_INFO("MmcMetaLeaseManager Wait " << " ttl " << waitIntervalMs);
             return;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(waitIntervalMs));
