@@ -113,7 +113,10 @@ Result MetaNetClient::UpdateServerUrl(const std::string &url)
     }
 
     NetEngineOptions options;
-    NetEngineOptions::ExtractIpPortFromUrl(url, options);
+    if (NetEngineOptions::ExtractIpPortFromUrl(url, options) != MMC_OK) {
+        MMC_LOG_ERROR("Invalid url: " << url);
+        return MMC_INVALID_PARAM;
+    }
     if (ip_ == options.ip && port_ == options.port) {
         MMC_LOG_INFO("server URL is the same, skip update: " << url);
         return MMC_OK;
