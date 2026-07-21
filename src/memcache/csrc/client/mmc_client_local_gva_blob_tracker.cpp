@@ -267,6 +267,14 @@ void LocalGvaBlobTracker::RemoveExpired()
         }
         LocalGvaBlobInfoPtr info = *blobInfo;
         if (info->IsLeaseExpired(NowMs()) || info->operateQueue.empty()) {
+            if (info->blob.state_ == BlobState::ALLOCATED) {
+                TP_TRACE_RECORD(TP_MMC_TRACKER_EVICT_ALLOCATED, 1000ULL, 0);
+            } else if (info->blob.state_ == BlobState::READABLE) {
+                TP_TRACE_RECORD(TP_MMC_TRACKER_EVICT_READABLE, 1000ULL, 0);
+            } else {
+                TP_TRACE_RECORD(TP_MMC_TRACKER_EVICT_NONE, 1000ULL, 0);
+            }
+
             (void)intervals_.RemoveAt(info->blob.gva_);
             it = blobStartByKey_.erase(it);
         } else {
