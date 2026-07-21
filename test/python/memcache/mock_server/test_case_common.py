@@ -100,6 +100,9 @@ class TestClient:
     def batch_copy_layers(self, gvas: List[int], sizes: List[List[int]], direct: int):
         return self.execute("batch_copy_layers", [gvas, sizes, direct])
 
+    def batch_write_finish(self, keys: List[str], res: List[int]):
+        return self.execute("batch_write_finish", [keys, res])
+
     def batch_add_lease(self, keys: List[str], lease_ttl_ms: int = 0):
         return self.execute("batch_add_lease", [keys, lease_ttl_ms])
 

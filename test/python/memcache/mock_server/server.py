@@ -294,6 +294,12 @@ class MmcTest(TestServer):
                 3,
             ),
             CliCommand(
+                "batch_write_finish",
+                "batch notify write finish: [keys] [res]",
+                self.batch_write_finish,
+                2,
+            ),
+            CliCommand(
                 "batch_add_lease",
                 "batch add read lease: [keys] [lease_ttl_ms]",
                 self.batch_add_lease,
@@ -686,6 +692,11 @@ class MmcTest(TestServer):
             self.cli_return(str([result, tensor_sums]))
         finally:
             self._unregister_registered_buffers(registered)
+
+    @result_handler
+    def batch_write_finish(self, keys: List[str], res: List[int]):
+        results = self._store.batch_write_finish(keys, res)
+        self.cli_return(results)
 
     @result_handler
     def batch_add_lease(self, keys: List[str], lease_ttl_ms: int = 0):
