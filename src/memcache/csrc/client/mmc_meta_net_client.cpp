@@ -98,7 +98,10 @@ void MetaNetClient::Stop()
 
 Result MetaNetClient::Connect(const std::string &url)
 {
-    serverUrl_ = url;
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        serverUrl_ = url;
+    }
     return ResolveAndConnect(false);
 }
 
@@ -110,10 +113,18 @@ Result MetaNetClient::Reconnect()
 Result MetaNetClient::ResolveAndConnect(bool isForce)
 {
     MMC_ASSERT_LOG_AND_RETURN(engine_ != nullptr, "engine_ is nullptr", MMC_NOT_INITIALIZED);
+    // Snapshot serverUrl_ under mutex_ (UpdateServerUrl may change it on the config
+    // polling thread). Resolve and ConnectToPeer outside the lock so that UpdateServerUrl
+    // can update serverUrl_ during the sleep in HandleLinkBroken.
+    std::string url;
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        url = serverUrl_;
+    }
     std::string ip;
     uint16_t port = 0;
-    if (resolver_ == nullptr || !resolver_(serverUrl_, ip, port)) {
-        MMC_LOG_ERROR("Failed to resolve server url: " << serverUrl_);
+    if (resolver_ == nullptr || !resolver_(url, ip, port)) {
+        MMC_LOG_ERROR("Failed to resolve server url: " << url);
         return MMC_INVALID_PARAM;
     }
     Result ret = engine_->ConnectToPeer(rankId_, ip, port, link2Index_, isForce);
@@ -121,8 +132,39 @@ Result MetaNetClient::ResolveAndConnect(bool isForce)
         MMC_LOG_ERROR("MetaNetClient connect " << ip << ", port " << port << " failed, ret: " << ret);
         return ret;
     }
+    {
+        std::lock_guard<std::mutex> guard(mutex_);
+        ip_ = ip;
+        port_ = port;
+    }
+    return MMC_OK;
+}
+
+Result MetaNetClient::UpdateServerUrl(const std::string &url)
+{
+    std::lock_guard<std::mutex> guard(mutex_);
+    if (!started_) {
+        MMC_LOG_WARN("MetaNetClient not started, cannot update server URL");
+        return MMC_NOT_STARTED;
+    }
+
+    std::string ip;
+    uint16_t port = 0;
+    if (resolver_ == nullptr || !resolver_(url, ip, port)) {
+        MMC_LOG_ERROR("Invalid url: " << url);
+        return MMC_INVALID_PARAM;
+    }
+    if (ip_ == ip && port_ == port) {
+        MMC_LOG_INFO("server URL is the same, skip update: " << url);
+        return MMC_OK;
+    }
+
+    MMC_LOG_INFO("update server URL from " << ip_ << ":" << port_ << " to " << ip << ":" << port);
+    serverUrl_ = url;
     ip_ = ip;
     port_ = port;
+    // Lazy: do not disconnect current connection.
+    // When the connection breaks, HandleLinkBroken will re-resolve serverUrl_ and reconnect.
     return MMC_OK;
 }
 
@@ -180,7 +222,7 @@ Result MetaNetClient::HandleLinkBroken(const NetLinkPtr &link)
     MMC_ASSERT_LOG_AND_RETURN(engine_ != nullptr, "engine_ is nullptr", MMC_NOT_INITIALIZED);
     for (uint32_t count = 0; count < retryCount_; count++) {
         // Re-resolve serverUrl_ on every retry so a DNS record repointed to a
-        // new meta service IP is picked up automatically.
+        // new meta service IP (or an UpdateServerUrl change) is picked up automatically.
         Result ret = ResolveAndConnect(true);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("MetaNetClient reconnect attempt " << count << " failed, ret: " << ret);
