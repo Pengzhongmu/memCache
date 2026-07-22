@@ -162,15 +162,21 @@ public:
         std::random_device rd;
         std::mt19937 rng(rd());
         std::shuffle(candidates.begin(), candidates.end(), rng);
+        uint32_t currentRank = UINT32_MAX;
+        const std::string *currentTag = nullptr;
         if (allocReq.preferredRank_.size() == 1) {
-            auto preferredTag = rankTags.find(allocReq.preferredRank_[0]);
+            currentRank = allocReq.preferredRank_[0];
+            auto preferredTag = rankTags.find(currentRank);
             if (preferredTag != rankTags.end() && !preferredTag->second.empty()) {
+                currentTag = &preferredTag->second;
                 std::stable_partition(candidates.begin(), candidates.end(), [&](const auto &candidate) {
                     auto candidateTag = rankTags.find(candidate->first.rank_);
-                    return candidateTag != rankTags.end() && candidateTag->second == preferredTag->second;
+                    return candidateTag != rankTags.end() && candidateTag->second == *currentTag;
                 });
             }
         }
+        const bool logAffinity = currentTag != nullptr &&
+                                 MmcOutLogger::Instance().GetLogLevel() == DEBUG_LEVEL;
         size_t allocatedCount = 0;
         for (const auto &it : candidates) {
             if (excludeRanks.find(it->first.rank_) != excludeRanks.end()) {
@@ -178,6 +184,17 @@ public:
             }
             MmcMemBlobPtr blob = it->second->Alloc(allocReq.blobSize_);
             if (blob != nullptr) {
+                if (logAffinity) {
+                    const auto selectedTag = rankTags.find(it->first.rank_);
+                    const bool sameTag = selectedTag != rankTags.end() && selectedTag->second == *currentTag;
+                    MMC_LOG_DEBUG("Affinity allocate, currentRank=" << currentRank << ", currentTag=" << *currentTag
+                                                                    << ", selectedRank=" << it->first.rank_
+                                                                    << ", selectedTag="
+                                                                    << (selectedTag == rankTags.end()
+                                                                            ? ""
+                                                                            : selectedTag->second)
+                                                                    << ", sameTag=" << sameTag);
+                }
                 blobs.push_back(blob);
                 allocatedCount++;
                 if (allocatedCount >= allocReq.numBlobs_) {
