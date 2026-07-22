@@ -1179,6 +1179,14 @@ Result MmcMetaManager::Query(const std::string &key, uint64_t operateId, uint32_
         return MMC_UNMATCHED_KEY;
     }
 
+    TP_TRACE_BEGIN(TP_MMC_META_QUERY_PROMOTE_LRU);
+    auto ret = metaContainer_->Promote(key);
+    TP_TRACE_END(TP_MMC_META_QUERY_PROMOTE_LRU, ret)
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("Query key: " << key << " Promote failed. ErrCode: " << ret);
+        return ret;
+    }
+
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     std::vector<MmcMemBlobDesc> blobs;
     objMeta->GetBlobsDesc(blobs);
@@ -1209,10 +1217,18 @@ Result MmcMetaManager::AddLease(const std::string &key, uint64_t operateId, uint
         return MMC_UNMATCHED_KEY;
     }
 
+    TP_TRACE_BEGIN(TP_MMC_META_ADD_LEASE_PROMOTE_LRU);
+    auto ret = metaContainer_->Promote(key);
+    TP_TRACE_END(TP_MMC_META_ADD_LEASE_PROMOTE_LRU, ret);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("AddLease key: " << key << " Promote failed. ErrCode: " << ret);
+        return ret;
+    }
+
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     std::vector<MmcMemBlobPtr> blobs = objMeta->GetBlobs();
     MmcMemBlobPtr selectedBlob = nullptr;
-    Result ret = SelectReadableGvaBlob(blobs, selectedBlob);
+    ret = SelectReadableGvaBlob(blobs, selectedBlob);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("AddLease requires one readable GVA blob, optionally with one SSD blob, key:"
                       << key << ", blobNum:" << blobs.size());
