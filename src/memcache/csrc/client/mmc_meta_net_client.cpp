@@ -11,6 +11,7 @@
 */
 #include "mmc_meta_net_client.h"
 
+#include "mmc_ip_validator.h"
 #include "mmc_msg_base.h"
 #include "mmc_msg_client_meta.h"
 
@@ -22,7 +23,11 @@ std::mutex MetaNetClientFactory::instanceMutex_;
 MetaNetClient::~MetaNetClient() {}
 MetaNetClient::MetaNetClient(const std::string &serverUrl, const std::string &inputName)
     : serverUrl_(serverUrl), name_(inputName)
-{}
+{
+    resolver_ = [](const std::string &url, std::string &ip, uint16_t &port) {
+        return ResolveUrlToIpPort(url, ip, port);
+    };
+}
 
 Result MetaNetClient::Start(const NetEngineOptions &config)
 {
@@ -93,13 +98,31 @@ void MetaNetClient::Stop()
 
 Result MetaNetClient::Connect(const std::string &url)
 {
-    NetEngineOptions options;
-    NetEngineOptions::ExtractIpPortFromUrl(url, options);
+    serverUrl_ = url;
+    return ResolveAndConnect(false);
+}
+
+Result MetaNetClient::Reconnect()
+{
+    return ResolveAndConnect(true);
+}
+
+Result MetaNetClient::ResolveAndConnect(bool isForce)
+{
     MMC_ASSERT_LOG_AND_RETURN(engine_ != nullptr, "engine_ is nullptr", MMC_NOT_INITIALIZED);
-    MMC_RETURN_ERROR(engine_->ConnectToPeer(rankId_, options.ip, options.port, link2Index_, false),
-                     "MetaNetClient Connect " << url << " failed");
-    ip_ = options.ip;
-    port_ = options.port;
+    std::string ip;
+    uint16_t port = 0;
+    if (resolver_ == nullptr || !resolver_(serverUrl_, ip, port)) {
+        MMC_LOG_ERROR("Failed to resolve server url: " << serverUrl_);
+        return MMC_INVALID_PARAM;
+    }
+    Result ret = engine_->ConnectToPeer(rankId_, ip, port, link2Index_, isForce);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("MetaNetClient connect " << ip << ", port " << port << " failed, ret: " << ret);
+        return ret;
+    }
+    ip_ = ip;
+    port_ = port;
     return MMC_OK;
 }
 
@@ -156,9 +179,11 @@ Result MetaNetClient::HandleLinkBroken(const NetLinkPtr &link)
     MMC_LOG_INFO(name_ << " link broken");
     MMC_ASSERT_LOG_AND_RETURN(engine_ != nullptr, "engine_ is nullptr", MMC_NOT_INITIALIZED);
     for (uint32_t count = 0; count < retryCount_; count++) {
-        Result ret = engine_->ConnectToPeer(rankId_, ip_, port_, link2Index_, false);
+        // Re-resolve serverUrl_ on every retry so a DNS record repointed to a
+        // new meta service IP is picked up automatically.
+        Result ret = ResolveAndConnect(true);
         if (ret != MMC_OK) {
-            MMC_LOG_ERROR("MetaNetClient Connect " << ip_ << ", port " << port_ << " failed");
+            MMC_LOG_ERROR("MetaNetClient reconnect attempt " << count << " failed, ret: " << ret);
         } else {
             if (retryHandler_ != nullptr) {
                 MMC_LOG_INFO("call retry handler when reconnect to " << ip_ << ", port " << port_);
