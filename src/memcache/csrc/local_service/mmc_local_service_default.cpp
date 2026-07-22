@@ -140,6 +140,8 @@ Result MmcLocalServiceDefault::InitBm()
     mmc_bm_create_config_t createConfig = {.id = options_.createId,
                                            .memberSize = options_.worldSize,
                                            .dataOpType = options_.dataOpType,
+                                           .tag = options_.tag,
+                                           .tagOpInfo = options_.tagOpInfo,
                                            .localDRAMSize = options_.localDRAMSize,
                                            .localMaxDRAMSize = options_.localMaxDRAMSize,
                                            .localHBMSize = options_.localHBMSize,
@@ -188,6 +190,7 @@ Result MmcLocalServiceDefault::RegisterBm()
     BmRegisterRequest req;
     req.rank_ = options_.rankId;
     req.backendId_ = ResolveBackendId();
+    req.tag_ = options_.tag;
     req.storageEnabled_ = options_.storageEnabled;
     for (MediaType type = MEDIA_HBM; type != MEDIA_NONE;) {
         uint64_t gva = bmProxyPtr_->GetGva(type);

@@ -154,9 +154,17 @@ public:
         return ret;
     };
 
-    Result Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo)
+    Result Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo, const std::string &tag = "")
     {
         globalAllocLock_.LockWrite();
+        // 相同rank不同介质tag相同
+        auto tagIter = rankTags_.find(loc.rank_);
+        if (tagIter != rankTags_.end() && tagIter->second != tag) {
+            globalAllocLock_.UnlockWrite();
+            MMC_LOG_ERROR("Mount rank tag mismatch, rank: " << loc.rank_ << ", registered tag: " << tagIter->second
+                                                             << ", new tag: " << tag);
+            return MMC_INVALID_PARAM;
+        }
         auto iter = allocators_.find(loc);
         if (iter != allocators_.end()) {
             globalAllocLock_.UnlockWrite();
@@ -164,6 +172,7 @@ public:
             return MMC_OK;
         }
 
+        rankTags_[loc.rank_] = tag;
         allocators_[loc] = MmcBlobAllocator::Create(loc, localMemInitInfo);
 
         MMC_LOG_INFO("Mount bm on " << loc << ", capacity:" << localMemInitInfo.capacity_ << "  successfully");
@@ -236,6 +245,16 @@ public:
             return MMC_INVALID_PARAM;
         }
         allocators_.erase(iter);
+        bool rankMounted = false;
+        for (const auto &entry : allocators_) {
+            if (entry.first.rank_ == loc.rank_) {
+                rankMounted = true;
+                break;
+            }
+        }
+        if (!rankMounted) {
+            rankTags_.erase(loc.rank_);
+        }
         MMC_LOG_DEBUG("Unmount one bm successfully, loc: " << loc);
         globalAllocLock_.UnlockWrite();
         return MMC_OK;
@@ -381,7 +400,7 @@ private:
         Result ret;
         switch (allocReq.flags_ & 0xFF) {
             case ALLOC_ARRANGE:
-                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
+                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks, rankTags_);
                 break;
 
             case ALLOC_FORCE_BY_RANK:
@@ -389,11 +408,11 @@ private:
                 break;
 
             case ALLOC_RANDOM:
-                ret = MmcLocalityStrategy::RandomAssign(allocators_, allocReq, blobs, excludeRanks);
+                ret = MmcLocalityStrategy::RandomAssign(allocators_, allocReq, blobs, excludeRanks, rankTags_);
                 break;
 
             default:
-                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks);
+                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks, rankTags_);
                 break;
         }
         return ret;
@@ -412,6 +431,7 @@ private:
     }
 
     MmcAllocators allocators_;
+    MmcRankTags rankTags_;
     ReadWriteLock globalAllocLock_;
 };
 

@@ -503,6 +503,8 @@ int32_t mmc_set_log_level(int level);
 - `logFunc`: 外部日志函数
 - `hcomTlsConfig`: 本地服务的TLS配置
 - `configStoreTlsConfig`: config store的TLS配置
+- `tag`: 当前本地服务所属的传输域标签
+- `tagOpInfo`: tag之间的传输路由规则
 
 ### mmc_buffer
 内存缓冲区结构体，包含内存地址、类型和长度信息。

@@ -76,6 +76,8 @@ TEST_F(TestLocalConfigUtils, CreateDefaultLocalConfigReturnsExpectedDefaults)
     EXPECT_STREQ(config.hcom_tls_key_path, "");
     EXPECT_STREQ(config.hcom_tls_key_pass_path, "");
     EXPECT_STREQ(config.hcom_tls_decrypter_path, "");
+    EXPECT_STREQ(config.tag, "");
+    EXPECT_STREQ(config.tag_op_info, "");
 }
 
 TEST_F(TestLocalConfigUtils, LocalConfigToStringReturnsExpectedFormat)
@@ -123,6 +125,8 @@ TEST_F(TestLocalConfigUtils, LocalConfigToStringReturnsExpectedFormat)
     SafeCopy("/hcom/key.pem", config.hcom_tls_key_path, sizeof(config.hcom_tls_key_path));
     SafeCopy("/hcom/key.pass", config.hcom_tls_key_pass_path, sizeof(config.hcom_tls_key_pass_path));
     SafeCopy("/hcom/dec.so", config.hcom_tls_decrypter_path, sizeof(config.hcom_tls_decrypter_path));
+    SafeCopy("SUPER_NODE_0", config.tag, sizeof(config.tag));
+    SafeCopy("SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1", config.tag_op_info, sizeof(config.tag_op_info));
 
     const std::string expected = "LocalConfig {\n"
                                  "  meta_service_url: tcp://10.0.0.1:5000\n"
@@ -136,6 +140,8 @@ TEST_F(TestLocalConfigUtils, LocalConfigToStringReturnsExpectedFormat)
                                  "  hbm_size: 4GB\n"
                                  "  max_dram_size: 128GB\n"
                                  "  max_hbm_size: 256GB\n"
+                                 "  tag: SUPER_NODE_0\n"
+                                 "  tag_op_info: SUPER_NODE_0:DEVICE_RDMA:SUPER_NODE_1\n"
                                  "  client_retry_milliseconds: 1234\n"
                                  "  client_timeout_seconds: 56\n"
                                  "  read_thread_pool_size: 12\n"

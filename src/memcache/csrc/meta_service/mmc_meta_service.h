@@ -40,7 +40,7 @@ public:
 
     Result BmRegister(uint32_t rank, std::vector<uint16_t> mediaType, std::vector<uint64_t> bm,
                       std::vector<uint64_t> capacity, std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList,
-                      bool storageEnabled = false, const std::string &backendId = "");
+                      bool storageEnabled = false, const std::string &backendId = "", const std::string &tag = "");
 
     Result BmUnregister(uint32_t rank, uint16_t mediaType);
 
