@@ -858,7 +858,7 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
             break;
         }
     }
-    const MmcThreadPoolPtr &pool = (hasActiveLease && removeThreadPool_ != nullptr) ? removeThreadPool_ : threadPool_;
+    const MmcThreadPoolPtr &pool = hasActiveLease ? removeThreadPool_ : threadPool_;
 
     auto future = pool->Enqueue(
         [&](const std::string keyL, const MmcMemObjMetaPtr metaL, MmcGlobalAllocatorPtr allocator,
