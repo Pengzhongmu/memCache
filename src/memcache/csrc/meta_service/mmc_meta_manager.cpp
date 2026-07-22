@@ -845,7 +845,27 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
 void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta,
                                     const MmcBlobFilterPtr &filter, bool triggerSsdPreFree)
 {
-    auto future = threadPool_->Enqueue(
+    // Decide whether any blob matching the filter still has active read leases (useClient non-empty).
+    // FreeBlobs on such a key blocks in LeaseWait until lease timeout, so route it to a dedicated
+    // removeThreadPool_ to avoid starving the metamgr_pool used by Alloc/Get/Update/RPC paths.
+    // Callers may already hold meta->Mutex() (e.g. RemoveAll/RemoveAllInternal); use try_lock
+    // to avoid reentrant deadlock. On lock failure conservatively assume no active lease and
+    // keep the original metamgr_pool path so existing behavior is preserved.
+    bool hasActiveLease = false;
+    {
+        std::unique_lock<std::mutex> probeGuard(meta->Mutex(), std::try_to_lock);
+        if (probeGuard.owns_lock()) {
+            for (const auto &blob : meta->GetBlobs(filter)) {
+                if (blob != nullptr && blob->UseCount() > 0) {
+                    hasActiveLease = true;
+                    break;
+                }
+            }
+        }
+    }
+    const MmcThreadPoolPtr &pool = (hasActiveLease && removeThreadPool_ != nullptr) ? removeThreadPool_ : threadPool_;
+
+    auto future = pool->Enqueue(
         [&](const std::string keyL, const MmcMemObjMetaPtr metaL, MmcGlobalAllocatorPtr allocator,
             MmcBlobFilterPtr filterL, bool triggerSsdPreFreeL) {
             std::unique_lock<std::mutex> guard(metaL->Mutex());
