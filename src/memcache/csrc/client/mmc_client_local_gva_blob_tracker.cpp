@@ -38,6 +38,7 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
         return MMC_INVALID_PARAM;
     }
 
+    TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_WRITE, 1000ULL, 0);
     std::lock_guard<std::mutex> guard(mutex_);
     auto keyIt = blobStartByKey_.find(key);
     if (keyIt != blobStartByKey_.end()) {
@@ -78,6 +79,7 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
         return MMC_INVALID_PARAM;
     }
 
+    TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_READ, 1000ULL, 0);
     LocalGvaBlobInfoPtr info = MmcMakeRef<LocalGvaBlobInfo>();
     MMC_VALIDATE_RETURN(info != nullptr, "failed to alloc LocalGvaBlobInfo", MMC_MALLOC_FAILED);
     info->key = key;
@@ -216,6 +218,7 @@ Result LocalGvaBlobTracker::FindWritable(uint64_t gva, uint64_t size, LocalGvaBl
 
 uint64_t LocalGvaBlobTracker::ReleaseLease(const std::string &key)
 {
+    TP_TRACE_RECORD(TP_MMC_TRACKER_REMOVE_LEASE, 1000ULL, 0);
     std::lock_guard<std::mutex> guard(mutex_);
     auto keyIt = blobStartByKey_.find(key);
     if (keyIt == blobStartByKey_.end()) {
