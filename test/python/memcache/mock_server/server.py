@@ -675,16 +675,12 @@ class MmcTest(TestServer):
                     reg_ret = self._store.register_buffer(tensor.data_ptr(), register_size)
                     if reg_ret != 0:
                         raise RuntimeError(
-                            f"register_buffer failed, ret={reg_ret} "
-                            f"(ptr={tensor.data_ptr()}, size={register_size})"
+                            f"register_buffer failed, ret={reg_ret} (ptr={tensor.data_ptr()}, size={register_size})"
                         )
                     registered.append((tensor.data_ptr(), register_size))
                 blocks.append(tensor)
 
-            buffer_ptrs = [
-                [] if block is None else [layer.data_ptr() for layer in block]
-                for block in blocks
-            ]
+            buffer_ptrs = [[] if block is None else [layer.data_ptr() for layer in block] for block in blocks]
             result = self._store.batch_copy_layers(gvas, buffer_ptrs, sizes, direct)
             if device == 'npu':
                 self.sync_stream()
