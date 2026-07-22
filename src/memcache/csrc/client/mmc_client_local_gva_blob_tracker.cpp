@@ -273,6 +273,7 @@ void LocalGvaBlobTracker::MarkWriteSuccess(const std::string &key)
 void LocalGvaBlobTracker::RemoveExpired()
 {
     std::lock_guard<std::mutex> guard(mutex_);
+    TP_TRACE_RECORD(TP_MMC_TRACKER_LEASE_COUNT, blobStartByKey_.size() * 1000ULL, 0);
     for (auto it = blobStartByKey_.begin(); it != blobStartByKey_.end();) {
         auto *blobInfo = intervals_.Query(it->second);
         if (blobInfo == nullptr || *blobInfo == nullptr) {
