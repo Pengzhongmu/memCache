@@ -22,11 +22,6 @@
 #define TLS_PATH_SIZE       256
 #define TLS_PATH_MAX_LEN    (TLS_PATH_SIZE - 1)
 
-#define MMC_TAG_SIZE            32
-#define MMC_TAG_MAX_LEN         30
-#define MMC_TAG_OP_INFO_SIZE    256
-#define MMC_TAG_OP_INFO_MAX_LEN (MMC_TAG_OP_INFO_SIZE - 1)
-
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -69,6 +64,7 @@ typedef struct {
     char logPath[PATH_MAX_SIZE];
     int32_t logRotationFileSize;
     int32_t logRotationFileCount;
+    int32_t logOutputTarget; /* 0=screen, 1=file, 2=both */
     uint16_t evictThresholdHigh;
     uint16_t evictThresholdLow;
     uint64_t leaseTtlMs;
@@ -103,6 +99,9 @@ typedef struct {
     ExternalLog logFunc;
     mmc_tls_config hcomTlsConfig;
     mmc_tls_config configStoreTlsConfig;
+    bool dynamicConfigEnable;
+    uint32_t dynamicConfigInterval;
+    char configFilePath[PATH_MAX_SIZE];
     char tag[MMC_TAG_SIZE];
     char tagOpInfo[MMC_TAG_OP_INFO_SIZE];
 } mmc_local_service_config_t;
