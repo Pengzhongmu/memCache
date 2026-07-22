@@ -162,7 +162,7 @@ public:
         if (tagIter != rankTags_.end() && tagIter->second != tag) {
             globalAllocLock_.UnlockWrite();
             MMC_LOG_ERROR("Mount rank tag mismatch, rank: " << loc.rank_ << ", registered tag: " << tagIter->second
-                                                             << ", new tag: " << tag);
+                                                            << ", new tag: " << tag);
             return MMC_INVALID_PARAM;
         }
         auto iter = allocators_.find(loc);

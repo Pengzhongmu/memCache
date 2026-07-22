@@ -175,8 +175,7 @@ public:
                 });
             }
         }
-        const bool logAffinity = currentTag != nullptr &&
-                                 MmcOutLogger::Instance().GetLogLevel() == DEBUG_LEVEL;
+        const bool logAffinity = currentTag != nullptr && MmcOutLogger::Instance().GetLogLevel() == DEBUG_LEVEL;
         size_t allocatedCount = 0;
         for (const auto &it : candidates) {
             if (excludeRanks.find(it->first.rank_) != excludeRanks.end()) {
@@ -187,13 +186,11 @@ public:
                 if (logAffinity) {
                     const auto selectedTag = rankTags.find(it->first.rank_);
                     const bool sameTag = selectedTag != rankTags.end() && selectedTag->second == *currentTag;
-                    MMC_LOG_DEBUG("Affinity allocate, currentRank=" << currentRank << ", currentTag=" << *currentTag
-                                                                    << ", selectedRank=" << it->first.rank_
-                                                                    << ", selectedTag="
-                                                                    << (selectedTag == rankTags.end()
-                                                                            ? ""
-                                                                            : selectedTag->second)
-                                                                    << ", sameTag=" << sameTag);
+                    MMC_LOG_DEBUG("Affinity allocate, currentRank="
+                                  << currentRank << ", currentTag=" << *currentTag
+                                  << ", selectedRank=" << it->first.rank_
+                                  << ", selectedTag=" << (selectedTag == rankTags.end() ? "" : selectedTag->second)
+                                  << ", sameTag=" << sameTag);
                 }
                 blobs.push_back(blob);
                 allocatedCount++;
