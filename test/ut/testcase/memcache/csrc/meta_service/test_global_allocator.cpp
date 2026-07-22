@@ -654,6 +654,74 @@ TEST_F(TestMmcGlobalAllocator, AllocRandom)
     EXPECT_FALSE(isEqual);
 }
 
+TEST_F(TestMmcGlobalAllocator, AllocFollowsTagAffinityOrder)
+{
+    MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
+    constexpr uint32_t currentRank = 0U;
+    constexpr uint32_t sameTagRank = 1U;
+    constexpr uint32_t crossTagRank = 2U;
+    const uint64_t blobCapacity = SIZE_32K;
+    const std::string tagA = "TAG_A";
+    const std::string tagB = "TAG_B";
+    const std::vector<std::pair<uint32_t, std::string>> rankTags = {
+        {currentRank, tagA}, {sameTagRank, tagA}, {crossTagRank, tagB}};
+
+    for (const auto &rankTag : rankTags) {
+        MmcLocation loc;
+        loc.mediaType_ = MEDIA_HBM;
+        loc.rank_ = rankTag.first;
+        MmcLocalMemlInitInfo info;
+        info.bmAddr_ = blobCapacity * rankTag.first;
+        info.capacity_ = blobCapacity;
+        std::vector<std::pair<std::string, MmcMemBlobDesc>> blobMap;
+        ASSERT_EQ(allocator->Mount(loc, info, rankTag.second), MMC_OK);
+        ASSERT_EQ(allocator->BuildFromBlobs(loc, blobMap), MMC_OK);
+        ASSERT_EQ(allocator->Start(loc), MMC_OK);
+    }
+
+    AllocOptions allocReq;
+    allocReq.blobSize_ = SIZE_32K;
+    allocReq.numBlobs_ = 1U;
+    allocReq.preferredRank_.push_back(currentRank);
+    allocReq.mediaType_ = MEDIA_HBM;
+    allocReq.flags_ = ALLOC_ARRANGE;
+    const std::vector<uint32_t> expectedRanks = {currentRank, sameTagRank, crossTagRank};
+
+    for (uint32_t expectedRank : expectedRanks) {
+        std::vector<MmcMemBlobPtr> blobs;
+        ASSERT_EQ(allocator->Alloc(allocReq, blobs), MMC_OK);
+        ASSERT_EQ(blobs.size(), 1U);
+        EXPECT_EQ(blobs[0]->Rank(), expectedRank);
+    }
+}
+
+TEST_F(TestMmcGlobalAllocator, MountMaintainsTagUntilLastMediaUnmount)
+{
+    MmcGlobalAllocatorPtr allocator = MmcMakeRef<MmcGlobalAllocator>();
+    constexpr uint32_t rank = 0U;
+    const uint64_t capacity = SIZE_32K;
+    const std::string tagA = "TAG_A";
+    const std::string tagB = "TAG_B";
+    MmcLocation dramLoc;
+    dramLoc.mediaType_ = MEDIA_DRAM;
+    dramLoc.rank_ = rank;
+    MmcLocation hbmLoc;
+    hbmLoc.mediaType_ = MEDIA_HBM;
+    hbmLoc.rank_ = rank;
+    MmcLocalMemlInitInfo info;
+    info.capacity_ = capacity;
+
+    ASSERT_EQ(allocator->Mount(dramLoc, info, tagA), MMC_OK);
+    EXPECT_EQ(allocator->Mount(hbmLoc, info, tagB), MMC_INVALID_PARAM);
+    ASSERT_EQ(allocator->Mount(hbmLoc, info, tagA), MMC_OK);
+
+    ASSERT_EQ(allocator->Unmount(dramLoc), MMC_OK);
+    EXPECT_EQ(allocator->Mount(dramLoc, info, tagB), MMC_INVALID_PARAM);
+
+    ASSERT_EQ(allocator->Unmount(hbmLoc), MMC_OK);
+    EXPECT_EQ(allocator->Mount(dramLoc, info, tagB), MMC_OK);
+}
+
 // ==================== GlobalAllocator Mount MEDIA_SSD routing tests ====================
 
 TEST_F(TestMmcGlobalAllocator, MountDramStillUsesBlobAllocator)

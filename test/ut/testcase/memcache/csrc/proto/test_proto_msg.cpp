@@ -96,3 +96,22 @@ TEST_F(TestProtoMsg, BlobDeleteRequest_MsgIdMatchesMetaNetClientRegistration)
     // LM_* REQ/RSP 对共享同一 ID 值，与其他 LM_* 对不冲突
     EXPECT_EQ(static_cast<int16_t>(LM_BLOB_DELETE_REQ), static_cast<int16_t>(LM_BLOB_DELETE_RSP));
 }
+
+TEST_F(TestProtoMsg, BmRegisterRequest_TagSerializeDeserialize)
+{
+    BmRegisterRequest request;
+    request.rank_ = 1U;
+    request.backendId_ = "backend_1";
+    request.tag_ = "TAG_A";
+
+    NetMsgPacker packer;
+    ASSERT_EQ(request.Serialize(packer), MMC_OK);
+    auto serialized = packer.String();
+
+    BmRegisterRequest unpackedRequest;
+    NetMsgUnpacker unpacker(serialized);
+    ASSERT_EQ(unpackedRequest.Deserialize(unpacker), MMC_OK);
+    EXPECT_EQ(unpackedRequest.rank_, request.rank_);
+    EXPECT_EQ(unpackedRequest.backendId_, request.backendId_);
+    EXPECT_EQ(unpackedRequest.tag_, request.tag_);
+}
