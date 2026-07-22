@@ -852,15 +852,10 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
     // to avoid reentrant deadlock. On lock failure conservatively assume no active lease and
     // keep the original metamgr_pool path so existing behavior is preserved.
     bool hasActiveLease = false;
-    {
-        std::unique_lock<std::mutex> probeGuard(meta->Mutex(), std::try_to_lock);
-        if (probeGuard.owns_lock()) {
-            for (const auto &blob : meta->GetBlobs(filter)) {
-                if (blob != nullptr && blob->UseCount() > 0) {
-                    hasActiveLease = true;
-                    break;
-                }
-            }
+    for (const auto &blob : meta->GetBlobs(filter)) {
+        if (blob != nullptr && blob->UseCount() > 0) {
+            hasActiveLease = true;
+            break;
         }
     }
     const MmcThreadPoolPtr &pool = (hasActiveLease && removeThreadPool_ != nullptr) ? removeThreadPool_ : threadPool_;
