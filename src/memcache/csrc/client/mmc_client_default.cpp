@@ -18,7 +18,6 @@
 #include "mmc_ptracer.h"
 #include "mmc_client_metric_manager.h"
 #include "mmc_bandwidth_collector.h"
-#include "mmc_ubs_io_collector.h"
 
 #include <algorithm>
 #include <chrono>
@@ -137,36 +136,7 @@ Result MmcClientDefault::Start(const mmc_client_config_t &config)
                                           [this]() { ProcessExpiredReadLeases(); }),
                      "Failed to register client periodic task");
 
-    // 初始化 metric collectors (仅一次, Start() 由 started_ 保证单次调用)
-    auto &metricMgr = MmcClientMetricManager::GetInstance();
-    auto bwCollector = std::make_unique<BandwidthCollector>();
-    bandwidthCollector_ = bwCollector.get();
-    metricMgr.RegisterCollector(std::move(bwCollector));
-    auto ubsIoCollector = std::make_unique<UbsIoCollector>();
-    ubsIoCollector->SetProxy(ubsIoProxy_); // 未启用 SSD 时 ubsIoProxy_ 为 nullptr, collector 内部优雅降级
-    metricMgr.RegisterCollector(std::move(ubsIoCollector));
-
-    MMC_RETURN_ERROR(RegisterPeriodicTask("client_metric_report", CLIENT_METRIC_REPORT_INTERVAL_SECONDS,
-                                          [this]() {
-                                              auto &metricMgr = MmcClientMetricManager::GetInstance();
-                                              auto snapshot = metricMgr.CollectAll();
-                                              StatsReportRequest req;
-                                              req.rank_ = rankId_;
-                                              for (size_t i = 0; i < static_cast<size_t>(MetricOp::COUNT); ++i) {
-                                                  req.bandwidths_[i] = snapshot.bandwidths[i];
-                                              }
-                                              req.ubsIo_ = snapshot.ubsIo;
-                                              StatsReportResponse resp;
-                                              const Result ret = metaNetClient_->SyncCall(req, resp, rpcRetryTimeOut_);
-                                              if (ret != MMC_OK) {
-                                                  MMC_LOG_WARN("Failed to report client metrics, ret: "
-                                                               << ret
-                                                               << ", window data will be accumulated into next report");
-                                              } else {
-                                                  metricMgr.ResetAll(); // 仅上报成功后才清零窗口计数器
-                                              }
-                                          }),
-                     "Failed to register client metric report task");
+    MMC_RETURN_ERROR(InitMetricReporting(), "Failed to init metric reporting");
 
     started_ = true;
     return MMC_OK;
@@ -970,6 +940,35 @@ Result MmcClientDefault::RegisterPeriodicTask(const std::string &taskName, uint3
     }
 
     MMC_LOG_INFO("Registered periodic task in client: " << taskName << ", intervalSeconds=" << intervalSeconds);
+    return MMC_OK;
+}
+
+Result MmcClientDefault::InitMetricReporting()
+{
+    auto &metricMgr = MmcClientMetricManager::GetInstance();
+    bandwidthCollector_ = metricMgr.InitDefaultCollectors();
+
+    MMC_RETURN_ERROR(RegisterPeriodicTask("client_metric_report", CLIENT_METRIC_REPORT_INTERVAL_SECONDS,
+                                          [this]() {
+                                              auto &metricMgr = MmcClientMetricManager::GetInstance();
+                                              auto snapshot = metricMgr.CollectAll();
+                                              StatsReportRequest req;
+                                              req.rank_ = rankId_;
+                                              for (size_t i = 0; i < static_cast<size_t>(MetricOp::COUNT); ++i) {
+                                                  req.bandwidths_[i] = snapshot.bandwidths[i];
+                                              }
+                                              req.ubsIo_ = snapshot.ubsIo;
+                                              StatsReportResponse resp;
+                                              const Result ret = metaNetClient_->SyncCall(req, resp, rpcRetryTimeOut_);
+                                              if (ret != MMC_OK) {
+                                                  MMC_LOG_WARN("Failed to report client metrics, ret: "
+                                                               << ret
+                                                               << ", window data will be accumulated into next report");
+                                              } else {
+                                                  metricMgr.ResetAll(); // 仅上报成功后才清零窗口计数器
+                                              }
+                                          }),
+                     "Failed to register client metric report task");
     return MMC_OK;
 }
 

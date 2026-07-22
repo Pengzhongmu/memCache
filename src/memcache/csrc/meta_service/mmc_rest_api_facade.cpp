@@ -866,7 +866,7 @@ Result MmcRestApiFacade::BuildClientMetricsPrometheus(std::string &result) const
         const std::string &backend = backendId.empty() ? kUnknownValue : backendId;
 
         for (size_t opIdx = 0; opIdx < static_cast<size_t>(MetricOp::COUNT); ++opIdx) {
-            AppendBandwidthPrometheus(oss, rankStr, backend, kMetricOpLabel[opIdx], view.bandwidths[opIdx]);
+            AppendBandwidthPrometheus(oss, rankStr, backend, K_METRIC_OP_LABEL[opIdx], view.bandwidths[opIdx]);
         }
         AppendUbsIoPrometheus(oss, rankStr, backend, view.ubsIo);
         oss << "memcache_client_metric_stale{rank=\"" << rankStr << "\"} " << (view.stale ? 1 : 0) << '\n';

@@ -20,11 +20,10 @@
 
 #include "mmc_client_metric_snapshot.h"
 #include "mmc_types.h"
+#include "mmc_msg_client_meta.h"
 
 namespace ock {
 namespace mmc {
-
-struct StatsReportRequest; // forward declare, full definition in mmc_msg_client_meta.h
 
 constexpr uint32_t CLIENT_METRIC_STALE_THRESHOLD_SECONDS = 90U;
 

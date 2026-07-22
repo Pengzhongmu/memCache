@@ -50,7 +50,7 @@ Result MmcClientMetricStore::Update(const StatsReportRequest &req)
 std::vector<RankMetricView> MmcClientMetricStore::GetAll(uint32_t staleThresholdSec) const
 {
     const uint64_t nowMs = CurrentTimeMs();
-    const uint64_t staleThresholdMs = static_cast<uint64_t>(staleThresholdSec) * 1000U;
+    const uint64_t staleThresholdMs = static_cast<uint64_t>(staleThresholdSec) * MILLI;
 
     std::shared_lock<std::shared_mutex> lock(mutex_);
     std::vector<RankMetricView> views;

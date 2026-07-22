@@ -11,6 +11,9 @@
  */
 
 #include "mmc_client_metric_manager.h"
+#include "mmc_bandwidth_collector.h"
+#include "mmc_ubs_io_collector.h"
+#include "mmc_ubs_io_proxy.h"
 
 #include "mmc_logger.h"
 
@@ -21,6 +24,19 @@ MmcClientMetricManager &MmcClientMetricManager::GetInstance()
 {
     static MmcClientMetricManager instance;
     return instance;
+}
+
+BandwidthCollector *MmcClientMetricManager::InitDefaultCollectors()
+{
+    auto bwCollector = std::make_unique<BandwidthCollector>();
+    auto *bwPtr = bwCollector.get();
+    RegisterCollector(std::move(bwCollector));
+
+    auto ubsIoCollector = std::make_unique<UbsIoCollector>();
+    ubsIoCollector->SetProxy(MmcUbsIoProxyFactory::GetInstance("ubsIoProxyDefault"));
+    RegisterCollector(std::move(ubsIoCollector));
+
+    return bwPtr;
 }
 
 void MmcClientMetricManager::RegisterCollector(std::unique_ptr<MmcClientMetricCollector> collector)

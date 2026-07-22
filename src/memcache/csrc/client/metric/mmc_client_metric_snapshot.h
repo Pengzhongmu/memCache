@@ -19,9 +19,15 @@
 namespace ock {
 namespace mmc {
 
+constexpr uint64_t MILLI = 1000U;          // SI 毫厘因子: μs→ms, s→ms 共用
+constexpr double USEC_PER_SEC = 1000000.0; // μs → s  浮点换算
+constexpr double PCT_50 = 0.50;
+constexpr double PCT_90 = 0.90;
+constexpr double PCT_99 = 0.99;
+
 // 带宽指标数据: 窗口值 (delta, 上报后 Reset) + 累计值 (counter, 永不复位)
 struct BandwidthMetricData {
-    // 窗口值 (每次 Collect/Reset 后归零)
+    // 窗口值
     uint64_t totalBytes{0};      // 时间窗内累计字节
     uint64_t totalDurationMs{0}; // 时间窗内累计耗时(毫秒)
     double latencyP50{0.0};      // P50 延迟(秒)
@@ -29,7 +35,7 @@ struct BandwidthMetricData {
     double latencyP99{0.0};      // P99 延迟(秒)
     double latencyAve{0.0};      // 平均延迟(秒)
     double bytesPerSec{0.0};     // 瞬时速率(字节/秒)
-    // 累计值 (永不 Reset, 持续增长)
+    // 累计值
     uint64_t cumTotalBytes{0};      // 累计总字节
     uint64_t cumTotalDurationMs{0}; // 累计总耗时
 };
@@ -44,9 +50,9 @@ struct UbsIoMetricData {
 
 // --- 操作类型枚举: 所有区分 put/get 的语义集中在此, 其余各层用数组索引, 通过 MetricOp::COUNT 自动适配 ---
 enum class MetricOp : uint8_t { PUT = 0, GET, COUNT };
-constexpr const char *kMetricOpLabel[] = {"put", "get"};
-static_assert(sizeof(kMetricOpLabel) / sizeof(kMetricOpLabel[0]) == static_cast<size_t>(MetricOp::COUNT),
-              "kMetricOpLabel size must match MetricOp::COUNT");
+constexpr const char *K_METRIC_OP_LABEL[] = {"put", "get"};
+static_assert(sizeof(K_METRIC_OP_LABEL) / sizeof(K_METRIC_OP_LABEL[0]) == static_cast<size_t>(MetricOp::COUNT),
+              "K_METRIC_OP_LABEL size must match MetricOp::COUNT");
 
 // 客户端 metric 快照: 汇总所有 collector 的采集结果, 平铺展开
 // 不含 backendId (meta 端通过 rankBackendIdMap_ 查表) 和 timestamp (meta 端 Update() 时写入)

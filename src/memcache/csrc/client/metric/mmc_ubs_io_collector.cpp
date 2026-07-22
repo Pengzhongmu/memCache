@@ -28,7 +28,7 @@ void UbsIoCollector::Collect(ClientMetricSnapshot &out) const
 
     UbsioResourceInfo info{};
     if (ubsIoProxy_->GetResourceInfo(info) != MMC_OK) {
-        // UbsiogetResourceInfo 为 UBS IO 库计划新增接口, 当前尚未导出,
+        // UbsioGetResourceInfo 为 UBS IO 库计划新增接口, 当前尚未导出,
         // 接口失败时 out.ubsIo 保持默认 0, 不抛异常, 不影响其他 collector
         MMC_LOG_WARN("Failed to get ubsio resource info, ubsIo metrics unavailable");
         return;

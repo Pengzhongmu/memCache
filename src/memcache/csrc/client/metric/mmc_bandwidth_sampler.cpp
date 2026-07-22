@@ -12,19 +12,18 @@
 
 #include "mmc_bandwidth_sampler.h"
 
+#include <memory>
 #include <unordered_map>
 
 namespace ock {
 namespace mmc {
-
-constexpr double USEC_PER_SEC = 1000000.0;
 
 // TLS percentile (adapted from memfabric ptracer)
 
 TlsPercentile *MmcBandwidthSampler::GetTlsPct() const
 {
     struct RegistryEntry {
-        TlsPercentile *data;
+        std::unique_ptr<TlsPercentile> data;
         const MmcBandwidthSampler *owner;
     };
     struct Registry {
@@ -34,15 +33,16 @@ TlsPercentile *MmcBandwidthSampler::GetTlsPct() const
 
     auto it = registry.entries.find(this);
     if (it != registry.entries.end()) {
-        return it->second.data;
+        return it->second.data.get();
     }
 
-    auto *data = new TlsPercentile();
-    registry.entries[this] = {data, this};
+    auto data = std::make_unique<TlsPercentile>();
+    TlsPercentile *rawPtr = data.get();
+    registry.entries[this] = {std::move(data), this};
 
     std::lock_guard<std::mutex> guard(mutex_);
-    tlsEntries_.push_back({data});
-    return data;
+    tlsEntries_.push_back({rawPtr});
+    return rawPtr;
 }
 
 void MmcBandwidthSampler::FlushTlsToGlobal(TlsPercentile *tls) const
@@ -92,17 +92,17 @@ void MmcBandwidthSampler::Collect(BandwidthMetricData &out) const
 {
     out.totalBytes = totalBytes_.load(std::memory_order_relaxed);
     uint64_t totalUs = totalDurationUs_.load(std::memory_order_relaxed);
-    out.totalDurationMs = totalUs / 1000;
+    out.totalDurationMs = totalUs / MILLI;
     out.cumTotalBytes = cumTotalBytes_.load(std::memory_order_relaxed);
     uint64_t cumTotalUs = cumTotalDurationUs_.load(std::memory_order_relaxed);
-    out.cumTotalDurationMs = cumTotalUs / 1000;
+    out.cumTotalDurationMs = cumTotalUs / MILLI;
     uint64_t totalCount = sampleCount_.load(std::memory_order_relaxed);
 
     CombinedPercentile combined = FlushAllToGlobal();
 
-    out.latencyP50 = static_cast<double>(combined.GetPercentile(0.50)) / USEC_PER_SEC;
-    out.latencyP90 = static_cast<double>(combined.GetPercentile(0.90)) / USEC_PER_SEC;
-    out.latencyP99 = static_cast<double>(combined.GetPercentile(0.99)) / USEC_PER_SEC;
+    out.latencyP50 = static_cast<double>(combined.GetPercentile(PCT_50)) / USEC_PER_SEC;
+    out.latencyP90 = static_cast<double>(combined.GetPercentile(PCT_90)) / USEC_PER_SEC;
+    out.latencyP99 = static_cast<double>(combined.GetPercentile(PCT_99)) / USEC_PER_SEC;
 
     if (totalCount > 0) {
         out.latencyAve = static_cast<double>(totalUs) / static_cast<double>(totalCount) / USEC_PER_SEC;

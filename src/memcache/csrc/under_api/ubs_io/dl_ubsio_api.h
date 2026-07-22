@@ -186,7 +186,7 @@ public:
         return pUbsioRegisterMetaEventCallback(callback, context);
     }
 
-    static inline Result UbsiogetResourceInfo(UbsioResourceInfo &info)
+    static inline Result UbsioGetResourceInfo(UbsioResourceInfo &info)
     {
         if (pUbsioGetResourceInfo == nullptr) {
             return MMC_NOT_INITIALIZED;
