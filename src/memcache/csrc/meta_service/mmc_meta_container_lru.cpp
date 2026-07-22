@@ -305,17 +305,6 @@ private:
     }
 };
 
-// 显式实例化常用类型
-template class MmcMetaContainer<std::string, MmcMemObjMetaPtr>;
-
-// 工厂函数实现
-template<typename Key, typename Value>
-MmcRef<MmcMetaContainer<Key, Value>>
-MmcMetaContainer<Key, Value>::Create(std::function<MediaType(const Value &)> GetTypeFunc)
-{
-    return MmcMakeRef<MmcMetaContainerLRU<Key, Value>>(GetTypeFunc).Get();
-}
-
 } // namespace mmc
 } // namespace ock
 
