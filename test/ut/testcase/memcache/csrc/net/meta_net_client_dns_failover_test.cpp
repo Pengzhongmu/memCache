@@ -34,6 +34,7 @@ constexpr const char *MOCK_META_URL = "tcp://meta-svc.example.invalid:5000";
 constexpr uint64_t MARK_A = 1111ULL;
 constexpr uint64_t MARK_B = 2222ULL;
 constexpr int32_t SYNC_CALL_TIMEOUT_MS = 5000;
+constexpr uint16_t NET_WORKER_THREAD_COUNT = 2;
 
 int32_t HandlePingWithMark(uint64_t mark, NetContextPtr &ctx)
 {
@@ -69,7 +70,7 @@ NetEnginePtr StartPingServer(const std::string &name, uint16_t port, uint64_t ma
     options.name = name;
     options.ip = LOCAL_IP;
     options.port = port;
-    options.threadCount = 2;
+    options.threadCount = NET_WORKER_THREAD_COUNT;
     options.rankId = 0;
     options.startListener = true;
     NetEnginePtr server = NetEngine::Create();
@@ -92,13 +93,13 @@ NetEnginePtr StartPingServer(const std::string &name, uint16_t port, uint64_t ma
 //   - When the resolved address changes (simulating a DNS repoint after the old
 //     meta service failed), a forced reconnect re-establishes the link to the
 //     new address and subsequent requests are served by the new meta service.
-class MetaNetClientDnsFailover : public testing::Test {
+class MetaNetClientDnsFailoverTest : public testing::Test {
 public:
     void SetUp() override {}
     void TearDown() override {}
 };
 
-TEST_F(MetaNetClientDnsFailover, ReconnectsToNewIpAfterDnsSwitch)
+TEST_F(MetaNetClientDnsFailoverTest, ReconnectsToNewIpAfterDnsSwitch)
 {
     NetEnginePtr serverA = StartPingServer("server_a", PORT_A, MARK_A);
     ASSERT_NE(serverA, nullptr);
@@ -121,7 +122,7 @@ TEST_F(MetaNetClientDnsFailover, ReconnectsToNewIpAfterDnsSwitch)
 
     NetEngineOptions clientOptions;
     clientOptions.name = "failover_client";
-    clientOptions.threadCount = 2;
+    clientOptions.threadCount = NET_WORKER_THREAD_COUNT;
     clientOptions.rankId = 0;
     clientOptions.startListener = false;
     ASSERT_EQ(client->Start(clientOptions), MMC_OK);
