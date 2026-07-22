@@ -43,16 +43,19 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
     if (keyIt != blobStartByKey_.end()) {
         if (keyIt->second != blob.gva_) {
             MMC_LOG_ERROR("unexpected! key:" << key << ", gva:" << keyIt->second << ", insert gva:" << blob.gva_);
+            TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_WRITE, 1000ULL, -1);
             return MMC_ERROR;
         }
         auto *blobInfo = intervals_.Query(keyIt->second);
         if (blobInfo == nullptr || *blobInfo == nullptr) {
             MMC_LOG_ERROR("unexpected! query info key:" << key << ", gva:" << keyIt->second);
+            TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_WRITE, 1000ULL, -1);
             return MMC_ERROR;
         }
         // 如果已经存在则更新leaseDeadlineMs
         (*blobInfo)->operateQueue.push(operateId);
         (*blobInfo)->leaseDeadlineMs = NowMs() + blob.leaseTimeoutTtlMs_;
+        TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_WRITE, 1000ULL, 0);
         return MMC_OK;
     }
 
@@ -68,6 +71,7 @@ Result LocalGvaBlobTracker::RegisterFromBatchAlloc(const std::string &key, const
         return MMC_ERROR;
     }
     blobStartByKey_[info->key] = info->blob.gva_;
+    TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_WRITE, 1000ULL, 0);
     return MMC_OK;
 }
 
@@ -90,20 +94,24 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
         if (keyIt->second != info->blob.gva_) {
             MMC_LOG_ERROR("unexpected! key:" << info->key << ", gva:" << keyIt->second
                                              << ", insert gva:" << info->blob.gva_);
+            TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_READ, 1000ULL, -1);
             return MMC_ERROR;
         }
         auto *blobInfo = intervals_.Query(keyIt->second);
         if (blobInfo == nullptr || *blobInfo == nullptr) {
             MMC_LOG_ERROR("unexpected! key:" << info->key << ", gva:" << keyIt->second);
+            TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_READ, 1000ULL, -1);
             return MMC_UNMATCHED_KEY;
         }
         if (!(*blobInfo)->IsReadable()) {
             MMC_LOG_ERROR("unexpected! read before write finish, key:" << info->key << ", gva:" << keyIt->second);
+            TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_READ, 1000ULL, -1);
             return MMC_UNMATCHED_STATE;
         }
         (*blobInfo)->blob.state_ = READABLE;
         (*blobInfo)->leaseDeadlineMs = leaseDeadlineMs;
         (*blobInfo)->operateQueue.push(operateId);
+        TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_READ, 1000ULL, 0);
         return MMC_OK;
     }
 
@@ -112,6 +120,7 @@ Result LocalGvaBlobTracker::UpdateFromQuery(const std::string &key, const MmcMem
         return MMC_ERROR;
     }
     blobStartByKey_[info->key] = info->blob.gva_;
+    TP_TRACE_RECORD(TP_MMC_TRACKER_ADD_LEASE_FROM_READ, 1000ULL, 0);
     return MMC_OK;
 }
 
@@ -220,12 +229,14 @@ uint64_t LocalGvaBlobTracker::ReleaseLease(const std::string &key)
     auto keyIt = blobStartByKey_.find(key);
     if (keyIt == blobStartByKey_.end()) {
         MMC_LOG_DEBUG("release lease failed key:" << key << " blobStartByKey_ not find");
+        TP_TRACE_RECORD(TP_MMC_TRACKER_REMOVE_LEASE, 1000ULL, -1);
         return UINT64_MAX;
     }
 
     auto *blobInfo = intervals_.Query(keyIt->second);
     if (blobInfo == nullptr || *blobInfo == nullptr) {
         MMC_LOG_DEBUG("release lease failed key:" << key << " intervals_ not find");
+        TP_TRACE_RECORD(TP_MMC_TRACKER_REMOVE_LEASE, 1000ULL, -1);
         return UINT64_MAX;
     }
 
@@ -233,10 +244,12 @@ uint64_t LocalGvaBlobTracker::ReleaseLease(const std::string &key)
 
     if (info->operateQueue.empty()) {
         MMC_LOG_DEBUG("release lease failed key:" << key << " operateQueue is empty");
+        TP_TRACE_RECORD(TP_MMC_TRACKER_REMOVE_LEASE, 1000ULL, -1);
         return UINT64_MAX;
     }
     auto opId = info->operateQueue.front();
     info->operateQueue.pop();
+    TP_TRACE_RECORD(TP_MMC_TRACKER_REMOVE_LEASE, 1000ULL, 0);
     return opId;
 }
 
@@ -260,6 +273,7 @@ void LocalGvaBlobTracker::MarkWriteSuccess(const std::string &key)
 void LocalGvaBlobTracker::RemoveExpired()
 {
     std::lock_guard<std::mutex> guard(mutex_);
+    TP_TRACE_RECORD(TP_MMC_TRACKER_LEASE_COUNT, blobStartByKey_.size() * 1000ULL, 0);
     for (auto it = blobStartByKey_.begin(); it != blobStartByKey_.end();) {
         auto *blobInfo = intervals_.Query(it->second);
         if (blobInfo == nullptr || *blobInfo == nullptr) {
