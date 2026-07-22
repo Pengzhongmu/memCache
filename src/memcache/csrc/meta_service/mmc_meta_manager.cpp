@@ -1016,9 +1016,10 @@ Result MmcMetaManager::RemoveAll()
 }
 
 Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo &localMemInitInfo,
-                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList, bool storageEnabled)
+                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList, bool storageEnabled,
+                             const std::string &tag)
 {
-    Result ret = globalAllocator_->Mount(loc, localMemInitInfo);
+    Result ret = globalAllocator_->Mount(loc, localMemInitInfo, tag);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("allocator mount failed, loc rank: " << loc.rank_ << " mediaType_: " << loc.mediaType_);
         return ret;
@@ -1050,7 +1051,8 @@ Result MmcMetaManager::Mount(const MmcLocation &loc, const MmcLocalMemlInitInfo 
 
 Result MmcMetaManager::Mount(const std::vector<MmcLocation> &locs,
                              const std::vector<MmcLocalMemlInitInfo> &localMemInitInfos,
-                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList, bool storageEnabled)
+                             std::vector<std::pair<std::string, MmcMemBlobDesc>> &blobList, bool storageEnabled,
+                             const std::string &tag)
 {
     if (locs.size() != localMemInitInfos.size()) {
         MMC_LOG_ERROR("Mount: loc size:" << locs.size() << " != localMemInitInfo size:" << localMemInitInfos.size());
@@ -1059,7 +1061,7 @@ Result MmcMetaManager::Mount(const std::vector<MmcLocation> &locs,
     Result ret = MMC_OK;
     uint32_t i = 0;
     for (; i < locs.size(); i++) {
-        ret = Mount(locs[i], localMemInitInfos[i], blobList, storageEnabled);
+        ret = Mount(locs[i], localMemInitInfos[i], blobList, storageEnabled, tag);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("Mount failed ret:" << ret << " loc rank:" << locs[i].rank_
                                               << " mediaType_: " << locs[i].mediaType_);

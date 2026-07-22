@@ -542,6 +542,7 @@ struct BatchUpdateResponse : MsgBase {
 struct BmRegisterRequest : MsgBase {
     uint32_t rank_{UINT32_MAX};
     std::string backendId_{};
+    std::string tag_{};
     std::vector<uint16_t> mediaType_{};
     std::vector<uint64_t> addr_{};
     std::vector<uint64_t> capacity_{};
@@ -562,6 +563,7 @@ struct BmRegisterRequest : MsgBase {
         packer.Serialize(capacity_);
         packer.Serialize(blobList_);
         packer.Serialize(storageEnabled_);
+        packer.Serialize(tag_);
         return MMC_OK;
     }
 
@@ -577,6 +579,7 @@ struct BmRegisterRequest : MsgBase {
         packer.Deserialize(capacity_);
         packer.Deserialize(blobList_);
         packer.Deserialize(storageEnabled_);
+        packer.Deserialize(tag_);
         return MMC_OK;
     }
 };
