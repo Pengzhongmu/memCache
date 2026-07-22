@@ -858,6 +858,8 @@ void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaP
             break;
         }
     }
+
+    TP_TRACE_RECORD(TP_MMC_META_EVICT_DELETE_COUNT, 1000ULL, hasActiveLease ? -1 : 0);
     const MmcThreadPoolPtr &pool = hasActiveLease ? removeThreadPool_ : threadPool_;
 
     auto future = pool->Enqueue(
