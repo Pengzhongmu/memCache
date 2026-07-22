@@ -233,6 +233,7 @@ uint64_t LocalGvaBlobTracker::ReleaseLease(const std::string &key)
 
     if (info->operateQueue.empty()) {
         MMC_LOG_DEBUG("release lease failed key:" << key << " operateQueue is empty");
+        TP_TRACE_RECORD(TP_MMC_TRACKER_REMOVE_LEASE, 1000ULL, -1);
         return UINT64_MAX;
     }
     auto opId = info->operateQueue.front();
