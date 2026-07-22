@@ -350,12 +350,9 @@ private:
 inline bool ResolveUrlToIpPort(const std::string &url, std::string &ip, uint16_t &port)
 {
     UrlParser resolver;
-    std::string resolvedUrl = resolver.ResolveDomainToIp(url);
-    if (resolvedUrl.empty()) {
-        resolvedUrl = url; // fallback: treat as a literal-IP url
-    }
+    std::string resolved = resolver.ResolveDomainToIp(url);
     UrlParser parser;
-    if (!parser.Initialize(resolvedUrl)) {
+    if (!parser.Initialize(resolved.empty() ? url : resolved)) {
         return false;
     }
     ip = parser.GetIp();
