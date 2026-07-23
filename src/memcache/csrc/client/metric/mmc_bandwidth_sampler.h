@@ -39,6 +39,7 @@ private:
     TlsPercentile *GetTlsPct() const;
     void FlushTlsToGlobal(TlsPercentile *tls) const;
     CombinedPercentile FlushAllToGlobal() const;
+    void Reclaim(TlsPercentile *ptr) const;
 
     struct TlsEntry {
         TlsPercentile *pct;

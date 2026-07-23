@@ -23,7 +23,7 @@ namespace mmc {
 class MmcClientMetricCollector {
 public:
     virtual ~MmcClientMetricCollector() = default;
-    virtual std::string Name() const = 0;                      // "bandwidth" / "ubs_io"
+    virtual std::string Name() const = 0;
     virtual void Collect(ClientMetricSnapshot &out) const = 0; // 直接填充对应字段
     virtual void Reset() {}                                    // 上报后清零（delta 模式）
 };

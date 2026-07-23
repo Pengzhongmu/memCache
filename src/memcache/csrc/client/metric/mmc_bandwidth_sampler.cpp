@@ -12,6 +12,7 @@
 
 #include "mmc_bandwidth_sampler.h"
 
+#include <algorithm>
 #include <memory>
 #include <unordered_map>
 
@@ -28,6 +29,14 @@ TlsPercentile *MmcBandwidthSampler::GetTlsPct() const
     };
     struct Registry {
         std::unordered_map<const MmcBandwidthSampler *, RegistryEntry> entries;
+        ~Registry()
+        {
+            for (auto &[_, e] : entries) {
+                if (e.owner) {
+                    e.owner->Reclaim(e.data.release());
+                }
+            }
+        }
     };
     static thread_local Registry registry;
 
@@ -118,6 +127,20 @@ void MmcBandwidthSampler::Reset()
     totalBytes_.store(0, std::memory_order_relaxed);
     totalDurationUs_.store(0, std::memory_order_relaxed);
     sampleCount_.store(0, std::memory_order_relaxed);
+}
+
+void MmcBandwidthSampler::Reclaim(TlsPercentile *ptr) const
+{
+    if (ptr == nullptr) {
+        return;
+    }
+    std::lock_guard<std::mutex> guard(mutex_);
+    global_.MergeFromTls(*ptr);
+    auto it = std::find_if(tlsEntries_.begin(), tlsEntries_.end(), [ptr](const TlsEntry &e) { return e.pct == ptr; });
+    if (it != tlsEntries_.end()) {
+        tlsEntries_.erase(it);
+    }
+    delete ptr;
 }
 
 } // namespace mmc

@@ -12,21 +12,11 @@
 
 #include "mmc_client_metric_store.h"
 
-#include <chrono>
-
+#include "mmc_montotonic.h"
 #include "mmc_msg_client_meta.h"
 
 namespace ock {
 namespace mmc {
-
-namespace {
-uint64_t CurrentTimeMs()
-{
-    return static_cast<uint64_t>(
-        std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch())
-            .count());
-}
-} // namespace
 
 MmcClientMetricStore &MmcClientMetricStore::GetInstance()
 {
@@ -39,7 +29,7 @@ Result MmcClientMetricStore::Update(const StatsReportRequest &req)
     std::unique_lock<std::shared_mutex> lock(mutex_);
     Entry &entry = entries_[req.rank_];
     entry.rank = req.rank_;
-    entry.lastUpdateMs = CurrentTimeMs(); // meta 本机时钟写入, 读时用于判 stale
+    entry.lastUpdateMs = ock::dagger::Monotonic::TimeUs() / MILLI; // meta 本机时钟写入, 读时用于判 stale
     for (size_t i = 0; i < static_cast<size_t>(MetricOp::COUNT); ++i) {
         entry.bandwidths[i] = req.bandwidths_[i];
     }
@@ -48,7 +38,7 @@ Result MmcClientMetricStore::Update(const StatsReportRequest &req)
 
 std::vector<RankMetricView> MmcClientMetricStore::GetAll(uint32_t staleThresholdSec) const
 {
-    const uint64_t nowMs = CurrentTimeMs();
+    const uint64_t nowMs = ock::dagger::Monotonic::TimeUs() / MILLI;
     const uint64_t staleThresholdMs = static_cast<uint64_t>(staleThresholdSec) * MILLI;
 
     std::shared_lock<std::shared_mutex> lock(mutex_);
