@@ -218,8 +218,8 @@ public:
         AddIntConf(OCK_MMC_REWARM_DRAM_WATERMARK,
                    VIntRange::Create(OCK_MMC_REWARM_DRAM_WATERMARK.first, MIN_PERCENT, MAX_PERCENT), 0);
         AddBoolConf(OCK_MMC_PREFETCH_ENABLED, VStrEnum::Create(OCK_MMC_PREFETCH_ENABLED.first, BOOL_ENUM_STR), 0);
-        AddBoolConf(OCK_MMC_TAG_AFFINITY_ENABLED,
-                    VStrEnum::Create(OCK_MMC_TAG_AFFINITY_ENABLED.first, BOOL_ENUM_STR), 0);
+        AddBoolConf(OCK_MMC_TAG_AFFINITY_ENABLED, VStrEnum::Create(OCK_MMC_TAG_AFFINITY_ENABLED.first, BOOL_ENUM_STR),
+                    0);
         AddIntConf(OCK_MMC_META_LEASE_TTL_MS,
                    VIntRange::Create(OCK_MMC_META_LEASE_TTL_MS.first, MIN_LEASE_TTL_MS, MAX_LEASE_TTL_MS), 0);
 
