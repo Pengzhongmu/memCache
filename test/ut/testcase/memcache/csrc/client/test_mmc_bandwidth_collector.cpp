@@ -12,6 +12,9 @@
 
 #include <gtest/gtest.h>
 
+#include <chrono>
+#include <thread>
+
 #include "mmc_bandwidth_collector.h"
 
 using namespace ock::mmc;
@@ -93,7 +96,7 @@ TEST_F(TestMmcBandwidthCollector, MultipleObservesAggregate)
 
     const auto &putData = snapshot.bandwidths[static_cast<size_t>(MetricOp::PUT)];
     EXPECT_EQ(putData.totalBytes, 600U);
-    EXPECT_EQ(putData.totalDurationMs, 0); // 600 us = 0 ms (truncation)
+    EXPECT_EQ(putData.totalDurationMs, 0);
 }
 
 TEST_F(TestMmcBandwidthCollector, CollectFillsSnapshotRankToDefault)
@@ -102,21 +105,64 @@ TEST_F(TestMmcBandwidthCollector, CollectFillsSnapshotRankToDefault)
     ClientMetricSnapshot snapshot;
     collector.Collect(snapshot);
 
-    // Rank should remain at default since collector doesn't set it
     EXPECT_EQ(snapshot.rank, UINT32_MAX);
 }
 
 TEST_F(TestMmcBandwidthCollector, ObserveInvalidOpDoesNotCrash)
 {
     BandwidthCollector collector;
-    // Passing an invalid MetricOp should hit the default branch and be a no-op
     collector.Observe(MetricOp::COUNT, 1024ULL, 1000ULL);
 
     ClientMetricSnapshot snapshot;
     collector.Collect(snapshot);
 
-    // Neither slot should have data
     for (size_t i = 0; i < static_cast<size_t>(MetricOp::COUNT); ++i) {
-        EXPECT_EQ(snapshot.bandwidths[i].totalBytes, 0U);
+        EXPECT_EQ(snapshot.bandwidths[i].totalBytes, 0);
     }
+}
+
+static MmcBufferArray MakeBufArr(size_t size)
+{
+    mmc_buffer buf{};
+    buf.len = size;
+    return MmcBufferArray({buf});
+}
+
+TEST_F(TestMmcBandwidthCollector, GuardDestructorReportsBytesAndDuration)
+{
+    BandwidthCollector collector;
+    {
+        std::vector<MmcBufferArray> bufs = {MakeBufArr(100U)};
+        std::vector<int> results = {MMC_OK};
+        BandwidthGuard guard(MetricOp::PUT, &collector, bufs, results);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5U));
+    }
+    ClientMetricSnapshot snap;
+    collector.Collect(snap);
+    const auto &d = snap.bandwidths[static_cast<size_t>(MetricOp::PUT)];
+    EXPECT_EQ(d.totalBytes, 100U);
+    EXPECT_GT(d.totalDurationMs, 0U);
+}
+
+TEST_F(TestMmcBandwidthCollector, GuardNullCollectorDoesNotCrash)
+{
+    std::vector<MmcBufferArray> bufs = {MakeBufArr(100U)};
+    std::vector<int> results = {MMC_OK};
+    EXPECT_NO_THROW({ BandwidthGuard guard(MetricOp::PUT, nullptr, bufs, results); });
+}
+
+TEST_F(TestMmcBandwidthCollector, GuardOnlyCountsSuccessfulEntries)
+{
+    BandwidthCollector collector;
+    {
+        std::vector<MmcBufferArray> bufs = {MakeBufArr(100U), MakeBufArr(200U), MakeBufArr(300U)};
+        std::vector<int> results = {MMC_OK, -1, MMC_OK};
+        BandwidthGuard guard(MetricOp::GET, &collector, bufs, results);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5U));
+    }
+    ClientMetricSnapshot snap;
+    collector.Collect(snap);
+    const auto &d = snap.bandwidths[static_cast<size_t>(MetricOp::GET)];
+    EXPECT_EQ(d.totalBytes, 400U);
+    EXPECT_GT(d.totalDurationMs, 0);
 }

@@ -16,20 +16,16 @@
 
 #include "mmc_client_metric_store.h"
 #include "mmc_msg_client_meta.h"
+#include "mmc_msg_packer.h"
 
 using namespace ock::mmc;
 
 class TestMmcClientMetricStore : public testing::Test {
 public:
-    void SetUp() override
-    {
-        // MmcClientMetricStore is a singleton; tests share state.
-        // Each test uses unique rank values to avoid interference.
-    }
+    void SetUp() override {}
     void TearDown() override {}
 };
 
-// Helper: build a StatsReportRequest with given values
 static StatsReportRequest MakeRequest(uint32_t rank, uint64_t totalBytes, uint64_t totalDurationMs,
                                       uint64_t cumTotalBytes, uint64_t cumTotalDurationMs)
 {
@@ -43,10 +39,6 @@ static StatsReportRequest MakeRequest(uint32_t rank, uint64_t totalBytes, uint64
     }
     return req;
 }
-
-// ============================================================================
-// Update + GetAll basic round-trip
-// ============================================================================
 
 TEST_F(TestMmcClientMetricStore, UpdateAndGetAllRoundTrip)
 {
@@ -88,7 +80,6 @@ TEST_F(TestMmcClientMetricStore, UpdateOverwritesPreviousValues)
         if (v.rank != testRank) {
             continue;
         }
-        // Second Update should have overwritten the first
         EXPECT_EQ(v.bandwidths[0].totalBytes, 999U);
         EXPECT_EQ(v.bandwidths[0].totalDurationMs, 99U);
         return;
@@ -98,23 +89,17 @@ TEST_F(TestMmcClientMetricStore, UpdateOverwritesPreviousValues)
 
 TEST_F(TestMmcClientMetricStore, GetAllEmptyStore)
 {
-    // Use a fresh view; test with a rank that has never been updated
     auto &store = MmcClientMetricStore::GetInstance();
     auto views = store.GetAll(CLIENT_METRIC_STALE_THRESHOLD_SECONDS);
     bool foundKnownRank = false;
     for (const auto &v : views) {
         if (v.rank != UINT32_MAX) {
             foundKnownRank = true;
-            // Stale should be computed correctly — any existing data is stale or fresh
-            EXPECT_TRUE(v.stale || !v.stale); // trivially true
+            EXPECT_TRUE(v.stale || !v.stale);
         }
     }
     EXPECT_TRUE(foundKnownRank || views.empty());
 }
-
-// ============================================================================
-// Staleness
-// ============================================================================
 
 TEST_F(TestMmcClientMetricStore, FreshDataIsNotStale)
 {
@@ -124,8 +109,7 @@ TEST_F(TestMmcClientMetricStore, FreshDataIsNotStale)
     auto req = MakeRequest(testRank, 100U, 10U, 200U, 20U);
     EXPECT_EQ(store.Update(req), MMC_OK);
 
-    // Immediately query with a large threshold — should NOT be stale
-    auto views = store.GetAll(3600U); // 1 hour threshold (seconds)
+    auto views = store.GetAll(3600U);
     for (const auto &v : views) {
         if (v.rank != testRank) {
             continue;
@@ -144,7 +128,7 @@ TEST_F(TestMmcClientMetricStore, StaleThresholdOfZeroMarksEverythingStale)
     auto req = MakeRequest(testRank, 100U, 10U, 200U, 20U);
     EXPECT_EQ(store.Update(req), MMC_OK);
 
-    // With zero threshold, any non-zero age is stale
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
     auto views = store.GetAll(0);
     for (const auto &v : views) {
         if (v.rank != testRank) {
@@ -155,10 +139,6 @@ TEST_F(TestMmcClientMetricStore, StaleThresholdOfZeroMarksEverythingStale)
     }
     FAIL() << "rank " << testRank << " not found";
 }
-
-// ============================================================================
-// Per-operation bandwidth slots
-// ============================================================================
 
 TEST_F(TestMmcClientMetricStore, DifferentOperationsHaveSeparateSlots)
 {
@@ -184,4 +164,61 @@ TEST_F(TestMmcClientMetricStore, DifferentOperationsHaveSeparateSlots)
         return;
     }
     FAIL() << "rank " << testRank << " not found";
+}
+
+TEST_F(TestMmcClientMetricStore, StatsReportRequestSerializeDeserializeRoundTrip)
+{
+    StatsReportRequest req;
+    req.rank_ = 42U;
+    req.bandwidths_[static_cast<size_t>(MetricOp::PUT)].totalBytes = 100U;
+    req.bandwidths_[static_cast<size_t>(MetricOp::PUT)].totalDurationMs = 50U;
+    req.bandwidths_[static_cast<size_t>(MetricOp::PUT)].cumTotalBytes = 200U;
+    req.bandwidths_[static_cast<size_t>(MetricOp::PUT)].cumTotalDurationMs = 100U;
+    req.bandwidths_[static_cast<size_t>(MetricOp::GET)].totalBytes = 300U;
+    req.bandwidths_[static_cast<size_t>(MetricOp::GET)].totalDurationMs = 150U;
+
+    NetMsgPacker packer;
+    ASSERT_EQ(req.Serialize(packer), MMC_OK);
+    auto serialized = packer.String();
+
+    StatsReportRequest req2;
+    NetMsgUnpacker unpacker(serialized);
+    ASSERT_EQ(req2.Deserialize(unpacker), MMC_OK);
+    EXPECT_EQ(req2.rank_, 42U);
+    EXPECT_EQ(req2.bandwidths_[static_cast<size_t>(MetricOp::PUT)].totalBytes, 100U);
+    EXPECT_EQ(req2.bandwidths_[static_cast<size_t>(MetricOp::PUT)].totalDurationMs, 50U);
+    EXPECT_EQ(req2.bandwidths_[static_cast<size_t>(MetricOp::PUT)].cumTotalBytes, 200U);
+    EXPECT_EQ(req2.bandwidths_[static_cast<size_t>(MetricOp::PUT)].cumTotalDurationMs, 100U);
+    EXPECT_EQ(req2.bandwidths_[static_cast<size_t>(MetricOp::GET)].totalBytes, 300U);
+    EXPECT_EQ(req2.bandwidths_[static_cast<size_t>(MetricOp::GET)].totalDurationMs, 150U);
+}
+
+TEST_F(TestMmcClientMetricStore, StatsReportResponseSerializeDeserializeRoundTrip)
+{
+    StatsReportResponse resp;
+    resp.ret_ = MMC_OK;
+
+    NetMsgPacker packer;
+    ASSERT_EQ(resp.Serialize(packer), MMC_OK);
+    auto serialized = packer.String();
+
+    StatsReportResponse resp2;
+    NetMsgUnpacker unpacker(serialized);
+    ASSERT_EQ(resp2.Deserialize(unpacker), MMC_OK);
+    EXPECT_EQ(resp2.ret_, MMC_OK);
+}
+
+TEST_F(TestMmcClientMetricStore, StatsReportResponseNegativeRet)
+{
+    StatsReportResponse resp;
+    resp.ret_ = -1;
+
+    NetMsgPacker packer;
+    ASSERT_EQ(resp.Serialize(packer), MMC_OK);
+    auto serialized = packer.String();
+
+    StatsReportResponse resp2;
+    NetMsgUnpacker unpacker(serialized);
+    ASSERT_EQ(resp2.Deserialize(unpacker), MMC_OK);
+    EXPECT_EQ(resp2.ret_, -1);
 }

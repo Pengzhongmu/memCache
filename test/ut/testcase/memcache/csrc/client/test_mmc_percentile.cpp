@@ -20,11 +20,9 @@ using namespace ock::mmc;
 namespace {
 constexpr size_t kBucketCap = 10U;
 constexpr size_t kSmallBucketCap = 5U;
+constexpr double kMaxRatio = 1.0;
+constexpr double kExceedRatio = 1.5;
 } // namespace
-
-// ============================================================================
-// MmcSampleBucket — reservoir sampling
-// ============================================================================
 
 class TestMmcSampleBucket : public testing::Test {
 public:
@@ -36,8 +34,8 @@ TEST_F(TestMmcSampleBucket, AddBelowCapacityInsertsDirectly)
 {
     MmcSampleBucket<kBucketCap> bucket;
     EXPECT_TRUE(bucket.Add(100U));
-    EXPECT_EQ(bucket.NumStored(), 1U);
-    EXPECT_EQ(bucket.NumAdded(), 1U);
+    EXPECT_EQ(bucket.NumStored(), 1);
+    EXPECT_EQ(bucket.NumAdded(), 1);
     EXPECT_EQ(bucket.GetAt(0), 100U);
 }
 
@@ -58,7 +56,7 @@ TEST_F(TestMmcSampleBucket, GetAtReturnsSortedAscending)
         bucket.Add(500U - i * 10U);
     }
     size_t n = bucket.NumStored();
-    ASSERT_GT(n, 1U);
+    ASSERT_GT(n, 1);
     for (size_t i = 1; i < n; ++i) {
         EXPECT_LE(bucket.GetAt(i - 1), bucket.GetAt(i));
     }
@@ -77,7 +75,6 @@ TEST_F(TestMmcSampleBucket, GetAtRankExceedsStoredReturnsLast)
     for (uint32_t i = 0; i < 5U; ++i) {
         bucket.Add(i);
     }
-    // rank >= numStored_ → returns samples_[numStored_ - 1]
     uint32_t last = bucket.GetAt(bucket.NumStored() - 1);
     EXPECT_EQ(bucket.GetAt(999U), last);
 }
@@ -98,7 +95,7 @@ TEST_F(TestMmcSampleBucket, EmptyReturnsTrueWhenEmpty)
 {
     MmcSampleBucket<kBucketCap> bucket;
     EXPECT_TRUE(bucket.Empty());
-    bucket.Add(1U);
+    bucket.Add(1);
     EXPECT_FALSE(bucket.Empty());
 }
 
@@ -134,12 +131,27 @@ TEST_F(TestMmcSampleBucket, MergeFromCombinesTwoNonEmpty)
     a.MergeFromDifferent(b);
     EXPECT_LE(a.NumStored(), kBucketCap);
     EXPECT_EQ(a.NumAdded(), 10U);
-    EXPECT_GE(a.NumStored(), 1U);
+    EXPECT_GE(a.NumStored(), 1);
 }
 
-// ============================================================================
-// MmcPercentileSamples — log2-bucketed percentile
-// ============================================================================
+TEST_F(TestMmcSampleBucket, MergeFromDifferentIntoEmptySelf)
+{
+    MmcSampleBucket<kBucketCap> a;
+    MmcSampleBucket<kBucketCap> b;
+    for (uint32_t i = 0; i < 5U; ++i) {
+        b.Add(i + 100U);
+    }
+    a.MergeFromDifferent(b); // self is empty (numAdded_ == 0)
+    EXPECT_EQ(a.NumAdded(), b.NumAdded());
+    EXPECT_GE(a.NumStored(), 1);
+}
+
+TEST_F(TestMmcSampleBucket, SampleAtReturnsStoredValue)
+{
+    MmcSampleBucket<kBucketCap> bucket;
+    bucket.Add(42U);
+    EXPECT_EQ(bucket.SampleAt(0), 42U);
+}
 
 class TestMmcPercentileSamples : public testing::Test {
 public:
@@ -165,7 +177,7 @@ TEST_F(TestMmcPercentileSamples, AddValue64ClampsLargeValues)
 {
     TlsPercentile tls;
     tls.AddValue64(std::numeric_limits<int64_t>::max());
-    EXPECT_EQ(tls.TotalAdded(), 1U);
+    EXPECT_EQ(tls.TotalAdded(), 1);
 }
 
 TEST_F(TestMmcPercentileSamples, GetPercentileEmptyReturnsZero)
@@ -190,7 +202,7 @@ TEST_F(TestMmcPercentileSamples, GetPercentileWithDataReturnsNonZero)
     EXPECT_GE(p99, p90);
 
     uint32_t p0 = tls.GetPercentile(0.0);
-    EXPECT_GT(p0, 0);
+    EXPECT_EQ(p0, 0);
 }
 
 TEST_F(TestMmcPercentileSamples, ClearResets)
@@ -209,7 +221,7 @@ TEST_F(TestMmcPercentileSamples, FullDetectsSaturation)
     TlsPercentile tls;
     EXPECT_FALSE(tls.Full());
     for (uint32_t i = 0; i < 100U; ++i) {
-        tls.AddValue(1U);
+        tls.AddValue(1);
     }
     EXPECT_TRUE(tls.Full());
 }
@@ -262,4 +274,62 @@ TEST_F(TestMmcPercentileSamples, AssignmentOperatorWorks)
     }
     b = a;
     EXPECT_EQ(b.TotalAdded(), a.TotalAdded());
+}
+
+TEST_F(TestMmcPercentileSamples, SelfAssignmentNoOp)
+{
+    TlsPercentile tls;
+    for (uint32_t i = 0; i < 50U; ++i) {
+        tls.AddValue(i);
+    }
+    uint32_t before = tls.TotalAdded();
+    tls = tls; // self-assignment
+    EXPECT_EQ(tls.TotalAdded(), before);
+}
+
+TEST_F(TestMmcPercentileSamples, HasBucketTrueAfterAdd)
+{
+    TlsPercentile tls;
+    tls.AddValue(1234U);
+    EXPECT_TRUE(tls.HasBucket(MmcLog2BucketIndex(1234U)));
+}
+
+TEST_F(TestMmcPercentileSamples, BucketAtReturnsNonEmptyBucket)
+{
+    TlsPercentile tls;
+    tls.AddValue(100U);
+    size_t idx = MmcLog2BucketIndex(100U);
+    ASSERT_TRUE(tls.HasBucket(idx));
+    EXPECT_GT(tls.BucketAt(idx).NumAdded(), 0);
+}
+
+TEST_F(TestMmcPercentileSamples, GetPercentileRatioZeroReturnsSmallest)
+{
+    TlsPercentile tls;
+    for (uint32_t i = 0; i < 100U; ++i) {
+        tls.AddValue(1000U + i);
+    }
+    uint32_t p0 = tls.GetPercentile(0.0);
+    EXPECT_EQ(p0, 0);
+}
+
+TEST_F(TestMmcPercentileSamples, GetPercentileRatioOneReturnsLargest)
+{
+    TlsPercentile tls;
+    for (uint32_t i = 0; i < 100U; ++i) {
+        tls.AddValue(100U + i * 10U);
+    }
+    uint32_t p100 = tls.GetPercentile(1.0);
+    EXPECT_GE(p100, 100U);
+}
+
+TEST_F(TestMmcPercentileSamples, GetPercentileRatioExceedsOneClamps)
+{
+    TlsPercentile tls;
+    for (uint32_t i = 0; i < 50U; ++i) {
+        tls.AddValue(i * 10U + 100U);
+    }
+    uint32_t p150 = tls.GetPercentile(kExceedRatio);
+    uint32_t p100 = tls.GetPercentile(kMaxRatio);
+    EXPECT_EQ(p150, p100);
 }

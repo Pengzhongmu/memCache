@@ -19,9 +19,7 @@
 
 using namespace ock::mmc;
 
-// ============================================================================
-// Mock collector: records Collect/Reset call counts
-// ============================================================================
+struct TestNonStdException {};
 
 class MockMetricCollector : public MmcClientMetricCollector {
 public:
@@ -57,11 +55,6 @@ public:
     bool throwOnReset_;
 };
 
-// ============================================================================
-// MmcClientMetricManager — singleton, collectors persist across tests.
-// Each test asserts relative deltas or structural properties.
-// ============================================================================
-
 class TestMmcClientMetricManager : public testing::Test {
 public:
     void SetUp() override {}
@@ -86,9 +79,7 @@ TEST_F(TestMmcClientMetricManager, RegisterCollectorAndCollectAll)
 
     auto snapshot = mgr.CollectAll();
     EXPECT_GE(snapshot.bandwidths[0].totalBytes, 1);
-    // Collect was invoked once more than before
     EXPECT_EQ(raw->collectCount_, collectBefore + 1);
-    // Collect does NOT call Reset
     EXPECT_EQ(raw->resetCount_, resetBefore);
 }
 
@@ -107,13 +98,12 @@ TEST_F(TestMmcClientMetricManager, ResetAllInvokesEachCollector)
 TEST_F(TestMmcClientMetricManager, CollectAllExceptionDoesNotAffectOtherCollectors)
 {
     auto &mgr = MmcClientMetricManager::GetInstance();
-    auto good = std::make_unique<MockMetricCollector>(false); // no throw
+    auto good = std::make_unique<MockMetricCollector>(false);
     auto *goodRaw = good.get();
     int goodCollectBefore = goodRaw->collectCount_;
     mgr.RegisterCollector(std::move(good));
-    mgr.RegisterCollector(std::make_unique<MockMetricCollector>(true, false)); // throw on Collect
+    mgr.RegisterCollector(std::make_unique<MockMetricCollector>(true, false));
 
-    // Should not crash — exception is caught internally
     auto snapshot = mgr.CollectAll();
     EXPECT_GE(goodRaw->collectCount_, goodCollectBefore + 1);
     EXPECT_GE(snapshot.bandwidths[0].totalBytes, 1);
@@ -122,9 +112,8 @@ TEST_F(TestMmcClientMetricManager, CollectAllExceptionDoesNotAffectOtherCollecto
 TEST_F(TestMmcClientMetricManager, ResetAllExceptionDoesNotThrow)
 {
     auto &mgr = MmcClientMetricManager::GetInstance();
-    mgr.RegisterCollector(std::make_unique<MockMetricCollector>(false, true)); // throw on Reset
+    mgr.RegisterCollector(std::make_unique<MockMetricCollector>(false, true));
 
-    // Should not crash — exception is caught internally
     mgr.ResetAll();
     SUCCEED();
 }
@@ -134,7 +123,7 @@ TEST_F(TestMmcClientMetricManager, RegisterNullptrIsIgnored)
     auto &mgr = MmcClientMetricManager::GetInstance();
     mgr.RegisterCollector(nullptr);
     mgr.CollectAll();
-    SUCCEED(); // no crash = pass
+    SUCCEED();
 }
 
 TEST_F(TestMmcClientMetricManager, InitDefaultCollectorsReturnsValidPointer)
@@ -146,23 +135,21 @@ TEST_F(TestMmcClientMetricManager, InitDefaultCollectorsReturnsValidPointer)
 
 TEST_F(TestMmcClientMetricManager, CollectAllHandlesUnknownException)
 {
-    // Mock that throws a non-std exception (int), hitting catch(...) branch
     class UnknownThrowCollector : public MmcClientMetricCollector {
     public:
         std::string Name() const override
         {
             return "unknown_throw";
         }
-        void Collect(ClientMetricSnapshot & /*out*/) const override
+        void Collect(ClientMetricSnapshot &) const override
         {
-            throw 42;
+            throw TestNonStdException{};
         }
         void Reset() override {}
     };
 
     auto &mgr = MmcClientMetricManager::GetInstance();
     mgr.RegisterCollector(std::make_unique<UnknownThrowCollector>());
-    // Should not crash
     auto snapshot = mgr.CollectAll();
     SUCCEED();
 }
@@ -175,16 +162,15 @@ TEST_F(TestMmcClientMetricManager, ResetAllHandlesUnknownException)
         {
             return "unknown_reset";
         }
-        void Collect(ClientMetricSnapshot & /*out*/) const override {}
+        void Collect(ClientMetricSnapshot &) const override {}
         void Reset() override
         {
-            throw 42;
+            throw TestNonStdException{};
         }
     };
 
     auto &mgr = MmcClientMetricManager::GetInstance();
     mgr.RegisterCollector(std::make_unique<UnknownThrowReset>());
-    // Should not crash
     mgr.ResetAll();
     SUCCEED();
 }
