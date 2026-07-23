@@ -45,7 +45,6 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
     if (options_.logFunc != nullptr) {
         ock::mmc::MmcOutLogger::Instance().SetExternalLogFunction(options_.logFunc);
     }
-    MMC_RETURN_ERROR(InitBm(), "Failed to init bm of local service " << name_);
 
     metaNetClient_ = MetaNetClientFactory::GetInstance(this->options_.discoveryURL, "MetaClientCommon").Get();
     MMC_ASSERT_LOG_AND_RETURN(metaNetClient_.Get() != nullptr, "metaNetClient_.Get() is nullptr",
@@ -83,6 +82,8 @@ Result MmcLocalServiceDefault::Start(const mmc_local_service_config_t &config)
         MMC_LOG_INFO("SSD storage disabled, rank=" << options_.rankId);
     }
     pid_ = getpid();
+    // bm初始化需要放在ubsio后面，防止内存吃紧场景ubsio初始化失败，bm使用尽力而为的内存申请方式
+    MMC_RETURN_ERROR(InitBm(), "Failed to init bm of local service " << name_);
 
     if (RegisterBm() != MMC_OK) {
         MMC_LOG_ERROR("Failed to register bm, name=" << name_ << ", bmRankId=" << options_.rankId);
