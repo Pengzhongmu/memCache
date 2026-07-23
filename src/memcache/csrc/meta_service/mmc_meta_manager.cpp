@@ -1087,9 +1087,9 @@ void MmcMetaManager::EvictKeys(const std::vector<std::string> &keys)
                 }
             }
 
-            auto ret = MoveBlob(key, {rank, MEDIA_DRAM}, {rank, MEDIA_SSD});
-            if (ret != MMC_OK) {
-                MMC_LOG_WARN("move blob failed for key: " << key << ", ret=" << ret);
+            auto moveRet = MoveBlob(key, {rank, MEDIA_DRAM}, {rank, MEDIA_SSD});
+            if (moveRet != MMC_OK) {
+                MMC_LOG_WARN("move blob failed for key: " << key << ", ret=" << moveRet);
             }
         });
     }
