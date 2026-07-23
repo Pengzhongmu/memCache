@@ -66,7 +66,8 @@ public:
             return MMC_NOT_INITIALIZED;
         }
         if (!confPath.empty()) {
-            setenv("UBSIO_CONFIG_PATH", confPath.c_str(), 1);
+            constexpr int overwrite = 1;
+            setenv("UBSIO_CONFIG_PATH", confPath.c_str(), overwrite);
         }
         return pUbsioClientInit(deviceId);
     }
