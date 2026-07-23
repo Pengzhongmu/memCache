@@ -71,6 +71,17 @@ TEST_F(TestMmcSampleBucket, GetAtWithZeroStoredReturnsZero)
     EXPECT_EQ(bucket.GetAt(5U), 0);
 }
 
+TEST_F(TestMmcSampleBucket, GetAtRankExceedsStoredReturnsLast)
+{
+    MmcSampleBucket<kBucketCap> bucket;
+    for (uint32_t i = 0; i < 5U; ++i) {
+        bucket.Add(i);
+    }
+    // rank >= numStored_ → returns samples_[numStored_ - 1]
+    uint32_t last = bucket.GetAt(bucket.NumStored() - 1);
+    EXPECT_EQ(bucket.GetAt(999U), last);
+}
+
 TEST_F(TestMmcSampleBucket, ClearResetsState)
 {
     MmcSampleBucket<kBucketCap> bucket;
@@ -146,7 +157,7 @@ TEST_F(TestMmcPercentileSamples, AddValueIncrementsCount)
 TEST_F(TestMmcPercentileSamples, AddValue64IgnoresNegative)
 {
     TlsPercentile tls;
-    tls.AddValue64(-100);
+    tls.AddValue64(-1);
     EXPECT_EQ(tls.TotalAdded(), 0);
 }
 
