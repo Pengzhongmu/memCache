@@ -19,6 +19,7 @@
 
 #include "mmc_client_metric_collector.h"
 #include "mmc_client_metric_snapshot.h"
+#include "mmc_bandwidth_collector.h"
 
 namespace ock {
 namespace mmc {
@@ -26,6 +27,7 @@ namespace mmc {
 class MmcClientMetricManager {
 public:
     static MmcClientMetricManager &GetInstance();
+    BandwidthCollector *InitDefaultCollectors();
     void RegisterCollector(std::unique_ptr<MmcClientMetricCollector> collector);
     ClientMetricSnapshot CollectAll(); // 聚合各 collector (非破坏性), 调用 Collect()
     void ResetAll();                   // 重置所有 collector 的窗口计数器，上报成功后调用

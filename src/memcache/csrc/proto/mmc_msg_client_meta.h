@@ -1231,11 +1231,9 @@ struct UbsIoMetaDeleteResponse : MsgBase {
 };
 
 // client→meta metric 周期上报请求
-// 不含 backendId: meta 端 HandleStatsReport 通过 rankBackendIdMap_ 查表获取
 struct StatsReportRequest : MsgBase {
     uint32_t rank_{UINT32_MAX};
     BandwidthMetricData bandwidths_[static_cast<size_t>(MetricOp::COUNT)]{};
-    UbsIoMetricData ubsIo_{};
 
     StatsReportRequest() : MsgBase{0, ML_STATS_REPORT_REQ, 0} {}
 
@@ -1248,7 +1246,6 @@ struct StatsReportRequest : MsgBase {
         for (const auto &bw : bandwidths_) {
             packer.Serialize(bw); // POD, memcpy
         }
-        packer.Serialize(ubsIo_); // POD, memcpy
         return MMC_OK;
     }
 
@@ -1261,7 +1258,6 @@ struct StatsReportRequest : MsgBase {
         for (auto &bw : bandwidths_) {
             packer.Deserialize(bw);
         }
-        packer.Deserialize(ubsIo_);
         return MMC_OK;
     }
 };

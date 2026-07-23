@@ -20,22 +20,19 @@
 
 #include "mmc_client_metric_snapshot.h"
 #include "mmc_types.h"
+#include "mmc_msg_client_meta.h"
 
 namespace ock {
 namespace mmc {
 
-struct StatsReportRequest; // forward declare, full definition in mmc_msg_client_meta.h
-
 constexpr uint32_t CLIENT_METRIC_STALE_THRESHOLD_SECONDS = 90U;
 
 // GetAll 返回的只读视图: stale 由 GetAll 时现场计算, 不落盘
-// 不含 backendId: 由调用方 (REST facade) 通过 MmcMetaService::GetBackendIdForRank 查表获取
 struct RankMetricView {
     uint32_t rank{UINT32_MAX};
     uint64_t lastUpdateMs{0};
     bool stale{false};
     BandwidthMetricData bandwidths[static_cast<size_t>(MetricOp::COUNT)]{};
-    UbsIoMetricData ubsIo{};
 };
 
 class MmcClientMetricStore {
@@ -54,7 +51,6 @@ private:
         uint32_t rank{UINT32_MAX};
         uint64_t lastUpdateMs{0}; // meta 端 Update() 时用本机时钟写入, 读时用于判 stale
         BandwidthMetricData bandwidths[static_cast<size_t>(MetricOp::COUNT)]{};
-        UbsIoMetricData ubsIo{};
     };
 
     std::unordered_map<uint32_t, Entry> entries_; // rank→entry

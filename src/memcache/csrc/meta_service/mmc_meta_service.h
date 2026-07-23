@@ -64,9 +64,8 @@ public:
     bool KvEventsEnabled() const;
     kv_event::KvEventStats GetKvEventStats() const;
 
-    std::string GetBackendIdForRank(uint32_t rank);
-
 private:
+    std::string GetBackendIdForRank(uint32_t rank);
     void PublishClearedForRanks(const std::vector<uint32_t> &ranks);
 
     MetaNetServerPtr metaNetServer_;
