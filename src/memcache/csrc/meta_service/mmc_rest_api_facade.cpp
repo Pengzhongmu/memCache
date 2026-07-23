@@ -226,6 +226,34 @@ Result MmcRestApiFacade::BatchQueryKeys(const std::vector<std::string> &keys, nl
     return MMC_OK;
 }
 
+Result MmcRestApiFacade::EvictKey(const std::string &key) const
+{
+    MMC_VALIDATE_RETURN(metaMgrProxy_ != nullptr, "meta manager proxy is nullptr", MMC_NOT_INITIALIZED);
+    metaMgrProxy_->EvictKey(key);
+    return MMC_OK;
+}
+
+Result MmcRestApiFacade::EvictKeys(const std::vector<std::string> &keys) const
+{
+    MMC_VALIDATE_RETURN(metaMgrProxy_ != nullptr, "meta manager proxy is nullptr", MMC_NOT_INITIALIZED);
+    metaMgrProxy_->EvictKeys(keys);
+    return MMC_OK;
+}
+
+Result MmcRestApiFacade::PrefetchKey(const std::string &key) const
+{
+    MMC_VALIDATE_RETURN(metaMgrProxy_ != nullptr, "meta manager proxy is nullptr", MMC_NOT_INITIALIZED);
+    metaMgrProxy_->PrefetchKey(key);
+    return MMC_OK;
+}
+
+Result MmcRestApiFacade::PrefetchKeys(const std::vector<std::string> &keys) const
+{
+    MMC_VALIDATE_RETURN(metaMgrProxy_ != nullptr, "meta manager proxy is nullptr", MMC_NOT_INITIALIZED);
+    metaMgrProxy_->PrefetchKeys(keys);
+    return MMC_OK;
+}
+
 Result MmcRestApiFacade::GetAllKeys(std::vector<std::string> &keys) const
 {
     MMC_VALIDATE_RETURN(metaManager_ != nullptr, "meta manager is nullptr", MMC_NOT_INITIALIZED);

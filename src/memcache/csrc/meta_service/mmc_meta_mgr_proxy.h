@@ -151,6 +151,26 @@ public:
 
     Result BatchExistKey(const BatchIsExistRequest &req, BatchIsExistResponse &resp);
 
+    void PrefetchKeys(const std::vector<std::string> &keys)
+    {
+        metaMangerPtr_->PrefetchKeys(keys);
+    }
+
+    void PrefetchKey(const std::string &key)
+    {
+        metaMangerPtr_->PrefetchKey(key);
+    }
+
+    void EvictKey(const std::string &key)
+    {
+        metaMangerPtr_->EvictKey(key);
+    }
+
+    void EvictKeys(const std::vector<std::string> &keys)
+    {
+        metaMangerPtr_->EvictKeys(keys);
+    }
+
     Result Query(const QueryRequest &req, QueryResponse &resp)
     {
         MmcMetaMetricManager &metricManager = MmcMetaMetricManager::GetInstance();

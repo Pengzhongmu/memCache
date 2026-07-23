@@ -1005,6 +1005,96 @@ void MmcMetaManager::TriggerPrefetch(const std::string &key, const MmcMemObjMeta
     });
 }
 
+void MmcMetaManager::PrefetchKeys(const std::vector<std::string> &keys)
+{
+    if (keys.empty()) {
+        return;
+    }
+    rewarmThreadPool_->Enqueue([this, keys]() {
+        uint64_t operateId = GenerateOperateId(UINT32_MAX);
+        uint32_t opRankId = GetRankIdByOperateId(operateId);
+        uint32_t opSeq = GetSequenceByOperateId(operateId);
+
+        std::vector<MmcMemMetaDesc> objMetas(keys.size());
+        std::map<uint32_t, std::vector<RewarmEntry>> rankGroups;
+        std::vector<PendingRewarmWait> pendingWaitList;
+
+        ClassifyAndGroupKeys(keys, opRankId, opSeq, objMetas, rankGroups, pendingWaitList);
+
+        std::vector<std::future<void>> futures;
+        for (auto &[rank, group] : rankGroups) {
+            futures.push_back(rewarmThreadPool_->Enqueue(
+                [this, rank, &group, &keys, opRankId, opSeq, &objMetas]() {
+                    RewarmRankGroup(rank, group, keys, opRankId, opSeq, objMetas);
+                }));
+        }
+        for (auto &f : futures) {
+            try {
+                f.get();
+            } catch (const std::exception &e) {
+                MMC_LOG_WARN("future failed: " << e.what());
+            }
+        }
+    });
+}
+
+void MmcMetaManager::EvictKeys(const std::vector<std::string> &keys)
+{
+    if (keys.empty()) {
+        return;
+    }
+    for (const auto &key : keys) {
+        threadPool_->Enqueue([this, key]() {
+            MmcMemObjMetaPtr objMeta;
+            auto ret = metaContainer_->Get(key, objMeta);
+            if (ret != MMC_OK || objMeta == nullptr) {
+                MMC_LOG_WARN("key not found: " << key);
+                return;
+            }
+
+            // 先从 DRAM LRU 摘除，防止被自动淘汰并发处理
+            metaContainer_->RemoveFromLru(key, MEDIA_DRAM);
+
+            uint32_t rank = UINT32_MAX;
+            {
+                std::unique_lock<std::mutex> guard(objMeta->Mutex());
+                auto classified = ClassifyBlobs(objMeta);
+                auto upperBlob = classified.upperBlob;
+
+                if (upperBlob == nullptr || static_cast<MediaType>(upperBlob->Type()) != MEDIA_DRAM) {
+                    MMC_LOG_DEBUG("no DRAM blob for key: " << key);
+                    return;
+                }
+                rank = upperBlob->GetDesc().rank_;
+
+                // SSD 不可用或内存压力超 rewarmDramWatermark → 直接删 DRAM，不写 SSD
+                if (!IsSsdAvailable(rank) ||
+                    globalAllocator_->IsAboveUsageRatio(MEDIA_DRAM, GetRewarmWatermark(MEDIA_DRAM))) {
+                    MMC_LOG_DEBUG("skip SSD write for key: "
+                                  << key << ", ssdAvailable=" << IsSsdAvailable(rank));
+                    MmcBlobFilterPtr filter = MmcMakeRef<MmcBlobFilter>(rank, MEDIA_DRAM, NONE);
+                    auto freedBlobs = objMeta->FreeBlobs(key, globalAllocator_, filter);
+                    guard.unlock();
+                    std::lock_guard<std::mutex> cbLock(changeCallbacks_.mutex);
+                    if (changeCallbacks_.removed) {
+                        for (const auto &blob : freedBlobs) {
+                            if (blob != nullptr) {
+                                changeCallbacks_.removed(key, blob->Rank(), blob->Type());
+                            }
+                        }
+                    }
+                    return;
+                }
+            }
+
+            auto ret = MoveBlob(key, {rank, MEDIA_DRAM}, {rank, MEDIA_SSD});
+            if (ret != MMC_OK) {
+                MMC_LOG_WARN("move blob failed for key: " << key << ", ret=" << ret);
+            }
+        });
+    }
+}
+
 Result MmcMetaManager::Remove(const std::string &key)
 {
     MmcMemObjMetaPtr objMeta;

@@ -257,6 +257,12 @@ public:
 
     void TriggerPrefetch(const std::string &key, const MmcMemObjMetaPtr &objMeta, const MmcMemBlobPtr &ssdBlob);
 
+    void PrefetchKeys(const std::vector<std::string> &keys);
+    void PrefetchKey(const std::string &key) { PrefetchKeys({key}); }
+
+    void EvictKeys(const std::vector<std::string> &keys);
+    void EvictKey(const std::string &key) { EvictKeys({key}); }
+
     /**
       * @brief Get blob query info with key
       * @param key            [in] key of the meta object

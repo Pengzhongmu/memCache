@@ -322,6 +322,76 @@ void MmcHttpServer::RegisterDataManagementEndpoints()
         return ReplyJsonOk(ctx, result);
     };
     server_->RegisterHttpHandler(acc::AccHttpMethod::GET, "/batch_query_keys", batchQueryKeysHandler);
+
+    // Evict endpoints
+    server_->RegisterHttpHandler(
+        acc::AccHttpMethod::POST, "/evict_key", [this](acc::AccHttpRequestContext &ctx) -> int32_t {
+            if (restApiFacade_ == nullptr) {
+                return ReplyJsonError200(ctx, kErrorInternalServer);
+            }
+            std::string key;
+            if (!GetRequiredParam(ctx, "key", key)) {
+                return acc::ACC_OK;
+            }
+            const Result ret = restApiFacade_->EvictKey(key);
+            if (ret != MMC_OK) {
+                return ReplyJsonError200(ctx, kErrorInternalServer);
+            }
+            return ReplyJsonOk(ctx, {{"success", true}});
+        });
+
+    server_->RegisterHttpHandler(
+        acc::AccHttpMethod::POST, "/evict_keys", [this](acc::AccHttpRequestContext &ctx) -> int32_t {
+            if (restApiFacade_ == nullptr) {
+                return ReplyJsonError200(ctx, kErrorInternalServer);
+            }
+            std::string keyString;
+            if (!GetRequiredParam(ctx, "keys", keyString)) {
+                return acc::ACC_OK;
+            }
+            std::vector<std::string> keys;
+            SplitCommaSeparated(keyString, keys);
+            const Result ret = restApiFacade_->EvictKeys(keys);
+            if (ret != MMC_OK) {
+                return ReplyJsonError200(ctx, kErrorInternalServer);
+            }
+            return ReplyJsonOk(ctx, {{"success", true}});
+        });
+
+    // Prefetch endpoints
+    server_->RegisterHttpHandler(
+        acc::AccHttpMethod::POST, "/prefetch_key", [this](acc::AccHttpRequestContext &ctx) -> int32_t {
+            if (restApiFacade_ == nullptr) {
+                return ReplyJsonError200(ctx, kErrorInternalServer);
+            }
+            std::string key;
+            if (!GetRequiredParam(ctx, "key", key)) {
+                return acc::ACC_OK;
+            }
+            const Result ret = restApiFacade_->PrefetchKey(key);
+            if (ret != MMC_OK) {
+                return ReplyJsonError200(ctx, kErrorInternalServer);
+            }
+            return ReplyJsonOk(ctx, {{"success", true}});
+        });
+
+    server_->RegisterHttpHandler(
+        acc::AccHttpMethod::POST, "/prefetch_keys", [this](acc::AccHttpRequestContext &ctx) -> int32_t {
+            if (restApiFacade_ == nullptr) {
+                return ReplyJsonError200(ctx, kErrorInternalServer);
+            }
+            std::string keyString;
+            if (!GetRequiredParam(ctx, "keys", keyString)) {
+                return acc::ACC_OK;
+            }
+            std::vector<std::string> keys;
+            SplitCommaSeparated(keyString, keys);
+            const Result ret = restApiFacade_->PrefetchKeys(keys);
+            if (ret != MMC_OK) {
+                return ReplyJsonError200(ctx, kErrorInternalServer);
+            }
+            return ReplyJsonOk(ctx, {{"success", true}});
+        });
 }
 
 void MmcHttpServer::RegisterSegmentManagementEndpoints()
