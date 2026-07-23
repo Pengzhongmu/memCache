@@ -125,6 +125,8 @@ Options:
   -w <warmup>       Warmup key count              (default: 5000)
   -b <batchsize>    Batch size for batch ops      (default: 32)
   -s <blobsize>     Blob size in bytes            (default: 32768)
+  --perf             Enable perf profiling of meta_service   (default: off)
+  --perf-freq <hz>   perf record sample frequency             (default: 99)
 ```
 
 | 参数 | 说明 | 默认值 |
@@ -136,6 +138,8 @@ Options:
 | `-w` | 预热阶段总 key 数量 | 5000 |
 | `-b` | 批量操作每批的 key 数量 | 32 |
 | `-s` | 单个 blob 大小（字节） | 32768 (32KB) |
+| `--perf` | 对 meta_service 子进程启用 perf 采样（attach 模式），输出固定为 `perf.data` | 关闭 |
+| `--perf-freq` | perf 采样频率（Hz） | 99 |
 
 ### 运行示例
 
@@ -145,6 +149,10 @@ Options:
 
 # 8 进程 x 4 线程大规模压测（32 并发）
 ./build/example/meta_service_bench/bench_meta_service -p 8 -t 4 -n 10000 -k 50000 -w 20000
+
+# 对 meta_service 采集 perf 数据，压测结束后用 perf report 分析
+./build/example/meta_service_bench/bench_meta_service -p 4 -t 4 -n 5000 --perf --perf-freq 999
+perf report -i perf.data
 
 # 查看帮助
 ./build/example/meta_service_bench/bench_meta_service -h

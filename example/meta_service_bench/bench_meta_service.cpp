@@ -34,9 +34,12 @@
 //   -b <min,max>      Batch size range (comma-separated)      (default: 1,32)
 //   -c <capacityMB>   Mock HBM capacity per rank in MB        (default: 16384)
 //   -l <logFile>      Log file for MMC library output          (default: bench_meta_service.log)
+//   --perf             Enable perf profiling of meta_service     (default: off)
+//   --perf-freq <hz>   perf record sample frequency                (default: 99)
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstdint>
@@ -106,6 +109,11 @@ constexpr int kPercentileP99 = 99;
 constexpr int kTableWidth = 100;
 constexpr int kMetaServiceReadyWaitSec = 3;
 constexpr int kMaxProcessCount = 32;
+constexpr int kPerfReadyWaitSec = 1;
+constexpr int kPerfStopTimeoutSec = 10;
+constexpr int kPerfExecFailCode = 127;
+constexpr int kDefaultPerfFreq = 99;
+constexpr const char *kDefaultPerfDataFile = "perf.data";
 
 constexpr uint64_t kBytesPerMB = 1024 * 1024;
 
@@ -134,6 +142,8 @@ struct BenchConfig {
     int maxBatch = kDefaultMaxBatch;
     uint64_t capacityMB = kDefaultCapacityMB;
     std::string logFile = kDefaultLogFile;
+    bool perfEnable = false;
+    int perfFreq = kDefaultPerfFreq;
 };
 
 void TermLog(const char *fmt, ...)
@@ -431,6 +441,39 @@ void WriteResult(ProcessResult &out, const ThreadStats &stats, double durationSe
     out.valid = 1;
 }
 
+pid_t StartPerfOnMetaService(int metaPid, const BenchConfig &cfg)
+{
+    std::string metaPidStr = std::to_string(metaPid);
+    std::string freqStr = std::to_string(cfg.perfFreq);
+    pid_t pid = fork();
+    if (pid != 0) {
+        return pid;
+    }
+    execlp("perf", "perf", "record", "-F", freqStr.c_str(), "-g", "-p", metaPidStr.c_str(), "-o", kDefaultPerfDataFile,
+           nullptr);
+    TermLog("[perf] failed to launch perf: %s\n", strerror(errno));
+    _exit(kPerfExecFailCode);
+}
+
+void StopPerf(pid_t perfPid)
+{
+    if (perfPid <= 0) {
+        return;
+    }
+    kill(perfPid, SIGINT);
+    for (int i = 0; i < kPerfStopTimeoutSec; ++i) {
+        int status = 0;
+        pid_t r = waitpid(perfPid, &status, WNOHANG);
+        if (r == perfPid || r == -1) {
+            return;
+        }
+        sleep(1);
+    }
+    kill(perfPid, SIGKILL);
+    int status = 0;
+    waitpid(perfPid, &status, 0);
+}
+
 int RunMetaService(const std::string &metaUrl, const std::string &bmUrl,
                    const std::string &metricsUrl, const std::string &logFile,
                    uint64_t capacityMB)
@@ -557,18 +600,34 @@ bool ParseArgs(int argc, char *argv[], BenchConfig &cfg)
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "-h" || a == "--help") {
-            std::cout << "Usage: bench_meta_service [options]\n"
-                      << "  -p <processes>    Client process count                    (default: " << kDefaultProcessCount << ")\n"
-                      << "  -t <threads>      Threads per process                     (default: " << kDefaultThreadCount << ")\n"
-                      << "  -n <ops>          Operations per thread                    (default: " << kDefaultOpsPerThread << ")\n"
-                      << "  -k <keyspace>     Key space size                          (default: " << kDefaultKeySpaceSize << ")\n"
-                      << "  -w <warmup>       Warmup key count (Put pre-fill)         (default: " << kDefaultWarmupKeyCount << ")\n"
-                      << "  -s <blobsize>     Blob size in bytes                      (default: " << kDefaultBlobSize << ")\n"
-                      << "  -r <putPercent>   Put percentage (1-99)                    (default: " << kDefaultPutPercent << ")\n"
-                      << "  -b <min,max>      Batch size range (comma-separated)      (default: " << kDefaultMinBatch << "," << kDefaultMaxBatch << ")\n"
-                      << "  -c <capacityMB>   Mock HBM capacity per rank in MB        (default: " << kDefaultCapacityMB << ")\n"
-                      << "  -l <logFile>      Log file for MMC library output          (default: " << kDefaultLogFile << ")\n";
+            std::cout
+                << "Usage: bench_meta_service [options]\n"
+                << "  -p <processes>    Client process count                    (default: " << kDefaultProcessCount
+                << ")\n"
+                << "  -t <threads>      Threads per process                     (default: " << kDefaultThreadCount
+                << ")\n"
+                << "  -n <ops>          Operations per thread                    (default: " << kDefaultOpsPerThread
+                << ")\n"
+                << "  -k <keyspace>     Key space size                          (default: " << kDefaultKeySpaceSize
+                << ")\n"
+                << "  -w <warmup>       Warmup key count (Put pre-fill)         (default: " << kDefaultWarmupKeyCount
+                << ")\n"
+                << "  -s <blobsize>     Blob size in bytes                      (default: " << kDefaultBlobSize << ")\n"
+                << "  -r <putPercent>   Put percentage (1-99)                    (default: " << kDefaultPutPercent
+                << ")\n"
+                << "  -b <min,max>      Batch size range (comma-separated)      (default: " << kDefaultMinBatch << ","
+                << kDefaultMaxBatch << ")\n"
+                << "  -c <capacityMB>   Mock HBM capacity per rank in MB        (default: " << kDefaultCapacityMB
+                << ")\n"
+                << "  -l <logFile>      Log file for MMC library output          (default: " << kDefaultLogFile << ")\n"
+                << "  --perf             Enable perf profiling of meta_service     (default: off)\n"
+                << "  --perf-freq <hz>   perf record sample frequency                (default: " << kDefaultPerfFreq
+                << ")\n";
             return false;
+        }
+        if (a == "--perf") {
+            cfg.perfEnable = true;
+            continue;
         }
         if (i + 1 >= argc) { std::cerr << "Missing value for " << a << "\n"; return false; }
         std::string v = argv[++i];
@@ -591,6 +650,8 @@ bool ParseArgs(int argc, char *argv[], BenchConfig &cfg)
         }
         else if (a == "-c") cfg.capacityMB = static_cast<uint64_t>(std::max(1, std::atoi(v.c_str())));
         else if (a == "-l") cfg.logFile = v;
+        else if (a == "--perf-freq")
+            cfg.perfFreq = std::max(1, std::atoi(v.c_str()));
         else { std::cerr << "Unknown: " << a << "\n"; return false; }
     }
     return true;
@@ -622,7 +683,10 @@ int main(int argc, char *argv[])
               << "  Put percent:  " << cfg.putPercent << "%\n"
               << "  Batch range:  [" << cfg.minBatch << ", " << cfg.maxBatch << "]\n"
               << "  HBM/proc:     " << cfg.capacityMB << " MB\n"
-              << "  Log file:      " << cfg.logFile << "\n" << std::endl;
+              << "  Log file:      " << cfg.logFile << "\n"
+              << "  Perf:          "
+              << (cfg.perfEnable ? std::string("record -> ") + kDefaultPerfDataFile : std::string("off")) << "\n"
+              << std::endl;
 
     std::string metaUrl = "tcp://127.0.0.1:" + std::to_string(kMetaServicePort);
     std::string bmUrl = "tcp://127.0.0.1:" + std::to_string(kConfigStorePort);
@@ -650,6 +714,25 @@ int main(int argc, char *argv[])
     sleep(kMetaServiceReadyWaitSec);
     std::cout << "meta_service started (pid=" << metaPid << ")" << std::endl;
 
+    pid_t perfPid = -1;
+    if (cfg.perfEnable) {
+        perfPid = StartPerfOnMetaService(metaPid, cfg);
+        if (perfPid > 0) {
+            sleep(kPerfReadyWaitSec);
+            int perfStatus = 0;
+            pid_t r = waitpid(perfPid, &perfStatus, WNOHANG);
+            if (r == perfPid || r == -1) {
+                TermLog("[perf] perf exited early (perf installed? permissions?), profiling disabled\n");
+                perfPid = -1;
+            } else {
+                TermLog("[perf] profiling meta_service (pid=%d) -> %s\n", metaPid, kDefaultPerfDataFile);
+            }
+        } else {
+            TermLog("[perf] failed to fork perf process, profiling disabled\n");
+            perfPid = -1;
+        }
+    }
+
     std::cout << "\n[2/3] Forking " << cfg.processCount << " client processes..." << std::endl;
     std::vector<pid_t> clientPids;
     for (int i = 0; i < cfg.processCount; ++i) {
@@ -669,6 +752,11 @@ int main(int argc, char *argv[])
     for (pid_t pid : clientPids) {
         int status = 0;
         waitpid(pid, &status, 0);
+    }
+
+    if (perfPid > 0) {
+        StopPerf(perfPid);
+        TermLog("[perf] data saved to %s (view: perf report -i %s)\n", kDefaultPerfDataFile, kDefaultPerfDataFile);
     }
 
     kill(metaPid, SIGTERM);
