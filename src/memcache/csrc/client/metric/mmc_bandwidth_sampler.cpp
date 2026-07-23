@@ -32,8 +32,14 @@ TlsPercentile *MmcBandwidthSampler::GetTlsPct() const
         ~Registry()
         {
             for (auto &[_, e] : entries) {
-                if (e.owner) {
-                    e.owner->Reclaim(e.data.release());
+                if (e.owner == nullptr) {
+                    continue;
+                }
+                TlsPercentile *raw = e.data.release();
+                try {
+                    e.owner->Reclaim(raw);
+                } catch (...) {
+                    delete raw; // sampler 已析构, 直接释放 TLS 数据
                 }
             }
         }
