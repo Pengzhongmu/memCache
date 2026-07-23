@@ -127,6 +127,16 @@ Result MetaNetClient::ResolveAndConnect(bool isForce)
         MMC_LOG_ERROR("Failed to resolve server url: " << url);
         return MMC_INVALID_PARAM;
     }
+    // ResolveUrlToIpPort bypasses memfabric's SocketAddressParserMgr to pick up DNS
+    // changes, but AccTcpServer::ConnectToPeerServer looks the parser up by port via
+    // GetParser(port). Register the resolved ip:port here so that lookup succeeds,
+    // restoring the side-effect the old ExtractIpPortFromUrl-based Connect relied on.
+    NetEngineOptions peerOpt;
+    const std::string peerUrl = "tcp://" + ip + ":" + std::to_string(port);
+    if (NetEngineOptions::ExtractIpPortFromUrl(peerUrl, peerOpt) != MMC_OK) {
+        MMC_LOG_ERROR("Failed to register resolved peer url: " << peerUrl << ", serverUrl: " << url);
+        return MMC_INVALID_PARAM;
+    }
     Result ret = engine_->ConnectToPeer(rankId_, ip, port, link2Index_, isForce);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("MetaNetClient connect " << ip << ", port " << port << " failed, ret: " << ret);
