@@ -11,6 +11,7 @@
  */
 
 #include "mmc_client_metric_manager.h"
+#include "mmc_bandwidth_collector.h"
 
 #include "mmc_logger.h"
 
@@ -21,6 +22,14 @@ MmcClientMetricManager &MmcClientMetricManager::GetInstance()
 {
     static MmcClientMetricManager instance;
     return instance;
+}
+
+BandwidthCollector *MmcClientMetricManager::InitDefaultCollectors()
+{
+    auto bwCollector = std::make_unique<BandwidthCollector>();
+    auto *bwPtr = bwCollector.get();
+    RegisterCollector(std::move(bwCollector));
+    return bwPtr;
 }
 
 void MmcClientMetricManager::RegisterCollector(std::unique_ptr<MmcClientMetricCollector> collector)

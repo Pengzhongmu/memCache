@@ -103,16 +103,11 @@ public:
         if (rhs.NumAdded() == 0) {
             return;
         }
+        uint32_t rhsTmp[OTHER_CAP];
+        uint32_t rhsNum = CopySamplesFrom(rhs, rhsTmp);
+
         if (numAdded_ == 0) {
-            uint32_t rhsNumStored = rhs.NumStored();
-            if (rhsNumStored > OTHER_CAP) {
-                rhsNumStored = OTHER_CAP;
-            }
-            size_t toCopy = std::min(static_cast<size_t>(rhsNumStored), static_cast<size_t>(CAP));
-            uint32_t rhsTmp[OTHER_CAP];
-            for (uint32_t i = 0; i < rhsNumStored; ++i) {
-                rhsTmp[i] = rhs.SampleAt(i);
-            }
+            size_t toCopy = std::min(static_cast<size_t>(rhsNum), static_cast<size_t>(CAP));
             for (size_t i = 0; i < toCopy; ++i) {
                 samples_[i] = rhsTmp[i];
             }
@@ -132,28 +127,20 @@ public:
             --numStored_;
         }
         uint32_t keepRhs = CAP - keepSelf;
-        if (keepRhs > rhs.NumStored()) {
-            keepRhs = rhs.NumStored();
-        }
-        uint32_t rhsNumStored = rhs.NumStored();
-        if (rhsNumStored > OTHER_CAP) {
-            rhsNumStored = OTHER_CAP;
-        }
-        uint32_t rhsTmp[OTHER_CAP];
-        for (uint32_t i = 0; i < rhsNumStored; ++i) {
-            rhsTmp[i] = rhs.SampleAt(i);
+        if (keepRhs > rhsNum) {
+            keepRhs = rhsNum;
         }
         for (uint32_t i = 0; i < keepRhs; ++i) {
-            if (i >= rhsNumStored) {
+            if (i >= rhsNum) {
                 break;
             }
-            size_t idx = static_cast<size_t>(MmcThreadRand()) % (rhsNumStored - i);
+            size_t idx = static_cast<size_t>(MmcThreadRand()) % (rhsNum - i);
             if (numStored_ < CAP) {
                 samples_[numStored_++] = rhsTmp[idx];
             } else {
                 samples_[static_cast<size_t>(MmcThreadRand()) % CAP] = rhsTmp[idx];
             }
-            rhsTmp[idx] = rhsTmp[rhsNumStored - i - 1];
+            rhsTmp[idx] = rhsTmp[rhsNum - i - 1];
         }
         numAdded_ = total;
         sorted_ = false;
@@ -188,6 +175,19 @@ public:
     }
 
 private:
+    template<size_t OTHER_CAP>
+    uint32_t CopySamplesFrom(const MmcSampleBucket<OTHER_CAP> &rhs, uint32_t *dst) const
+    {
+        uint32_t num = rhs.NumStored();
+        if (num > OTHER_CAP) {
+            num = OTHER_CAP;
+        }
+        for (uint32_t i = 0; i < num; ++i) {
+            dst[i] = rhs.SampleAt(i);
+        }
+        return num;
+    }
+
     uint32_t numAdded_;
     uint32_t numStored_;
     bool sorted_;
