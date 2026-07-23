@@ -81,6 +81,7 @@ typedef struct {
     mmc_kv_events_config_t kvEvents;
     uint16_t rewarmDramWatermark;
     bool prefetchEnabled;
+    bool tagAffinityEnabled;
 } mmc_meta_service_config_t;
 
 typedef struct {

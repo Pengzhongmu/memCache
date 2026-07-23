@@ -65,6 +65,7 @@ MetaConfig是元数据服务的启动配置类，用于设置MetaService的监�
 | log_output_target | str | "file" | 日志输出目标：screen（仅stdout）, file（仅滚动文件）, both（stdout + 滚动文件） |
 | evict_threshold_high | int | 90 | 驱逐高水位百分比 |
 | evict_threshold_low | int | 80 | 驱逐低水位百分比 |
+| tag_affinity_enabled | bool | true | 是否在随机分配兜底阶段优先选择同 tag rank |
 | ubs_io_enable | bool | false | 是否启用UBS_IO |
 | tls_enable | bool | false | 是否为metaservice启用TLS |
 | tls_ca_path | str | "" | TLS CA证书路径 |
@@ -101,6 +102,7 @@ config.log_rotation_file_count = 10
 config.log_output_target = "both"
 config.evict_threshold_high = 90
 config.evict_threshold_low = 80
+config.tag_affinity_enabled = True
 ```
 
 ### MetaService 类

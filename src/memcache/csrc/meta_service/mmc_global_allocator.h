@@ -40,7 +40,7 @@ inline std::ostream &operator<<(std::ostream &os, const std::vector<MmcMemBlobPt
 
 class MmcGlobalAllocator : public MmcReferable {
 public:
-    MmcGlobalAllocator() = default;
+    explicit MmcGlobalAllocator(bool tagAffinityEnabled = true) : tagAffinityEnabled_(tagAffinityEnabled) {}
 
     /**
      * @brief
@@ -400,7 +400,8 @@ private:
         Result ret;
         switch (allocReq.flags_ & 0xFF) {
             case ALLOC_ARRANGE:
-                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks, rankTags_);
+                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks, rankTags_,
+                                                           tagAffinityEnabled_);
                 break;
 
             case ALLOC_FORCE_BY_RANK:
@@ -408,11 +409,13 @@ private:
                 break;
 
             case ALLOC_RANDOM:
-                ret = MmcLocalityStrategy::RandomAssign(allocators_, allocReq, blobs, excludeRanks, rankTags_);
+                ret = MmcLocalityStrategy::RandomAssign(allocators_, allocReq, blobs, excludeRanks, rankTags_,
+                                                        tagAffinityEnabled_);
                 break;
 
             default:
-                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks, rankTags_);
+                ret = MmcLocalityStrategy::ArrangeLocality(allocators_, allocReq, blobs, excludeRanks, rankTags_,
+                                                           tagAffinityEnabled_);
                 break;
         }
         return ret;
@@ -432,6 +435,7 @@ private:
 
     MmcAllocators allocators_;
     MmcRankTags rankTags_;
+    bool tagAffinityEnabled_;
     ReadWriteLock globalAllocLock_;
 };
 

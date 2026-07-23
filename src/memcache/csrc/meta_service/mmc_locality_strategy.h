@@ -49,7 +49,7 @@ class MmcLocalityStrategy : public MmcReferable {
 public:
     static Result ArrangeLocality(const MmcAllocators &allocators, const AllocOptions &allocReq,
                                   std::vector<MmcMemBlobPtr> &blobs, std::unordered_set<uint32_t> &excludeRanks,
-                                  const MmcRankTags &rankTags = {})
+                                  const MmcRankTags &rankTags = {}, bool tagAffinityEnabled = true)
     {
         if (allocators.empty()) {
             MMC_LOG_ERROR("Cannot allocate blob, allocators empty");
@@ -84,7 +84,7 @@ public:
         tmpAllocReq.numBlobs_ = allocReq.numBlobs_ - allocatedCount;
         tmpAllocReq.flags_ = static_cast<uint32_t>(ALLOC_RANDOM);
 
-        return RandomAssign(allocators, tmpAllocReq, blobs, excludeRanks, rankTags);
+        return RandomAssign(allocators, tmpAllocReq, blobs, excludeRanks, rankTags, tagAffinityEnabled);
     }
 
     static Result ForceAssign(const MmcAllocators &allocators, const AllocOptions &allocReq,
@@ -129,7 +129,7 @@ public:
 
     static Result RandomAssign(const MmcAllocators &allocators, const AllocOptions &allocReq,
                                std::vector<MmcMemBlobPtr> &blobs, std::unordered_set<uint32_t> &excludeRanks,
-                               const MmcRankTags &rankTags = {})
+                               const MmcRankTags &rankTags = {}, bool tagAffinityEnabled = true)
     {
         if (allocators.empty()) {
             MMC_LOG_ERROR("Cannot allocate blob, allocators empty");
@@ -164,7 +164,7 @@ public:
         std::shuffle(candidates.begin(), candidates.end(), rng);
         uint32_t currentRank = UINT32_MAX;
         const std::string *currentTag = nullptr;
-        if (allocReq.preferredRank_.size() == 1) {
+        if (tagAffinityEnabled && allocReq.preferredRank_.size() == 1) {
             currentRank = allocReq.preferredRank_[0];
             auto preferredTag = rankTags.find(currentRank);
             if (preferredTag != rankTags.end() && !preferredTag->second.empty()) {

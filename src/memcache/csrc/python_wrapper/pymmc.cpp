@@ -450,6 +450,10 @@ void DefineMmcStructModule(py::module_ &m)
                            R"pbdoc(
                     Default read lease TTL in milliseconds.
                 )pbdoc")
+            .def_readwrite("tag_affinity_enabled", &mmc_meta_service_config_t::tagAffinityEnabled,
+                           R"pbdoc(
+                    Enable same-tag rank preference during random allocation fallback.
+                )pbdoc")
             .def_property(
                 "kv_events_enable", [](const mmc_meta_service_config_t &config) { return config.kvEvents.enable; },
                 [](mmc_meta_service_config_t &config, bool value) { config.kvEvents.enable = value; },

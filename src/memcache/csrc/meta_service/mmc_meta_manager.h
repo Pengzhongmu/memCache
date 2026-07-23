@@ -104,6 +104,7 @@ struct MmcMemMetaDesc {
 
 struct MmcMetaExtConfig {
     bool prefetchEnabled = false;
+    bool tagAffinityEnabled = true;
 };
 
 class MmcMetaManager : public MmcReferable {
@@ -128,7 +129,7 @@ public:
             MMC_LOG_INFO("MmcMetaMgrProxyDefault already started");
             return MMC_OK;
         }
-        globalAllocator_ = MmcMakeRef<MmcGlobalAllocator>();
+        globalAllocator_ = MmcMakeRef<MmcGlobalAllocator>(extConfig_.tagAffinityEnabled);
         MMC_ASSERT_LOG_AND_RETURN(globalAllocator_ != nullptr, "globalAllocator_ is nullptr", MMC_MALLOC_FAILED);
         auto GetTypeFunc = [](const MmcMemObjMetaPtr &objMeta) -> MediaType { return objMeta->GetBlobType(); };
         metaContainer_ = MmcMetaContainer<std::string, MmcMemObjMetaPtr>::Create(GetTypeFunc);

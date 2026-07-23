@@ -48,6 +48,7 @@ mmc_meta_service_config_t create_default_meta_config()
     config.evictThresholdLow = 80U;
     config.rewarmDramWatermark = DEFAULT_REWARM_HIGH_WATERMARK;
     config.prefetchEnabled = false;
+    config.tagAffinityEnabled = true;
     config.leaseTtlMs = MMC_DATA_TTL_MS;
     config.accTlsConfig.tlsEnable = false;
     config.configStoreTlsConfig.tlsEnable = false;
@@ -81,6 +82,7 @@ std::string meta_config_to_string(const mmc_meta_service_config_t &config)
     oss << "  kv_events_endpoint: " << config.kvEvents.endpoint << "\n";
     oss << "  kv_events_hash_as_int: " << (config.kvEvents.hashAsInt ? "true" : "false") << "\n";
     oss << "  lease_ttl_ms: " << config.leaseTtlMs << "\n";
+    oss << "  tag_affinity_enabled: " << (config.tagAffinityEnabled ? "true" : "false") << "\n";
     oss << "  tls_enable: " << (config.accTlsConfig.tlsEnable ? "true" : "false") << "\n";
     oss << "  tls_ca_path: " << config.accTlsConfig.caPath << "\n";
     oss << "  tls_ca_crl_path: " << config.accTlsConfig.crlPath << "\n";
