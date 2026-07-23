@@ -841,10 +841,13 @@ Result MmcRestApiFacade::BuildClientMetricsPrometheus(std::string &result) const
         }
         const std::string rankStr = std::to_string(view.rank);
 
+        oss << "memcache_client_metric_stale{rank=\"" << rankStr << "\"} " << (view.stale ? 1 : 0) << '\n';
+        if (view.stale) {
+            continue; // 避免 Grafana 显示已退出 client 的旧数据
+        }
         for (size_t opIdx = 0; opIdx < static_cast<size_t>(MetricOp::COUNT); ++opIdx) {
             AppendBandwidthPrometheus(oss, rankStr, K_METRIC_OP_LABEL[opIdx], view.bandwidths[opIdx]);
         }
-        oss << "memcache_client_metric_stale{rank=\"" << rankStr << "\"} " << (view.stale ? 1 : 0) << '\n';
     }
     result = oss.str();
     return MMC_OK;
