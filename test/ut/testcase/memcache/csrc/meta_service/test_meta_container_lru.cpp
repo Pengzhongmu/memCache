@@ -60,3 +60,109 @@ TEST_F(TestMmcMetaContainerLRU, Erase)
     EXPECT_EQ(container->Get("key2", value), MMC_OK);
     EXPECT_EQ(value, 200);
 }
+
+TEST_F(TestMmcMetaContainerLRU, EvictOneLeastRecentlyUsedRemovesOldest)
+{
+    constexpr int valueFirst = 1;
+    constexpr int valueSecond = 2;
+    constexpr int valueThird = 3;
+    container->Insert("k1", valueFirst);
+    container->Insert("k2", valueSecond);
+    container->Insert("k3", valueThird);
+
+    std::string evictedKey;
+    auto moveFunc = [&evictedKey](const std::string &key, const int &, MediaType) {
+        evictedKey = key;
+        return EvictResult::REMOVE;
+    };
+    EXPECT_TRUE(container->EvictOneLeastRecentlyUsed(moveFunc, MEDIA_DRAM));
+    EXPECT_EQ(evictedKey, "k1");
+
+    int value = 0;
+    EXPECT_EQ(container->Get("k1", value), MMC_UNMATCHED_KEY);
+    EXPECT_EQ(container->Get("k2", value), MMC_OK);
+    EXPECT_EQ(value, valueSecond);
+    EXPECT_EQ(container->Get("k3", value), MMC_OK);
+    EXPECT_EQ(value, valueThird);
+}
+
+TEST_F(TestMmcMetaContainerLRU, PromoteKeepsKeyFromEviction)
+{
+    container->Insert("k1", 1);
+    container->Insert("k2", 2);
+    container->Insert("k3", 3);
+
+    EXPECT_EQ(container->Promote("k1"), MMC_OK);
+
+    std::string evictedKey;
+    auto moveFunc = [&evictedKey](const std::string &key, const int &, MediaType) {
+        evictedKey = key;
+        return EvictResult::REMOVE;
+    };
+    EXPECT_TRUE(container->EvictOneLeastRecentlyUsed(moveFunc, MEDIA_DRAM));
+    EXPECT_EQ(evictedKey, "k2");
+
+    int value = 0;
+    EXPECT_EQ(container->Get("k1", value), MMC_OK);
+    EXPECT_EQ(container->Get("k2", value), MMC_UNMATCHED_KEY);
+    EXPECT_EQ(container->Get("k3", value), MMC_OK);
+}
+
+TEST_F(TestMmcMetaContainerLRU, InsertLruMovesKeyBetweenMedia)
+{
+    container->Insert("k1", 1);
+    EXPECT_EQ(container->InsertLru("k1", MEDIA_HBM), MMC_OK);
+
+    std::string evictedKey;
+    auto moveFunc = [&evictedKey](const std::string &key, const int &, MediaType) {
+        evictedKey = key;
+        return EvictResult::REMOVE;
+    };
+    EXPECT_TRUE(container->EvictOneLeastRecentlyUsed(moveFunc, MEDIA_HBM));
+    EXPECT_EQ(evictedKey, "k1");
+
+    EXPECT_FALSE(container->EvictOneLeastRecentlyUsed(moveFunc, MEDIA_DRAM));
+}
+
+TEST_F(TestMmcMetaContainerLRU, EvictAllKeysInList)
+{
+    constexpr int keyCount = 5;
+    for (int i = 0; i < keyCount; ++i) {
+        container->Insert(std::string("k") + std::to_string(i), i);
+    }
+
+    int removedCount = 0;
+    auto moveFunc = [&removedCount](const std::string &, const int &, MediaType) {
+        ++removedCount;
+        return EvictResult::REMOVE;
+    };
+    for (int i = 0; i < keyCount; ++i) {
+        EXPECT_TRUE(container->EvictOneLeastRecentlyUsed(moveFunc, MEDIA_DRAM));
+    }
+    EXPECT_EQ(removedCount, keyCount);
+    EXPECT_FALSE(container->EvictOneLeastRecentlyUsed(moveFunc, MEDIA_DRAM));
+}
+
+TEST_F(TestMmcMetaContainerLRU, StressInsertPromoteAndEvictAcrossRehash)
+{
+    constexpr int keyCount = 500;
+    constexpr int promoteStride = 7;
+    for (int i = 0; i < keyCount; ++i) {
+        EXPECT_EQ(container->Insert(std::string("k") + std::to_string(i), i), MMC_OK);
+    }
+    for (int i = 0; i < keyCount; i += promoteStride) {
+        EXPECT_EQ(container->Promote(std::string("k") + std::to_string(i)), MMC_OK);
+    }
+
+    int removedCount = 0;
+    auto moveFunc = [&removedCount](const std::string &, const int &, MediaType) {
+        ++removedCount;
+        return EvictResult::REMOVE;
+    };
+    while (container->EvictOneLeastRecentlyUsed(moveFunc, MEDIA_DRAM)) {}
+    EXPECT_EQ(removedCount, keyCount);
+
+    std::vector<std::string> keys;
+    container->GetAllKeys(keys);
+    EXPECT_TRUE(keys.empty());
+}
