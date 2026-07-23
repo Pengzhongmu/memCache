@@ -19,8 +19,8 @@
 using namespace ock::mmc;
 
 namespace {
-constexpr int kNumThreads = 4;
-constexpr int kRecordsPerThread = 200;
+constexpr int K_NUM_THREADS = 4;
+constexpr int K_RECORDS_PER_THREAD = 200;
 } // namespace
 
 class TestMmcBandwidthSampler : public testing::Test {
@@ -157,7 +157,7 @@ TEST_F(TestMmcBandwidthSampler, SmallLatencyIsNotZero)
 {
     MmcBandwidthSampler sampler;
     // Sub-ms latencies should not be rounded to zero in the output (seconds)
-    for (uint64_t i = 0; i < static_cast<uint64_t>(kRecordsPerThread); ++i) {
+    for (uint64_t i = 0; i < static_cast<uint64_t>(K_RECORDS_PER_THREAD); ++i) {
         sampler.Record(100ULL, i * 5U + 10U); // tens of us
     }
 
@@ -177,9 +177,9 @@ TEST_F(TestMmcBandwidthSampler, MultiThreadedRecordAggregatesCorrectly)
     MmcBandwidthSampler sampler;
     std::vector<std::thread> threads;
 
-    for (int t = 0; t < kNumThreads; ++t) {
+    for (int t = 0; t < K_NUM_THREADS; ++t) {
         threads.emplace_back([&sampler]() {
-            for (int i = 0; i < kRecordsPerThread; ++i) {
+            for (int i = 0; i < K_RECORDS_PER_THREAD; ++i) {
                 sampler.Record(1024ULL, 500ULL);
             }
         });
@@ -191,8 +191,8 @@ TEST_F(TestMmcBandwidthSampler, MultiThreadedRecordAggregatesCorrectly)
     BandwidthMetricData out;
     sampler.Collect(out);
 
-    const uint64_t expectedBytes = kNumThreads * kRecordsPerThread * 1024ULL;
-    const uint64_t expectedUs = kNumThreads * kRecordsPerThread * 500ULL;
+    const uint64_t expectedBytes = K_NUM_THREADS * K_RECORDS_PER_THREAD * 1024ULL;
+    const uint64_t expectedUs = K_NUM_THREADS * K_RECORDS_PER_THREAD * 500ULL;
     EXPECT_EQ(out.totalBytes, expectedBytes);
     EXPECT_EQ(out.totalDurationMs, expectedUs / 1000U);
     EXPECT_EQ(out.cumTotalBytes, expectedBytes);
@@ -208,7 +208,7 @@ TEST_F(TestMmcBandwidthSampler, ThreadExitPreservesPercentileData)
     // Create a short-lived thread: Record some data, then exit.
     // Thread exit triggers Registry destructor → Reclaim → data merged into global_.
     std::thread shortLived([&sampler]() {
-        for (int i = 0; i < kRecordsPerThread; ++i) {
+        for (int i = 0; i < K_RECORDS_PER_THREAD; ++i) {
             sampler.Record(100ULL, static_cast<uint64_t>(i * 10U + 500U));
         }
     });
@@ -218,7 +218,7 @@ TEST_F(TestMmcBandwidthSampler, ThreadExitPreservesPercentileData)
     BandwidthMetricData out;
     sampler.Collect(out);
     // Window bytes are from atomic counters, should be non-zero
-    EXPECT_GT(out.totalBytes, 0U);
+    EXPECT_GT(out.totalBytes, 0);
     // Percentile data from the exited thread should have been reclaimed
     EXPECT_GT(out.latencyAve, 0.0);
 }
@@ -227,7 +227,7 @@ TEST_F(TestMmcBandwidthSampler, CollectAfterThreadExitIsSafe)
 {
     MmcBandwidthSampler sampler;
     // Create and destroy multiple threads, each adding a small amount of data
-    for (int t = 0; t < kNumThreads; ++t) {
+    for (int t = 0; t < K_NUM_THREADS; ++t) {
         std::thread worker([&sampler]() { sampler.Record(50ULL, 50ULL); });
         worker.join();
     }
@@ -237,4 +237,33 @@ TEST_F(TestMmcBandwidthSampler, CollectAfterThreadExitIsSafe)
     BandwidthMetricData out;
     sampler.Collect(out);
     SUCCEED(); // no crash = pass
+}
+
+TEST_F(TestMmcBandwidthSampler, FlushTlsToGlobalTriggeredByFullBucket)
+{
+    MmcBandwidthSampler sampler;
+    // TLS bucket CAP = 30. Record enough samples with values that all land
+    // in log2 bucket 0 to fill it and trigger FlushTlsToGlobal internally.
+    for (uint64_t i = 0; i < 200ULL; ++i) {
+        sampler.Record(100ULL, 1ULL); // durationUs=1 → log2 bucket 0
+    }
+
+    BandwidthMetricData out;
+    sampler.Collect(out);
+    // Data preserved after internal flush
+    EXPECT_GT(out.totalBytes, 0);
+    EXPECT_GT(out.latencyAve, 0.0);
+    EXPECT_GT(out.latencyP50, 0.0);
+}
+
+TEST_F(TestMmcBandwidthSampler, BytesPerSecZeroWhenNoDuration)
+{
+    MmcBandwidthSampler sampler;
+    sampler.Record(1024ULL, 0);
+
+    BandwidthMetricData out;
+    sampler.Collect(out);
+
+    EXPECT_EQ(out.totalBytes, 1024U);
+    EXPECT_EQ(out.bytesPerSec, 0.0);
 }

@@ -143,3 +143,48 @@ TEST_F(TestMmcClientMetricManager, InitDefaultCollectorsReturnsValidPointer)
     BandwidthCollector *bw = mgr.InitDefaultCollectors();
     EXPECT_NE(bw, nullptr);
 }
+
+TEST_F(TestMmcClientMetricManager, CollectAllHandlesUnknownException)
+{
+    // Mock that throws a non-std exception (int), hitting catch(...) branch
+    class UnknownThrowCollector : public MmcClientMetricCollector {
+    public:
+        std::string Name() const override
+        {
+            return "unknown_throw";
+        }
+        void Collect(ClientMetricSnapshot & /*out*/) const override
+        {
+            throw 42;
+        }
+        void Reset() override {}
+    };
+
+    auto &mgr = MmcClientMetricManager::GetInstance();
+    mgr.RegisterCollector(std::make_unique<UnknownThrowCollector>());
+    // Should not crash
+    auto snapshot = mgr.CollectAll();
+    SUCCEED();
+}
+
+TEST_F(TestMmcClientMetricManager, ResetAllHandlesUnknownException)
+{
+    class UnknownThrowReset : public MmcClientMetricCollector {
+    public:
+        std::string Name() const override
+        {
+            return "unknown_reset";
+        }
+        void Collect(ClientMetricSnapshot & /*out*/) const override {}
+        void Reset() override
+        {
+            throw 42;
+        }
+    };
+
+    auto &mgr = MmcClientMetricManager::GetInstance();
+    mgr.RegisterCollector(std::make_unique<UnknownThrowReset>());
+    // Should not crash
+    mgr.ResetAll();
+    SUCCEED();
+}
