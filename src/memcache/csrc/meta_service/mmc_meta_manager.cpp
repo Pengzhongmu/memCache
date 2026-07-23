@@ -735,8 +735,6 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
     }
 
     if (ret == MMC_DUPLICATED_OBJECT && (allocOpt.flags_ & ALLOC_FLAGS_GVA_MALLOC_MASK)) {
-        MMC_LOG_WARN("Alloc duplicate key=" << key << " with GVA_MALLOC flag, reusing existing meta. "
-                                            << "Non-GVA_MALLOC overwrite is not yet supported.");
         tempMetaObj = nullptr;
         auto repRet = metaContainer_->Get(key, tempMetaObj);
         if (repRet != MMC_OK || tempMetaObj == nullptr) {
@@ -747,6 +745,17 @@ Result MmcMetaManager::Alloc(const std::string &key, const AllocOptions &allocOp
 
     if (ret == MMC_OK || (ret == MMC_DUPLICATED_OBJECT && (allocOpt.flags_ & ALLOC_FLAGS_GVA_MALLOC_MASK))) {
         std::unique_lock<std::mutex> guard(tempMetaObj->Mutex());
+        uint32_t opRankId = GetRankIdByOperateId(operateId);
+        uint32_t opSeq = GetSequenceByOperateId(operateId);
+        for (auto &blob : tempMetaObj->GetBlobs()) {
+            if (blob != nullptr) {
+                BlobActionResult actionRet = (ret == MMC_DUPLICATED_OBJECT) ? MMC_REPEAT_ALLOC : MMC_ALLOCATED_OK;
+                auto leaseRet = blob->UpdateState(key, opRankId, opSeq, actionRet);
+                if (leaseRet != MMC_OK) {
+                    MMC_LOG_WARN("Alloc: grant write lease failed, key=" << key << ", ret=" << leaseRet);
+                }
+            }
+        }
         objMeta.prot_ = tempMetaObj->Prot();
         objMeta.priority_ = tempMetaObj->Priority();
         objMeta.size_ = tempMetaObj->Size();
@@ -770,7 +779,7 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
 
     Result ret;
     if (actRet == MMC_WRITE_FAIL) {
-        MMC_LOG_WARN("UpdateState: WRITE_FAIL for key=" << key << ", loc=" << loc << ", removing key");
+        MMC_LOG_DEBUG("UpdateState: WRITE_FAIL for key=" << key << ", loc=" << loc << ", removing key");
         ret = Remove(key);
         if (ret != MMC_OK) {
             MMC_LOG_ERROR("UpdateState: Failed remove key " << key << ", ret: " << ret);
@@ -836,7 +845,18 @@ Result MmcMetaManager::UpdateState(const std::string &key, const MmcLocation &lo
 void MmcMetaManager::PushRemoveList(const std::string &key, const MmcMemObjMetaPtr &meta,
                                     const MmcBlobFilterPtr &filter, bool triggerSsdPreFree)
 {
-    auto future = threadPool_->Enqueue(
+    bool hasActiveLease = false;
+    for (const auto &blob : meta->GetBlobs(filter)) {
+        if (blob != nullptr && blob->UseCount() > 0) {
+            hasActiveLease = true;
+            break;
+        }
+    }
+
+    TP_TRACE_RECORD(TP_MMC_META_EVICT_DELETE_COUNT, 1000ULL, hasActiveLease ? -1 : 0);
+    const MmcThreadPoolPtr &pool = hasActiveLease ? removeThreadPool_ : threadPool_;
+
+    auto future = pool->Enqueue(
         [&](const std::string keyL, const MmcMemObjMetaPtr metaL, MmcGlobalAllocatorPtr allocator,
             MmcBlobFilterPtr filterL, bool triggerSsdPreFreeL) {
             std::unique_lock<std::mutex> guard(metaL->Mutex());
@@ -890,7 +910,7 @@ Result MmcMetaManager::BlobDeleteRpc(const std::string &key, const MmcMemBlobDes
                                                                << ", resp: " << resp.ret_);
         return MMC_ERROR;
     }
-    MMC_LOG_INFO("Deleted blob via RPC successfully, key=" << key << ", rank=" << blob.rank_);
+    MMC_LOG_DEBUG("Deleted blob via RPC successfully, key=" << key << ", rank=" << blob.rank_);
     return MMC_OK;
 }
 
@@ -912,7 +932,7 @@ Result MmcMetaManager::RemoveSsdBlob(const std::string &key, uint32_t rank)
     if (objMeta->NumBlobs() == 0) {
         guard.unlock();
         metaContainer_->Erase(key);
-        MMC_LOG_INFO("RemoveSsdBlob: key=" << key << " fully removed (no remaining blobs)");
+        MMC_LOG_DEBUG("RemoveSsdBlob: key=" << key << " fully removed (no remaining blobs)");
     }
     return MMC_OK;
 }
@@ -1067,7 +1087,7 @@ Result MmcMetaManager::Mount(const std::vector<MmcLocation> &locs,
         }
     }
     if (ret != MMC_OK) {
-        MMC_LOG_INFO("Mount locs partially failed, unmounting mounted locs...");
+        MMC_LOG_WARN("Unable to mount locs partially, unmounting mounted locs...");
         for (; i > 0; i--) {
             auto unmountRet = Unmount(locs[i - 1]);
             if (unmountRet != MMC_OK) {
@@ -1170,6 +1190,14 @@ Result MmcMetaManager::Query(const std::string &key, uint64_t operateId, uint32_
         return MMC_UNMATCHED_KEY;
     }
 
+    TP_TRACE_BEGIN(TP_MMC_META_QUERY_PROMOTE_LRU);
+    auto ret = metaContainer_->Promote(key);
+    TP_TRACE_END(TP_MMC_META_QUERY_PROMOTE_LRU, ret)
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("Query key: " << key << " Promote failed. ErrCode: " << ret);
+        return ret;
+    }
+
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     std::vector<MmcMemBlobDesc> blobs;
     objMeta->GetBlobsDesc(blobs);
@@ -1200,10 +1228,18 @@ Result MmcMetaManager::AddLease(const std::string &key, uint64_t operateId, uint
         return MMC_UNMATCHED_KEY;
     }
 
+    TP_TRACE_BEGIN(TP_MMC_META_ADD_LEASE_PROMOTE_LRU);
+    auto ret = metaContainer_->Promote(key);
+    TP_TRACE_END(TP_MMC_META_ADD_LEASE_PROMOTE_LRU, ret);
+    if (ret != MMC_OK) {
+        MMC_LOG_ERROR("AddLease key: " << key << " Promote failed. ErrCode: " << ret);
+        return ret;
+    }
+
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
     std::vector<MmcMemBlobPtr> blobs = objMeta->GetBlobs();
     MmcMemBlobPtr selectedBlob = nullptr;
-    Result ret = SelectReadableGvaBlob(blobs, selectedBlob);
+    ret = SelectReadableGvaBlob(blobs, selectedBlob);
     if (ret != MMC_OK) {
         MMC_LOG_ERROR("AddLease requires one readable GVA blob, optionally with one SSD blob, key:"
                       << key << ", blobNum:" << blobs.size());
@@ -1604,7 +1640,7 @@ bool MmcMetaManager::HandleEvictSsdBranch(const std::string &key, const MmcMemOb
     }
     uint16_t dramWatermark = GetRewarmWatermark(MEDIA_DRAM);
     if (globalAllocator_->IsAboveUsageRatio(MEDIA_DRAM, dramWatermark)) {
-        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dram_full_skip_ssd");
+        MMC_LOG_DEBUG("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=dram_full_skip_ssd");
         if (evictRank != UINT32_MAX) {
             MmcBlobFilterPtr ssdFilter = MmcMakeRef<MmcBlobFilter>(evictRank, MEDIA_SSD, NONE);
             if (ssdFilter != nullptr) {
@@ -1636,8 +1672,8 @@ EvictResult MmcMetaManager::DispatchMoveBlob(const std::string &key, const MmcMe
                 } else {
                     MmcMetaMetricManager::GetInstance().IncrementEvictMemDeleteCounter(rankL);
                 }
-                MMC_LOG_WARN("key: " << keyL << " move blob from " << srcL << " to " << dstL << " failed: " << ret
-                                     << ", remove src blob");
+                MMC_LOG_WARN("key: " << keyL << " move blob from " << srcL << " to " << dstL
+                                     << " not successful: " << ret << ", remove src blob");
             } else if (dstL.mediaType_ == MEDIA_SSD) {
                 TP_TRACE_RECORD(TP_MMC_META_EVICT_SSD_WRITE, 0, 0);
             }
@@ -1645,7 +1681,7 @@ EvictResult MmcMetaManager::DispatchMoveBlob(const std::string &key, const MmcMe
         },
         key, src, dst, evictRank);
     if (!future.valid()) {
-        MMC_LOG_WARN("key: " << key << " move blob from " << src << " to " << dst << " failed");
+        MMC_LOG_WARN("key: " << key << " move blob from " << src << " to " << dst << " not successful");
         return EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, dstMedium, false);
     }
     return EvictResult::MOVE_DOWN;
@@ -1659,8 +1695,6 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
         return EvictResult::FAIL;
     }
 
-    MMC_LOG_INFO("Evict key=" << key << " from " << srcMediaType);
-
     TP_TRACE_BEGIN(TP_MMC_META_EVICT);
 
     std::unique_lock<std::mutex> guard(objMeta->Mutex());
@@ -1671,7 +1705,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     std::vector<MmcMemBlobDesc> evictBlobs;
     objMeta->GetBlobsDesc(evictBlobs, srcFilter);
     if (evictBlobs.empty()) {
-        MMC_LOG_DEBUG("Evict skip key=" << key << " from " << srcMediaType << ", no READABLE blobs");
+        MMC_LOG_WARN("Evict skip key=" << key << " from " << srcMediaType << ", no READABLE blobs");
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictResult::FAIL;
     }
@@ -1679,7 +1713,7 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
     MmcMetaMetricManager::GetInstance().IncrementEvictCounter(evictRank);
 
     if (dstMedium == MEDIA_NONE) {
-        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
+        MMC_LOG_DEBUG("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_lower_tier");
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, dstMedium, true);
     }
@@ -1694,8 +1728,8 @@ EvictResult MmcMetaManager::EvictCallBackFunction(const std::string &key, const 
 
     uint64_t freeSize = globalAllocator_->GetFreeSpace(dstMedium);
     if (dstMedium != MEDIA_SSD && freeSize < objMeta->Size()) {
-        MMC_LOG_WARN("Evict REMOVE key=" << key << " from " << srcMediaType << " reason=no_space, freeSize=" << freeSize
-                                         << ", need=" << objMeta->Size());
+        MMC_LOG_DEBUG("Evict REMOVE key=" << key << " from " << srcMediaType
+                                          << " reason=no_space, freeSize=" << freeSize << ", need=" << objMeta->Size());
         TP_TRACE_END(TP_MMC_META_EVICT, MMC_OK);
         return EvictRemoveSrc(key, objMeta, srcFilter, evictRank, srcMediaType, dstMedium, false);
     }
@@ -1790,7 +1824,7 @@ Result MmcMetaManager::RewarmBlob(const std::string &key, const MmcMemObjMetaPtr
 
     ret = newBlob->UpdateState(key, srcDesc.rank_, 0, MMC_WRITE_OK);
     if (ret != MMC_OK) {
-        MMC_LOG_WARN("UpdateState WRITE_OK failed for rewarm, key=" << key << ", ret=" << ret);
+        MMC_LOG_WARN("Unable to UpdateState WRITE_OK for rewarm, key=" << key << ", ret=" << ret);
         MmcBlobFilterPtr rbFilter = MmcMakeRef<MmcBlobFilter>(newBlob->GetDesc().rank_, dstMediaType, NONE);
         objMeta->FreeBlobs(key, globalAllocator_, rbFilter, false);
         return MMC_ERROR;

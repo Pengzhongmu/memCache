@@ -60,6 +60,8 @@ static local_config CreateLocalConfigWithCurrentDefaults()
     config.tls_enable = false;
     config.config_store_tls_enable = false;
     config.hcom_tls_enable = false;
+    config.dynamic_config_enable = false;
+    config.dynamic_config_interval = DEFAULT_DYNAMIC_CONFIG_INTERVAL;
     return config;
 }
 
@@ -450,4 +452,105 @@ TEST_F(TestMmcConfiguration, DramBestEffortEnabledTest)
     mmc_local_service_config_t localServiceConfig{};
     clientConfig.GetLocalServiceConfig(localServiceConfig);
     ASSERT_NE(localServiceConfig.flags & SMEM_BM_FLAG_DRAM_BEST_EFFORT, 0U);
+}
+
+TEST_F(TestMmcConfiguration, LogOutputTargetEnumConversionTest)
+{
+    // Test string-to-enum conversion for log_output_target config
+    MetaServiceConfig metaConfig;
+    metaConfig.LoadDefault();
+
+    // NOTE: must use std::string() wrapper for the value argument — otherwise
+    // Set(const string&, bool) is selected (const char* → bool is a standard
+    // conversion, preferred over const char* → std::string user-defined).
+
+    // "screen" -> LOG_OUTPUT_TARGET_SCREEN (0)
+    metaConfig.Set(ConfConstant::OCK_MMC_LOG_OUTPUT_TARGET.first, std::string("screen"));
+    mmc_meta_service_config_t config1{};
+    metaConfig.GetMetaServiceConfig(config1);
+    ASSERT_EQ(config1.logOutputTarget, LOG_OUTPUT_TARGET_SCREEN);
+
+    // "file" -> LOG_OUTPUT_TARGET_FILE (1)
+    metaConfig.Set(ConfConstant::OCK_MMC_LOG_OUTPUT_TARGET.first, std::string("file"));
+    mmc_meta_service_config_t config2{};
+    metaConfig.GetMetaServiceConfig(config2);
+    ASSERT_EQ(config2.logOutputTarget, LOG_OUTPUT_TARGET_FILE);
+
+    // "both" -> LOG_OUTPUT_TARGET_BOTH (2)
+    metaConfig.Set(ConfConstant::OCK_MMC_LOG_OUTPUT_TARGET.first, std::string("both"));
+    mmc_meta_service_config_t config3{};
+    metaConfig.GetMetaServiceConfig(config3);
+    ASSERT_EQ(config3.logOutputTarget, LOG_OUTPUT_TARGET_BOTH);
+
+    // Default value (not explicitly set) should be "file" -> 1
+    MetaServiceConfig defaultConfig;
+    defaultConfig.LoadDefault();
+    mmc_meta_service_config_t config4{};
+    defaultConfig.GetMetaServiceConfig(config4);
+    ASSERT_EQ(config4.logOutputTarget, LOG_OUTPUT_TARGET_FILE);
+
+    // Case insensitivity: "SCREEN" and "Both" should work
+    metaConfig.Set(ConfConstant::OCK_MMC_LOG_OUTPUT_TARGET.first, std::string("SCREEN"));
+    mmc_meta_service_config_t config5{};
+    metaConfig.GetMetaServiceConfig(config5);
+    ASSERT_EQ(config5.logOutputTarget, LOG_OUTPUT_TARGET_SCREEN);
+
+    metaConfig.Set(ConfConstant::OCK_MMC_LOG_OUTPUT_TARGET.first, std::string("Both"));
+    mmc_meta_service_config_t config6{};
+    metaConfig.GetMetaServiceConfig(config6);
+    ASSERT_EQ(config6.logOutputTarget, LOG_OUTPUT_TARGET_BOTH);
+}
+
+TEST_F(TestMmcConfiguration, DynamicConfigDefaultsInLocalServiceConfig)
+{
+    ClientConfig clientConfig;
+    auto config = CreateLocalConfigWithCurrentDefaults();
+    const auto ret = clientConfig.Setup(&config);
+    ASSERT_TRUE(ret);
+
+    mmc_local_service_config_t serviceConfig{};
+    clientConfig.GetLocalServiceConfig(serviceConfig);
+
+    EXPECT_FALSE(serviceConfig.dynamicConfigEnable);
+    EXPECT_EQ(serviceConfig.dynamicConfigInterval, DEFAULT_DYNAMIC_CONFIG_INTERVAL);
+}
+
+TEST_F(TestMmcConfiguration, DynamicConfigSetupWithCustomValues)
+{
+    ClientConfig clientConfig;
+    auto config = CreateLocalConfigWithCurrentDefaults();
+
+    config.dynamic_config_enable = true;
+    config.dynamic_config_interval = 10;
+
+    const auto ret = clientConfig.Setup(&config);
+    ASSERT_TRUE(ret);
+
+    EXPECT_TRUE(clientConfig.GetBool(ConfConstant::OCK_MMC_DYNAMIC_CONFIG_ENABLE));
+    EXPECT_EQ(clientConfig.GetInt(ConfConstant::OCK_MMC_DYNAMIC_CONFIG_INTERVAL), 10);
+}
+
+TEST_F(TestMmcConfiguration, DynamicConfigGetLocalServiceConfig)
+{
+    ClientConfig clientConfig;
+    auto config = CreateLocalConfigWithCurrentDefaults();
+
+    config.dynamic_config_enable = true;
+    config.dynamic_config_interval = 15;
+
+    const auto ret = clientConfig.Setup(&config);
+    ASSERT_TRUE(ret);
+
+    mmc_local_service_config_t serviceConfig{};
+    clientConfig.GetLocalServiceConfig(serviceConfig);
+
+    EXPECT_TRUE(serviceConfig.dynamicConfigEnable);
+    EXPECT_EQ(serviceConfig.dynamicConfigInterval, 15U);
+}
+
+TEST_F(TestMmcConfiguration, DynamicConfigIntervalRangeBounds)
+{
+    EXPECT_EQ(MIN_DYNAMIC_CONFIG_INTERVAL, 1);
+    EXPECT_EQ(MAX_DYNAMIC_CONFIG_INTERVAL, 300);
+    EXPECT_EQ(DEFAULT_DYNAMIC_CONFIG_INTERVAL, 5);
 }

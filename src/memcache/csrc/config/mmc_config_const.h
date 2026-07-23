@@ -15,6 +15,8 @@
 #include <utility>
 #include <cstdint>
 
+constexpr uint32_t DEFAULT_DYNAMIC_CONFIG_INTERVAL = 5;
+
 namespace ock {
 namespace mmc {
 namespace ConfConstant {
@@ -36,6 +38,7 @@ constexpr auto OCK_MMC_LOG_LEVEL = std::make_pair("ock.mmc.log_level", "info");
 constexpr auto OCK_MMC_LOG_PATH = std::make_pair("ock.mmc.log_path", "/var/log/memcache_hybrid");
 constexpr auto OCK_MMC_LOG_ROTATION_FILE_SIZE = std::make_pair("ock.mmc.log_rotation_file_size", 20);
 constexpr auto OCK_MMC_LOG_ROTATION_FILE_COUNT = std::make_pair("ock.mmc.log_rotation_file_count", 50);
+constexpr auto OCK_MMC_LOG_OUTPUT_TARGET = std::make_pair("ock.mmc.log_output_target", "file");
 
 constexpr auto OCK_MMC_TLS_ENABLE = std::make_pair("ock.mmc.tls.enable", false);
 constexpr auto OCK_MMC_TLS_CA_PATH = std::make_pair("ock.mmc.tls.ca.path", "");
@@ -108,6 +111,10 @@ constexpr auto OCK_MMC_PREFETCH_ENABLED = std::make_pair("ock.mmc.storage.prefet
 constexpr auto OCK_MMC_LOCAL_SERVICE_STORAGE_ENABLED = std::make_pair("ock.mmc.local_service.storage.enabled", false);
 constexpr auto OCK_MMC_LOCAL_SERVICE_DRAM_BEST_EFFORT =
     std::make_pair("ock.mmc.local_service.dram.best_effort.enabled", false);
+
+constexpr auto OCK_MMC_DYNAMIC_CONFIG_ENABLE = std::make_pair("ock.mmc.dynamic_config.enable", false);
+constexpr auto OCK_MMC_DYNAMIC_CONFIG_INTERVAL =
+    std::make_pair("ock.mmc.dynamic_config.interval", DEFAULT_DYNAMIC_CONFIG_INTERVAL);
 } // namespace ConfConstant
 
 constexpr int MIN_LOG_ROTATION_FILE_SIZE = 1;
@@ -139,6 +146,9 @@ constexpr int MIN_THREAD_POOL_SIZE = 1;
 constexpr int MAX_THREAD_POOL_SIZE = 64;
 constexpr int MAX_AGGREGATE_NUM = 131072; // 128K
 constexpr int MAX_BATCH_CHUNK_COUNT = 64;
+
+constexpr int MIN_DYNAMIC_CONFIG_INTERVAL = 1;
+constexpr int MAX_DYNAMIC_CONFIG_INTERVAL = 300;
 
 constexpr uint64_t MAX_DRAM_SIZE = 1024ULL * 1024ULL * 1024ULL * 1024ULL; // 1TB
 constexpr uint64_t MAX_HBM_SIZE = 1024ULL * 1024ULL * 1024ULL * 1024ULL;  // 1TB

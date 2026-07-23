@@ -19,6 +19,7 @@
 #include "mmc_montotonic.h"
 #include "mmc_types.h"
 #include "mmc_define.h"
+#include "mmc_ptracer.h"
 
 namespace ock {
 namespace mmc {
@@ -58,6 +59,8 @@ void MmcMetaLeaseManager::Wait()
         std::min<uint64_t>(std::max<uint64_t>(1, defaultTtlMs_ / 10ULL), MMC_DATA_TTL_MS / 10ULL);
     while (!useClient.empty()) {
         if ((ock::dagger::Monotonic::TimeUs() / 1000ULL) >= lease_) {
+            MMC_LOG_DEBUG("MmcMetaLeaseManager Wait " << " ttl " << waitIntervalMs);
+            TP_TRACE_RECORD(TP_MMC_META_LEASE_TIMEOUT_COUNT, defaultTtlMs_ * 1000ULL, 0);
             return;
         }
         std::this_thread::sleep_for(std::chrono::milliseconds(waitIntervalMs));
