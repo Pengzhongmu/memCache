@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <cstddef>
+#include <cstdlib>
 #include <mutex>
 #include <string>
 #include "mmc_types.h"
@@ -59,10 +60,13 @@ public:
     static Result LoadLibrary();
     static void CleanupLibrary();
 
-    static inline Result UbsioClientInit(int32_t deviceId)
+    static inline Result UbsioClientInit(int32_t deviceId, const std::string &confPath = "")
     {
         if (pUbsioClientInit == nullptr) {
             return MMC_NOT_INITIALIZED;
+        }
+        if (!confPath.empty()) {
+            setenv("UBSIO_CONFIG_PATH", confPath.c_str(), 1);
         }
         return pUbsioClientInit(deviceId);
     }
