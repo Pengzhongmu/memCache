@@ -67,7 +67,10 @@ public:
         }
         if (!confPath.empty()) {
             constexpr int overwrite = 1;
-            setenv("UBSIO_CONFIG_PATH", confPath.c_str(), overwrite);
+            if (setenv("UBSIO_CONFIG_PATH", confPath.c_str(), overwrite) != 0) {
+                MMC_LOG_ERROR("Failed to set UBSIO_CONFIG_PATH=" << confPath);
+                return MMC_ERROR;
+            }
         }
         return pUbsioClientInit(deviceId);
     }
