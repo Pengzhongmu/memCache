@@ -37,6 +37,7 @@ in a separate process from the client to reproduce them faithfully.
 resolution path as any real domain while staying portable.
 """
 
+import logging
 import multiprocessing
 import os
 import socket
@@ -76,8 +77,8 @@ def start_meta_service():
     """
     try:
         MetaService.main()
-    except Exception as exc:  # noqa: BLE001 - surface failure for diagnosis
-        print(f"MetaService failed: {exc}")
+    except Exception:  # noqa: BLE001 - surface failure for diagnosis
+        logging.exception("MetaService failed")
 
 
 def wait_port_ready(port, timeout_s):
